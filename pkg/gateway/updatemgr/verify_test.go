@@ -49,20 +49,22 @@ func TestStateStoreRoundTrip(t *testing.T) {
 	store := newStateStore(db)
 	require.NoError(t, store.Initialize(ctx))
 
-	want := Installed{ReleaseVersion: "3.1.0", BackendVersion: "3.1.0", BackendSHA256: "abc"}
-	task := &Task{TaskID: "task-1", State: StateReady, RestartRequired: true, Progress: 100}
-	require.NoError(t, store.SaveInstalled(ctx, want))
-	require.NoError(t, store.SaveTask(ctx, task))
+	want := &State{
+		Installed: Installed{ReleaseVersion: "3.1.0", BackendVersion: "3.1.0", BackendSHA256: "abc"},
+		Task:      &Task{TaskID: "task-1", State: StateReady, RestartRequired: true, Progress: 100},
+	}
+	require.NoError(t, store.Save(ctx, want))
 
 	got, err := store.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, want, got.Installed)
+	assert.Equal(t, want.Installed, got.Installed)
 	require.NotNil(t, got.Task)
 	assert.Equal(t, "task-1", got.Task.TaskID)
 	assert.Equal(t, StateReady, got.Task.State)
 	assert.True(t, got.Task.RestartRequired)
 
-	require.NoError(t, store.SaveTask(ctx, nil))
+	want.Task = nil
+	require.NoError(t, store.Save(ctx, want))
 	cleared, err := store.Load(ctx)
 	require.NoError(t, err)
 	assert.Nil(t, cleared.Task)

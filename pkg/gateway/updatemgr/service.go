@@ -349,10 +349,7 @@ func (s *Service) load() error {
 		}
 	}
 	s.state = state
-	if err := s.stateStore.SaveInstalled(ctx, state.Installed); err != nil {
-		return err
-	}
-	return s.stateStore.SaveTask(ctx, state.Task)
+	return s.stateStore.Save(ctx, state)
 }
 
 // saveLocked persists the current state. The caller must hold s.mu.
@@ -360,11 +357,7 @@ func (s *Service) saveLocked() error {
 	if s == nil || s.stateStore == nil || s.state == nil {
 		return nil
 	}
-	ctx := context.Background()
-	if err := s.stateStore.SaveInstalled(ctx, s.state.Installed); err != nil {
-		return err
-	}
-	return s.stateStore.SaveTask(ctx, s.state.Task)
+	return s.stateStore.Save(context.Background(), s.state)
 }
 
 func (s *Service) taskDir(taskID string) string {
