@@ -55,14 +55,14 @@ func (s *Service) applyTask(task Task) {
 		s.state.Installed.FrontendVersion = task.FrontendVersion
 		s.state.Installed.FrontendSHA256 = task.FrontendSHA256
 		if s.state.Task != nil && s.state.Task.TaskID == task.TaskID {
-			s.state.Task.State = StateRestarting
+			s.state.Task.State = StateApplying
 			s.state.Task.Progress = 100
 			s.state.Task.ErrorCode = ""
 			s.state.Task.Message = ""
 			s.state.Task.UpdatedAt = time.Now().UTC()
 			task = *s.state.Task
 		}
-		_ = saveState(s.statePath, s.state)
+		_ = s.saveLocked()
 	}
 	s.mu.Unlock()
 	s.publishStatus(task)
@@ -81,7 +81,7 @@ func (s *Service) restoreInstalled(installed Installed) {
 		return
 	}
 	s.state.Installed = installed
-	_ = saveState(s.statePath, s.state)
+	_ = s.saveLocked()
 }
 
 func (s *Service) completeTask(task Task, restart bool) {
@@ -107,7 +107,7 @@ func (s *Service) completeTask(task Task, restart bool) {
 			s.state.Task.UpdatedAt = time.Now().UTC()
 			task = *s.state.Task
 		}
-		_ = saveState(s.statePath, s.state)
+		_ = s.saveLocked()
 	}
 	s.mu.Unlock()
 	s.publishStatus(task)

@@ -24,11 +24,11 @@ type Service struct {
 	opts       Options
 	publicKey  *rsa.PublicKey
 	downloader *downloader
-	statePath  string
 	stopCh     chan struct{}
 	reloadCh   chan struct{}
 	closeOnce  sync.Once
 	store      *settingsStore
+	stateStore *stateStore
 
 	mu    sync.Mutex
 	state *State
@@ -70,6 +70,10 @@ func NewService(opts Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	stateStore := newStateStore(opts.DB)
+	if err := stateStore.Initialize(context.Background()); err != nil {
+		return nil, err
+	}
 	key, err := loadPublicKey(opts.PublicKeyFile)
 	if err != nil {
 		return nil, err
@@ -78,10 +82,10 @@ func NewService(opts Options) (*Service, error) {
 		opts:       opts,
 		publicKey:  key,
 		downloader: newDownloader(),
-		statePath:  filepath.Join(opts.StagingDir, "state.json"),
 		stopCh:     make(chan struct{}),
 		reloadCh:   make(chan struct{}, 1),
 		store:      store,
+		stateStore: stateStore,
 		settings:   *settings,
 	}
 	if err := service.load(); err != nil {
@@ -207,27 +211,55 @@ func (s *Service) reloadMQTT() {
 	}
 }
 
-// MarkRunning marks a restarting task as successful after the server starts.
+// MarkRunning confirms an applied task after the server starts. An applying task
+// that survived a restart is verified against the installed backend hash.
 func (s *Service) MarkRunning() {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
-	if s.state == nil || s.state.Task == nil || s.state.Task.State != StateRestarting {
+	if s.state == nil || s.state.Task == nil || s.state.Task.State != StateApplying {
 		s.mu.Unlock()
 		return
 	}
 	task := *s.state.Task
-	task.State = StateSucceeded
-	task.Progress = 100
-	task.ErrorCode = ""
-	task.Message = ""
+	confirmed := confirmAppliedBackend(&task)
+	if confirmed {
+		task.State = StateSucceeded
+		task.Progress = 100
+		task.ErrorCode = ""
+		task.Message = ""
+	} else {
+		task.State = StateFailed
+		task.ErrorCode = "apply_not_confirmed"
+		task.Message = "gateway restarted but the installed version could not be confirmed"
+	}
 	task.UpdatedAt = time.Now().UTC()
 	s.state.Task = &task
-	_ = saveState(s.statePath, s.state)
+	_ = s.saveLocked()
 	s.mu.Unlock()
 	s.publishStatus(task)
-	go s.cleanupTask(task.TaskID)
+	if confirmed {
+		go s.cleanupTask(task.TaskID)
+	}
+}
+
+func confirmAppliedBackend(task *Task) bool {
+	if task == nil || !task.RestartRequired || strings.TrimSpace(task.BackendSHA256) == "" {
+		return false
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(executable); err == nil {
+		executable = resolved
+	}
+	hash, err := sha256File(executable)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(hash, task.BackendSHA256)
 }
 
 // Apply starts installing the current ready task.
@@ -249,7 +281,7 @@ func (s *Service) Apply() error {
 	task.Progress = 100
 	task.UpdatedAt = time.Now().UTC()
 	s.state.Task = &task
-	if err := saveState(s.statePath, s.state); err != nil {
+	if err := s.saveLocked(); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -277,7 +309,7 @@ func (s *Service) Reject() error {
 	task.State = StateRejected
 	task.UpdatedAt = time.Now().UTC()
 	s.state.Task = &task
-	if err := saveState(s.statePath, s.state); err != nil {
+	if err := s.saveLocked(); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -288,18 +320,16 @@ func (s *Service) Reject() error {
 }
 
 func (s *Service) load() error {
-	state, err := loadState(s.statePath)
+	ctx := context.Background()
+	state, err := s.stateStore.Load(ctx)
 	if err != nil {
 		return err
 	}
-	if state.Task != nil {
-		switch state.Task.State {
-		case StateReceived, StateDownloading, StateApplying:
-			state.Task.State = StateFailed
-			state.Task.ErrorCode = "interrupted"
-			state.Task.Message = "gateway restarted before the update task completed"
-			state.Task.UpdatedAt = time.Now().UTC()
-		}
+	if state.Task != nil && state.Task.State == StateDownloading {
+		state.Task.State = StateFailed
+		state.Task.ErrorCode = "interrupted"
+		state.Task.Message = "gateway restarted before the update task completed"
+		state.Task.UpdatedAt = time.Now().UTC()
 	}
 	if state.Installed.BackendSHA256 == "" {
 		executable, err := os.Executable()
@@ -319,25 +349,26 @@ func (s *Service) load() error {
 		}
 	}
 	s.state = state
-	return saveState(s.statePath, state)
+	if err := s.stateStore.SaveInstalled(ctx, state.Installed); err != nil {
+		return err
+	}
+	return s.stateStore.SaveTask(ctx, state.Task)
+}
+
+// saveLocked persists the current state. The caller must hold s.mu.
+func (s *Service) saveLocked() error {
+	if s == nil || s.stateStore == nil || s.state == nil {
+		return nil
+	}
+	ctx := context.Background()
+	if err := s.stateStore.SaveInstalled(ctx, s.state.Installed); err != nil {
+		return err
+	}
+	return s.stateStore.SaveTask(ctx, s.state.Task)
 }
 
 func (s *Service) taskDir(taskID string) string {
 	return filepath.Join(s.opts.StagingDir, taskID)
-}
-
-func (s *Service) setDownloading(taskID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.state == nil || s.state.Task == nil || s.state.Task.TaskID != taskID {
-		return
-	}
-	s.state.Task.State = StateDownloading
-	s.state.Task.Progress = 0
-	s.state.Task.ErrorCode = ""
-	s.state.Task.Message = ""
-	s.state.Task.UpdatedAt = time.Now().UTC()
-	_ = saveState(s.statePath, s.state)
 }
 
 func (s *Service) setReady(taskID string, manifest *Manifest, backendHash string, restart bool) {
@@ -361,7 +392,7 @@ func (s *Service) setReady(taskID string, manifest *Manifest, backendHash string
 	if task.BackendVersion == "" {
 		task.BackendVersion = s.state.Installed.BackendVersion
 	}
-	_ = saveState(s.statePath, s.state)
+	_ = s.saveLocked()
 }
 
 func (s *Service) setTaskState(taskID, state, code, message string, progress int) {
@@ -375,21 +406,23 @@ func (s *Service) setTaskState(taskID, state, code, message string, progress int
 	s.state.Task.ErrorCode = code
 	s.state.Task.Message = message
 	s.state.Task.UpdatedAt = time.Now().UTC()
-	_ = saveState(s.statePath, s.state)
+	_ = s.saveLocked()
 }
 
+// setTaskIgnored marks a downloaded task that is not newer than the installed
+// release as rejected. The "ignored" reason is kept in errorCode.
 func (s *Service) setTaskIgnored(taskID, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state == nil || s.state.Task == nil || s.state.Task.TaskID != taskID {
 		return
 	}
-	s.state.Task.State = StateIgnored
+	s.state.Task.State = StateRejected
 	s.state.Task.Progress = 0
 	s.state.Task.ErrorCode = "ignored"
 	s.state.Task.Message = message
 	s.state.Task.UpdatedAt = time.Now().UTC()
-	_ = saveState(s.statePath, s.state)
+	_ = s.saveLocked()
 }
 
 func (s *Service) currentInstalledBackendVersion() string {
@@ -457,7 +490,7 @@ func (s *Service) acceptTask(message TaskMessage) {
 			return
 		}
 		switch current.State {
-		case StateDownloading, StateApplying, StateRestarting, StateReady:
+		case StateDownloading, StateApplying, StateReady:
 			s.mu.Unlock()
 			s.publishIgnored(taskID, "another update task is in progress")
 			return
@@ -466,12 +499,12 @@ func (s *Service) acceptTask(message TaskMessage) {
 	task := &Task{
 		TaskID:      taskID,
 		ManifestURL: message.ManifestURL,
-		State:       StateReceived,
+		State:       StateDownloading,
 		Progress:    0,
 		UpdatedAt:   time.Now().UTC(),
 	}
 	s.state.Task = task
-	_ = saveState(s.statePath, s.state)
+	_ = s.saveLocked()
 	s.mu.Unlock()
 
 	s.publishStatus(*task)
@@ -487,8 +520,6 @@ func (s *Service) processTask(taskID string) {
 		s.failTask(taskID, "storage_error", err)
 		return
 	}
-	s.setDownloading(taskID)
-	s.publishCurrentIf(taskID)
 
 	manifestURL := ""
 	s.mu.Lock()

@@ -125,8 +125,8 @@ func (s *Service) handleTaskPayload(payload []byte) {
 		logging.ErrorS(err, "Failed to decode gateway OTA task")
 		return
 	}
-	if message.APIVersion != 1 || message.Type != "gateway.ota.task" {
-		logging.Warnf("Ignoring gateway OTA message with type=%q apiVersion=%d", message.Type, message.APIVersion)
+	if message.Type != "gateway.ota.task" {
+		logging.Warnf("Ignoring gateway OTA message with type=%q", message.Type)
 		return
 	}
 	s.acceptTask(message)
@@ -138,7 +138,6 @@ func (s *Service) publishStatus(task Task) {
 		return
 	}
 	message := StatusMessage{
-		APIVersion:      1,
 		Type:            "gateway.ota.status",
 		TaskID:          task.TaskID,
 		GatewayID:       s.opts.GatewayID,

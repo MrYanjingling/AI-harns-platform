@@ -92,15 +92,12 @@ export function ConnectorStatusBadge({
 }
 
 const OTA_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  received: Download,
   downloading: Download,
   ready: Download,
   applying: RefreshCw,
-  restarting: RefreshCw,
   succeeded: CircleCheck,
   failed: CircleX,
   rejected: CircleSlash,
-  ignored: CircleSlash,
 }
 
 export function OtaStatusBadge({

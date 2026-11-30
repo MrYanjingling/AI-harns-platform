@@ -289,15 +289,12 @@ export interface GatewayUpdateInstalled {
 }
 
 export type GatewayUpdateTaskState =
-  | 'received'
   | 'downloading'
   | 'ready'
   | 'applying'
-  | 'restarting'
   | 'succeeded'
   | 'failed'
   | 'rejected'
-  | 'ignored'
 
 export interface GatewayUpdateTask {
   taskId: string

@@ -43,11 +43,6 @@ export const COLLECT_STATUS: Record<CollectStatus, StatusMeta> = {
 }
 
 export const UPDATE_STATUS: Record<string, StatusMeta> = {
-  received: {
-    labelKey: 'gateway.update.status.received',
-    descriptionKey: 'gateway.update.status.receivedHint',
-    tone: 'info',
-  },
   downloading: {
     labelKey: 'gateway.update.status.downloading',
     descriptionKey: 'gateway.update.status.downloadingHint',
@@ -63,11 +58,6 @@ export const UPDATE_STATUS: Record<string, StatusMeta> = {
     descriptionKey: 'gateway.update.status.applyingHint',
     tone: 'warning',
   },
-  restarting: {
-    labelKey: 'gateway.update.status.restarting',
-    descriptionKey: 'gateway.update.status.restartingHint',
-    tone: 'warning',
-  },
   succeeded: {
     labelKey: 'gateway.update.status.succeeded',
     descriptionKey: 'gateway.update.status.succeededHint',
@@ -81,11 +71,6 @@ export const UPDATE_STATUS: Record<string, StatusMeta> = {
   rejected: {
     labelKey: 'gateway.update.status.rejected',
     descriptionKey: 'gateway.update.status.rejectedHint',
-    tone: 'neutral',
-  },
-  ignored: {
-    labelKey: 'gateway.update.status.ignored',
-    descriptionKey: 'gateway.update.status.ignoredHint',
     tone: 'neutral',
   },
 }

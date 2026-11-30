@@ -128,9 +128,6 @@ func validateManifest(manifest *Manifest) error {
 	if manifest.Format != 1 {
 		return fmt.Errorf("unsupported manifest format %d", manifest.Format)
 	}
-	if manifest.APIVersion != 1 {
-		return fmt.Errorf("unsupported manifest apiVersion %d", manifest.APIVersion)
-	}
 	if manifest.Product != "harns-gateway" {
 		return fmt.Errorf("unexpected product %q", manifest.Product)
 	}

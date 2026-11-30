@@ -1,12 +1,14 @@
 package updatemgr
 
 import (
-	"os"
+	"context"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"harns-platform/pkg/gateway/sqlite"
 )
 
 func TestIsNewerVersion(t *testing.T) {
@@ -38,19 +40,30 @@ func TestValidateDownloadURL(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestStateRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "data", "updates", "state.json")
-	want := &State{
-		Installed: Installed{ReleaseVersion: "3.1.0", BackendVersion: "3.1.0"},
-		Task:      &Task{TaskID: "task-1", State: StateReady},
-	}
-	require.NoError(t, saveState(path, want))
-	got, err := loadState(path)
+func TestStateStoreRoundTrip(t *testing.T) {
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "gateway.db"))
 	require.NoError(t, err)
-	assert.Equal(t, want.Installed, got.Installed)
+	defer db.Close()
+
+	ctx := context.Background()
+	store := newStateStore(db)
+	require.NoError(t, store.Initialize(ctx))
+
+	want := Installed{ReleaseVersion: "3.1.0", BackendVersion: "3.1.0", BackendSHA256: "abc"}
+	task := &Task{TaskID: "task-1", State: StateReady, RestartRequired: true, Progress: 100}
+	require.NoError(t, store.SaveInstalled(ctx, want))
+	require.NoError(t, store.SaveTask(ctx, task))
+
+	got, err := store.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, want, got.Installed)
 	require.NotNil(t, got.Task)
 	assert.Equal(t, "task-1", got.Task.TaskID)
+	assert.Equal(t, StateReady, got.Task.State)
+	assert.True(t, got.Task.RestartRequired)
 
-	_, err = os.Stat(path)
+	require.NoError(t, store.SaveTask(ctx, nil))
+	cleared, err := store.Load(ctx)
 	require.NoError(t, err)
+	assert.Nil(t, cleared.Task)
 }

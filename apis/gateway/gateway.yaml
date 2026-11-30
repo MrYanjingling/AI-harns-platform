@@ -308,7 +308,7 @@ components:
           type: string
         state:
           type: string
-          enum: [received, downloading, ready, applying, restarting, succeeded, failed, rejected, ignored]
+          enum: [downloading, ready, applying, succeeded, failed, rejected]
         releaseVersion:
           type: string
         backendVersion:

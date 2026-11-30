@@ -6,15 +6,14 @@ import (
 )
 
 const (
-	StateReceived    = "received"
 	StateDownloading = "downloading"
 	StateReady       = "ready"
 	StateApplying    = "applying"
-	StateRestarting  = "restarting"
 	StateSucceeded   = "succeeded"
 	StateFailed      = "failed"
 	StateRejected    = "rejected"
-	StateIgnored     = "ignored"
+	// StateIgnored is only used for transient status replies and is never persisted.
+	StateIgnored = "ignored"
 )
 
 const (
@@ -73,7 +72,6 @@ type State struct {
 
 // TaskMessage is the MQTT payload published by the platform.
 type TaskMessage struct {
-	APIVersion  int    `json:"apiVersion"`
 	Type        string `json:"type"`
 	TaskID      string `json:"taskId"`
 	GatewayID   string `json:"gatewayId"`
@@ -83,7 +81,6 @@ type TaskMessage struct {
 
 // StatusMessage is the MQTT payload published by the gateway.
 type StatusMessage struct {
-	APIVersion      int       `json:"apiVersion"`
 	Type            string    `json:"type"`
 	TaskID          string    `json:"taskId"`
 	GatewayID       string    `json:"gatewayId"`
@@ -101,7 +98,6 @@ type StatusMessage struct {
 // Manifest is the signed gateway release descriptor.
 type Manifest struct {
 	Format         int             `json:"format"`
-	APIVersion     int             `json:"apiVersion"`
 	Product        string          `json:"product"`
 	ReleaseVersion string          `json:"releaseVersion"`
 	OS             string          `json:"os"`

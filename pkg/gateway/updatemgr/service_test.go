@@ -43,7 +43,6 @@ func TestAcceptTaskDownloadsAndVerifiesRelease(t *testing.T) {
 	backendHash := sha256.Sum256(backendBytes)
 	manifest := Manifest{
 		Format:         1,
-		APIVersion:     1,
 		Product:        "harns-gateway",
 		ReleaseVersion: "3.1.1",
 		OS:             runtime.GOOS,
@@ -89,11 +88,10 @@ func TestAcceptTaskDownloadsAndVerifiesRelease(t *testing.T) {
 		BackendVersion:  "3.0.0",
 		FrontendVersion: "3.0.0",
 	}
-	require.NoError(t, saveState(service.statePath, service.state))
+	require.NoError(t, service.saveLocked())
 	service.mu.Unlock()
 
 	service.acceptTask(TaskMessage{
-		APIVersion:  1,
 		Type:        "gateway.ota.task",
 		TaskID:      "task-1",
 		GatewayID:   "gateway-1",

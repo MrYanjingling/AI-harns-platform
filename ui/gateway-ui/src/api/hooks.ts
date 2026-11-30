@@ -931,12 +931,7 @@ export function useSystemUpdate() {
     queryFn: getSystemUpdate,
     refetchInterval: (query) => {
       const state = query.state.data?.task?.state
-      return state === 'received' ||
-        state === 'downloading' ||
-        state === 'applying' ||
-        state === 'restarting'
-        ? 3000
-        : 15000
+      return state === 'downloading' || state === 'applying' ? 3000 : 15000
     },
   })
 }
