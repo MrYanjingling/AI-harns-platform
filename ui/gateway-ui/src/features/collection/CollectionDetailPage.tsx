@@ -19,7 +19,6 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
-  CopyButton,
   Dialog,
   EmptyState,
   EnumBadge,
@@ -256,7 +255,6 @@ export function CollectionDetailPage() {
     <div className="space-y-3">
       <PageHeader
         title={collection.name}
-        description={collection.id}
         backTo="/collections"
         backLabel={t('gateway.detail.back')}
         backState={{ restoreListView: true }}
@@ -325,11 +323,7 @@ export function CollectionDetailPage() {
       />
 
       <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>{t('gateway.detail.section.identity')}</CardTitle>
-            <CardDescription>{t('gateway.detail.identityHint')}</CardDescription>
-          </div>
+        <CardHeader className="justify-end">
           <CollectStatusBadge status={collection.collectStatus} error={collection.lastError} />
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -339,17 +333,8 @@ export function CollectionDetailPage() {
           <InfoItem label={t('gateway.collection.columns.cycle')}>
             <span className="tabular">{formatCycle(collection.collectorCycleMs)}</span>
           </InfoItem>
-          <InfoItem label={t('gateway.detail.field.version')}>
-            <span className="font-mono text-[13.5px] tabular">{collection.version}</span>
-          </InfoItem>
           <InfoItem label={t('gateway.collection.columns.modTime')}>
             {formatDateTime(collection.modTime)}
-          </InfoItem>
-          <InfoItem label={t('gateway.detail.field.id')}>
-            <span className="flex items-center gap-1 font-mono text-[13px]">
-              {collection.id}
-              <CopyButton value={collection.id} />
-            </span>
           </InfoItem>
           <InfoItem label={t('gateway.collection.columns.enable')}>
             <div className="flex items-center gap-2">
@@ -367,20 +352,11 @@ export function CollectionDetailPage() {
           <InfoItem label={t('gateway.detail.field.variableCount')}>
             <Badge tone="neutral">{variableList.length}</Badge>
           </InfoItem>
-          <InfoItem label={t('gateway.detail.field.runtimeHint')}>
-            <span className="text-[13px] leading-5 text-muted">{t('gateway.detail.enable.hint')}</span>
-          </InfoItem>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>{t('gateway.detail.section.protocol')}</CardTitle>
-            <CardDescription>{t('gateway.detail.protocolHint')}</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
+        <CardContent className="pt-4">
           {schema.isLoading ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {Array.from({ length: 4 }).map((_, index) => (
