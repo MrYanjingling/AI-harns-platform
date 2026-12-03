@@ -115,7 +115,7 @@ export function VariablesEditor({
               ) : null}
               <TH className="relative">
                 {t('gateway.variable.name')}
-                <span className="ml-0.5 align-super text-[10px] leading-none text-danger">*</span>
+                <span className="ml-0.5 align-super text-xs leading-none text-danger">*</span>
                 <ColumnResizeHandle column="name" width={widths.name} onResize={resize} />
               </TH>
               <TH className="relative">
@@ -124,7 +124,7 @@ export function VariablesEditor({
               </TH>
               <TH className="relative">
                 {addressLabel || t('gateway.variable.address')}
-                <span className="ml-0.5 align-super text-[10px] leading-none text-danger">*</span>
+                <span className="ml-0.5 align-super text-xs leading-none text-danger">*</span>
                 <ColumnResizeHandle column="address" width={widths.address} onResize={resize} />
               </TH>
               <TH className="relative">

@@ -29,15 +29,15 @@ export function PageHeader({
           <Link
             to={backTo}
             state={backState}
-            className="mb-1 inline-flex items-center gap-1 text-[11px] text-muted transition-colors hover:text-fg"
+            className="mb-1 inline-flex items-center gap-1 text-[13px] text-muted transition-colors hover:text-fg"
           >
-            <ChevronLeft className="size-3" />
+            <ChevronLeft className="size-3.5" />
             {backLabel ?? t('components.pageHeader.back')}
           </Link>
         ) : null}
-        <h1 className="text-base font-semibold tracking-tight text-balance">{title}</h1>
+        <h1 className="text-lg leading-7 font-semibold tracking-tight text-balance">{title}</h1>
         {description ? (
-          <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-muted">{description}</p>
+          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted">{description}</p>
         ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}

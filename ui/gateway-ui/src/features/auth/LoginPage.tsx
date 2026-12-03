@@ -79,7 +79,7 @@ export function LoginPage() {
             <Field
               label={t('gateway.auth.login.username')}
               htmlFor="gateway-login-username"
-              labelClassName="text-[13px] font-medium text-header-muted"
+              labelClassName="text-sm font-medium text-header-muted"
               error={errors.username}
             >
               <Input
@@ -100,7 +100,7 @@ export function LoginPage() {
             <Field
               label={t('gateway.auth.login.password')}
               htmlFor="gateway-login-password"
-              labelClassName="text-[13px] font-medium text-header-muted"
+              labelClassName="text-sm font-medium text-header-muted"
               error={errors.password}
             >
               <div className="relative">
@@ -137,7 +137,7 @@ export function LoginPage() {
               </div>
             </Field>
 
-            <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-header-muted">
+            <label className="flex w-fit cursor-pointer items-center gap-2 text-[13.5px] text-header-muted">
               <input
                 type="checkbox"
                 checked={remember}
@@ -151,7 +151,7 @@ export function LoginPage() {
               type="submit"
               variant="primary"
               loading={loginMutation.isPending}
-              className="mt-2 h-11 w-full rounded-lg text-sm"
+              className="mt-2 h-11 w-full rounded-lg text-[15px] font-semibold"
             >
               {t('gateway.auth.login.submit')}
             </Button>
@@ -159,7 +159,7 @@ export function LoginPage() {
         </div>
 
         <p className="mt-5 text-center">
-          <Copyright className="text-[10px] text-faint" />
+          <Copyright className="text-xs text-faint" />
         </p>
       </div>
     </div>

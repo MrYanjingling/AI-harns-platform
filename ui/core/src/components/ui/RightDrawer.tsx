@@ -129,7 +129,7 @@ export function RightDrawer({
       </div>
 
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
-        <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg">
+        <div className="flex min-w-0 items-center gap-2 text-[15px] leading-[22px] font-semibold tracking-tight text-fg">
           {icon ? <span className="shrink-0">{icon}</span> : null}
           <span className="truncate">{title}</span>
         </div>

@@ -14,17 +14,18 @@
 
 | 用途 | 样式 |
 |---|---|
-| 区块标题 | `text-sm font-semibold` |
+| 弹窗标题 | `text-[length:var(--dialog-title-size,16px)] font-semibold` |
+| 抽屉标题 / 区块卡片标题 | `text-[15px] leading-[22px] font-semibold` |
 | 表单标签 | `text-sm font-medium text-muted` |
 | 表格表头 | `text-sm font-semibold text-fg` |
-| 菜单主列表表格数据 | `text-sm font-normal font-table text-table-fg` |
-| 普通弱文本 | `text-xs text-muted` |
-| 提示/辅助文本 | `text-[11px] text-faint` |
+| 菜单主列表表格数据 | `text-[14.5px] leading-[22px] font-normal font-table text-table-fg` |
+| 普通弱文本 / 弹框与卡片描述 | `text-[13px] leading-5 text-muted`（弹框描述 `13.5px leading-relaxed`） |
+| 提示/辅助文本 | `text-xs text-faint` |
 | 非表格技术字段 | `font-mono` |
-| 状态指示 | 图标 `13px` + `13px/18px font-medium` |
+| 状态指示 | 图标 `13.5px` + `13px/18px font-medium` |
 
-- 菜单主列表表格数据统一为 `14px`、字重 `400`、行高 `45px`；表头统一为 `14px`、字重 `600`（`--fg`），通过字重与明暗对比形成层级梯度；浅色主题 `#303133`，深色主题 `#d2def0`。
-- 表格数据使用 `--font-table`：`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif`。
+- 菜单主列表表格数据统一为 `14.5px`、字重 `400`、行高 `48px`；表头统一为 `14px`、字重 `600`（`--fg`），通过字重与明暗对比形成层级梯度；浅色主题 `#303133`，深色主题 `#d2def0`。
+- 表格数据使用 `--font-table`：`"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif`。
 - `DataTableCell` 内不得再覆盖字号、字重、颜色或 `font-mono`；序号、时间、类型、名称、地址、Topic、ID、数值全部继承统一数据样式。
 - 可点击计数列保持统一数据色，仅保留 `hover:text-primary`。
 - 状态指示、开关、操作按钮不受表格数据字体规则影响。

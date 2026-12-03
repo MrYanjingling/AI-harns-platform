@@ -127,7 +127,7 @@ export function OverviewPage() {
                 {meta.isLoading ? (
                   <Skeleton className="h-6 w-40" />
                 ) : (
-                  <h2 className="truncate text-lg font-semibold tracking-tight">
+                  <h2 className="truncate text-xl leading-7 font-semibold tracking-tight">
                     {meta.data?.name ?? t('gateway.overview.unknownGateway')}
                   </h2>
                 )}
@@ -141,24 +141,28 @@ export function OverviewPage() {
                   {t('gateway.overview.secret.show')}
                 </Button>
               </div>
-              <div className="flex h-5 min-w-0 items-center gap-1.5">
-                <p className="min-w-0 truncate whitespace-nowrap font-mono text-xs text-fg">
+              <div className="mt-0.5 flex h-5 min-w-0 items-center gap-1.5">
+                <p className="min-w-0 truncate whitespace-nowrap font-mono text-[13px] text-fg">
                   {meta.data?.id ?? '—'}
                 </p>
                 {meta.data?.id ? <CopyButton value={meta.data.id} className="size-5" /> : null}
               </div>
             </div>
           </div>
-          <div className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-2 text-[11px]">
+          <div className="grid shrink-0 grid-cols-2 gap-x-8 gap-y-2">
             <div>
-              <CardDescription>{t('gateway.overview.field.currentUptime')}</CardDescription>
-              <p className="font-mono text-xs text-fg">
+              <CardDescription className="mt-0">
+                {t('gateway.overview.field.currentUptime')}
+              </CardDescription>
+              <p className="mt-0.5 font-mono text-[13.5px] font-medium text-fg tabular">
                 {formatUptime(meta.data?.currentUptime, locale)}
               </p>
             </div>
             <div>
-              <CardDescription>{t('gateway.overview.field.totalUptime')}</CardDescription>
-              <p className="font-mono text-xs text-fg">
+              <CardDescription className="mt-0">
+                {t('gateway.overview.field.totalUptime')}
+              </CardDescription>
+              <p className="mt-0.5 font-mono text-[13.5px] font-medium text-fg tabular">
                 {formatUptime(meta.data?.totalUptime, locale)}
               </p>
             </div>
@@ -174,7 +178,7 @@ export function OverviewPage() {
         <Link to="/collections" className="block">
           <StatCard
             label={t('gateway.overview.stat.collections')}
-            value={<span className="text-lg">{`${stats.total}/${stats.normal}`}</span>}
+            value={<span className="text-2xl font-semibold">{`${stats.total}/${stats.normal}`}</span>}
             icon={<Activity />}
             variant="summary"
             tone="primary"
@@ -184,7 +188,7 @@ export function OverviewPage() {
         </Link>
         <StatCard
           label={t('gateway.overview.stat.pushGroups')}
-          value={<span className="text-lg">{`${stats.groups}/${stats.normalGroups}`}</span>}
+          value={<span className="text-2xl font-semibold">{`${stats.groups}/${stats.normalGroups}`}</span>}
           icon={<Waypoints />}
           variant="summary"
           tone="success"
@@ -194,7 +198,7 @@ export function OverviewPage() {
         <StatCard
           label={t('gateway.overview.stat.connectors')}
           value={
-            <span className="text-lg">
+            <span className="text-2xl font-semibold">
               {maxVariable ?? '—'}/
               <span className={cn(lowVariableQuota && 'text-warning')}>{stats.currentVariables}</span>
             </span>
@@ -208,7 +212,7 @@ export function OverviewPage() {
         <StatCard
           label={t('gateway.overview.stat.groups')}
           value={
-            <span className={cn('text-lg', expired && 'text-danger')}>
+            <span className={cn('text-xl font-semibold', expired && 'text-danger')}>
               {deadline ? formatDateTime(deadline) : '—'}
             </span>
           }
@@ -274,11 +278,13 @@ export function OverviewPage() {
                   size={84}
                   tone={toneForPercent(percentValue(memData.UsedPercent))}
                 />
-                <div className="min-w-0 space-y-1 text-xs">
-                  <CardDescription>{t('gateway.overview.resource.used')}</CardDescription>
-                  <p className="font-medium text-fg tabular">{memData.Used}</p>
+                <div className="min-w-0 space-y-1 text-sm">
+                  <CardDescription className="mt-0">
+                    {t('gateway.overview.resource.used')}
+                  </CardDescription>
+                  <p className="font-semibold text-fg tabular">{memData.Used}</p>
                   <CardDescription>{t('gateway.overview.resource.total')}</CardDescription>
-                  <p className="font-medium text-fg tabular">{memData.Total}</p>
+                  <p className="font-semibold text-fg tabular">{memData.Total}</p>
                 </div>
               </>
             )}
@@ -306,9 +312,11 @@ export function OverviewPage() {
                   const value = percentValue(info.UsedPercent)
                   return (
                     <div key={mount} title={mount}>
-                      <div className="mb-1 flex items-baseline justify-between gap-2 text-[11px]">
-                        <span className="truncate text-muted">{mount}</span>
-                        <span className="shrink-0 text-muted tabular">{info.UsedPercent}</span>
+                      <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px]">
+                        <span className="truncate font-medium text-fg/85">{mount}</span>
+                        <span className="shrink-0 font-medium text-muted tabular">
+                          {info.UsedPercent}
+                        </span>
                       </div>
                       <ProgressBar
                         value={value}
@@ -350,13 +358,13 @@ export function OverviewPage() {
                   <Link
                     key={group.id}
                     to={`/push/groups?connectorId=${encodeURIComponent(group.connectorId)}&groupId=${encodeURIComponent(group.id)}`}
-                    className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-2 transition-colors hover:border-border-strong hover:bg-surface-2"
+                    className="flex items-center justify-between gap-2 rounded border border-border px-3 py-2.5 transition-colors hover:border-border-strong hover:bg-surface-2"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="min-w-0 truncate text-sm leading-5 font-normal font-table text-table-fg">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span className="min-w-0 truncate text-[14.5px] leading-[22px] font-medium font-table text-fg">
                         {group.name}
                       </span>
-                      <span className="min-w-0 truncate text-sm leading-5 font-normal font-table text-table-fg">
+                      <span className="min-w-0 truncate text-[13px] leading-5 font-normal font-table text-muted">
                         {connectorTypeMap.get(group.connectorId)?.toUpperCase() ?? '—'} ·{' '}
                         {formatRelative(group.updatedTime)}
                       </span>
@@ -395,13 +403,13 @@ export function OverviewPage() {
                   <Link
                     key={collection.id}
                     to={`/collections/${collection.id}`}
-                    className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-2 transition-colors hover:border-border-strong hover:bg-surface-2"
+                    className="flex items-center justify-between gap-2 rounded border border-border px-3 py-2.5 transition-colors hover:border-border-strong hover:bg-surface-2"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="min-w-0 truncate text-sm leading-5 font-normal font-table text-table-fg">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span className="min-w-0 truncate text-[14.5px] leading-[22px] font-medium font-table text-fg">
                         {collection.name}
                       </span>
-                      <span className="min-w-0 truncate text-sm leading-5 font-normal font-table text-table-fg">
+                      <span className="min-w-0 truncate text-[13px] leading-5 font-normal font-table text-muted">
                         {driverModelLabel(collection.driverModel) || collection.driverModel} ·{' '}
                         {formatRelative(collection.modTime)}
                       </span>
@@ -429,7 +437,7 @@ export function OverviewPage() {
         <div className="flex flex-nowrap items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2">
           <code
             title={meta.data?.secret}
-            className="block min-w-0 flex-1 truncate whitespace-nowrap font-mono text-xs text-fg"
+            className="block min-w-0 flex-1 truncate whitespace-nowrap font-mono text-[13px] text-fg"
           >
             {meta.data?.secret || t('common.state.unset')}
           </code>

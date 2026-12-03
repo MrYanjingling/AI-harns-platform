@@ -4,8 +4,8 @@ import { driverModelLabel, driverTypeLabel } from '@/lib/constants'
 export function ProtocolLabel({ type, model }: { type: string; model: string }) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-[13px] text-fg">{driverTypeLabel(type) || '—'}</p>
-      <p className="truncate text-[11px] text-faint" title={model}>
+      <p className="truncate text-sm font-medium text-fg">{driverTypeLabel(type) || '—'}</p>
+      <p className="truncate text-xs text-muted" title={model}>
         {driverModelLabel(model) || '—'}
       </p>
     </div>

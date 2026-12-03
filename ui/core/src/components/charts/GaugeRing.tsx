@@ -64,10 +64,10 @@ export function GaugeRing({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-lg font-semibold tabular">{Math.round(clamped)}%</span>
-          {caption ? <span className="text-[10px] text-faint">{caption}</span> : null}
+          {caption ? <span className="text-xs text-faint">{caption}</span> : null}
         </div>
       </div>
-      {label ? <span className="text-[11px] font-medium text-muted">{label}</span> : null}
+      {label ? <span className="text-[13px] font-medium text-muted">{label}</span> : null}
     </div>
   )
 }

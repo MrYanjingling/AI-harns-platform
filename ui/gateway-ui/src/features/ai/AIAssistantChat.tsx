@@ -528,7 +528,7 @@ export function AIAssistantChat({
                         type="button"
                         disabled={sending || Boolean(pending)}
                         onClick={() => void sendText(label)}
-                        className="rounded-lg border border-primary bg-primary px-3 py-1.5 text-left text-[13px] leading-relaxed text-primary-fg transition-colors hover:bg-primary-hover active:translate-y-px disabled:pointer-events-none disabled:opacity-50"
+                        className="rounded-lg border border-primary bg-primary px-3.5 py-2 text-left text-[13.5px] leading-relaxed text-primary-fg transition-colors hover:bg-primary-hover active:translate-y-px disabled:pointer-events-none disabled:opacity-50"
                       >
                         {label}
                       </button>
@@ -603,16 +603,16 @@ export function AIAssistantChat({
                     {t('gateway.ai.assistant.approvalDescription')}
                   </p>
                 </div>
-                <span className="shrink-0 rounded border border-warning/40 px-1.5 py-0.5 text-[11px] font-medium text-warning">
+                <span className="shrink-0 rounded border border-warning/40 px-1.5 py-0.5 text-xs font-medium text-warning">
                   AI
                 </span>
               </div>
               <div className="mt-3 space-y-2">
                 {pending.tools.map((item) => (
-                  <div key={item.id} className="rounded border border-border bg-surface-2 p-2">
+                  <div key={item.id} className="rounded border border-border bg-surface-2 p-2.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[13px] text-fg">{item.name}</span>
-                      <span className="rounded bg-warning/10 px-1.5 py-0.5 text-[11px] text-warning">
+                      <span className="font-mono text-[13px] font-medium text-fg">{item.name}</span>
+                      <span className="rounded bg-warning/10 px-1.5 py-0.5 text-xs text-warning">
                         {t(
                           item.risk === 'write'
                             ? 'gateway.ai.assistant.approvalRiskWrite'
@@ -620,7 +620,7 @@ export function AIAssistantChat({
                         )}
                       </span>
                     </div>
-                    <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-surface p-2 font-mono text-[11px] text-muted">
+                    <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-surface p-2.5 font-mono text-[12.5px] leading-5 text-muted">
                       {JSON.stringify(item.arguments, null, 2)}
                     </pre>
                   </div>
@@ -663,7 +663,7 @@ export function AIAssistantChat({
                 aria-label={t('gateway.ai.assistant.mentionTitle')}
                 className="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-2xl"
               >
-                <div className="px-2 py-1.5 text-[11px] font-medium text-faint">
+                <div className="px-2 py-1.5 text-xs font-medium text-faint">
                   {t('gateway.ai.assistant.mentionTitle')}
                 </div>
                 {collections.isLoading ? (
@@ -693,7 +693,7 @@ export function AIAssistantChat({
                     >
                       <AtSign className="size-3.5 shrink-0 text-faint" />
                       <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
-                      <span className="max-w-40 shrink-0 truncate text-[11px] text-faint">
+                      <span className="max-w-40 shrink-0 truncate text-xs text-faint">
                         {item.driverType} · {item.driverModel}
                       </span>
                     </button>
@@ -757,7 +757,7 @@ export function AIAssistantChat({
                   >
                     <Paperclip className="size-3" />
                     <span className="max-w-48 truncate">{item.name}</span>
-                    <span className="shrink-0 text-[11px] text-faint">
+                    <span className="shrink-0 text-xs text-faint tabular">
                       {formatBytes(item.textSize)}
                     </span>
                     <button

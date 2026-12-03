@@ -20,11 +20,16 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 }
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn('text-[13px] font-semibold tracking-tight', className)} {...props} />
+  return (
+    <h3
+      className={cn('text-[15px] leading-[22px] font-semibold tracking-tight text-fg', className)}
+      {...props}
+    />
+  )
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('mt-0.5 text-[11px] text-muted', className)} {...props} />
+  return <p className={cn('mt-1 text-[13px] leading-5 text-muted', className)} {...props} />
 }
 
 export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

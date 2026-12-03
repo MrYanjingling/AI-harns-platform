@@ -116,7 +116,7 @@ export function UserFormDialog({ open, user, onClose }: UserFormDialogProps) {
                 />
                 <span
                   role="tooltip"
-                  className="pointer-events-none invisible absolute top-full left-0 z-20 mt-1 w-56 rounded border border-border bg-surface px-2 py-1.5 text-xs leading-relaxed text-fg shadow-lg group-hover:visible group-focus-within:visible"
+                  className="pointer-events-none invisible absolute top-full left-0 z-20 mt-1 w-60 rounded border border-border bg-surface px-2.5 py-1.5 text-[12.5px] leading-relaxed text-fg shadow-lg group-hover:visible group-focus-within:visible"
                 >
                   {t('gateway.users.form.passwordHint')}
                 </span>

@@ -8,7 +8,7 @@ export function VariableErrors({ errors }: { errors: Record<string, string> }) {
   if (entries.length === 0) return null
 
   return (
-    <div className="space-y-1 rounded border border-danger/20 bg-danger/5 px-3 py-2 text-[11px] leading-relaxed text-danger">
+    <div className="space-y-1 rounded border border-danger/20 bg-danger/5 px-3.5 py-2.5 text-[13px] leading-relaxed text-danger">
       {entries.map(([key, message]) => {
         const match = /^variables\.(\d+)/.exec(key)
         return (

@@ -148,7 +148,7 @@ export function DriverSchemaDialog({
                 <Textarea
                   value={schemaText}
                   spellCheck={false}
-                  className="min-h-[420px] font-mono text-xs select-text"
+                  className="min-h-[420px] font-mono text-[13px] leading-6 select-text"
                   aria-invalid={Boolean(error)}
                   onChange={(event) => {
                     setSchemaText(event.target.value)
@@ -156,7 +156,7 @@ export function DriverSchemaDialog({
                   }}
                 />
               ) : (
-                <pre className="max-h-[60dvh] cursor-text select-text overflow-auto rounded border border-border bg-surface p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-fg">
+                <pre className="max-h-[60dvh] cursor-text select-text overflow-auto rounded border border-border bg-surface p-3.5 font-mono text-[13px] leading-6 whitespace-pre-wrap break-all text-fg">
                   {JSON.stringify(schema, null, 2)}
                 </pre>
               )}
@@ -165,7 +165,7 @@ export function DriverSchemaDialog({
           ) : (
         <div className="space-y-4">
           <section>
-            <h3 className="mb-1.5 text-sm font-medium text-muted">
+            <h3 className="mb-2 text-sm font-semibold text-fg">
               {t('gateway.drivers.schema.fields')}
             </h3>
             {sortedFields(schema).length === 0 ? (
@@ -210,7 +210,7 @@ export function DriverSchemaDialog({
           </section>
 
           <section>
-            <h3 className="mb-1.5 text-sm font-medium text-muted">
+            <h3 className="mb-2 text-sm font-semibold text-fg">
               {t('gateway.drivers.schema.variableTypes')}
             </h3>
             {(schema.variableDataTypes ?? []).length === 0 ? (
@@ -231,25 +231,25 @@ export function DriverSchemaDialog({
 
           {schema.variableAddress ? (
             <section>
-              <h3 className="mb-1.5 text-sm font-medium text-muted">
+              <h3 className="mb-2 text-sm font-semibold text-fg">
                 {t('gateway.drivers.schema.variableAddress')}
               </h3>
-              <div className="rounded border border-border bg-surface-2 px-3 py-2 text-sm">
-                <p className="font-mono text-fg">
+              <div className="rounded border border-border bg-surface-2 px-3.5 py-2.5 text-sm">
+                <p className="font-mono font-medium text-fg">
                   {localized(
                     schema.variableAddress.labelZh,
                     schema.variableAddress.labelEn,
                     locale,
                   )}
                 </p>
-                <p className="mt-1 font-mono text-xs text-faint">
+                <p className="mt-1 font-mono text-[13px] text-faint">
                   {localized(
                     schema.variableAddress.placeholderZh,
                     schema.variableAddress.placeholderEn,
                     locale,
                   ) || '—'}
                 </p>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">
                   {localized(
                     schema.variableAddress.descriptionZh,
                     schema.variableAddress.descriptionEn,

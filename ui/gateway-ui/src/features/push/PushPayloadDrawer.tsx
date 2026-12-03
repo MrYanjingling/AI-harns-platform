@@ -52,8 +52,8 @@ function EventSection({
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded border border-border bg-surface">
       <div className="flex shrink-0 items-center gap-2 border-b border-border bg-surface-2 px-3 py-2">
-        <span className="text-sm font-medium text-fg">{title}</span>
-        <Badge tone="neutral" className="border-[1.5px] px-2 py-1">
+        <span className="text-sm font-semibold text-fg">{title}</span>
+        <Badge tone="neutral" className="border-[1.5px] px-2 py-0.5 tabular">
           {events.length}
         </Badge>
       </div>
@@ -70,23 +70,23 @@ function EventSection({
             {events.map((event, index) => (
               <div key={`${event.time}-${index}`} className="rounded border border-border">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2 px-3 py-2">
-                  <span className="font-mono text-[11px] text-muted">
+                  <span className="font-mono text-[12.5px] leading-5 text-muted tabular">
                     {formatDateTime(event.time)}
                   </span>
-                  <span className="min-w-0 truncate font-mono text-[11px] text-faint">
+                  <span className="min-w-0 truncate font-mono text-[12.5px] leading-5 text-fg/85">
                     {event.topic}
                   </span>
                   {event.durationMs !== undefined ? (
-                    <span className="text-[11px] text-faint">{event.durationMs}ms</span>
+                    <span className="text-xs leading-5 text-faint tabular">{event.durationMs}ms</span>
                   ) : null}
                   {event.error ? (
-                    <span className="min-w-0 flex-1 truncate text-xs text-danger">
+                    <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-danger">
                       {event.error}
                     </span>
                   ) : null}
                   <CopyButton value={payloadText(event.payload)} className="ml-auto" />
                 </div>
-                <pre className="overflow-auto px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all text-fg">
+                <pre className="overflow-auto px-3.5 py-2.5 font-mono text-[13px] leading-[21px] whitespace-pre-wrap break-all text-fg">
                   {payloadText(event.payload)}
                 </pre>
               </div>

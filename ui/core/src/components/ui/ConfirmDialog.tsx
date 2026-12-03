@@ -68,7 +68,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      {description ? <p className="text-[13px] leading-relaxed text-muted">{description}</p> : null}
+      {description ? <p className="text-[13.5px] leading-relaxed text-muted">{description}</p> : null}
     </Dialog>
   )
 }

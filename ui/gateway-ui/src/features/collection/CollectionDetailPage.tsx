@@ -83,8 +83,8 @@ type RuntimeAction = 'start' | 'stop' | 'restart'
 function InfoItem({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-[11px] text-faint">{label}</p>
-      <div className="mt-0.5 text-[13px] text-fg">{children}</div>
+      <p className="text-[13px] leading-5 text-muted">{label}</p>
+      <div className="mt-1 text-sm leading-5 text-fg">{children}</div>
     </div>
   )
 }
@@ -340,13 +340,13 @@ export function CollectionDetailPage() {
             <span className="tabular">{formatCycle(collection.collectorCycleMs)}</span>
           </InfoItem>
           <InfoItem label={t('gateway.detail.field.version')}>
-            <span className="font-mono text-xs">{collection.version}</span>
+            <span className="font-mono text-[13.5px] tabular">{collection.version}</span>
           </InfoItem>
           <InfoItem label={t('gateway.collection.columns.modTime')}>
             {formatDateTime(collection.modTime)}
           </InfoItem>
           <InfoItem label={t('gateway.detail.field.id')}>
-            <span className="flex items-center gap-1 font-mono text-[11px]">
+            <span className="flex items-center gap-1 font-mono text-[13px]">
               {collection.id}
               <CopyButton value={collection.id} />
             </span>
@@ -359,7 +359,7 @@ export function CollectionDetailPage() {
                 label={t('gateway.collection.columns.enable')}
                 onChange={(enable) => void toggleEnable(enable)}
               />
-              <span className="text-[11px] text-muted">
+              <span className="text-[13px] text-muted">
                 {collection.enable ? t('gateway.detail.enable.on') : t('gateway.detail.enable.off')}
               </span>
             </div>
@@ -368,7 +368,7 @@ export function CollectionDetailPage() {
             <Badge tone="neutral">{variableList.length}</Badge>
           </InfoItem>
           <InfoItem label={t('gateway.detail.field.runtimeHint')}>
-            <span className="text-[11px] text-muted">{t('gateway.detail.enable.hint')}</span>
+            <span className="text-[13px] leading-5 text-muted">{t('gateway.detail.enable.hint')}</span>
           </InfoItem>
         </CardContent>
       </Card>
@@ -393,7 +393,7 @@ export function CollectionDetailPage() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {Object.entries(collection.protocolConfig ?? {}).map(([key, value]) => (
                 <InfoItem key={key} label={key}>
-                  <span className="font-mono text-xs">{formatValue(value)}</span>
+                  <span className="font-mono text-[13.5px]">{formatValue(value)}</span>
                 </InfoItem>
               ))}
             </div>
@@ -441,8 +441,8 @@ export function CollectionDetailPage() {
               <TBody>
                 {variableList.map((variable) => (
                   <TR key={variable.name}>
-                    <TD className="font-medium">{variable.name}</TD>
-                    <TD className="font-mono text-[11px] text-muted">
+                    <TD className="font-medium text-fg">{variable.name}</TD>
+                    <TD>
                       {variable.dataType}
                       {variable.isCalculated ? (
                         <Badge tone="info" className="ml-1.5">
@@ -450,15 +450,15 @@ export function CollectionDetailPage() {
                         </Badge>
                       ) : null}
                     </TD>
-                    <TD className="font-mono text-[11px] text-muted">{variable.address || '—'}</TD>
-                    <TD className="tabular text-xs">{variable.bits ?? '—'}</TD>
-                    <TD className="tabular text-xs">{variable.rate ?? '—'}</TD>
+                    <TD>{variable.address || '—'}</TD>
+                    <TD className="tabular">{variable.bits ?? '—'}</TD>
+                    <TD className="tabular">{variable.rate ?? '—'}</TD>
                     <TD>
                       <EnumBadge tone={variable.accessMode === 'r' ? 'neutral' : 'primary'}>
                         {variable.accessMode}
                       </EnumBadge>
                     </TD>
-                    <TD className="max-w-40 truncate font-mono text-[11px] text-fg">
+                    <TD className="max-w-40 truncate text-fg">
                       {formatVariableValue(variable)}
                     </TD>
                     <TD className="text-right">
@@ -629,14 +629,14 @@ function ProtocolReadonly({
         const sensitive = /password|secret/i.test(field.name) && value
         return (
           <InfoItem key={field.name} label={label}>
-            <span className="break-all font-mono text-xs">
+            <span className="break-all font-mono text-[13.5px]">
               {sensitive ? '••••••' : formatValue(value)}
             </span>
           </InfoItem>
         )
       })}
       {sortedFields(schema).length === 0 ? (
-        <p className="text-xs text-faint">{t('gateway.detail.protocolEmpty')}</p>
+        <p className="text-[13px] text-faint">{t('gateway.detail.protocolEmpty')}</p>
       ) : null}
     </div>
   )

@@ -93,7 +93,7 @@ export function LogsPage() {
           if (!box) return
           stickToBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24
         }}
-        className="min-h-0 w-full flex-1 overflow-auto rounded border-[1.5px] border-border-strong/75 bg-surface p-3 font-mono text-xs leading-5 shadow-[0_1px_3px_rgba(28,47,76,0.06)]"
+        className="min-h-0 w-full flex-1 overflow-auto rounded border-[1.5px] border-border-strong/75 bg-surface p-3.5 font-mono text-[13px] leading-6 shadow-[0_1px_3px_rgba(28,47,76,0.06)]"
       >
         {error ? <p className="text-danger">{t('gateway.logs.streamError')}</p> : null}
         {filtered.length === 0 && !error ? (

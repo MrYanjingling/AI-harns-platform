@@ -383,11 +383,11 @@ export function CollectionCreateDialog({ open, onClose }: CollectionCreateDialog
                   <span className="group relative inline-flex">
                     <CircleHelp
                       aria-hidden="true"
-                      className="size-3 cursor-help self-start text-faint transition-colors group-hover:text-fg"
+                      className="size-3.5 cursor-help self-start text-faint transition-colors group-hover:text-fg"
                     />
                     <span
                       role="tooltip"
-                      className="pointer-events-none absolute top-full right-0 z-20 mt-1.5 hidden w-max max-w-56 rounded border border-border bg-surface px-2 py-1.5 text-[11px] leading-relaxed text-fg shadow-lg group-hover:block"
+                      className="pointer-events-none absolute top-full right-0 z-20 mt-1.5 hidden w-max max-w-60 rounded border border-border bg-surface px-2.5 py-1.5 text-[12.5px] leading-relaxed text-fg shadow-lg group-hover:block"
                     >
                       {t('gateway.form.field.cycleHint')}
                     </span>

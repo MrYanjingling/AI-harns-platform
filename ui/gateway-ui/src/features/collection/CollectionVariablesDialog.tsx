@@ -507,8 +507,8 @@ export function CollectionVariablesDialog({ collection, onClose }: CollectionVar
                   onClick={() => { setTab('collection'); setPage(1) }}
                   className={
                     tab === 'collection'
-                      ? 'rounded bg-surface px-2.5 py-1 text-xs font-medium text-fg shadow-sm'
-                      : 'rounded px-2.5 py-1 text-xs text-muted hover:text-fg'
+                      ? 'rounded bg-surface px-3 py-1 text-[13px] leading-5 font-medium text-fg shadow-sm'
+                      : 'rounded px-3 py-1 text-[13px] leading-5 text-muted hover:text-fg'
                   }
                 >
                   {t('gateway.form.tab.collectionVariables')} ({normalRows.length})
@@ -518,8 +518,8 @@ export function CollectionVariablesDialog({ collection, onClose }: CollectionVar
                   onClick={() => { setTab('calculated'); setPage(1) }}
                   className={
                     tab === 'calculated'
-                      ? 'rounded bg-surface px-2.5 py-1 text-xs font-medium text-fg shadow-sm'
-                      : 'rounded px-2.5 py-1 text-xs text-muted hover:text-fg'
+                      ? 'rounded bg-surface px-3 py-1 text-[13px] leading-5 font-medium text-fg shadow-sm'
+                      : 'rounded px-3 py-1 text-[13px] leading-5 text-muted hover:text-fg'
                   }
                 >
                   {t('gateway.form.tab.calculatedVariables')} ({calculatedRows.length})

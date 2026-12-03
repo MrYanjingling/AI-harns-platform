@@ -15,7 +15,10 @@ const controlBase =
 
 export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElement>) {
   return (
-    <label className={cn('block text-xs font-medium text-muted', className)} {...props} />
+    <label
+      className={cn('block text-[13px] leading-5 font-medium text-muted', className)}
+      {...props}
+    />
   )
 }
 
@@ -83,7 +86,7 @@ export function Field({
             <Label htmlFor={htmlFor} className={labelClassName}>
               {label}
               {required ? (
-                <span className="ml-0.5 align-super text-[10px] leading-none text-danger">
+                <span className="ml-0.5 align-super text-xs leading-none text-danger">
                   *
                 </span>
               ) : null}
@@ -95,9 +98,11 @@ export function Field({
         )}
         <div className="min-w-0">{children}</div>
         {error ? (
-          <p className="col-start-2 text-xs text-danger">{error}</p>
+          <p className="col-start-2 text-[13px] leading-[18px] text-danger">{error}</p>
         ) : hint ? (
-          <p className={cn('col-start-2 text-xs text-faint', hintClassName)}>{hint}</p>
+          <p className={cn('col-start-2 text-[13px] leading-[18px] text-faint', hintClassName)}>
+            {hint}
+          </p>
         ) : null}
       </div>
     )
@@ -110,7 +115,7 @@ export function Field({
           <Label htmlFor={htmlFor} className={labelClassName}>
             {label}
             {required ? (
-              <span className="ml-0.5 align-super text-[10px] leading-none text-danger">*</span>
+              <span className="ml-0.5 align-super text-xs leading-none text-danger">*</span>
             ) : null}
           </Label>
           {labelAccessory}
@@ -118,9 +123,9 @@ export function Field({
       ) : null}
       {children}
       {error ? (
-        <p className="text-xs text-danger">{error}</p>
+        <p className="text-[13px] leading-[18px] text-danger">{error}</p>
       ) : hint ? (
-        <p className={cn('text-xs text-faint', hintClassName)}>{hint}</p>
+        <p className={cn('text-[13px] leading-[18px] text-faint', hintClassName)}>{hint}</p>
       ) : null}
     </div>
   )

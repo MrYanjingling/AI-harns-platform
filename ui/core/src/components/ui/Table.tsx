@@ -38,7 +38,7 @@ export function TH({ className, ...props }: ThHTMLAttributes<HTMLTableCellElemen
   return (
     <th
       className={cn(
-        "relative border-0 border-b border-border-strong px-[var(--table-cell-padding-x)] py-4 text-[length:var(--table-head-font-size)] font-semibold whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden",
+        "relative border-0 border-b border-border-strong px-[var(--table-cell-padding-x)] py-3.5 text-[length:var(--table-head-font-size)] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden",
         className,
       )}
       {...props}
@@ -50,7 +50,7 @@ export function TD({ className, ...props }: TdHTMLAttributes<HTMLTableCellElemen
   return (
     <td
       className={cn(
-        'h-[var(--table-row-height)] border-0 border-b border-border px-[var(--table-cell-padding-x)] py-2 align-middle text-[length:var(--table-data-font-size)] leading-5 font-normal font-table text-table-fg',
+        'h-[var(--table-row-height)] border-0 border-b border-border px-[var(--table-cell-padding-x)] py-2.5 align-middle text-[length:var(--table-data-font-size)] leading-[22px] font-normal font-table text-table-fg',
         className,
       )}
       {...props}

@@ -396,7 +396,7 @@ export function ConnectorsPage() {
                   name: pending.connector.name,
                 })}
               </p>
-              <label className="flex items-center gap-2 text-xs text-muted">
+              <label className="flex items-center gap-2 text-[13px] text-muted">
                 <input
                   type="checkbox"
                   checked={cascade}

@@ -150,7 +150,10 @@ export function Dialog({
         <div className={cn('flex items-start justify-between gap-3 px-4 pt-4', headerClassName)}>
           <div className="min-w-0">
             {title ? (
-              <h2 id={titleID} className="text-sm font-semibold tracking-tight">
+              <h2
+                id={titleID}
+                className="text-[length:var(--dialog-title-size,16px)] leading-6 font-semibold tracking-tight text-fg"
+              >
                 {title}
               </h2>
             ) : null}

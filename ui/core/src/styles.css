@@ -25,11 +25,13 @@
   --color-header-fg: var(--header-fg);
   --color-header-muted: var(--header-muted);
   --color-header-hover: var(--header-hover);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --font-table: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB",
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
+    Consolas, "Liberation Mono", monospace;
+  --font-table: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Noto Sans SC", sans-serif;
 }
 
@@ -69,38 +71,39 @@
   --motion-fast: 150ms;
   --motion-menu: 240ms;
   --table-head-font-size: 14px;
-  --table-data-font-size: 14px;
+  --table-data-font-size: 14.5px;
   --enum-badge-font-size: 13px;
   --enum-badge-line-height: 18px;
   --enum-badge-padding-x: 8px;
   --enum-badge-padding-y: 2px;
   --status-badge-font-size: 13px;
   --status-badge-line-height: 18px;
-  --status-badge-padding-x: 4px;
+  --status-badge-padding-x: 6px;
   --status-badge-padding-y: 2px;
   --status-badge-gap: 4px;
-  --status-badge-icon-size: 13px;
+  --status-badge-icon-size: 13.5px;
   --status-badge-radius: 4px;
   --auto-refresh-height: 36px;
-  --tooltip-font-size: 11px;
-  --tooltip-line-height: 16px;
+  --tooltip-font-size: 12px;
+  --tooltip-line-height: 18px;
   --tooltip-padding-x: 8px;
   --tooltip-padding-y: 4px;
   --tooltip-arrow-size: 8px;
   --tooltip-radius: 4px;
   --tooltip-z-index: 400;
-  --table-row-height: 45px;
+  --table-row-height: 48px;
   --table-cell-padding-x: 16px;
   --table-action-size: 28px;
   --table-actions-gap: 8px;
   --dialog-form-width: 970px;
   --dialog-wide-width: 1180px;
   --dialog-body-max-height: calc(100dvh - 190px);
-  --dialog-description-size: 13px;
+  --dialog-title-size: 16px;
+  --dialog-description-size: 13.5px;
   --dialog-radius: 8px;
   --dialog-error-font-size: 13px;
-  --dialog-error-line-height: 18px;
-  --dialog-error-height: 18px;
+  --dialog-error-line-height: 19px;
+  --dialog-error-height: 19px;
   --dialog-error-gap: 4px;
   --dialog-control-width: 280px;
   --dialog-control-height: 281px;
@@ -159,8 +162,12 @@ body {
   background-color: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: 0.005em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   font-feature-settings: "tnum" 1;
 }
 
@@ -392,7 +399,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 
 .app-content-footer {
   height: var(--layout-footer-height);
-  font-size: 10px;
+  font-size: 11.5px;
   color: var(--faint);
 }
 
@@ -528,10 +535,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 }
 
 .app-dialog-description {
-  margin-top: 4px;
+  margin-top: 5px;
   color: var(--muted);
   font-size: var(--dialog-description-size);
-  line-height: 1.625;
+  line-height: 1.6;
 }
 
 .app-dialog-error {

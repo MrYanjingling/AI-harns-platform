@@ -96,7 +96,7 @@ export function CalculatedVariablesEditor({
               ) : null}
               <TH className="relative">
                 {t('gateway.variable.name')}
-                <span className="ml-0.5 align-super text-[10px] leading-none text-danger">*</span>
+                <span className="ml-0.5 align-super text-xs leading-none text-danger">*</span>
                 <ColumnResizeHandle column="name" width={widths.name} onResize={resize} />
               </TH>
               <TH className="relative">
@@ -105,7 +105,7 @@ export function CalculatedVariablesEditor({
               </TH>
               <TH className="relative">
                 {t('gateway.variable.expression')}
-                <span className="ml-0.5 align-super text-[10px] leading-none text-danger">*</span>
+                <span className="ml-0.5 align-super text-xs leading-none text-danger">*</span>
                 <ColumnResizeHandle
                   column="expression"
                   width={widths.expression}

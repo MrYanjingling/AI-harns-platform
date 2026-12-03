@@ -34,10 +34,12 @@ function DescriptionRow({
 }) {
   return (
     <>
-      <dt className="pt-2.5 pb-0 text-xs whitespace-nowrap text-muted sm:py-2.5 sm:text-sm">{label}</dt>
+      <dt className="pt-2.5 pb-0 text-[13px] whitespace-nowrap text-muted sm:py-3 sm:text-sm">
+        {label}
+      </dt>
       <dd
         className={cn(
-          'min-w-0 pt-0 pb-2.5 text-xs break-words text-fg sm:py-2.5 sm:text-sm',
+          'min-w-0 pt-0 pb-2.5 text-[13px] break-words text-fg sm:py-3 sm:text-[14.5px]',
           nowrap && 'break-all whitespace-normal sm:break-normal sm:whitespace-nowrap',
         )}
       >
@@ -97,7 +99,7 @@ export function AboutPage() {
       <div className="grid gap-4 xl:grid-cols-2">
         <Card className={cn(aboutCardClass, 'flex h-full flex-col')}>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-1.5 text-sm font-medium text-muted">
+            <CardTitle className="flex items-center gap-1.5">
               <Server className="size-4 text-faint" />
               {t('gateway.about.basic.title')}
             </CardTitle>
@@ -156,7 +158,7 @@ export function AboutPage() {
 
         <Card className={cn(aboutCardClass, 'flex h-full flex-col')}>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-1.5 text-sm font-medium text-muted">
+            <CardTitle className="flex items-center gap-1.5">
               <ShieldCheck className="size-4 text-faint" />
               {t('gateway.about.license.title')}
             </CardTitle>
@@ -266,7 +268,7 @@ export function AboutPage() {
           value={licenseData}
           onChange={(event) => setLicenseData(event.target.value)}
           spellCheck={false}
-          className="h-[90px] w-full resize-none border-faint font-mono text-xs hover:border-muted"
+          className="h-[96px] w-full resize-none border-faint font-mono text-[13px] leading-relaxed hover:border-muted"
         />
       </Dialog>
     </div>

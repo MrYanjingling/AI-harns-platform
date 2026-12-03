@@ -67,35 +67,37 @@ function FrameBubble({ kind, event }: { kind: 'request' | 'response'; event: Fra
   return (
     <div
       className={cn(
-        'w-fit max-w-[88%] rounded border px-3 py-2 text-sm leading-5',
+        'w-fit max-w-[88%] rounded border px-3.5 py-2.5 text-sm leading-6',
         kind === 'request'
           ? 'mr-auto border-primary/20 bg-primary/5'
           : 'ml-auto border-border bg-surface-2',
         failed && 'border-danger/30 bg-danger/5',
       )}
     >
-      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-sm leading-5">
+      <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[13px] leading-5">
         <span className="font-semibold text-fg">
           {t(kind === 'request' ? 'gateway.frames.request' : 'gateway.frames.response')}
         </span>
         <span className="text-muted">{event.operation}</span>
         <span className="text-primary">#{event.traceId}</span>
-        <span className="text-faint">{formatFrameTime(event.time)}</span>
-        <span className="text-faint">· {event.length}B</span>
+        <span className="text-faint tabular">{formatFrameTime(event.time)}</span>
+        <span className="text-faint tabular">· {event.length}B</span>
         {event.durationMs !== undefined ? (
-          <span className="text-faint">· {event.durationMs}ms</span>
+          <span className="text-faint tabular">· {event.durationMs}ms</span>
         ) : null}
         <CopyButton value={copyValue} className="ml-auto size-5" />
       </div>
       <p
         className={cn(
-          'whitespace-pre-wrap break-all font-mono text-sm leading-5',
+          'whitespace-pre-wrap break-all font-mono text-sm leading-6 tracking-[0.02em]',
           failed ? 'text-danger' : 'text-fg',
         )}
       >
         {event.hex || '—'}
       </p>
-      {event.error ? <p className="mt-1 break-all text-sm leading-5 text-danger">{event.error}</p> : null}
+      {event.error ? (
+        <p className="mt-1.5 break-all text-[13.5px] leading-5 text-danger">{event.error}</p>
+      ) : null}
     </div>
   )
 }
@@ -103,7 +105,7 @@ function FrameBubble({ kind, event }: { kind: 'request' | 'response'; event: Fra
 function PendingResponse() {
   const { t } = useI18n()
   return (
-    <div className="ml-auto w-fit max-w-[70%] rounded border border-dashed border-border px-3 py-2 text-[11px] text-faint">
+    <div className="ml-auto w-fit max-w-[70%] rounded border border-dashed border-border px-3 py-2 text-[13px] text-faint">
       {t('gateway.frames.pendingResponse')}
     </div>
   )
@@ -138,9 +140,9 @@ function FrameConversation({
         className="min-h-0 flex-1 space-y-4 overflow-y-scroll p-3"
       >
         {error && exchanges.length === 0 ? (
-          <p className="text-xs text-danger">{t('gateway.frames.streamError')}</p>
+          <p className="text-sm text-danger">{t('gateway.frames.streamError')}</p>
         ) : exchanges.length === 0 ? (
-          <p className="text-xs text-faint">{emptyText}</p>
+          <p className="text-sm text-faint">{emptyText}</p>
         ) : (
           exchanges.map((exchange) => (
             <div key={exchange.traceId} className="space-y-1.5">
