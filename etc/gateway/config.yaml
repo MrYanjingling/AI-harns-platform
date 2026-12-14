@@ -29,6 +29,11 @@ license:
   # RSA public key PEM used to verify imported licenses (PKIX or PKCS1).
   public-key-file: "etc/gateway/gateway-public.pem"
 
+# Third-party API token public key. Used to verify X-Api-Token JWTs (RS256).
+# Sign tokens with the matching private key, which must never be stored here.
+api-token:
+  public-key-file: "keys/api-token/api-token-public.pem"
+
 # Gateway management UI static assets. Leave empty to disable UI hosting.
 ui-dir: "ui/gateway-ui/dist"
 

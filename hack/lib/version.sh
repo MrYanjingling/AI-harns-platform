@@ -118,6 +118,12 @@ harnsgateway::version::load_version_vars() {
   source "${version_file}"
 }
 
+# Prints linker flags that strip the symbol table, DWARF debug info and build
+# id, making the resulting binary harder to reverse engineer.
+harnsgateway::version::strip_ldflags() {
+  echo "-s -w -buildid="
+}
+
 # Prints the value that needs to be passed to the -ldflags parameter of go build
 # in order to set the Kubernetes based on the git tree status.
 # IMPORTANT: if you update any of these, also update the lists in

@@ -73,7 +73,7 @@ echo "Building gateway for ${OTA_PLATFORM}"
   cd "${HARNSGATEWAY_ROOT}"
   CGO_ENABLED=0 GOOS="${target_os}" GOARCH="${target_arch}" \
     go build -trimpath -buildvcs=false \
-    -ldflags "$(harnsgateway::version::ldflags)" \
+    -ldflags "$(harnsgateway::version::strip_ldflags) $(harnsgateway::version::ldflags)" \
     -o "${work_dir}/payload/bin/gateway" ./cmd/gateway
 )
 cp -Rp "${HARNSGATEWAY_ROOT}/ui/gateway-ui/dist/." "${work_dir}/payload/ui/gateway-ui/"

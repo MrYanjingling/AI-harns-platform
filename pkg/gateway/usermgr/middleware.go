@@ -3,6 +3,7 @@ package usermgr
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -48,6 +49,31 @@ func (s *Service) RequireAdmin() gin.HandlerFunc {
 // CurrentSession returns the authenticated session from the request context.
 func CurrentSession(c *gin.Context) *Session {
 	return currentSession(c)
+}
+
+// SetSession injects a session into the gin context. It lets the API token
+// layer present a synthetic identity to downstream handlers.
+func SetSession(c *gin.Context, session *Session) {
+	if c == nil || session == nil {
+		return
+	}
+	c.Set(sessionContextKey, session)
+}
+
+// APISession builds the identity used for third-party API token calls. The
+// caller is granted the admin user's permissions, keeping both auth paths
+// unified under the same admin user.
+func APISession(subject string) *Session {
+	now := time.Now()
+	return &Session{
+		Token:             "api-token:" + subject,
+		UserID:            subject,
+		Username:          SuperuserName,
+		IsAdmin:           true,
+		CreatedAt:         now,
+		ExpiresAt:         now,
+		AbsoluteExpiresAt: now,
+	}
 }
 
 func currentSession(c *gin.Context) *Session {

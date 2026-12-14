@@ -280,11 +280,16 @@ harnsgateway::golang::build_binaries() {
         host_platform=$(harnsgateway::golang::host_platform)
 
         local goflags goldflags goasmflags gogcflags gotags
-        # If GOLDFLAGS is unset, then set it to the a default of "-s -w".
-        # Disable SC2153 for this, as it will throw a warning that the local
-        # variable goldflags will exist, and it suggest changing it to this.
-        # shellcheck disable=SC2153
-        goldflags="${GOLDFLAGS=-s -w -buildid=} $(harnsgateway::version::ldflags)"
+        local strip_ldflags
+        strip_ldflags="$(harnsgateway::version::strip_ldflags)"
+        # If GOLDFLAGS is unset, strip symbols by default. An explicitly empty
+        # GOLDFLAGS is kept empty so debugging builds remain possible.
+        if [[ -z "${GOLDFLAGS+x}" ]]; then
+          goldflags="${strip_ldflags}"
+        else
+          goldflags="${GOLDFLAGS}"
+        fi
+        goldflags+=" $(harnsgateway::version::ldflags)"
         gogcflags="${GOGCFLAGS:-} -trimpath=${HARNSGATEWAY_ROOT}"
 
         local -a targets=()

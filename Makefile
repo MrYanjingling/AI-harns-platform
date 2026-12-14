@@ -52,7 +52,8 @@ define ALL_HELP_INFO
 #   make all GOLDFLAGS=""
 #     Note: Specify GOLDFLAGS as an empty string for building unstripped binaries, which allows
 #           you to use code debugging tools like delve. When GOLDFLAGS is unspecified, it defaults
-#           to "-s -w" which strips debug information. Other flags that can be used for GOLDFLAGS 
+#           to "-s -w -buildid=", which strips the symbol table, DWARF debug info and build id to
+#           make the binary harder to reverse engineer. Other flags that can be used for GOLDFLAGS
 #           are documented at https://golang.org/cmd/link/
 endef
 .PHONY: all

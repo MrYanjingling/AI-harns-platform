@@ -141,6 +141,11 @@ for platform in "${platforms[@]}"; do
         mkdir -p "${staging_dir}/gateway/data" "${staging_dir}/gateway/ui"
         cp -p "${HARNSGATEWAY_ROOT}/hack/install-gateway.sh" "${staging_dir}/gateway/install.sh"
         chmod +x "${staging_dir}/gateway/install.sh"
+        if [[ -f "${HARNSGATEWAY_ROOT}/keys/api-token/api-token-public.pem" ]]; then
+          cp -p "${HARNSGATEWAY_ROOT}/keys/api-token/api-token-public.pem" "${staging_dir}/gateway/etc/api-public.pem"
+        else
+          echo "Warning: API token public key not found at keys/api-token/api-token-public.pem"
+        fi
       fi
     fi
   done

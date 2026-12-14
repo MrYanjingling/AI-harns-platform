@@ -15,6 +15,7 @@ import (
 	"harns-platform/pkg/apis/response"
 	"harns-platform/pkg/gateway/ai/assistant"
 	"harns-platform/pkg/gateway/aimgr"
+	"harns-platform/pkg/gateway/apitoken"
 	"harns-platform/pkg/gateway/collectionmgr"
 	"harns-platform/pkg/gateway/drivermgr"
 	"harns-platform/pkg/gateway/gatewaymgr"
@@ -138,7 +139,17 @@ func (s *Server) InstallHandlers() {
 	usermgr.InstallPublicHandler(v1, s.Config.UserMgr)
 
 	authed := v1.Group("")
-	authed.Use(s.Config.UserMgr.RequireAuth())
+	if s.Config.APIToken != nil {
+		authed.Use(s.Config.APIToken.RequireOrSession(s.Config.UserMgr.RequireAuth()))
+		authed.Use(func(c *gin.Context) {
+			if claims := apitoken.FromContext(c); claims != nil {
+				usermgr.SetSession(c, usermgr.APISession(claims.Subject))
+			}
+			c.Next()
+		})
+	} else {
+		authed.Use(s.Config.UserMgr.RequireAuth())
+	}
 	gatewaymgr.InstallHandler(authed, s.Config.GatewayMgr)
 	drivermgr.InstallHandler(authed, s.Config.DriverMgr)
 	collectionmgr.InstallHandler(authed, s.Config.CollectionMgr)

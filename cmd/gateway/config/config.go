@@ -6,6 +6,7 @@ import (
 	"harns-platform/pkg/gateway/ai/assistant"
 	"harns-platform/pkg/gateway/ai/tool"
 	"harns-platform/pkg/gateway/aimgr"
+	"harns-platform/pkg/gateway/apitoken"
 	"harns-platform/pkg/gateway/collectionmgr"
 	"harns-platform/pkg/gateway/device"
 	"harns-platform/pkg/gateway/drivermgr"
@@ -30,6 +31,7 @@ type Config struct {
 	SimulatorMgr  *simulatormgr.Service
 	UserMgr       *usermgr.Service
 	LicenseMgr    *licensemgr.Service
+	APIToken      *apitoken.Service
 	UpdateMgr     *updatemgr.Service
 	DB            *sql.DB
 	CertFile      string
