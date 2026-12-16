@@ -172,3 +172,10 @@ gateway-ui:
 
 gateway: gateway-ui
 	go run ./cmd/gateway -c ./etc/gateway/config.yaml
+
+.PHONY: twin-ui twin
+twin-ui:
+	cd ui/twin && pnpm install --frozen-lockfile && pnpm --filter @twin-studio/studio build
+
+twin: twin-ui
+	go run ./cmd/twin -c ./etc/twin/config.yaml

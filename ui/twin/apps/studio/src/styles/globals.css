@@ -1,0 +1,476 @@
+@import 'tailwindcss';
+@source "../../../../packages";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-header: var(--header);
+  --color-header-fg: var(--header-fg);
+  --color-header-muted: var(--header-muted);
+  --color-header-hover: var(--header-hover);
+}
+
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-3: #edf1f6;
+  --fg: #1c2434;
+  --muted: #5a667a;
+  --faint: #8c98ab;
+  --border: #dce3ed;
+  --border-strong: #c5d0e0;
+  --primary: #1d63ed;
+  --primary-hover: #1553cf;
+  --primary-fg: #f8fbff;
+  --primary-soft: rgba(29, 99, 237, 0.1);
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #e11d48;
+  --info: #0284c7;
+  --header: #ffffff;
+  --header-fg: #1c2434;
+  --header-muted: #5a667a;
+  --header-hover: #f1f5f9;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #070d18;
+  --surface: #0d1626;
+  --surface-2: #121e33;
+  --surface-3: #172640;
+  --fg: #eef4ff;
+  --muted: #8fa3c4;
+  --faint: #5c7194;
+  --border: #1d2d4a;
+  --border-strong: #2b426b;
+  --primary: #2b7fff;
+  --primary-hover: #4d94ff;
+  --primary-fg: #f8fbff;
+  --primary-soft: rgba(43, 127, 255, 0.16);
+  --success: #22c57e;
+  --warning: #f59e0b;
+  --danger: #f43f5e;
+  --info: #38bdf8;
+  --header: #091120;
+  --header-fg: #eaf1fd;
+  --header-muted: #9bb0d1;
+  --header-hover: #132038;
+  --card-shadow: inset 0 1px 0 rgba(148, 197, 255, 0.06), 0 8px 24px -12px rgba(2, 6, 23, 0.65);
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--fg);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+/* Gateway 风格侧边栏菜单 */
+.app-nav-item {
+  display: flex;
+  height: 45px;
+  align-items: center;
+  border-radius: 4px;
+  font-size: 14px;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.app-nav-item--icon-only {
+  justify-content: center;
+  padding: 0;
+}
+
+.app-nav-leaf {
+  gap: 10px;
+  padding: 0 12px;
+  color: var(--muted);
+}
+
+.app-nav-leaf--nested {
+  gap: 10px;
+  padding-right: 12px;
+  padding-left: 44px;
+}
+
+.app-nav-leaf--active {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-weight: 500;
+  box-shadow:
+    inset 2px 0 0 var(--primary),
+    inset -2px 0 0 var(--primary);
+}
+
+.app-nav-leaf.app-nav-item--icon-only {
+  gap: 0;
+  justify-content: center;
+  padding: 0;
+}
+
+.app-nav-leaf:not(.app-nav-leaf--active):hover,
+.app-nav-group:not(.app-nav-group--active):hover {
+  background: color-mix(in oklab, var(--primary) 7%, transparent);
+  color: var(--fg);
+}
+
+.app-nav-group {
+  gap: 10px;
+  padding: 0 12px;
+  color: var(--muted);
+}
+
+.app-nav-group--active {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.app-nav-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.app-nav-chevron--collapsed {
+  transform: rotate(-90deg);
+}
+
+/* 设计态浅色主题映射：让工作台工具栏、面板、属性配置与画布在浅色主题下平滑切换 */
+:root:not(.dark) .designer-shell {
+  --color-slate-950: #f1f5f9;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-400: #475569;
+  --color-slate-300: #334155;
+  --color-slate-200: #1e293b;
+  --color-slate-100: #0f172a;
+  --color-sky-300: #0284c7;
+  --color-sky-400: #0284c7;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-rose-400: #e11d48;
+  --color-amber-300: #b45309;
+  --color-amber-950: #fef3c7;
+}
+
+/* 登录页深色科技感底纹（与 Harns Gateway 一致） */
+.tech-backdrop {
+  --backdrop-grid: rgba(96, 165, 250, 0.06);
+  --backdrop-grid-major: rgba(96, 165, 250, 0.12);
+  --backdrop-glow: rgba(37, 99, 235, 0.22);
+  --backdrop-glow-accent: rgba(6, 182, 212, 0.14);
+  --backdrop-trace: rgba(96, 165, 250, 0.18);
+  --backdrop-trace-pulse: rgba(56, 189, 248, 0.72);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tech-backdrop__grid {
+  position: absolute;
+  inset: -25%;
+  background-image:
+    linear-gradient(to right, var(--backdrop-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--backdrop-grid) 1px, transparent 1px),
+    linear-gradient(to right, var(--backdrop-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--backdrop-grid-major) 1px, transparent 1px);
+  background-size:
+    64px 64px,
+    64px 64px,
+    256px 256px,
+    256px 256px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 30%, #000 0%, transparent 76%);
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 30%, #000 0%, transparent 76%);
+  animation: tech-grid-drift 90s linear infinite;
+}
+
+.tech-backdrop__glow {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--backdrop-glow) 0%, transparent 68%);
+  will-change: transform;
+}
+
+.tech-backdrop__glow--a {
+  top: -34%;
+  left: -14%;
+  width: 70rem;
+  height: 70rem;
+  animation: tech-glow-drift-a 32s ease-in-out infinite alternate;
+}
+
+.tech-backdrop__glow--b {
+  right: -20%;
+  bottom: -40%;
+  width: 62rem;
+  height: 62rem;
+  background: radial-gradient(circle, var(--backdrop-glow-accent) 0%, transparent 68%);
+  animation: tech-glow-drift-b 38s ease-in-out infinite alternate;
+}
+
+.tech-backdrop__circuit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tech-backdrop__trace {
+  fill: none;
+  stroke: var(--backdrop-trace);
+  stroke-width: 1;
+}
+
+.tech-backdrop__node {
+  fill: var(--backdrop-trace);
+  animation: tech-node-breathe 6s ease-in-out infinite;
+}
+
+.tech-backdrop__pulse {
+  fill: none;
+  stroke: var(--backdrop-trace-pulse);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 5 95;
+  animation: tech-trace-flow 12s linear infinite;
+}
+
+.tech-backdrop__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(3, 8, 18, 0.55), transparent 26%),
+    radial-gradient(ellipse 92% 82% at 50% 42%, transparent 52%, rgba(3, 8, 18, 0.68) 100%);
+}
+
+@keyframes tech-grid-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(64px, 64px, 0);
+  }
+}
+
+@keyframes tech-glow-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7%, 5%, 0) scale(1.14);
+  }
+}
+
+@keyframes tech-glow-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+}
+
+@keyframes tech-node-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes tech-trace-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* Gateway 风格科技底纹（登录页使用） */
+.tech-backdrop {
+  --backdrop-grid: rgba(96, 165, 250, 0.05);
+  --backdrop-grid-major: rgba(96, 165, 250, 0.11);
+  --backdrop-glow: rgba(37, 99, 235, 0.22);
+  --backdrop-glow-accent: rgba(6, 182, 212, 0.16);
+  --backdrop-trace: rgba(96, 165, 250, 0.16);
+  --backdrop-trace-pulse: rgba(56, 189, 248, 0.72);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tech-backdrop__grid {
+  position: absolute;
+  inset: -25%;
+  background-image:
+    linear-gradient(to right, var(--backdrop-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--backdrop-grid) 1px, transparent 1px),
+    linear-gradient(to right, var(--backdrop-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--backdrop-grid-major) 1px, transparent 1px);
+  background-size:
+    64px 64px,
+    64px 64px,
+    256px 256px,
+    256px 256px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 30%, #000 0%, transparent 76%);
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 30%, #000 0%, transparent 76%);
+  animation: tech-grid-drift 90s linear infinite;
+}
+
+.tech-backdrop__glow {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--backdrop-glow) 0%, transparent 68%);
+  will-change: transform;
+}
+
+.tech-backdrop__glow--a {
+  top: -34%;
+  left: -14%;
+  width: 70rem;
+  height: 70rem;
+  animation: tech-glow-drift-a 32s ease-in-out infinite alternate;
+}
+
+.tech-backdrop__glow--b {
+  right: -20%;
+  bottom: -40%;
+  width: 62rem;
+  height: 62rem;
+  background: radial-gradient(circle, var(--backdrop-glow-accent) 0%, transparent 68%);
+  animation: tech-glow-drift-b 38s ease-in-out infinite alternate;
+}
+
+.tech-backdrop__circuit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tech-backdrop__trace {
+  fill: none;
+  stroke: var(--backdrop-trace);
+  stroke-width: 1;
+}
+
+.tech-backdrop__node {
+  fill: var(--backdrop-trace);
+  animation: tech-node-breathe 6s ease-in-out infinite;
+}
+
+.tech-backdrop__pulse {
+  fill: none;
+  stroke: var(--backdrop-trace-pulse);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 5 95;
+  animation: tech-trace-flow 12s linear infinite;
+}
+
+.tech-backdrop__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(3, 8, 18, 0.55), transparent 26%),
+    radial-gradient(ellipse 92% 82% at 50% 42%, transparent 52%, rgba(3, 8, 18, 0.72) 100%);
+}
+
+@keyframes tech-grid-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(64px, 64px, 0);
+  }
+}
+
+@keyframes tech-glow-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7%, 5%, 0) scale(1.14);
+  }
+}
+
+@keyframes tech-glow-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+}
+
+@keyframes tech-node-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes tech-trace-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}

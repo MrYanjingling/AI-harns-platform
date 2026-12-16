@@ -1,0 +1,25 @@
+{
+  "name": "@twin-studio/importers",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"importers ok\"",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@twin-studio/schema": "workspace:*",
+    "dxf-parser": "^1.1.2",
+    "three": "^0.175.0",
+    "three-bvh-csg": "^0.0.19",
+    "three-mesh-bvh": "^0.10.0",
+    "web-ifc": "^0.0.81"
+  },
+  "devDependencies": {
+    "@types/three": "^0.175.0"
+  }
+}

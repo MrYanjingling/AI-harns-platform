@@ -129,11 +129,21 @@ func (s *Server) serveUI(c *gin.Context) bool {
 func (s *Server) InstallHandlers() {
 	v1 := s.Router.Group("/api/v1")
 	v1.GET("/health", func(c *gin.Context) {
-		response.WriteOK(c, gin.H{
+		payload := gin.H{
 			"status":   "ok",
 			"version":  version.Version(),
 			"commitId": version.CommitID(),
-		})
+		}
+		if s.Config.GatewayMgr != nil {
+			if meta, err := s.Config.GatewayMgr.GetGatewayMeta(); err == nil && meta != nil {
+				payload["gatewayId"] = meta.ID
+			}
+		}
+		response.WriteOK(c, payload)
+	})
+	// Readiness probe: 200 means the gateway process is alive and serving.
+	v1.GET("/ready", func(c *gin.Context) {
+		response.WriteOK(c, gin.H{"status": "ready"})
 	})
 	v1.Use(generic.BodyLimit(s.Config.MaxBodyBytes))
 	usermgr.InstallPublicHandler(v1, s.Config.UserMgr)

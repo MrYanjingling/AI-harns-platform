@@ -1,0 +1,1115 @@
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Globe,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  PlugZap,
+  Plus,
+  RefreshCw,
+  Search,
+  Table2,
+  Trash2,
+  X,
+  XCircle,
+} from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { GatewaySelect } from '@/components/GatewaySelect'
+import { IconActionButton } from '@/components/IconActionButton'
+import { TruncatedCell } from '@/components/TruncatedCell'
+import { toast } from '@/components/ToastHost'
+
+import {
+  createDatasource,
+  deleteDatasource,
+  listDatasources,
+  syncDatasourceDatasets,
+  testDatasourceById,
+  testDatasourceConfig,
+  updateDatasource,
+  updateDatasourceStatus,
+  type DatasourceItem,
+  type DatasourceTestResult,
+  type DatasourceType,
+  type HarnsGatewayDatasourceConfig,
+  type HTTPDatasourceConfig,
+} from '@/api/datasource-api'
+import { useI18n } from '@/providers/I18nProvider'
+
+interface HeaderRow {
+  id: string
+  key: string
+  value: string
+}
+
+const DATASOURCE_TYPE_OPTIONS: Array<{
+  value: DatasourceType
+  label: string
+  supported: boolean
+}> = [
+  { value: 'http', label: 'HTTP', supported: true },
+  { value: 'harnsGateway', label: 'Harns Gateway', supported: true },
+  { value: 'harnsIot', label: 'Harns IoT', supported: false },
+  { value: 'database', label: 'Database', supported: false },
+  { value: 'websocket', label: 'WebSocket', supported: false },
+  { value: 'mqtt', label: 'MQTT', supported: false },
+  { value: 'redis', label: 'Redis', supported: false },
+  { value: 'kafka', label: 'Kafka', supported: false },
+]
+
+function formatTime(iso?: string): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('zh-CN', { hour12: false })
+}
+
+function getEndpointSummary(item: DatasourceItem): string {
+  const cfg = item.config ?? {}
+  if (item.type === 'http') {
+    const base = typeof cfg.baseUrl === 'string' ? cfg.baseUrl : ''
+    return base || '—'
+  }
+  if (item.type === 'harnsGateway') {
+    const server = typeof cfg.serverUrl === 'string' ? cfg.serverUrl : ''
+    return server || '—'
+  }
+  if (typeof cfg.url === 'string' && cfg.url) return cfg.url
+  if (typeof cfg.brokerUrl === 'string' && cfg.brokerUrl) return cfg.brokerUrl
+  if (typeof cfg.host === 'string' && cfg.host) {
+    const port = typeof cfg.port === 'number' ? `:${cfg.port}` : ''
+    return `${cfg.host}${port}`
+  }
+  return '—'
+}
+
+function parseHTTPConfig(raw: Record<string, unknown> | undefined): {
+  baseUrl: string
+  healthPath: string
+  timeoutMs: number
+  skipTlsVerify: boolean
+  headers: HeaderRow[]
+} {
+  const baseUrl = typeof raw?.baseUrl === 'string' ? raw.baseUrl : ''
+  const healthPath = typeof raw?.healthPath === 'string' ? raw.healthPath : ''
+  const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 10000
+  const skipTlsVerify =
+    typeof raw?.skipTlsVerify === 'boolean'
+      ? Boolean(raw.skipTlsVerify)
+      : /^https:\/\//i.test(baseUrl.trim())
+  const rawHeaders = raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
+  const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
+    id: `hdr-${idx}-${key}`,
+    key,
+    value: typeof value === 'string' ? value : String(value ?? ''),
+  }))
+  return { baseUrl, healthPath, timeoutMs, skipTlsVerify, headers }
+}
+
+function buildHTTPConfig(form: {
+  baseUrl: string
+  healthPath: string
+  timeoutMs: number
+  skipTlsVerify: boolean
+  headers: HeaderRow[]
+}): HTTPDatasourceConfig {
+  const headers: Record<string, string> = {}
+  for (const row of form.headers) {
+    const k = row.key.trim()
+    if (k) headers[k] = row.value
+  }
+  const cfg: HTTPDatasourceConfig = {
+    baseUrl: form.baseUrl.trim(),
+    timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
+    skipTlsVerify: form.skipTlsVerify,
+  }
+  if (form.healthPath.trim()) cfg.healthPath = form.healthPath.trim()
+  if (Object.keys(headers).length > 0) cfg.headers = headers
+  return cfg
+}
+
+function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
+  serverUrl: string
+  healthUrl: string
+  autoSyncDataset: boolean
+  timeoutMs: number
+  skipTlsVerify: boolean
+  headers: HeaderRow[]
+} {
+  const serverUrl = typeof raw?.serverUrl === 'string' ? raw.serverUrl : ''
+  const healthUrl =
+    typeof raw?.healthUrl === 'string' && raw.healthUrl.trim()
+      ? raw.healthUrl
+      : '/api/v1/health'
+  const autoSyncDataset = Boolean(raw?.autoSyncDataset)
+  const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 10000
+  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
+  const rawHeaders =
+    raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
+  const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
+    id: `hdr-${idx}-${key}`,
+    key,
+    value: typeof value === 'string' ? value : String(value ?? ''),
+  }))
+  return { serverUrl, healthUrl, autoSyncDataset, timeoutMs, skipTlsVerify, headers }
+}
+
+function buildHarnsGatewayConfig(form: {
+  serverUrl: string
+  healthUrl: string
+  autoSyncDataset: boolean
+  timeoutMs: number
+  skipTlsVerify: boolean
+  headers: HeaderRow[]
+}): HarnsGatewayDatasourceConfig {
+  const headers: Record<string, string> = {}
+  for (const row of form.headers) {
+    const k = row.key.trim()
+    if (k) headers[k] = row.value
+  }
+  const cfg: HarnsGatewayDatasourceConfig = {
+    serverUrl: form.serverUrl.trim(),
+    healthUrl: form.healthUrl.trim() || '/api/v1/health',
+    autoSyncDataset: form.autoSyncDataset,
+    timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
+    skipTlsVerify: form.skipTlsVerify,
+  }
+  if (Object.keys(headers).length > 0) cfg.headers = headers
+  return cfg
+}
+
+export function DatasourceManager({
+  onOpenDatasets,
+  onCreateDataset,
+}: {
+  onOpenDatasets?: (datasourceId: string) => void
+  onCreateDataset?: (datasourceId: string, datasourceType: DatasourceType) => void
+}) {
+  const { locale } = useI18n()
+  const apiLang = locale === 'en-US' ? 'en-US' : 'zh-CN'
+  const isEn = locale === 'en-US'
+
+  const [items, setItems] = useState<DatasourceItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [reloadToken, setReloadToken] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  const [keywordInput, setKeywordInput] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [syncingId, setSyncingId] = useState<string | null>(null)
+  const [testingId, setTestingId] = useState<string | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingItem, setEditingItem] = useState<DatasourceItem | null>(null)
+  const [dsType, setDsType] = useState<DatasourceType>('http')
+  const [name, setName] = useState('')
+  const [idInput, setIdInput] = useState('')
+  const [description, setDescription] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [healthPath, setHealthPath] = useState('')
+  const [serverUrl, setServerUrl] = useState('')
+  const [healthUrl, setHealthUrl] = useState('/api/v1/health')
+  const [autoSyncDataset, setAutoSyncDataset] = useState(true)
+  const [timeoutMs, setTimeoutMs] = useState(10000)
+  const [skipTlsVerify, setSkipTlsVerify] = useState(false)
+  const [headers, setHeaders] = useState<HeaderRow[]>([])
+  const [saving, setSaving] = useState(false)
+  const [testingForm, setTestingForm] = useState(false)
+  const [testFeedback, setTestFeedback] = useState<DatasourceTestResult | null>(null)
+
+  const pageSize = 20
+
+  const fetchList = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await listDatasources(
+        { page, pageSize, keyword, type: typeFilter, status: statusFilter },
+        apiLang,
+      )
+      setItems(res?.list ?? [])
+      setTotal(res?.total ?? 0)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '加载数据源列表失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [page, keyword, typeFilter, statusFilter, reloadToken, apiLang])
+
+  useEffect(() => {
+    void fetchList()
+  }, [fetchList])
+
+  const applySearch = () => {
+    setKeyword(keywordInput.trim())
+    setPage(1)
+    setReloadToken((t) => t + 1)
+  }
+
+  const resetSearch = () => {
+    setKeywordInput('')
+    setKeyword('')
+    setTypeFilter('')
+    setStatusFilter('')
+    setPage(1)
+    setReloadToken((t) => t + 1)
+  }
+
+  useEffect(() => {
+    if (!openMenuId) return
+    const close = () => setOpenMenuId(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [openMenuId])
+
+  const openCreateModal = () => {
+    setEditingItem(null)
+    setDsType('http')
+    setName('')
+    setIdInput('')
+    setDescription('')
+    setBaseUrl('')
+    setHealthPath('')
+    setServerUrl('')
+    setHealthUrl('/api/v1/health')
+    setAutoSyncDataset(true)
+    setTimeoutMs(10000)
+    setSkipTlsVerify(false)
+    setHeaders([])
+    setTestFeedback(null)
+    setModalOpen(true)
+  }
+
+  const openEditModal = (item: DatasourceItem) => {
+    setEditingItem(item)
+    setDsType(item.type)
+    setName(item.name)
+    setIdInput(item.id)
+    setDescription(item.description ?? '')
+    if (item.type === 'harnsGateway') {
+      const parsed = parseHarnsGatewayConfig(item.config)
+      setServerUrl(parsed.serverUrl)
+      setHealthUrl(parsed.healthUrl)
+      setAutoSyncDataset(parsed.autoSyncDataset)
+      setTimeoutMs(parsed.timeoutMs)
+      setSkipTlsVerify(parsed.skipTlsVerify)
+      setHeaders(parsed.headers)
+      setBaseUrl('')
+      setHealthPath('')
+    } else {
+      const parsed = parseHTTPConfig(item.config)
+      setBaseUrl(parsed.baseUrl)
+      setHealthPath(parsed.healthPath)
+      setTimeoutMs(parsed.timeoutMs)
+      setSkipTlsVerify(parsed.skipTlsVerify)
+      setHeaders(parsed.headers)
+      setServerUrl('')
+      setHealthUrl('/api/v1/health')
+      setAutoSyncDataset(true)
+    }
+    setTestFeedback(null)
+    setModalOpen(true)
+  }
+
+  const addHeaderRow = (presetKey = '', presetValue = '') => {
+    setHeaders((prev) => [
+      ...prev,
+      { id: `hdr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, key: presetKey, value: presetValue },
+    ])
+  }
+
+  const updateHeaderRow = (id: string, patch: Partial<Pick<HeaderRow, 'key' | 'value'>>) => {
+    setHeaders((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }
+
+  const removeHeaderRow = (id: string) => {
+    setHeaders((prev) => prev.filter((row) => row.id !== id))
+  }
+
+  const buildCurrentConfig = (): Record<string, unknown> => {
+    if (dsType === 'harnsGateway') {
+      return buildHarnsGatewayConfig({
+        serverUrl,
+        healthUrl,
+        autoSyncDataset,
+        timeoutMs,
+        skipTlsVerify,
+        headers,
+      }) as unknown as Record<string, unknown>
+    }
+    return buildHTTPConfig({
+      baseUrl,
+      healthPath,
+      timeoutMs,
+      skipTlsVerify,
+      headers,
+    }) as unknown as Record<string, unknown>
+  }
+
+  const handleTestForm = async () => {
+    if (dsType === 'http' && !baseUrl.trim()) {
+      toast.error('请先填写服务器 URL')
+      return
+    }
+    if (dsType === 'harnsGateway' && !serverUrl.trim()) {
+      toast.error('请先填写 Harns Gateway 服务地址')
+      return
+    }
+    setTestingForm(true)
+    setTestFeedback(null)
+    try {
+      const cfg = buildCurrentConfig()
+      const res = await testDatasourceConfig({ type: dsType, config: cfg }, apiLang)
+      setTestFeedback(res)
+      const displayName = name.trim() || '数据源'
+      if (res.connected) {
+        toast.success(`${displayName} 健康检查通过`)
+      } else {
+        toast.error(`${displayName} 连接失败：${res.message}`)
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '连接测试失败')
+    } finally {
+      setTestingForm(false)
+    }
+  }
+
+  const handleSave = async () => {
+    if (!name.trim()) {
+      toast.error('请填写数据源名称')
+      return
+    }
+    if (dsType === 'http' && !baseUrl.trim()) {
+      toast.error('请填写服务器 URL')
+      return
+    }
+    if (dsType === 'harnsGateway' && !serverUrl.trim()) {
+      toast.error('请填写 Harns Gateway 服务地址')
+      return
+    }
+    setSaving(true)
+    try {
+      const cfg = buildCurrentConfig()
+      if (editingItem) {
+        await updateDatasource(
+          editingItem.id,
+          {
+            name: name.trim(),
+            description: description.trim(),
+            config: cfg,
+          },
+          apiLang,
+        )
+        toast.success('数据源更新成功')
+      } else {
+        await createDatasource(
+          {
+            id: idInput.trim() || undefined,
+            name: name.trim(),
+            type: dsType,
+            description: description.trim(),
+            config: cfg,
+          },
+          apiLang,
+        )
+        toast.success(
+          dsType === 'harnsGateway' && autoSyncDataset
+            ? '数据源创建成功，已同步网关采集通道数据集'
+            : '数据源创建成功',
+        )
+      }
+      setModalOpen(false)
+      await fetchList()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleSyncDatasets = async (item: DatasourceItem) => {
+    setSyncingId(item.id)
+    try {
+      const res = await syncDatasourceDatasets(item.id, apiLang)
+      toast.success(
+        `「${item.name}」同步完成，新增 ${res.created} 个，更新 ${res.updated} 个`,
+      )
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '同步数据集失败')
+    } finally {
+      setSyncingId(null)
+    }
+  }
+
+  const handleRowTest = async (item: DatasourceItem) => {
+    setTestingId(item.id)
+    try {
+      const res = await testDatasourceById(item.id, apiLang)
+      if (res.connected) {
+        toast.success(`${item.name} 健康检查通过`)
+      } else {
+        toast.error(`${item.name} 连接失败：${res.message}`)
+      }
+      await fetchList()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '测试连接失败')
+    } finally {
+      setTestingId(null)
+    }
+  }
+
+  const handleToggleStatus = async (item: DatasourceItem) => {
+    const nextStatus = item.status === 1 ? 0 : 1
+    try {
+      await updateDatasourceStatus(item.id, nextStatus, apiLang)
+      toast.success(nextStatus === 1 ? '已启用数据源' : '已禁用数据源')
+      await fetchList()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '切换状态失败')
+    }
+  }
+
+  const handleDelete = async (item: DatasourceItem) => {
+    if (!window.confirm(`确定删除数据源「${item.name}」吗？`)) return
+    try {
+      await deleteDatasource(item.id, apiLang)
+      toast.success('数据源已删除')
+      await fetchList()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败')
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const thClass =
+    "relative border-0 border-b border-border-strong px-4 py-3.5 text-[13px] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden"
+  const tdClass =
+    'h-[46px] border-0 border-b border-border px-4 py-2.5 align-middle text-[13px] leading-[22px] font-normal text-fg'
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-bg p-5">
+      {/* 顶部工具栏 */}
+      <div className="mb-3.5 flex flex-wrap items-center gap-2">
+        <div className="flex w-[280px]">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+            <input
+              value={keywordInput}
+              onChange={(e) => setKeywordInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') applySearch()
+              }}
+              placeholder="搜索数据源名称或描述…"
+              className="h-9 w-full rounded-l-md rounded-r-none border border-r-0 border-border-strong bg-surface py-1.5 pr-3 pl-8 text-[13px] text-fg outline-none transition-colors focus:border-primary"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={applySearch}
+            className="h-9 shrink-0 rounded-l-none rounded-r-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
+          >
+            查询
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={resetSearch}
+          className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
+        >
+          重置
+        </button>
+        <GatewaySelect
+          value={typeFilter}
+          options={[
+            { value: '', label: '全部类型' },
+            ...DATASOURCE_TYPE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
+          ]}
+          onChange={(value) => {
+            setTypeFilter(value)
+            setPage(1)
+          }}
+          ariaLabel="数据源类型"
+          className="w-[132px]"
+        />
+        <GatewaySelect
+          value={statusFilter}
+          options={[
+            { value: '', label: '全部状态' },
+            { value: '1', label: '已启用' },
+            { value: '0', label: '已禁用' },
+          ]}
+          onChange={(value) => {
+            setStatusFilter(value)
+            setPage(1)
+          }}
+          ariaLabel="数据源状态"
+          className="w-[124px]"
+        />
+        <button
+          type="button"
+          onClick={() => void fetchList()}
+          className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
+        >
+          <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+          刷新
+        </button>
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="ml-auto flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
+        >
+          <Plus className="size-3.5" />
+          新建数据源
+        </button>
+      </div>
+
+      {/* 列表表格 */}
+      <div
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+        style={{ boxShadow: 'var(--card-shadow)' }}
+      >
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-[3] bg-surface-2">
+              <tr>
+                <th className={`${thClass} w-[200px]`}>数据源名称</th>
+                <th className={`${thClass} w-[130px]`}>类型</th>
+                <th className={`${thClass} w-[260px]`}>连接地址</th>
+                <th className={`${thClass} w-[120px]`}>连接状态</th>
+                <th className={`${thClass} w-[160px]`}>最近连接时间</th>
+                <th className={`${thClass} w-[80px]`}>启停</th>
+                <th className={`${thClass} w-[110px]`}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && items.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center text-xs text-muted">
+                    <Loader2 className="mx-auto mb-2 size-5 animate-spin text-primary" />
+                    正在加载数据源…
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center text-xs text-muted">
+                    暂无数据
+                  </td>
+                </tr>
+              ) : (
+                items.map((item) => {
+                  const typeMeta = DATASOURCE_TYPE_OPTIONS.find((o) => o.value === item.type)
+                  return (
+                    <tr key={item.id} className="transition-colors hover:bg-surface-2">
+                      <td className={tdClass}>
+                        <TruncatedCell text={item.name} className="font-medium" />
+                      </td>
+                      <td className={tdClass}>
+                        <span className="flex min-w-0 items-center gap-1">
+                          <Globe className="size-3.5 shrink-0 text-primary" />
+                          <TruncatedCell text={typeMeta?.label ?? item.type} className="flex-1" />
+                        </span>
+                      </td>
+                      <td className={tdClass}>
+                        <TruncatedCell
+                          text={getEndpointSummary(item)}
+                          className="font-mono text-muted"
+                        />
+                      </td>
+                      <td className={tdClass}>
+                        {item.lastConnectStatus === 1 ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="size-3.5" /> 连接正常
+                          </span>
+                        ) : item.lastConnectStatus === 2 ? (
+                          <span
+                            title={item.lastConnectError || '连接失败'}
+                            className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400"
+                          >
+                            <XCircle className="size-3.5" /> 连接异常
+                          </span>
+                        ) : (
+                          <span className="text-muted">未测试</span>
+                        )}
+                      </td>
+                      <td className={`${tdClass} whitespace-nowrap text-muted`}>
+                        {formatTime(item.lastConnectTime)}
+                      </td>
+                      <td className={tdClass}>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleStatus(item)}
+                          className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                            item.status === 1 ? 'bg-emerald-500' : 'bg-border'
+                          }`}
+                          title={item.status === 1 ? '点击禁用' : '点击启用'}
+                        >
+                          <span
+                            className={`size-4 rounded-full bg-white shadow transition-transform ${
+                              item.status === 1 ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </td>
+                      <td className={tdClass}>
+                        <div className="inline-flex items-center gap-1">
+                          {onOpenDatasets ? (
+                            <IconActionButton
+                              label="查看数据集"
+                              icon={<Table2 className="size-3.5" />}
+                              onClick={() => onOpenDatasets(item.id)}
+                            />
+                          ) : null}
+                          <IconActionButton
+                            label="新增数据集"
+                            icon={<Plus className="size-3.5" />}
+                            onClick={() => onCreateDataset?.(item.id, item.type)}
+                          />
+                          <div className="relative">
+                            <IconActionButton
+                              label="更多"
+                              active={openMenuId === item.id}
+                              icon={<MoreHorizontal className="size-3.5" />}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setOpenMenuId((cur) => (cur === item.id ? null : item.id))
+                              }}
+                            />
+                            {openMenuId === item.id ? (
+                              <div
+                                className="absolute right-0 top-full z-30 mt-1 w-32 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={testingId === item.id}
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    void handleRowTest(item)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2 disabled:opacity-50"
+                                >
+                                  {testingId === item.id ? (
+                                    <Loader2 className="size-3 animate-spin" />
+                                  ) : (
+                                    <PlugZap className="size-3 text-primary" />
+                                  )}
+                                  <span>测试连接</span>
+                                </button>
+                                {item.type === 'harnsGateway' ? (
+                                  <button
+                                    type="button"
+                                    disabled={syncingId === item.id}
+                                    onClick={() => {
+                                      setOpenMenuId(null)
+                                      void handleSyncDatasets(item)
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2 disabled:opacity-50"
+                                  >
+                                    {syncingId === item.id ? (
+                                      <Loader2 className="size-3 animate-spin" />
+                                    ) : (
+                                      <RefreshCw className="size-3 text-primary" />
+                                    )}
+                                    <span>同步数据集</span>
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    openEditModal(item)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                                >
+                                  <Pencil className="size-3 text-muted" />
+                                  <span>编辑</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    void handleDelete(item)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
+                                >
+                                  <Trash2 className="size-3" />
+                                  <span>删除</span>
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* 底部分页栏（对齐 Gateway Pagination） */}
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border bg-surface px-4 py-2.5 text-[13px] text-muted">
+          <span>共 {total} 条</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              aria-label="上一页"
+              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <span className="min-w-12 text-center text-[13px] text-fg">
+              {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              aria-label="下一页"
+              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 新建 / 编辑数据源弹窗（全局主题自适应） */}
+      {modalOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75">
+              <div className="flex max-h-[88vh] w-full max-w-[660px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
+                <div className="flex items-center justify-between border-b border-border bg-bg/60 px-5 py-3.5">
+                  <div className="flex items-center gap-2">
+                    <Globe className="size-4 text-primary" />
+                    <span className="text-sm font-semibold text-fg">
+                      {editingItem ? '编辑数据源' : '新建数据源'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded p-1 text-muted hover:bg-surface-hover hover:text-fg"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                  {/* 数据源类型（编辑态锁定不可修改） */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-medium text-fg">
+                      数据源类型 <span className="text-rose-500">*</span>
+                      {editingItem ? <span className="ml-2 font-normal text-muted">（创建后不可修改）</span> : null}
+                    </label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {DATASOURCE_TYPE_OPTIONS.map((opt) => {
+                        const selected = dsType === opt.value
+                        const disabled = Boolean(editingItem) || !opt.supported
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              if (!disabled) {
+                                setDsType(opt.value)
+                                setTestFeedback(null)
+                              }
+                            }}
+                            className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition ${
+                              selected
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-border bg-bg text-fg hover:border-primary/50'
+                            } ${disabled && !selected ? 'cursor-not-allowed opacity-45' : ''}`}
+                          >
+                            <span className="text-[11px] font-medium">{opt.label}</span>
+                            {!opt.supported ? (
+                              <span className="text-[9px] text-muted">即将支持</span>
+                            ) : null}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 基础信息 */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-fg">
+                      数据源名称 <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="例如：园区能耗接口服务"
+                      className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-fg">
+                      ID
+                    </label>
+                    <input
+                      value={idInput}
+                      onChange={(e) => setIdInput(e.target.value)}
+                      placeholder="留空自动生成"
+                      disabled={Boolean(editingItem)}
+                      className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
+                    />
+                  </div>
+
+                  {/* HTTP 专属配置 */}
+                  {dsType === 'http' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">HTTP 连接配置</div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">
+                          服务器 URL <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          value={baseUrl}
+                          onChange={(e) => {
+                            const next = e.target.value
+                            setBaseUrl(next)
+                            setTestFeedback(null)
+                            if (/^https:\/\//i.test(next.trim())) setSkipTlsVerify(true)
+                            else if (/^http:\/\//i.test(next.trim())) setSkipTlsVerify(false)
+                          }}
+                          placeholder="https://api.example.com/v1"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            连通探测路径 <span className="font-normal text-muted">（选填）</span>
+                          </label>
+                          <input
+                            value={healthPath}
+                            onChange={(e) => setHealthPath(e.target.value)}
+                            placeholder="/health（留空直接探测服务器 URL）"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">超时时间 (ms)</label>
+                          <input
+                            type="number"
+                            min={1000}
+                            max={60000}
+                            step={500}
+                            value={timeoutMs}
+                            onChange={(e) => setTimeoutMs(Number(e.target.value) || 10000)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
+                        <input
+                          type="checkbox"
+                          checked={skipTlsVerify}
+                          onChange={(e) => setSkipTlsVerify(e.target.checked)}
+                          className="accent-primary"
+                        />
+                        <span>忽略 HTTPS TLS 证书校验（内网自签证书时勾选）</span>
+                      </label>
+
+                      {/* 公共请求头 */}
+                      <div className="space-y-2 border-t border-border pt-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="text-[11px] font-medium text-fg">{isEn ? 'Headers' : '公共请求头'}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addHeaderRow()}
+                            className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-primary hover:border-primary"
+                          >
+                            <Plus className="size-3" /> 添加请求头
+                          </button>
+                        </div>
+
+                        {headers.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {headers.map((row) => (
+                              <div key={row.id} className="flex items-center gap-2">
+                                <input
+                                  value={row.key}
+                                  onChange={(e) => updateHeaderRow(row.id, { key: e.target.value })}
+                                  placeholder="Header 名称，如 Authorization"
+                                  className="h-8 w-44 rounded-md border border-border bg-surface px-2.5 font-mono text-[11px] text-fg outline-none focus:border-primary"
+                                />
+                                <input
+                                  value={row.value}
+                                  onChange={(e) => updateHeaderRow(row.id, { value: e.target.value })}
+                                  placeholder="Header 值，如 Bearer eyJ..."
+                                  className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 font-mono text-[11px] text-fg outline-none focus:border-primary"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => removeHeaderRow(row.id)}
+                                  className="rounded p-1.5 text-muted hover:bg-surface-hover hover:text-rose-500"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Harns Gateway 专属配置 */}
+                  {dsType === 'harnsGateway' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">Harns Gateway 连接配置</div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">
+                          {isEn ? 'serverUrl' : '服务地址'} <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          value={serverUrl}
+                          onChange={(e) => {
+                            setServerUrl(e.target.value)
+                            setTestFeedback(null)
+                          }}
+                          placeholder="http://127.0.0.1:8080"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            {isEn ? 'healthUrl' : '健康检查地址'}
+                          </label>
+                          <input
+                            value={healthUrl}
+                            onChange={(e) => {
+                              setHealthUrl(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="/api/v1/health（支持相对路径或完整 URL）"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">超时时间 (ms)</label>
+                          <input
+                            type="number"
+                            min={1000}
+                            max={60000}
+                            step={500}
+                            value={timeoutMs}
+                            onChange={(e) => setTimeoutMs(Number(e.target.value) || 10000)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5">
+                        <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-fg">
+                          <input
+                            type="checkbox"
+                            checked={autoSyncDataset}
+                            onChange={(e) => setAutoSyncDataset(e.target.checked)}
+                            className="accent-primary"
+                          />
+                          <span>是否自动同步数据集</span>
+                        </label>
+                      </div>
+
+                    </div>
+                  ) : null}
+
+                  {/* 描述 */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-fg">描述</label>
+                    <textarea
+                      rows={2}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="可选，记录该数据源的用途或维护人"
+                      className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  {/* 测试连接反馈 */}
+                  {testFeedback ? (
+                    <div
+                      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                        testFeedback.connected
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {testFeedback.connected ? (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                      ) : (
+                        <XCircle className="mt-0.5 size-4 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium">
+                          {name.trim() || '数据源'} {testFeedback.connected ? '健康检查通过' : '连接失败'}
+                        </div>
+                        {!testFeedback.connected ? (
+                          <div className="mt-0.5 break-all opacity-90">{testFeedback.message}</div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* 底部按钮 */}
+                <div className="flex items-center justify-between border-t border-border bg-bg/60 px-5 py-3">
+                  <button
+                    type="button"
+                    disabled={testingForm}
+                    onClick={() => void handleTestForm()}
+                    className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg transition hover:border-primary hover:text-primary disabled:opacity-50"
+                  >
+                    {testingForm ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}
+                    测试连接
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModalOpen(false)}
+                      className="rounded-lg border border-border bg-surface px-4 py-1.5 text-xs text-fg hover:bg-surface-hover"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSave()}
+                      className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
+                    >
+                      {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                      {editingItem ? '保存修改' : '创建'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  )
+}

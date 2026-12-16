@@ -1,0 +1,29 @@
+{
+  "name": "@twin-studio/engine-2d",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"engine-2d ok\"",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@twin-studio/schema": "workspace:*",
+    "echarts": "^6.1.0",
+    "konva": "^10.11.0",
+    "polygon-clipping": "^0.15.7",
+    "react-konva": "^19.3.2"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.2",
+    "react": "^19.3.1"
+  }
+}

@@ -118,6 +118,16 @@ paths:
       responses:
         200:
           description: Gateway is running
+  /ready:
+    get:
+      tags:
+        - Gateway
+      summary: Gateway readiness probe.
+      description: Returns 200 while the gateway process is alive and serving.
+      operationId: getReady
+      responses:
+        200:
+          description: Gateway is ready
   /system/update:
     get:
       tags:

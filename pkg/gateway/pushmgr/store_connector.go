@@ -49,13 +49,17 @@ func (s *Store) ListConnectors(ctx context.Context, q apis.PageQuery, keyword, c
 		`SELECT COUNT(1) FROM push_connectors c WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	queryArgs := append(append([]interface{}{}, args...), q.Limit(), q.Offset())
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.id, c.type, c.name, c.push_config, c.run_state,
+	query := `SELECT c.id, c.type, c.name, c.push_config, c.run_state,
 		        (SELECT COUNT(1) FROM push_groups g WHERE g.connector_id = c.id) AS group_count,
 		        c.version, c.created_time, c.updated_time
-		 FROM push_connectors c WHERE `+where+`
-		 ORDER BY c.created_time ASC, c.id ASC LIMIT ? OFFSET ?`, queryArgs...)
+		 FROM push_connectors c WHERE ` + where + `
+		 ORDER BY c.created_time ASC, c.id ASC`
+	queryArgs := append([]interface{}{}, args...)
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		queryArgs = append(queryArgs, q.Limit(), q.Offset())
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}

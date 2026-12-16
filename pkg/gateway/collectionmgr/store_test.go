@@ -475,3 +475,36 @@ func TestDeleteCollectionRemovesReferences(t *testing.T) {
 	assert.Equal(t, int64(1), deleted)
 	assert.Equal(t, created.ID, cleaner.collectionID)
 }
+
+func TestListAllWhenPagingOmitted(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	for _, name := range []string{"all-1", "all-2"} {
+		body := `{"driverType":"modbus","driverModel":"modbusTcp","name":"` + name + `","collectorCycleMs":1000,"protocolConfig":{"location":"127.0.0.1:502","memoryLayout":"ABCD","positionAddress":0},"variables":[{"name":"temperature","type":"telemetry","dataType":"float32","address":"1!40001","accessMode":"r"}]}`
+		_, err := service.Create(ctx, []byte(body))
+		require.NoError(t, err)
+	}
+
+	all, err := service.List(ctx, v1.CollectionQuery{})
+	require.NoError(t, err)
+	assert.Len(t, all.List, 2)
+	assert.Equal(t, int64(2), all.Total)
+	assert.Equal(t, 1, all.Page)
+	assert.Equal(t, 2, all.PageSize)
+}
+
+func TestListVariablesAllWhenPagingOmitted(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	body := `{"driverType":"modbus","driverModel":"modbusTcp","name":"vars-all","collectorCycleMs":1000,"protocolConfig":{"location":"127.0.0.1:502","memoryLayout":"ABCD","positionAddress":0},"variables":[{"name":"a","type":"telemetry","dataType":"float32","address":"1!40001","accessMode":"r"},{"name":"b","type":"telemetry","dataType":"float32","address":"1!40003","accessMode":"r"}]}`
+	result, err := service.Create(ctx, []byte(body))
+	require.NoError(t, err)
+	created, ok := result.(*v1.CollectionDetailVo)
+	require.True(t, ok)
+
+	all, err := service.ListVariables(ctx, created.ID, v1.VariableQuery{})
+	require.NoError(t, err)
+	assert.Len(t, all.List, 2)
+	assert.Equal(t, int64(2), all.Total)
+	assert.Equal(t, 2, all.PageSize)
+}

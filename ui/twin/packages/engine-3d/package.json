@@ -1,0 +1,36 @@
+{
+  "name": "@twin-studio/engine-3d",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"engine-3d ok\"",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "3d-tiles-renderer": "^0.5.4",
+    "@react-three/drei": "^10.0.6",
+    "@react-three/fiber": "^9.1.2",
+    "@react-three/postprocessing": "^3.0.4",
+    "@twin-studio/schema": "workspace:*",
+    "postprocessing": "^6.37.2",
+    "three": "^0.175.0",
+    "three-bvh-csg": "^0.0.19",
+    "three-mesh-bvh": "^0.10.0"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@types/three": "^0.175.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

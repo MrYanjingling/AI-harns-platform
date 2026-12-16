@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS `dataset`;
+DROP TABLE IF EXISTS `datasource`;

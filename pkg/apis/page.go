@@ -28,6 +28,21 @@ func (q *PageQuery) Normalize() {
 	}
 }
 
+// IsAll reports whether both page and pageSize were omitted, meaning the caller
+// wants every row instead of a single page.
+func (q PageQuery) IsAll() bool {
+	return q.Page == 0 && q.PageSize == 0
+}
+
+// NormalizeOrAll keeps all-mode (both page and pageSize omitted) as zero markers
+// so stores can return every row. Otherwise it behaves like Normalize.
+func (q *PageQuery) NormalizeOrAll() {
+	if q.IsAll() {
+		return
+	}
+	q.Normalize()
+}
+
 // Offset returns the SQL OFFSET for the current page.
 func (q PageQuery) Offset() int {
 	return (q.Page - 1) * q.PageSize
@@ -52,6 +67,17 @@ func NewPageResp[T any](list []T, total int64, q PageQuery) *PageResp[T] {
 		Total:    total,
 		Page:     q.Page,
 		PageSize: q.PageSize,
+		List:     list,
+	}
+}
+
+// NewAllPageResp builds a full-list response for the all-mode query where both
+// page and pageSize were omitted.
+func NewAllPageResp[T any](list []T, total int64) *PageResp[T] {
+	return &PageResp[T]{
+		Total:    total,
+		Page:     1,
+		PageSize: len(list),
 		List:     list,
 	}
 }

@@ -15,7 +15,7 @@ import (
 )
 
 func (s *Service) ListGroups(ctx context.Context, q apis.PageQuery, keyword, connectorID string) (*apis.PageResp[*v1.PushGroupVo], error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	items, total, err := s.store.ListGroups(ctx, q, keyword, connectorID)
 	if err != nil {
 		return nil, err
@@ -23,6 +23,9 @@ func (s *Service) ListGroups(ctx context.Context, q apis.PageQuery, keyword, con
 	list := make([]*v1.PushGroupVo, 0, len(items))
 	for _, item := range items {
 		list = append(list, s.groupVO(item))
+	}
+	if q.IsAll() {
+		return apis.NewAllPageResp(list, total), nil
 	}
 	return apis.NewPageResp(list, total, q), nil
 }

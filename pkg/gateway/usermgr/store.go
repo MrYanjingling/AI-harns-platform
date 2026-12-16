@@ -55,10 +55,14 @@ func (s *Store) List(ctx context.Context, q apis.PageQuery, keyword string) ([]*
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	queryArgs := append(append([]interface{}{}, args...), q.Limit(), q.Offset())
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, username, password_hash, remark, is_admin, version, created_time, updated_time
-		 FROM users WHERE `+where+` ORDER BY updated_time DESC, id DESC LIMIT ? OFFSET ?`, queryArgs...)
+	query := `SELECT id, username, password_hash, remark, is_admin, version, created_time, updated_time
+		 FROM users WHERE ` + where + ` ORDER BY updated_time DESC, id DESC`
+	queryArgs := append([]interface{}{}, args...)
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		queryArgs = append(queryArgs, q.Limit(), q.Offset())
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -9,7 +9,7 @@ source "${HARNSGATEWAY_ROOT}/hack/lib/init.sh"
 
 # Package name and the module directories laid out inside the archive.
 PACKAGE_NAME="${PACKAGE_NAME:-AI-harns-platform}"
-GO_MODULES=("gateway" "platform" "eam" "ems")
+GO_MODULES=("gateway" "platform" "twin" "eam" "ems")
 # 前端工作区以 host 为主应用发布；platform-ui / gateway-ui 如需单独打包，可用
 # UI_MODULES="platform-ui gateway-ui" 覆盖。
 UI_MODULES="${UI_MODULES:-host gateway-ui}"
@@ -38,7 +38,7 @@ mkdir -p "${staging_dir}"
 # Go services keep the bin/etc/log layout.
 for module in "${GO_MODULES[@]}"; do
   log_dir="log"
-  if [[ "${module}" == "gateway" ]]; then
+  if [[ "${module}" == "gateway" || "${module}" == "twin" ]]; then
     log_dir="logs"
   fi
   mkdir -p "${staging_dir}/${module}/bin" "${staging_dir}/${module}/etc" "${staging_dir}/${module}/${log_dir}"
@@ -54,17 +54,44 @@ for module in "${GO_MODULES[@]}"; do
     if [[ "${module}" == "gateway" && -f "${HARNSGATEWAY_ROOT}/etc/gateway/config.package.yaml" ]]; then
       cp -p "${HARNSGATEWAY_ROOT}/etc/gateway/config.package.yaml" "${staging_dir}/gateway/etc/config.yaml"
       rm -f "${staging_dir}/gateway/etc/config.package.yaml"
-        mkdir -p "${staging_dir}/gateway/data" "${staging_dir}/gateway/ui"
-        cp -p "${HARNSGATEWAY_ROOT}/hack/install-gateway.sh" "${staging_dir}/gateway/install.sh"
-        chmod +x "${staging_dir}/gateway/install.sh"
-        if [[ -f "${HARNSGATEWAY_ROOT}/keys/api-token/api-token-public.pem" ]]; then
-          cp -p "${HARNSGATEWAY_ROOT}/keys/api-token/api-token-public.pem" "${staging_dir}/gateway/etc/api-public.pem"
-        else
-          echo "Warning: API token public key not found at keys/api-token/api-token-public.pem"
-        fi
+      mkdir -p "${staging_dir}/gateway/data" "${staging_dir}/gateway/ui"
+      cp -p "${HARNSGATEWAY_ROOT}/hack/install-gateway.sh" "${staging_dir}/gateway/install.sh"
+      chmod +x "${staging_dir}/gateway/install.sh"
+      if [[ -f "${HARNSGATEWAY_ROOT}/keys/api-token/api-token-public.pem" ]]; then
+        cp -p "${HARNSGATEWAY_ROOT}/keys/api-token/api-token-public.pem" "${staging_dir}/gateway/etc/api-public.pem"
+      else
+        echo "Warning: API token public key not found at keys/api-token/api-token-public.pem"
       fi
+    fi
+    if [[ "${module}" == "twin" && -f "${HARNSGATEWAY_ROOT}/etc/twin/config.package.yaml" ]]; then
+      cp -p "${HARNSGATEWAY_ROOT}/etc/twin/config.package.yaml" "${staging_dir}/twin/etc/config.yaml"
+      rm -f "${staging_dir}/twin/etc/config.package.yaml"
+      mkdir -p "${staging_dir}/twin/data" "${staging_dir}/twin/file" "${staging_dir}/twin/front" "${staging_dir}/twin/logs"
+    fi
   fi
 done
+
+# Twin UI lives in its own pnpm workspace under ui/twin and is served as front/.
+twin_ui_src="${HARNSGATEWAY_ROOT}/ui/twin"
+twin_ui_dist="${twin_ui_src}/apps/studio/dist"
+if [[ "${UI_BUILD}" != "0" ]]; then
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "Error: pnpm is required to build twin-ui (set UI_BUILD=0 to skip)" >&2
+    exit 1
+  fi
+  echo "Building UI module 'twin-ui'"
+  (
+    cd "${twin_ui_src}"
+    pnpm install --frozen-lockfile
+    pnpm --filter @twin-studio/studio build
+  )
+fi
+if [[ -d "${twin_ui_dist}" ]]; then
+  mkdir -p "${staging_dir}/twin/front"
+  cp -Rp "${twin_ui_dist}/." "${staging_dir}/twin/front/"
+else
+  echo "Warning: no twin frontend dist found at ${twin_ui_dist}"
+fi
 
 # Custom driver plugins are resolved relative to the gateway process working
 # directory (the default plugin-dir is "plugins").

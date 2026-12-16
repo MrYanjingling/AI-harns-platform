@@ -50,6 +50,7 @@ harnsgateway::golang::sever_targets() {
   local targets=(
     cmd/gateway
     cmd/platform
+    cmd/twin
   )
   echo "${targets[@]}"
 }

@@ -8,7 +8,7 @@ HARNSGATEWAY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 source "${HARNSGATEWAY_ROOT}/hack/lib/init.sh"
 
 PACKAGE_NAME="${PACKAGE_NAME:-AI-harns-platform}"
-GO_MODULES=("gateway" "platform" "eam" "ems")
+GO_MODULES=("gateway" "platform" "twin" "eam" "ems")
 UI_MODULES="${UI_MODULES:-host gateway-ui}"
 UI_BUILD="${UI_BUILD:-1}"
 RELEASE_PLATFORMS="${RELEASE_PLATFORMS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64}"
@@ -60,6 +60,22 @@ build_ui() {
     mkdir -p "${ui_out}"
     cp -Rp "${ui_src}/dist/." "${ui_out}/"
   done
+
+  local twin_src="${HARNSGATEWAY_ROOT}/ui/twin"
+  if [[ -d "${twin_src}" ]]; then
+    echo "Building UI module 'twin-ui'"
+    (
+      cd "${twin_src}"
+      pnpm install --frozen-lockfile
+      pnpm --filter @twin-studio/studio build
+    )
+    if [[ ! -d "${twin_src}/apps/studio/dist" ]]; then
+      echo "Error: twin-ui produced no dist/" >&2
+      exit 1
+    fi
+    mkdir -p "${ui_cache}/twin"
+    cp -Rp "${twin_src}/apps/studio/dist/." "${ui_cache}/twin/"
+  fi
 }
 
 copy_plugins() {
@@ -90,6 +106,16 @@ copy_ui() {
       echo "Warning: no dist found for UI module '${module}'"
     fi
   done
+
+  local twin_dest="${staging_dir}/twin/front"
+  mkdir -p "${twin_dest}"
+  if [[ -d "${ui_cache}/twin" ]]; then
+    cp -Rp "${ui_cache}/twin/." "${twin_dest}/"
+  elif [[ -d "${HARNSGATEWAY_ROOT}/ui/twin/apps/studio/dist" ]]; then
+    cp -Rp "${HARNSGATEWAY_ROOT}/ui/twin/apps/studio/dist/." "${twin_dest}/"
+  else
+    echo "Warning: no dist found for twin-ui"
+  fi
 }
 
 build_ui
@@ -120,7 +146,7 @@ for platform in "${platforms[@]}"; do
 
   for module in "${GO_MODULES[@]}"; do
     log_dir="log"
-    if [[ "${module}" == "gateway" ]]; then
+    if [[ "${module}" == "gateway" || "${module}" == "twin" ]]; then
       log_dir="logs"
     fi
     mkdir -p "${staging_dir}/${module}/bin" "${staging_dir}/${module}/etc" "${staging_dir}/${module}/${log_dir}"
@@ -146,6 +172,11 @@ for platform in "${platforms[@]}"; do
         else
           echo "Warning: API token public key not found at keys/api-token/api-token-public.pem"
         fi
+      fi
+      if [[ "${module}" == "twin" && -f "${HARNSGATEWAY_ROOT}/etc/twin/config.package.yaml" ]]; then
+        cp -p "${HARNSGATEWAY_ROOT}/etc/twin/config.package.yaml" "${staging_dir}/twin/etc/config.yaml"
+        rm -f "${staging_dir}/twin/etc/config.package.yaml"
+        mkdir -p "${staging_dir}/twin/data" "${staging_dir}/twin/file" "${staging_dir}/twin/front" "${staging_dir}/twin/logs"
       fi
     fi
   done

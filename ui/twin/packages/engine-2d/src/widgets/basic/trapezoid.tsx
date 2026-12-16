@@ -1,0 +1,24 @@
+import { Group, Line } from 'react-konva'
+import type { WidgetDefinition } from '../types'
+
+export const trapezoidWidget: WidgetDefinition = {
+  type: 'trapezoid',
+  label: '梯形',
+  category: 'basic',
+  inIconDesigner: true,
+  defaultSize: { width: 150, height: 110 },
+  dataEditorKind: 'generic',
+  renderGlyph: (className = 'size-8') => (
+    <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-sky-400`}><polygon points="8,7 20,7 24,21 4,21" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.8" /></svg>
+  ),
+  renderCanvas: ({ w, h, commonProps, effectiveFill, strokeProps, dash3dProps, renderInsetShadow }) => {
+    const pts = [w * 0.2, 0, w * 0.8, 0, w, h, 0, h]
+    return (
+      <Group {...commonProps}>
+        <Line points={pts} closed fill={effectiveFill} {...strokeProps} />
+        {dash3dProps ? <Line points={pts} closed fill="transparent" {...dash3dProps} /> : null}
+        {renderInsetShadow()}
+      </Group>
+    )
+  },
+}

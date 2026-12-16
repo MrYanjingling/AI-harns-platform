@@ -139,10 +139,14 @@ func (s *Store) ListGroups(ctx context.Context, q apis.PageQuery, keyword, conne
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM push_groups WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	queryArgs := append(append([]interface{}{}, args...), q.Limit(), q.Offset())
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, connector_id, data_topic, command_topic, run_state, push_interval_ms, all_collections, max_collections_per_push_message, version, created_time, updated_time
-		 FROM push_groups WHERE `+where+` ORDER BY created_time ASC, id ASC LIMIT ? OFFSET ?`, queryArgs...)
+	query := `SELECT id, name, connector_id, data_topic, command_topic, run_state, push_interval_ms, all_collections, max_collections_per_push_message, version, created_time, updated_time
+		 FROM push_groups WHERE ` + where + ` ORDER BY created_time ASC, id ASC`
+	queryArgs := append([]interface{}{}, args...)
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		queryArgs = append(queryArgs, q.Limit(), q.Offset())
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -391,13 +391,17 @@ func (s *Store) List(ctx context.Context, q apis.PageQuery, keyword, driverType,
 		return nil, 0, err
 	}
 
-	queryArgs := append(append([]interface{}{}, args...), q.Limit(), q.Offset())
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, version, driver_type, driver_model, collect_status, enable,
+	query := `SELECT id, name, version, driver_type, driver_model, collect_status, enable,
 			collector_cycle_ms, protocol_config, created_time, updated_time,
 			(SELECT COUNT(1) FROM collection_variables v WHERE v.collection_id = collections.id) AS variable_count,
 			(SELECT COUNT(1) FROM collection_variables v WHERE v.collection_id = collections.id AND v.is_calculated = 0) AS collected_variable_count
-		 FROM collections WHERE `+where+` ORDER BY created_time DESC, id ASC LIMIT ? OFFSET ?`, queryArgs...)
+		 FROM collections WHERE ` + where + ` ORDER BY created_time DESC, id ASC`
+	queryArgs := append([]interface{}{}, args...)
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		queryArgs = append(queryArgs, q.Limit(), q.Offset())
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -457,12 +461,16 @@ func (s *Store) ListVariables(ctx context.Context, collectionID string, q apis.P
 		return nil, 0, err
 	}
 
-	queryArgs := append(append([]interface{}{}, args...), q.Limit(), q.Offset())
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT name, variable_type, data_type, address, bits, access_mode,
+	query := `SELECT name, variable_type, data_type, address, bits, access_mode,
 			is_calculated, expression, value_offset, rate, precision
-		 FROM collection_variables WHERE `+where+`
-		 ORDER BY sort ASC, name ASC LIMIT ? OFFSET ?`, queryArgs...)
+		 FROM collection_variables WHERE ` + where + `
+		 ORDER BY sort ASC, name ASC`
+	queryArgs := append([]interface{}{}, args...)
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		queryArgs = append(queryArgs, q.Limit(), q.Offset())
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}

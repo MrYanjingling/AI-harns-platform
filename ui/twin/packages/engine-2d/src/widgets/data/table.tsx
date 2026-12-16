@@ -1,0 +1,13 @@
+import type { WidgetDefinition } from '../types'
+
+export const tableWidget: WidgetDefinition = {
+  type: 'table',
+  label: '数据表格',
+  category: 'data',
+  inIconDesigner: true,
+  defaultSize: { width: 320, height: 200 },
+  dataEditorKind: 'table-columns',
+  renderGlyph: (className = 'size-8') => (
+    <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-emerald-400`}><rect x="3" y="5" width="22" height="18" rx="2" fill="currentColor" fillOpacity="0.1" stroke="currentColor" strokeWidth="1.5" /><line x1="3" y1="10" x2="25" y2="10" stroke="currentColor" strokeWidth="1.5" /><line x1="3" y1="16" x2="25" y2="16" stroke="currentColor" strokeOpacity="0.5" strokeWidth="1.2" /><line x1="11" y1="10" x2="11" y2="23" stroke="currentColor" strokeOpacity="0.5" strokeWidth="1.2" /></svg>
+  ),
+}

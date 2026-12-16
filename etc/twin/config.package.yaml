@@ -1,0 +1,81 @@
+# AI-harns-twin configuration file (packaged layout).
+#
+# Packaged layout:
+#   twin/bin/twin -c ./bin/config.yaml
+# Relative runtime directories are resolved against the deployment home
+# (the parent directory of bin/): front, data, file and logs live beside bin/.
+
+port: "32400"
+graceful-timeout: 15s
+max-body-bytes: 10485760
+
+ui-dir: "front"
+data-dir: "data"
+file-dir: "file"
+log-dir: "logs"
+
+# MySQL is required for the full feature set. Fill in your own connection.
+mysql:
+  host: ""
+  port: 3306
+  username: ""
+  password: ""
+  database: "harns-twin"
+  charset: "utf8mb4"
+  max-open-conns: 50
+  max-idle-conns: 10
+  conn-max-lifetime-minutes: 30
+
+migrate: true
+
+# Redis is required for login sessions. Fill in your own connection.
+redis:
+  addrs: []
+  username: ""
+  password: ""
+  db: 0
+  read-timeout-seconds: 3
+  write-timeout-seconds: 3
+
+# MinIO is optional; empty endpoint stores files under file-dir.
+minio:
+  endpoint: ""
+  access-key: ""
+  secret-key: ""
+  use-ssl: false
+  bucket: harns-twin
+
+security:
+  token-header: "Authorization"
+  # HMAC-SHA256 secret, MUST be at least 32 bytes in production.
+  token-secret: "change-me-in-production-please-32bytes"
+  expire-minutes: 60
+  refresh-minutes: 10
+  max-login-failed: 5
+  lock-minutes: 60
+
+cors:
+  allowed-origins:
+    - "*"
+  allowed-methods:
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+    - OPTIONS
+  allowed-headers:
+    - Authorization
+    - Content-Type
+    - X-Trace-Id
+  expose-headers:
+    - X-Trace-Id
+  allow-credentials: false
+  max-age-seconds: 3600
+
+# Harns Gateway API token signing (X-Api-Token). Provide the RSA private key at
+# deploy time; it is intentionally not bundled in the package.
+harns-gateway:
+  api-private-key-file: ""
+  token-issuer: "harns"
+  token-ttl-minutes: 90

@@ -21,3 +21,12 @@
 
 # API token private keys (never commit)
 /keys/**/*-private.pem
+
+# Twin module runtime dirs and nested UI workspace output
+/file/
+/logs/
+/ui/twin/**/node_modules/
+/ui/twin/**/dist/
+
+# Local-only twin config (contains credentials, never commit)
+/etc/twin/config.yaml

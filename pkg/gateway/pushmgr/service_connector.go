@@ -16,7 +16,7 @@ import (
 )
 
 func (s *Service) ListConnectors(ctx context.Context, q apis.PageQuery, keyword, connectorType string) (*apis.PageResp[*v1.ConnectorVo], error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	items, total, err := s.store.ListConnectors(ctx, q, keyword, connectorType)
 	if err != nil {
 		return nil, err
@@ -24,6 +24,9 @@ func (s *Service) ListConnectors(ctx context.Context, q apis.PageQuery, keyword,
 	list := make([]*v1.ConnectorVo, 0, len(items))
 	for _, item := range items {
 		list = append(list, s.connectorVO(item))
+	}
+	if q.IsAll() {
+		return apis.NewAllPageResp(list, total), nil
 	}
 	return apis.NewPageResp(list, total, q), nil
 }

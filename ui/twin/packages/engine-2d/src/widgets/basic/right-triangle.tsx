@@ -1,0 +1,24 @@
+import { Group, Line } from 'react-konva'
+import type { WidgetDefinition } from '../types'
+
+export const rightTriangleWidget: WidgetDefinition = {
+  type: 'right-triangle',
+  label: '直角三角形',
+  category: 'basic',
+  inIconDesigner: true,
+  defaultSize: { width: 150, height: 110 },
+  dataEditorKind: 'generic',
+  renderGlyph: (className = 'size-8') => (
+    <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-sky-400`}><polygon points="5,5 23,22 5,22" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.8" /></svg>
+  ),
+  renderCanvas: ({ w, h, commonProps, effectiveFill, strokeProps, dash3dProps, renderInsetShadow }) => {
+    const pts = [0, 0, w, h, 0, h]
+    return (
+      <Group {...commonProps}>
+        <Line points={pts} closed fill={effectiveFill} {...strokeProps} />
+        {dash3dProps ? <Line points={pts} closed fill="transparent" {...dash3dProps} /> : null}
+        {renderInsetShadow()}
+      </Group>
+    )
+  },
+}

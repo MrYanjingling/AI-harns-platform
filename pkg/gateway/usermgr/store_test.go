@@ -201,3 +201,18 @@ func TestSessionStoreSlidesAndExpires(t *testing.T) {
 func createReq(username, password, remark string) *v1.CreateUserReq {
 	return &v1.CreateUserReq{Username: username, Password: password, Remark: remark}
 }
+
+func TestListAllWhenPagingOmitted(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	for _, name := range []string{"alice", "bob", "carol"} {
+		_, err := service.Create(ctx, createReq(name, "secret1", "shift"))
+		require.NoError(t, err)
+	}
+	all, err := service.List(ctx, apis.PageQuery{}, "")
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), all.Total)
+	assert.Len(t, all.List, 3)
+	assert.Equal(t, 1, all.Page)
+	assert.Equal(t, 3, all.PageSize)
+}

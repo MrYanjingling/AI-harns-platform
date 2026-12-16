@@ -164,7 +164,7 @@ func (s *Service) Create(ctx context.Context, req *v1.CreateUserReq) (*v1.UserVo
 func (s *Service) List(ctx context.Context, q apis.PageQuery, keyword string) (*apis.PageResp[*v1.UserVo], error) {
 	defer logging.Trace("usermgr.List", "page", q.Page, "pageSize", q.PageSize, "keyword", keyword)()
 
-	q.Normalize()
+	q.NormalizeOrAll()
 	items, total, err := s.store.List(ctx, q, keyword)
 	if err != nil {
 		return nil, response.ErrInternal(err)
@@ -172,6 +172,9 @@ func (s *Service) List(ctx context.Context, q apis.PageQuery, keyword string) (*
 	list := make([]*v1.UserVo, 0, len(items))
 	for _, item := range items {
 		list = append(list, toVo(item))
+	}
+	if q.IsAll() {
+		return apis.NewAllPageResp(list, total), nil
 	}
 	return apis.NewPageResp(list, total, q), nil
 }

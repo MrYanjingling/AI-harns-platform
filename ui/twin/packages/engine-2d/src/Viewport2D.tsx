@@ -1,0 +1,6581 @@
+import * as echarts from 'echarts'
+import Konva from 'konva'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Arc,
+  Arrow,
+  Circle,
+  Ellipse,
+  Group,
+  Image as KonvaImage,
+  Layer,
+  Line,
+  Path,
+  Rect,
+  RegularPolygon,
+  Shape,
+  Stage,
+  Star,
+  Text,
+  Transformer,
+} from 'react-konva'
+
+import type {
+  AnimationEasing,
+  Canvas2DConfig,
+  CustomProperty,
+  CustomSymbolSpec,
+  IconCanvasSpec,
+  Node2D,
+  NodeAnimation,
+  NodeEventTrigger,
+  ResourceAsset,
+  SceneLayer,
+} from '@twin-studio/schema'
+
+import { resolveNodes2DBindings } from './binding-eval'
+import { buildEChartsOption } from './charts2d'
+import { getCachedHtmlImage, renderExtendedWidget2D } from './ExtendedWidgets2D'
+import { drawPie3DCanvas } from './pie3d-canvas'
+import { VECTOR_ICON_CATALOG } from './vector-icons'
+import { renderWidgetCanvas } from './widgets/registry'
+
+export type Align2DType =
+  | 'left'
+  | 'center'
+  | 'right'
+  | 'top'
+  | 'middle'
+  | 'bottom'
+  | 'distributeH'
+  | 'distributeV'
+
+export type Layout2DType = 'grid' | 'circle' | 'force'
+
+export interface Viewport2DProps {
+  nodes: Node2D[]
+  selectedId: string | null
+  selectedIds?: string[]
+  layers?: SceneLayer[]
+  customSymbols?: CustomSymbolSpec[]
+  /** 资源库资产列表（用于渲染 type === 'resource-instance' 的整体图标/面板实例） */
+  resourceAssets?: ResourceAsset[]
+  /** 自定义画布背景色（图标设计器使用） */
+  backgroundColor?: string
+  /** 是否显示网格（默认 true） */
+  gridVisible?: boolean
+  /** 网格步长（默认 28） */
+  gridSize?: number
+  /** 图标画布完整配置（基础、网格、指导线） */
+  iconCanvas?: IconCanvasSpec
+  /** 2D 场景/数据大屏画布完整配置（背景模式、全屏自适应、交互开关、流动等） */
+  canvas2d?: Partial<Canvas2DConfig>
+  /** 图标画布逻辑尺寸（宽 × 高） */
+  artboardSize?: { width: number; height: number }
+  /** 当前预览状态（非空时仅显示未绑定状态或匹配该状态的图元） */
+  activeState?: string | null
+  /** 当前激活播放的 2D 图标动画列表 */
+  activeAnimations?: NodeAnimation[]
+  /** 当前场景/图标的自定义属性列表（用于实时求值节点属性绑定） */
+  sceneProperties?: CustomProperty[]
+  /** 预览态数据集执行结果（datasetId -> test 接口返回的 data） */
+  datasetData?: Record<string, unknown>
+  /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
+  theme?: 'light' | 'dark'
+  mode: 'edit' | 'preview'
+  onSelect: (id: string | null, multi?: boolean) => void
+  onSelectMany?: (ids: string[]) => void
+  onUpdateNode?: (id: string, patch: Partial<Node2D>) => void
+  onAlign?: (type: Align2DType) => void
+  onAutoLayout?: (type: Layout2DType) => void
+  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
+  onNodeContextMenu?: (nodeId: string, clientX: number, clientY: number) => void
+  onCanvasContextMenu?: (clientX: number, clientY: number, canvasPos: { x: number; y: number }) => void
+  /** 从素材面板拖拽资产放置到 2D 画布时的回调（坐标已换算为画布世界坐标） */
+  onDropAsset?: (payload: string, canvasPos: { x: number; y: number }) => void
+  /** 注册 2D 画布缩略图 PNG 导出函数（供保存图标/截图使用） */
+  onCaptureReady?: (capture: () => string) => void
+  /** 当前处于交互式逐点绘制的 2D 组件类型（如母线 bus-line / 跨越线 cross-line） */
+  drawing2DType?: Node2D['type'] | null
+  /** 完成交互式逐点绘制回调（返回世界坐标折点数组） */
+  onFinishDraw2D?: (type: Node2D['type'], points: Array<[number, number]>) => void
+  /** 取消交互式绘制回调 */
+  onCancelDraw2D?: () => void
+  /** 连线组件绘制完成：从源组件端点到目标组件端点 */
+  onCreateEdge2D?: (connection: {
+    type?: 'edge' | 'cross-line'
+    sourceId: string
+    targetId: string
+    sourceAnchorX: number
+    sourceAnchorY: number
+    sourceOffsetX: number
+    sourceOffsetY: number
+    targetAnchorX: number
+    targetAnchorY: number
+    targetOffsetX: number
+    targetOffsetY: number
+  }) => void
+}
+
+type EdgeAttachSide = 'top' | 'right' | 'bottom' | 'left'
+
+interface EdgeAttachPoint {
+  nodeId: string
+  side: EdgeAttachSide
+  anchorX: number
+  anchorY: number
+  x: number
+  y: number
+}
+
+const EDGE_ATTACH_ANCHORS: Array<{ side: EdgeAttachSide; x: number; y: number }> = [
+  { side: 'top', x: 0.5, y: 0 },
+  { side: 'right', x: 1, y: 0.5 },
+  { side: 'bottom', x: 0.5, y: 1 },
+  { side: 'left', x: 0, y: 0.5 },
+]
+
+function getEdgeAttachWorldPoint(
+  node: Node2D,
+  anchorX: number,
+  anchorY: number,
+  offsetX = 0,
+  offsetY = 0,
+): { x: number; y: number } {
+  const w = Math.max(1, node.width)
+  const h = Math.max(1, node.height)
+  const ox = node.anchorX !== undefined ? w * node.anchorX : 0
+  const oy = node.anchorY !== undefined ? h * node.anchorY : 0
+  const lx = (anchorX * w - ox + offsetX) * (node.scaleX ?? 1)
+  const ly = (anchorY * h - oy + offsetY) * (node.scaleY ?? 1)
+  const rad = ((node.rotation ?? 0) * Math.PI) / 180
+  return {
+    x: node.x + lx * Math.cos(rad) - ly * Math.sin(rad),
+    y: node.y + lx * Math.sin(rad) + ly * Math.cos(rad),
+  }
+}
+
+function resolveEdgeRenderNode(node: Node2D, allNodes: Node2D[]): Node2D {
+  if ((node.type !== 'edge' && node.type !== 'cross-line') || !node.sourceId || !node.targetId) return node
+  const src = allNodes.find((n) => n.id === node.sourceId)
+  const dst = allNodes.find((n) => n.id === node.targetId)
+  if (!src || !dst) return node
+  const sourceAnchorX = node.edgeSourceAnchorX ?? 0
+  const sourceAnchorY = node.edgeSourceAnchorY ?? 0.5
+  const targetAnchorX = node.edgeTargetAnchorX ?? 1
+  const targetAnchorY = node.edgeTargetAnchorY ?? 0.5
+  const source = getEdgeAttachWorldPoint(
+    src,
+    sourceAnchorX,
+    sourceAnchorY,
+    node.edgeSourceOffsetX ?? 0,
+    node.edgeSourceOffsetY ?? 0,
+  )
+  const target = getEdgeAttachWorldPoint(
+    dst,
+    targetAnchorX,
+    targetAnchorY,
+    node.edgeTargetOffsetX ?? 0,
+    node.edgeTargetOffsetY ?? 0,
+  )
+  const minX = Math.min(source.x, target.x)
+  const minY = Math.min(source.y, target.y)
+  const width = Math.max(20, Math.abs(target.x - source.x))
+  const height = Math.max(20, Math.abs(target.y - source.y))
+  return {
+    ...node,
+    x: minX,
+    y: minY,
+    width,
+    height,
+    anchorX: 0,
+    anchorY: 0,
+    rotation: 0,
+    scaleX: 1,
+    scaleY: 1,
+    edgeSourceAnchorX: sourceAnchorX,
+    edgeSourceAnchorY: sourceAnchorY,
+    edgeSourceOffsetX: source.x - minX - sourceAnchorX * width,
+    edgeSourceOffsetY: source.y - minY - sourceAnchorY * height,
+    edgeTargetAnchorX: targetAnchorX,
+    edgeTargetAnchorY: targetAnchorY,
+    edgeTargetOffsetX: target.x - minX - targetAnchorX * width,
+    edgeTargetOffsetY: target.y - minY - targetAnchorY * height,
+  }
+}
+
+/** 将颜色值转换为灰度（支持 #rgb / #rrggbb / rgb() / rgba()） */
+function toGrayColor(color: string | undefined, enabled: boolean): string | undefined {
+  if (!color || !enabled) return color
+  const trimmed = color.trim()
+  if (trimmed === 'transparent' || trimmed === 'none') return trimmed
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1)
+    let r = 0
+    let g = 0
+    let b = 0
+    if (hex.length === 3) {
+      r = parseInt(hex[0]! + hex[0]!, 16)
+      g = parseInt(hex[1]! + hex[1]!, 16)
+      b = parseInt(hex[2]! + hex[2]!, 16)
+    } else if (hex.length >= 6) {
+      r = parseInt(hex.slice(0, 2), 16)
+      g = parseInt(hex.slice(2, 4), 16)
+      b = parseInt(hex.slice(4, 6), 16)
+    } else {
+      return color
+    }
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return color
+    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b)
+    return `rgb(${lum}, ${lum}, ${lum})`
+  }
+  const rgbaMatch = trimmed.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i)
+  if (rgbaMatch) {
+    const r = Number(rgbaMatch[1])
+    const g = Number(rgbaMatch[2])
+    const b = Number(rgbaMatch[3])
+    const a = rgbaMatch[4]
+    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b)
+    return a !== undefined ? `rgba(${lum}, ${lum}, ${lum}, ${a})` : `rgb(${lum}, ${lum}, ${lum})`
+  }
+  return color
+}
+
+function resolveDashArray(node: Node2D): number[] | undefined {
+  const sw = Math.max(1, node.dashEnabled && node.dashWidth !== undefined ? node.dashWidth : node.strokeWidth)
+  const dotted = [Math.max(1, Math.round(sw * 0.25)), Math.max(5, Math.round(sw * 2.1))]
+  const dashed = [Math.max(8, Math.round(sw * 2.4)), Math.max(6, Math.round(sw * 1.8))]
+  if (node.dashEnabled) {
+    if (node.dashPattern === 'dotted') return dotted
+    if (node.dashPattern === 'solid') return undefined
+    return dashed
+  }
+  if (node.borderDashPattern && node.borderDashPattern.length > 0) return node.borderDashPattern
+  if (node.borderPattern === 'dotted') return dotted
+  if (node.borderPattern === 'dashed') return dashed
+  return undefined
+}
+
+function buildShapeShadowProps(node: Node2D, isGray: boolean) {
+  if (!node.shadowEnabled || node.shadowInset) {
+    return { shadowEnabled: false }
+  }
+  return {
+    shadowEnabled: true,
+    shadowColor: toGrayColor(node.shadowColor ?? '#000000', isGray) ?? '#000000',
+    shadowBlur: node.shadowBlur ?? 6,
+    shadowOffsetX: node.shadowOffsetX ?? 3,
+    shadowOffsetY: node.shadowOffsetY ?? 3,
+  }
+}
+
+/** 内阴影叠加层：在图元边界内裁剪绘制向内投射的阴影 */
+function InsetShadowOverlay({
+  node,
+  width,
+  height,
+  cornerRadius = 0,
+  isGray,
+}: {
+  node: Node2D
+  width: number
+  height: number
+  cornerRadius?: number
+  isGray: boolean
+}) {
+  if (!node.shadowEnabled || !node.shadowInset) return null
+  const blur = Math.max(0, node.shadowBlur ?? 6)
+  const ox = node.shadowOffsetX ?? 3
+  const oy = node.shadowOffsetY ?? 3
+  const pad = Math.max(12, blur * 2 + Math.max(Math.abs(ox), Math.abs(oy)) + 8)
+  const color = toGrayColor(node.shadowColor ?? '#000000', isGray) ?? '#000000'
+  return (
+    <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height} listening={false}>
+      <Rect
+        x={-pad / 2}
+        y={-pad / 2}
+        width={width + pad}
+        height={height + pad}
+        cornerRadius={cornerRadius > 0 ? cornerRadius + pad / 2 : 0}
+        fill="transparent"
+        stroke={color}
+        strokeWidth={pad}
+        shadowEnabled
+        shadowColor={color}
+        shadowBlur={blur}
+        shadowOffsetX={ox}
+        shadowOffsetY={oy}
+        listening={false}
+      />
+    </Group>
+  )
+}
+
+const OVERLAY_FONT_STACKS: Record<string, string> = {
+  'Microsoft YaHei':
+    '"Microsoft YaHei", "微软雅黑", "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif',
+  SimHei: '"SimHei", "黑体", "Heiti SC", "STHeiti", "PingFang SC", "Noto Sans SC", sans-serif',
+  SimSun: '"SimSun", "宋体", "Songti SC", "STSong", "Noto Serif SC", serif',
+  KaiTi: '"KaiTi", "楷体", "Kaiti SC", "STKaiti", "Noto Serif SC", serif',
+  'PingFang SC': '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif',
+  'Noto Sans SC': '"Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif',
+  Arial: 'Arial, "Helvetica Neue", Helvetica, sans-serif',
+  'Times New Roman': '"Times New Roman", Times, Georgia, serif',
+  'Courier New': '"Courier New", Courier, Menlo, monospace',
+}
+
+function resolveOverlayFontFamily(fontFamily?: string): string | undefined {
+  if (!fontFamily) return undefined
+  return OVERLAY_FONT_STACKS[fontFamily] ?? fontFamily
+}
+
+function overlayTextAttrs(text: string, fontSize: number) {
+  const lines = text.split(/\r?\n/)
+  const maxChars = Math.max(1, ...lines.map((l) => l.length))
+  const width = Math.max(10, maxChars * fontSize * 0.65 + 10)
+  const height = Math.max(fontSize * 1.35 + 4, lines.length * fontSize * 1.35 + 4)
+  return { width, height }
+}
+
+function shadeHex(color: string, percent: number): string {
+  let hex = color.trim()
+  if (/^#[0-9a-fA-F]{3}$/.test(hex)) {
+    hex = `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
+  }
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return '#149482'
+  const num = parseInt(hex.slice(1), 16)
+  const target = percent < 0 ? 0 : 255
+  const p = Math.min(1, Math.abs(percent))
+  const r = Math.round((target - ((num >> 16) & 255)) * p + ((num >> 16) & 255))
+  const g = Math.round((target - ((num >> 8) & 255)) * p + ((num >> 8) & 255))
+  const b = Math.round((target - (num & 255)) * p + (num & 255))
+  const toHex = (v: number) => v.toString(16).padStart(2, '0')
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`
+}
+
+function NodeCommonOverlay({ node }: { node: Node2D }) {
+  const labelText = (node.labelText ?? '').trim()
+  const noteText = (node.noteText ?? '').trim()
+  if (!labelText && !noteText) return null
+  const w = Math.max(1, node.width)
+  const h = Math.max(1, node.height)
+  const ox = node.anchorX !== undefined ? w * node.anchorX : 0
+  const oy = node.anchorY !== undefined ? h * node.anchorY : 0
+
+  const renderLabel = () => {
+    if (!labelText) return null
+    const fontSize = node.labelFontSize ?? node.fontSize ?? 14
+    const color = node.labelColor ?? '#e2e8f0'
+    const background = node.labelBackground
+    const scale = node.labelScale ?? 1
+    const position = node.labelPosition ?? 'bottom'
+    const fontFamily = resolveOverlayFontFamily(node.labelFontFamily)
+    const fontWeight = node.labelFontWeight ?? 'normal'
+    const fontStyle = node.labelFontStyle ?? 'normal'
+    const style = [fontStyle === 'italic' ? 'italic' : '', fontWeight === 'bold' ? 'bold' : '']
+      .filter(Boolean)
+      .join(' ')
+    const { width: boxW, height: boxH } = overlayTextAttrs(labelText, fontSize)
+    let boxX = (w - boxW) / 2
+    let boxY = (h - boxH) / 2
+    if (position === 'top') boxY = -boxH - 4
+    else if (position === 'bottom') boxY = h
+    else if (position === 'left') boxX = -boxW - 4
+    else if (position === 'right') boxX = w + 4
+    const offsetX = node.labelOffsetX ?? 0
+    const offsetY = node.labelOffsetY ?? 2
+    const rotation = node.labelRotation ?? 0
+    const hasBackground = Boolean(background && background !== 'transparent' && background !== 'none')
+    return (
+      <Group
+        x={boxX + boxW / 2 + offsetX}
+        y={boxY + boxH / 2 + offsetY}
+        rotation={rotation}
+        scaleX={scale}
+        scaleY={scale}
+      >
+        {hasBackground ? (
+          <Rect
+            x={-boxW / 2}
+            y={-boxH / 2}
+            width={boxW}
+            height={boxH}
+            fill={background}
+            cornerRadius={2}
+          />
+        ) : null}
+        <Text
+          x={-boxW / 2}
+          y={-boxH / 2}
+          width={boxW}
+          height={boxH}
+          text={labelText}
+          fill={color}
+          fontSize={fontSize}
+          fontFamily={fontFamily}
+          fontStyle={style || 'normal'}
+          align="center"
+          verticalAlign="middle"
+          wrap="none"
+        />
+      </Group>
+    )
+  }
+
+  const renderNote = () => {
+    if (!noteText) return null
+    const fontSize = node.noteFontSize ?? 12
+    const color = node.noteColor ?? '#000000'
+    const background = node.noteBackground || '#1ABC9C'
+    const borderColor = shadeHex(background, -0.28)
+    const scale = node.noteScale ?? 1
+    const position = node.notePosition ?? 'topRight'
+    const fontFamily = resolveOverlayFontFamily(node.noteFontFamily)
+    const fontWeight = node.noteFontWeight ?? 'normal'
+    const fontStyle = node.noteFontStyle ?? 'normal'
+    const style = [fontStyle === 'italic' ? 'italic' : '', fontWeight === 'bold' ? 'bold' : '']
+      .filter(Boolean)
+      .join(' ')
+    const attrs = overlayTextAttrs(noteText, fontSize)
+    const boxW = Math.max(30, attrs.width + 6)
+    const textH = attrs.height + 2
+    const boxH = textH + 8
+    let ax = w
+    let ay = 0
+    if (position === 'top') ax = w / 2
+    else if (position === 'topLeft') ax = 0
+    else if (position === 'right') {
+      ax = w
+      ay = h / 2
+    } else if (position === 'center') {
+      ax = w / 2
+      ay = h / 2
+    } else if (position === 'left') {
+      ax = 0
+      ay = h / 2
+    } else if (position === 'bottomRight') {
+      ax = w
+      ay = h
+    } else if (position === 'bottom') {
+      ax = w / 2
+      ay = h
+    } else if (position === 'bottomLeft') {
+      ax = 0
+      ay = h
+    }
+    return (
+      <Group x={ax - 3} y={ay + 3} scaleX={scale} scaleY={scale}>
+        <Shape
+          sceneFunc={(ctx, shape) => {
+            const x0 = -boxW / 2
+            const x1 = boxW / 2
+            const y0 = -boxH
+            const base = -8
+            ctx.beginPath()
+            ctx.moveTo(x0, y0)
+            ctx.lineTo(x0, base)
+            ctx.lineTo(0, base)
+            ctx.lineTo(0, 0)
+            ctx.lineTo(8, base)
+            ctx.lineTo(x1, base)
+            ctx.lineTo(x1, y0)
+            ctx.closePath()
+            ctx.fillStrokeShape(shape)
+          }}
+          fill={background}
+          stroke={borderColor}
+          strokeWidth={1}
+          lineJoin="round"
+          listening={false}
+        />
+        <Text
+          x={-boxW / 2 + 5}
+          y={-boxH + 2}
+          width={boxW - 10}
+          height={boxH - 8 - 2}
+          text={noteText}
+          fill={color}
+          fontSize={fontSize}
+          fontFamily={fontFamily}
+          fontStyle={style || 'normal'}
+          align="left"
+          verticalAlign="middle"
+          lineHeight={1.25}
+          wrap="word"
+          listening={false}
+        />
+      </Group>
+    )
+  }
+
+  return (
+    <Group
+      x={node.x}
+      y={node.y}
+      offsetX={ox}
+      offsetY={oy}
+      rotation={node.rotation}
+      scaleX={node.scaleX ?? 1}
+      scaleY={node.scaleY ?? 1}
+      opacity={node.opacity}
+      listening={false}
+    >
+      {renderLabel()}
+      {renderNote()}
+    </Group>
+  )
+}
+
+function NodeSelectionOverlay({ node }: { node: Node2D }) {
+  if (!node.selectType) return null
+  const w = Math.max(1, node.width)
+  const h = Math.max(1, node.height)
+  const pad = node.selectPadding ?? 2
+  const stroke = node.selectColor || '#38bdf8'
+  const strokeWidth = node.selectWidth ?? 1
+  if (strokeWidth <= 0 && node.selectType !== 'shadow') return null
+  const ox = node.anchorX !== undefined ? w * node.anchorX : 0
+  const oy = node.anchorY !== undefined ? h * node.anchorY : 0
+  const selectionShadowColor =
+    node.selectType === 'shadow' && node.selectKeepShadow ? node.shadowColor ?? stroke : stroke
+  const selectionShadowBlur =
+    node.selectType === 'shadow' && node.selectKeepShadow
+      ? node.shadowBlur ?? 6
+      : node.selectShadowBlur ?? 8
+  const selectionShadowOffsetX =
+    node.selectType === 'shadow' && node.selectKeepShadow
+      ? node.shadowOffsetX ?? 3
+      : node.selectShadowOffsetX ?? 3
+  const selectionShadowOffsetY =
+    node.selectType === 'shadow' && node.selectKeepShadow
+      ? node.shadowOffsetY ?? 3
+      : node.selectShadowOffsetY ?? 3
+  return (
+    <Group
+      x={node.x}
+      y={node.y}
+      offsetX={ox}
+      offsetY={oy}
+      rotation={node.rotation}
+      scaleX={node.scaleX ?? 1}
+      scaleY={node.scaleY ?? 1}
+      opacity={node.opacity}
+      listening={false}
+    >
+      {node.selectType === 'circle' || node.selectType === 'oval' ? (
+        <Ellipse
+          x={w / 2}
+          y={h / 2}
+          radiusX={w / 2 + pad}
+          radiusY={h / 2 + pad}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          fill="transparent"
+        />
+      ) : (
+        <Rect
+          x={-pad}
+          y={-pad}
+          width={w + pad * 2}
+          height={h + pad * 2}
+          cornerRadius={node.selectType === 'roundRect' ? 8 : 0}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          fill="transparent"
+          shadowEnabled={node.selectType === 'shadow'}
+          shadowColor={selectionShadowColor}
+          shadowBlur={selectionShadowBlur}
+          shadowOffsetX={selectionShadowOffsetX}
+          shadowOffsetY={selectionShadowOffsetY}
+        />
+      )}
+    </Group>
+  )
+}
+
+function NodeInsetShadowOverlay({ node }: { node: Node2D }) {
+  if (!node.shadowEnabled || !node.shadowInset) return null
+  const w = Math.max(1, node.width)
+  const h = Math.max(1, node.height)
+  const ox = node.anchorX !== undefined ? w * node.anchorX : 0
+  const oy = node.anchorY !== undefined ? h * node.anchorY : 0
+  const cornerRadius =
+    node.type === 'circle' || node.type === 'ellipse'
+      ? Math.min(w, h) / 2
+      : node.type === 'round-rect'
+        ? node.cornerRadius ?? 16
+        : node.cornerRadius ?? 0
+  return (
+    <Group
+      x={node.x}
+      y={node.y}
+      offsetX={ox}
+      offsetY={oy}
+      rotation={node.rotation}
+      scaleX={node.scaleX ?? 1}
+      scaleY={node.scaleY ?? 1}
+      opacity={node.opacity}
+      listening={false}
+    >
+      <InsetShadowOverlay
+        node={node}
+        width={w}
+        height={h}
+        cornerRadius={cornerRadius}
+        isGray={Boolean(node.gray)}
+      />
+    </Group>
+  )
+}
+
+function useGrayscaleCanvas(img: HTMLImageElement | null, gray: boolean): HTMLImageElement | HTMLCanvasElement | null {
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
+  useEffect(() => {
+    if (!img || !gray) {
+      setCanvas(null)
+      return
+    }
+    const iw = img.naturalWidth || img.width
+    const ih = img.naturalHeight || img.height
+    if (iw <= 0 || ih <= 0) {
+      setCanvas(null)
+      return
+    }
+    const off = document.createElement('canvas')
+    off.width = iw
+    off.height = ih
+    const ctx = off.getContext('2d')
+    if (!ctx) {
+      setCanvas(null)
+      return
+    }
+    ctx.filter = 'grayscale(100%)'
+    ctx.drawImage(img, 0, 0, iw, ih)
+    setCanvas(off)
+  }, [img, gray])
+  return gray && canvas ? canvas : img
+}
+
+function useHtmlImage(src: string | undefined) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null)
+  useEffect(() => {
+    if (!src) {
+      setImg(null)
+      return
+    }
+    const image = new window.Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => setImg(image)
+    image.src = src
+  }, [src])
+  return img
+}
+
+function EChartsKonvaNode({
+  node,
+  width,
+  height,
+}: {
+  node: Node2D
+  width: number
+  height: number
+}) {
+  const [rawImg, setRawImg] = useState<HTMLImageElement | null>(null)
+  const isGray = Boolean(node.gray)
+  const img = useGrayscaleCanvas(rawImg, isGray)
+  const shadowProps = buildShapeShadowProps(node, isGray)
+  const chartConfigKey = JSON.stringify(node.chartConfig ?? {})
+  const chartDataKey = JSON.stringify(node.chartData ?? {})
+
+  useEffect(() => {
+    const div = document.createElement('div')
+    div.style.width = `${width}px`
+    div.style.height = `${height}px`
+    const chart = echarts.init(div, undefined, { renderer: 'canvas', width, height })
+    const option = buildEChartsOption(node)
+
+    chart.setOption(option)
+    const dpr = typeof window !== 'undefined' ? Math.max(2, window.devicePixelRatio || 2) : 2
+    const url = chart.getDataURL({ type: 'png', pixelRatio: dpr, backgroundColor: 'transparent' })
+    chart.dispose()
+
+    const image = new window.Image()
+    image.onload = () => setRawImg(image)
+    image.src = url
+  }, [
+    node.type,
+    node.text,
+    node.name,
+    node.fill,
+    node.stroke,
+    node.textColor,
+    node.chartShowLegend,
+    node.chartShowGrid,
+    node.chartSmooth,
+    chartConfigKey,
+    chartDataKey,
+    width,
+    height,
+  ])
+
+  const r = node.cornerRadius ?? 8
+  const hasCardBg = Boolean(node.fill && node.fill !== 'transparent' && node.fill !== 'none')
+  return (
+    <>
+      {hasCardBg ? (
+        <Rect
+          width={width}
+          height={height}
+          cornerRadius={r}
+          fill={toGrayColor(node.fill, isGray)}
+          stroke={toGrayColor('rgba(148,163,184,0.22)', isGray)}
+          strokeWidth={1}
+          {...shadowProps}
+        />
+      ) : (
+        <Rect width={width} height={height} fill="transparent" />
+      )}
+      {img ? <KonvaImage image={img} width={width} height={height} cornerRadius={hasCardBg ? r : 0} /> : null}
+      {hasCardBg ? <InsetShadowOverlay node={node} width={width} height={height} cornerRadius={r} isGray={isGray} /> : null}
+    </>
+  )
+}
+
+function IndustrialSymbolContent({ node, width, height }: { node: Node2D; width: number; height: number }) {
+  const sym = node.symbolId ?? 'pump'
+  const isGray = Boolean(node.gray)
+  const shadowProps = buildShapeShadowProps(node, isGray)
+  const strokeColor = toGrayColor(node.stroke, isGray) ?? '#38bdf8'
+  const fillColor = toGrayColor(node.fill, isGray) ?? '#0f172a'
+  const cx = width / 2
+  const cy = height * 0.44
+  const r = Math.min(width, height) * 0.28
+  return (
+    <>
+      <Rect width={width} height={height} cornerRadius={10} fill={fillColor} stroke={toGrayColor('#334155', isGray)} strokeWidth={1.2} {...shadowProps} />
+      {sym === 'pump' ? (
+        <>
+          <Circle x={cx} y={cy} radius={r} fill="#0f172a" stroke={strokeColor} strokeWidth={2.5} />
+          <Line points={[cx - r * 0.6, cy - r * 0.5, cx + r * 0.7, cy, cx - r * 0.6, cy + r * 0.5]} closed fill={strokeColor} />
+          <Rect x={cx - r * 0.8} y={cy + r * 0.85} width={r * 1.6} height={5} fill={strokeColor} cornerRadius={2} />
+        </>
+      ) : sym === 'valve' ? (
+        <>
+          <Line points={[cx - r, cy - r * 0.6, cx, cy, cx - r, cy + r * 0.6]} closed fill={strokeColor} opacity={0.85} />
+          <Line points={[cx + r, cy - r * 0.6, cx, cy, cx + r, cy + r * 0.6]} closed fill={strokeColor} opacity={0.85} />
+          <Line points={[cx, cy, cx, cy - r * 0.95]} stroke={strokeColor} strokeWidth={2.5} />
+          <Line points={[cx - r * 0.6, cy - r * 0.95, cx + r * 0.6, cy - r * 0.95]} stroke={strokeColor} strokeWidth={3} />
+        </>
+      ) : sym === 'fan' ? (
+        <>
+          <Circle x={cx} y={cy} radius={r} stroke={strokeColor} strokeWidth={2} />
+          {[0, 120, 240].map((deg) => (
+            <Arc key={deg} x={cx} y={cy} innerRadius={3} outerRadius={r * 0.85} angle={55} rotation={deg} fill={strokeColor} opacity={0.85} />
+          ))}
+          <Circle x={cx} y={cy} radius={4} fill="#f8fafc" />
+        </>
+      ) : sym === 'motor' ? (
+        <>
+          <Rect x={cx - r} y={cy - r * 0.7} width={r * 2} height={r * 1.4} cornerRadius={6} fill="#0f172a" stroke={strokeColor} strokeWidth={2.2} />
+          <Text x={cx - r} y={cy - 9} width={r * 2} align="center" text="M" fill={strokeColor} fontSize={18} fontStyle="bold" />
+        </>
+      ) : sym === 'tank' ? (
+        <>
+          <Rect x={cx - r * 0.75} y={cy - r * 0.9} width={r * 1.5} height={r * 1.8} cornerRadius={8} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Rect x={cx - r * 0.65} y={cy - r * 0.1} width={r * 1.3} height={r * 0.9} cornerRadius={4} fill={strokeColor} opacity={0.55} />
+        </>
+      ) : sym === 'transformer' ? (
+        <>
+          <Circle x={cx - r * 0.35} y={cy} radius={r * 0.6} stroke={strokeColor} strokeWidth={2.2} />
+          <Circle x={cx + r * 0.35} y={cy} radius={r * 0.6} stroke={strokeColor} strokeWidth={2.2} />
+        </>
+      ) : sym === 'cooler' ? (
+        <>
+          <Line points={[cx - r * 0.85, cy + r * 0.8, cx - r * 0.55, cy - r * 0.8, cx + r * 0.55, cy - r * 0.8, cx + r * 0.85, cy + r * 0.8]} closed fill="#0f172a" stroke={strokeColor} strokeWidth={2.2} />
+          <Line points={[cx - r * 0.45, cy - r * 0.35, cx + r * 0.45, cy - r * 0.35]} stroke={strokeColor} strokeWidth={2} />
+        </>
+      ) : sym === 'hvac' ? (
+        <>
+          <Rect x={cx - r} y={cy - r * 0.7} width={r * 2} height={r * 1.4} cornerRadius={4} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx - r * 0.65, cy - r * 0.25, cx + r * 0.65, cy - r * 0.25]} stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx - r * 0.65, cy + r * 0.2, cx + r * 0.65, cy + r * 0.2]} stroke={strokeColor} strokeWidth={2} />
+        </>
+      ) : sym === 'cabinet' ? (
+        <>
+          <Rect x={cx - r * 0.65} y={cy - r * 0.95} width={r * 1.3} height={r * 1.9} cornerRadius={3} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx - r * 0.4, cy - r * 0.4, cx + r * 0.4, cy - r * 0.4]} stroke={strokeColor} strokeWidth={2} />
+          <Circle x={cx + r * 0.3} y={cy + r * 0.3} radius={3.5} fill={toGrayColor('#22c55e', isGray)} />
+        </>
+      ) : sym === 'ups' ? (
+        <>
+          <Rect x={cx - r * 0.85} y={cy - r * 0.75} width={r * 1.7} height={r * 1.5} cornerRadius={5} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx + 3, cy - r * 0.45, cx - 6, cy + 2, cx + 2, cy + 2, cx - 4, cy + r * 0.45]} stroke={toGrayColor('#f59e0b', isGray)} strokeWidth={2.5} />
+        </>
+      ) : sym === 'pv' ? (
+        <>
+          <Line points={[cx - r, cy + r * 0.5, cx - r * 0.6, cy - r * 0.6, cx + r, cy - r * 0.6, cx + r * 0.6, cy + r * 0.5]} closed fill={toGrayColor('#1d4ed8', isGray)} stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx - r * 0.8, cy - 2, cx + r * 0.8, cy - 2]} stroke={strokeColor} strokeWidth={1.2} />
+        </>
+      ) : sym === 'charger' ? (
+        <>
+          <Rect x={cx - r * 0.55} y={cy - r * 0.85} width={r * 1.1} height={r * 1.7} cornerRadius={4} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Rect x={cx - r * 0.35} y={cy - r * 0.55} width={r * 0.7} height={r * 0.45} fill={toGrayColor('#22c55e', isGray)} opacity={0.8} cornerRadius={2} />
+        </>
+      ) : sym === 'camera' ? (
+        <>
+          <Rect x={cx - r * 0.75} y={cy - r * 0.45} width={r * 1.2} height={r * 0.9} cornerRadius={4} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx + r * 0.45, cy - r * 0.25, cx + r * 0.95, cy - r * 0.5, cx + r * 0.95, cy + r * 0.5, cx + r * 0.45, cy + r * 0.25]} closed fill={strokeColor} />
+        </>
+      ) : sym === 'gate' ? (
+        <>
+          <Rect x={cx - r * 0.95} y={cy - r * 0.5} width={r * 0.5} height={r * 1.1} cornerRadius={3} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Rect x={cx + r * 0.45} y={cy - r * 0.5} width={r * 0.5} height={r * 1.1} cornerRadius={3} fill="#0f172a" stroke={strokeColor} strokeWidth={2} />
+          <Line points={[cx - r * 0.45, cy, cx + r * 0.45, cy]} stroke={toGrayColor('#ef4444', isGray)} strokeWidth={3} dash={[6, 4]} />
+        </>
+      ) : sym === 'hydrant' ? (
+        <>
+          <Rect x={cx - r * 0.45} y={cy - r * 0.65} width={r * 0.9} height={r * 1.4} cornerRadius={5} fill={toGrayColor('#dc2626', isGray)} stroke={toGrayColor('#fca5a5', isGray)} strokeWidth={1.8} />
+          <Circle x={cx} y={cy - r * 0.75} radius={r * 0.3} fill={toGrayColor('#ef4444', isGray)} />
+        </>
+      ) : (
+        <>
+          <RegularPolygon x={cx} y={cy} sides={6} radius={r} fill="#0f172a" stroke={strokeColor} strokeWidth={2.2} />
+          <Circle x={cx} y={cy} radius={r * 0.35} fill={strokeColor} />
+        </>
+      )}
+      <Text x={0} y={height - 20} width={width} align="center" text={node.text ?? node.name} fill="#cbd5e1" fontSize={11} />
+      <InsetShadowOverlay node={node} width={width} height={height} cornerRadius={10} isGray={isGray} />
+    </>
+  )
+}
+
+function ImageNodeContent({ node, width, height }: { node: Node2D; width: number; height: number }) {
+  const rawImg = useHtmlImage(node.imageUrl)
+  const isGray = Boolean(node.gray)
+  const img = useGrayscaleCanvas(rawImg, isGray)
+  const stretch =
+    node.stretch === 'uniform'
+      ? 'uniform'
+      : node.stretch === 'centerUniform'
+        ? 'center'
+        : node.stretch === 'fill'
+          ? 'fill'
+          : node.imageStretch ?? 'fill'
+  const dash = resolveDashArray(node)
+  const shadowProps = buildShapeShadowProps(node, isGray)
+  const strokeColor = toGrayColor(node.dashEnabled ? node.dashColor || node.stroke : node.stroke, isGray)
+  const strokeWidth = node.dashEnabled && node.dashWidth !== undefined ? node.dashWidth : node.strokeWidth
+  const fillColor = toGrayColor(node.fill, isGray)
+  let draw = { x: 0, y: 0, width, height }
+  if (rawImg && stretch !== 'fill') {
+    const iw = rawImg.naturalWidth || rawImg.width || width
+    const ih = rawImg.naturalHeight || rawImg.height || height
+    if (stretch === 'uniform') {
+      const ratio = Math.min(width / iw, height / ih)
+      const dw = iw * ratio
+      const dh = ih * ratio
+      draw = { x: (width - dw) / 2, y: (height - dh) / 2, width: dw, height: dh }
+    } else {
+      draw = { x: (width - iw) / 2, y: (height - ih) / 2, width: iw, height: ih }
+    }
+  }
+  return (
+    <>
+      <Rect
+        width={width}
+        height={height}
+        cornerRadius={node.cornerRadius}
+        fill={fillColor}
+        stroke={strokeColor}
+        strokeWidth={strokeWidth}
+        dash={dash}
+        dashOffset={node.dashOffset}
+        lineCap={node.capStyle ?? 'butt'}
+        lineJoin={node.joinStyle ?? 'miter'}
+        perfectDrawEnabled={node.pixelPerfect !== false}
+        {...shadowProps}
+      />
+      {img ? (
+        <Group clipX={0} clipY={0} clipWidth={width} clipHeight={height} listening={false}>
+          <KonvaImage
+            image={img}
+            x={draw.x}
+            y={draw.y}
+            width={draw.width}
+            height={draw.height}
+            cornerRadius={node.cornerRadius}
+            perfectDrawEnabled={node.pixelPerfect !== false}
+          />
+        </Group>
+      ) : (
+        <Text width={width} height={height} align="center" verticalAlign="middle" text="图片占位" fill="#64748b" fontSize={12} />
+      )}
+      <InsetShadowOverlay node={node} width={width} height={height} cornerRadius={node.cornerRadius} isGray={isGray} />
+    </>
+  )
+}
+
+function GridLayer({
+  width,
+  height,
+  step = 28,
+  thickEvery = 10,
+  lightColor = '#162033',
+  thickColor = '#28364f',
+  angle = 90,
+  rotation = 0,
+}: {
+  width: number
+  height: number
+  step?: number
+  thickEvery?: number
+  lightColor?: string
+  thickColor?: string
+  angle?: number
+  rotation?: number
+}) {
+  const safeStep = Math.max(4, step)
+  const safeThick = Math.max(1, Math.round(thickEvery))
+  const safeAngle = Math.max(15, Math.min(165, angle))
+  const extent = Math.max(width, height) + 800
+  const start = -Math.ceil(extent / safeStep) * safeStep
+  const end = Math.ceil(extent / safeStep) * safeStep
+  const lines: React.ReactNode[] = []
+
+  // 第一组平行线（默认垂直线，受 angle 倾斜）
+  const rad = ((90 - safeAngle) * Math.PI) / 180
+  const dx = Math.tan(rad) * (end - start)
+
+  let idxX = 0
+  for (let x = start; x <= end; x += safeStep) {
+    const isThick = Math.round(x / safeStep) % safeThick === 0
+    lines.push(
+      <Line
+        key={`vx-${idxX++}`}
+        points={[x, start, x + dx, end]}
+        stroke={isThick ? thickColor : lightColor}
+        strokeWidth={isThick ? 1.5 : 1}
+        listening={false}
+      />,
+    )
+  }
+
+  let idxY = 0
+  for (let y = start; y <= end; y += safeStep) {
+    const isThick = Math.round(y / safeStep) % safeThick === 0
+    lines.push(
+      <Line
+        key={`hy-${idxY++}`}
+        points={[start, y, end, y]}
+        stroke={isThick ? thickColor : lightColor}
+        strokeWidth={isThick ? 1.5 : 1}
+        listening={false}
+      />,
+    )
+  }
+
+  return (
+    <Group rotation={rotation} listening={false}>
+      {lines}
+    </Group>
+  )
+}
+
+function GuidesLayer({
+  xGuides,
+  yGuides,
+  color,
+  extent,
+  scale,
+}: {
+  xGuides: number[]
+  yGuides: number[]
+  color: string
+  extent: number
+  scale: number
+}) {
+  const invScale = 1 / Math.max(0.2, scale)
+  return (
+    <Group listening={false}>
+      {xGuides.map((gx, i) => (
+        <Group key={`gx-${i}-${gx}`} listening={false}>
+          <Line
+            points={[gx, -extent, gx, extent]}
+            stroke={color}
+            strokeWidth={invScale}
+            dash={[6 * invScale, 4 * invScale]}
+            listening={false}
+          />
+          <Text
+            x={gx + 3 * invScale}
+            y={4 * invScale}
+            text={`X:${gx}`}
+            fill={color}
+            fontSize={10 * invScale}
+            listening={false}
+          />
+        </Group>
+      ))}
+      {yGuides.map((gy, i) => (
+        <Group key={`gy-${i}-${gy}`} listening={false}>
+          <Line
+            points={[-extent, gy, extent, gy]}
+            stroke={color}
+            strokeWidth={invScale}
+            dash={[6 * invScale, 4 * invScale]}
+            listening={false}
+          />
+          <Text
+            x={4 * invScale}
+            y={gy + 3 * invScale}
+            text={`Y:${gy}`}
+            fill={color}
+            fontSize={10 * invScale}
+            listening={false}
+          />
+        </Group>
+      ))}
+    </Group>
+  )
+}
+
+function WidgetShape({
+  node,
+  dashOffset,
+  customSymbols,
+  resourceAssets = [],
+  onSelect,
+  onDragMove,
+  onDragEnd,
+  onTransformEnd,
+  onToggleSwitch,
+  onNodeEvent,
+  onContextMenu,
+  mode,
+  draggable,
+  registerRef,
+  selected,
+  datasetData = {},
+  canvasScale = 1,
+  listening = true,
+}: {
+  node: Node2D
+  dashOffset: number
+  customSymbols: CustomSymbolSpec[]
+  resourceAssets?: ResourceAsset[]
+  /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
+  theme?: 'light' | 'dark'
+  mode: 'edit' | 'preview'
+  draggable: boolean
+  listening?: boolean
+  onSelect: (multi: boolean) => void
+  onDragMove?: (x: number, y: number) => void
+  onDragEnd: (x: number, y: number) => void
+  onTransformEnd: (patch: Partial<Node2D>) => void
+  onToggleSwitch: () => void
+  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
+  onContextMenu?: (clientX: number, clientY: number) => void
+  registerRef: (id: string, ref: Konva.Node | null) => void
+  selected?: boolean
+  datasetData?: Record<string, unknown>
+  canvasScale?: number
+}) {
+  const isGray = Boolean(node.gray)
+  const inputBgImg = useHtmlImage(
+    node.type === 'input' || node.type === 'input-number' || node.type === 'input-password'
+      ? node.imageUrl
+      : undefined,
+  )
+  const linkedResourceAsset =
+    node.type === 'resource-instance' && node.resourceAssetId
+      ? resourceAssets.find((a) => a.id === node.resourceAssetId)
+      : undefined
+  const resourceThumbImg = useHtmlImage(
+    node.type === 'resource-instance' && linkedResourceAsset && linkedResourceAsset.nodes2d.length === 0
+      ? linkedResourceAsset.thumbnailUrl
+      : undefined,
+  )
+  const effectiveStrokeWidth =
+    node.dashEnabled && node.dashWidth !== undefined ? node.dashWidth : node.strokeWidth
+  const effectiveStroke = toGrayColor(
+    node.dashEnabled ? node.dashColor || node.stroke : node.stroke,
+    isGray,
+  ) ?? '#38bdf8'
+  const tintColor = node.blendColor && node.blendColor !== 'transparent' ? node.blendColor : undefined
+  const effectiveFill = toGrayColor(tintColor ?? node.fill, isGray) ?? '#1e293b'
+  const effectiveTextColor = toGrayColor(node.textColor ?? '#f8fafc', isGray) ?? '#f8fafc'
+  const w = Math.max(20, node.width)
+  const h = Math.max(20, node.height)
+  const dashArray = resolveDashArray(node)
+  const shapeShadowProps = buildShapeShadowProps(node, isGray)
+  const perfectDraw = node.pixelPerfect !== false
+  const border3dColor = toGrayColor(node.border3dColor ?? '#ffffff', isGray) ?? '#ffffff'
+  const strokeProps = {
+    stroke: effectiveStroke,
+    strokeWidth: effectiveStrokeWidth,
+    dash: dashArray,
+    dashOffset: node.dashOffset,
+    lineCap: node.capStyle ?? 'butt',
+    lineJoin: node.joinStyle ?? 'miter',
+    perfectDrawEnabled: perfectDraw,
+    ...shapeShadowProps,
+    ...(node.border3d && node.type !== 'pipe2d' && node.type !== 'edge'
+      ? {
+          strokeLinearGradientStartPoint: { x: 0, y: 0 },
+          strokeLinearGradientEndPoint: { x: w, y: h },
+          strokeLinearGradientColorStops: [
+            0,
+            border3dColor,
+            0.35,
+            '#ffffff',
+            0.65,
+            border3dColor,
+            1,
+            '#0f172a',
+          ],
+        }
+      : {}),
+  }
+  const dash3dProps =
+    node.dashEnabled && node.dash3d
+      ? {
+          stroke: toGrayColor(node.dash3dColor ?? '#ffffff', isGray) ?? '#ffffff',
+          strokeWidth: Math.max(1, effectiveStrokeWidth * 0.42),
+          dash: dashArray,
+          dashOffset: node.dashOffset,
+          lineCap: node.capStyle ?? 'butt',
+          lineJoin: node.joinStyle ?? 'miter',
+          opacity: 0.78,
+          listening: false as const,
+          perfectDrawEnabled: perfectDraw,
+        }
+      : null
+  const clipPercentage = node.clipPercentage ?? 1
+  const clipDirection = node.clipDirection ?? 'none'
+  const clipProps =
+    clipPercentage < 1 && clipDirection !== 'none'
+      ? clipDirection === 'left'
+        ? { clipX: 0, clipY: 0, clipWidth: w * clipPercentage, clipHeight: h }
+        : clipDirection === 'right'
+          ? { clipX: w * (1 - clipPercentage), clipY: 0, clipWidth: w * clipPercentage, clipHeight: h }
+          : clipDirection === 'top'
+            ? { clipX: 0, clipY: 0, clipWidth: w, clipHeight: h * clipPercentage }
+            : { clipX: 0, clipY: h * (1 - clipPercentage), clipWidth: w, clipHeight: h * clipPercentage }
+      : {}
+
+  const applyCursor = (e: Konva.KonvaEventObject<MouseEvent>, entering: boolean) => {
+    const container = e.target.getStage()?.container()
+    if (!container) return
+    if (entering) {
+      container.style.cursor = node.cursor && node.cursor !== 'default' ? node.cursor : mode === 'edit' && draggable ? 'move' : 'default'
+    } else {
+      container.style.cursor = 'default'
+    }
+  }
+
+  const baseScaleX = node.scaleX ?? 1
+  const baseScaleY = node.scaleY ?? 1
+  const commonProps = {
+    listening,
+    ref: (r: Konva.Node | null) => {
+      if (r && (node.type.startsWith('anim-') || node.type === 'border-flow')) {
+        r.getClientRect = function (config?: {
+          skipTransform?: boolean
+          skipShadow?: boolean
+          skipStroke?: boolean
+          relativeTo?: Konva.Container
+        }) {
+          const box = { x: 0, y: 0, width: w, height: h }
+          if (config?.skipTransform) return box
+          const transform = this.getAbsoluteTransform(config?.relativeTo)
+          const p1 = transform.point({ x: 0, y: 0 })
+          const p2 = transform.point({ x: w, y: 0 })
+          const p3 = transform.point({ x: w, y: h })
+          const p4 = transform.point({ x: 0, y: h })
+          const minX = Math.min(p1.x, p2.x, p3.x, p4.x)
+          const maxX = Math.max(p1.x, p2.x, p3.x, p4.x)
+          const minY = Math.min(p1.y, p2.y, p3.y, p4.y)
+          const maxY = Math.max(p1.y, p2.y, p3.y, p4.y)
+          return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+        }
+      }
+      registerRef(node.id, r)
+    },
+    x: perfectDraw ? Math.round(node.x) : node.x,
+    y: perfectDraw ? Math.round(node.y) : node.y,
+    scaleX: baseScaleX,
+    scaleY: baseScaleY,
+    offsetX: node.anchorX !== undefined ? w * node.anchorX : undefined,
+    offsetY: node.anchorY !== undefined ? h * node.anchorY : undefined,
+    ...clipProps,
+    rotation: node.rotation,
+    opacity: node.opacity,
+    draggable,
+    onClick: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      e.cancelBubble = true
+      if (mode === 'preview') {
+        if (node.interactive !== false && node.isClickDisabled !== true) onNodeEvent?.(node.id, 'click')
+      } else if (node.selectable !== false) {
+        onSelect(Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+      }
+    },
+    onDblClick: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      e.cancelBubble = true
+      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'dblclick')
+    },
+    onMouseEnter: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      applyCursor(e, true)
+      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mouseenter')
+    },
+    onMouseLeave: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      applyCursor(e, false)
+      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mouseleave')
+    },
+    onMouseDown: () => {
+      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mousedown')
+    },
+    onMouseUp: () => {
+      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mouseup')
+    },
+    onContextMenu: (e: Konva.KonvaEventObject<PointerEvent>) => {
+      e.evt.preventDefault()
+      e.cancelBubble = true
+      if (mode === 'preview') {
+        if (node.interactive !== false) onNodeEvent?.(node.id, 'contextmenu')
+      } else {
+        onContextMenu?.(e.evt.clientX, e.evt.clientY)
+      }
+    },
+    onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
+      onDragMove?.(e.target.x(), e.target.y())
+    },
+    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
+      const nextX = perfectDraw ? Math.round(e.target.x()) : e.target.x()
+      const nextY = perfectDraw ? Math.round(e.target.y()) : e.target.y()
+      onDragEnd(nextX, nextY)
+    },
+    onTransformEnd: (e: Konva.KonvaEventObject<Event>) => {
+      const target = e.target
+      const sx = target.scaleX()
+      const sy = target.scaleY()
+      const ratioX = baseScaleX !== 0 ? sx / baseScaleX : sx
+      const ratioY = baseScaleY !== 0 ? sy / baseScaleY : sy
+      target.scaleX(baseScaleX)
+      target.scaleY(baseScaleY)
+      onTransformEnd({
+        x: Math.round(target.x()),
+        y: Math.round(target.y()),
+        rotation: Math.round(target.rotation()),
+        width: Math.max(24, Math.round(w * Math.abs(ratioX))),
+        height: Math.max(24, Math.round(h * Math.abs(ratioY))),
+      })
+    },
+  }
+
+  // 优先从统一组件注册表 (widgets/<category>/<type>.tsx) 渲染画布组件，实现素材与画布单一数据源复用
+  const registeredCanvasNode = renderWidgetCanvas({
+    node,
+    w,
+    h,
+    dashOffset,
+    isGray,
+    mode,
+    effectiveFill,
+    effectiveStroke,
+    effectiveStrokeWidth,
+    effectiveTextColor:
+      node.type === 'text'
+        ? (toGrayColor(node.textColor ?? node.stroke, isGray) ?? '#f8fafc')
+        : effectiveTextColor,
+    dashArray,
+    perfectDraw,
+    shapeShadowProps,
+    strokeProps,
+    dash3dProps,
+    commonProps,
+    onToggleSwitch,
+    onNodeEvent,
+    applyCursor,
+    onSelect,
+    registerRef,
+    baseScaleX,
+    baseScaleY,
+    selected,
+    canvasScale,
+    renderInsetShadow: () => null,
+  })
+  if (registeredCanvasNode) return registeredCanvasNode
+
+  if (node.type === 'boolean-path' && node.svgPath) {
+    return (
+      <Group {...commonProps}>
+        <Path data={node.svgPath} fill={effectiveFill} {...strokeProps} />
+        {dash3dProps ? <Path data={node.svgPath} fill="transparent" {...dash3dProps} /> : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'image') {
+    return (
+      <Group {...commonProps}>
+        <ImageNodeContent node={node} width={w} height={h} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'symbol') {
+    const customSym = node.customSymbolId
+      ? customSymbols.find((s) => s.id === node.customSymbolId)
+      : undefined
+    if (customSym) {
+      const sx = w / Math.max(1, customSym.width)
+      const sy = h / Math.max(1, customSym.height)
+      return (
+        <Group {...commonProps}>
+          <Rect width={w} height={h} cornerRadius={8} fill="rgba(15,23,42,0.4)" stroke={node.stroke} strokeWidth={1.2} dash={[4, 3]} />
+          <Group scaleX={sx} scaleY={sy}>
+            {customSym.shapes.map((sh) => (
+              <Rect
+                key={sh.id}
+                x={sh.x}
+                y={sh.y}
+                width={sh.width}
+                height={sh.height}
+                cornerRadius={sh.type === 'circle' ? Math.min(sh.width, sh.height) / 2 : sh.cornerRadius}
+                fill={sh.fill}
+                stroke={node.stroke}
+                strokeWidth={sh.strokeWidth}
+              />
+            ))}
+          </Group>
+          <Text x={0} y={h - 18} width={w} align="center" text={node.text ?? customSym.name} fill="#e2e8f0" fontSize={11} />
+        </Group>
+      )
+    }
+    return (
+      <Group {...commonProps}>
+        <IndustrialSymbolContent node={node} width={w} height={h} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'resource-instance') {
+    const asset = linkedResourceAsset
+    if (asset && asset.nodes2d.length > 0) {
+      const minX = Math.min(...asset.nodes2d.map((c) => c.x))
+      const minY = Math.min(...asset.nodes2d.map((c) => c.y))
+      const maxX = Math.max(...asset.nodes2d.map((c) => c.x + Math.max(1, c.width)))
+      const maxY = Math.max(...asset.nodes2d.map((c) => c.y + Math.max(1, c.height)))
+      const contentW = Math.max(1, maxX - minX)
+      const contentH = Math.max(1, maxY - minY)
+      const sx = w / contentW
+      const sy = h / contentH
+      const rawChildren = asset.nodes2d.filter(
+        (c) =>
+          c.visible &&
+          c.type !== 'edge2d' &&
+          !(c.type === 'resource-instance' && c.resourceAssetId === asset.id) &&
+          (!node.state || !c.state || c.state === node.state),
+      )
+      const effectiveProps =
+        node.customProperties && node.customProperties.length > 0 ? node.customProperties : asset.dataBindings
+      const boundChildren =
+        mode === 'preview' ? resolveNodes2DBindings(rawChildren, effectiveProps, datasetData) : rawChildren
+      return (
+        <Group {...commonProps}>
+          <Group scaleX={sx} scaleY={sy} x={-minX * sx} y={-minY * sy} listening={false}>
+            {boundChildren.map((child) => (
+              <WidgetShape
+                key={child.id}
+                node={child}
+                dashOffset={dashOffset}
+                customSymbols={customSymbols}
+                resourceAssets={resourceAssets}
+                datasetData={datasetData}
+                canvasScale={canvasScale}
+                mode="preview"
+                draggable={false}
+                onSelect={() => {}}
+                onDragEnd={() => {}}
+                onTransformEnd={() => {}}
+                onToggleSwitch={() => {}}
+                registerRef={() => {}}
+              />
+            ))}
+          </Group>
+          <Rect width={w} height={h} fill="transparent" />
+        </Group>
+      )
+    }
+    return (
+      <Group {...commonProps}>
+        {resourceThumbImg ? (
+          <KonvaImage image={resourceThumbImg} width={w} height={h} />
+        ) : (
+          <>
+            <Rect
+              width={w}
+              height={h}
+              cornerRadius={6}
+              fill="rgba(15,23,42,0.55)"
+              stroke="#38bdf8"
+              strokeWidth={1.2}
+              dash={[4, 3]}
+            />
+            <Text
+              x={4}
+              y={Math.max(4, h / 2 - 7)}
+              width={Math.max(12, w - 8)}
+              align="center"
+              text={node.name}
+              fill="#cbd5e1"
+              fontSize={11}
+            />
+          </>
+        )}
+      </Group>
+    )
+  }
+
+  if (node.type === 'group2d') {
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={node.cornerRadius ?? 8}
+          fill="rgba(56,189,248,0.03)"
+          stroke="rgba(56,189,248,0.32)"
+          strokeWidth={1}
+          dash={[5, 4]}
+        />
+      </Group>
+    )
+  }
+
+  if (node.type === 'chart-pie3d') {
+    const hasBg = Boolean(node.fill && node.fill !== 'transparent' && node.fill !== 'none')
+    return (
+      <Group {...commonProps}>
+        {hasBg ? (
+          <Rect width={w} height={h} cornerRadius={8} fill={effectiveFill} stroke={toGrayColor('rgba(148,163,184,0.22)', isGray)} strokeWidth={1} {...shapeShadowProps} />
+        ) : (
+          <Rect width={w} height={h} fill="transparent" />
+        )}
+        <Shape
+          listening={false}
+          sceneFunc={(ctx) => {
+            drawPie3DCanvas(ctx._context, node, w, h)
+          }}
+        />
+      </Group>
+    )
+  }
+
+  if (node.type.startsWith('chart-')) {
+    return (
+      <Group {...commonProps}>
+        <EChartsKonvaNode node={node} width={w} height={h} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'icon-svg') {
+    const icon = VECTOR_ICON_CATALOG.find((i) => i.id === node.iconName) ?? VECTOR_ICON_CATALOG[0]!
+    const labelText = node.text !== undefined ? node.text : icon.label
+    const hasLabel = labelText.length > 0
+    const labelH = hasLabel ? 18 : 0
+    const radius = node.cornerRadius ?? 8
+    const s = Math.min(w, h - labelH) / (hasLabel ? 28 : 34)
+    const ox = (w - 24 * s) / 2
+    const oy = (h - labelH - 24 * s) / 2 + (hasLabel ? 2 : 0)
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={radius} fill={effectiveFill} {...strokeProps} />
+        <Group x={ox} y={oy} scaleX={s} scaleY={s}>
+          <Path data={icon.path} stroke={effectiveStroke} strokeWidth={2} lineCap="round" lineJoin="round" />
+        </Group>
+        {hasLabel ? (
+          <Text x={0} y={h - 16} width={w} align="center" text={labelText} fill={node.textColor || '#cbd5e1'} fontSize={10} />
+        ) : null}
+        <InsetShadowOverlay node={node} width={w} height={h} cornerRadius={radius} isGray={isGray} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'flop') {
+    const wc = node.widgetConfig ?? {}
+    const digitCount = Math.max(1, Math.min(12, wc.flopDigits ?? 6))
+    const tileBg = wc.flopBgColor ?? '#020617'
+    const splitCol = wc.splitLineColor ?? '#334155'
+    const gap = wc.gap ?? 6
+    const pad = wc.inputPadding ?? 10
+    const radius = node.cornerRadius ?? 10
+    const sw = node.strokeWidth ?? 1.5
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const formatted = wc.timeMode
+      ? (() => {
+          const now = new Date()
+          const hh = String(now.getHours()).padStart(2, '0')
+          const mm = String(now.getMinutes()).padStart(2, '0')
+          const ss = String(now.getSeconds()).padStart(2, '0')
+          return (wc.dateFormat || 'HH:mm:ss').replace('HH', hh).replace('mm', mm).replace('ss', ss)
+        })()
+      : (() => {
+          const numStr = String(Math.max(0, Math.round(node.value))).padStart(digitCount, '0')
+          return wc.useThousandSep !== false ? numStr.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : numStr
+        })()
+    const digits = formatted.split('')
+    const hasTitle = Boolean(node.text || node.unit)
+    const topY = hasTitle ? 26 : pad
+    const tileH = Math.max(22, h - topY - pad)
+    const tileW = Math.max(14, (w - pad * 2 - (digits.length - 1) * gap) / Math.max(1, digits.length))
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={sw} dash={borderDash} />
+        {hasTitle ? (
+          <Text
+            x={pad}
+            y={7}
+            width={Math.max(12, w - pad * 2)}
+            align={node.textAlign ?? 'left'}
+            text={`${node.text ?? ''}${node.unit ? ` (${node.unit})` : ''}`}
+            fill="#94a3b8"
+            fontSize={node.unit && wc.unitFontSize ? wc.unitFontSize : 11}
+            ellipsis
+          />
+        ) : null}
+        {digits.map((d, i) => {
+          const isSep = d === ',' || d === ':' || d === '-' || d === ' '
+          return (
+            <Group key={i} x={pad + i * (tileW + gap)} y={topY}>
+              <Rect
+                width={tileW}
+                height={tileH}
+                cornerRadius={Math.min(6, radius)}
+                fill={isSep ? 'transparent' : tileBg}
+                stroke={isSep ? 'transparent' : (node.stroke || '#38bdf8')}
+                strokeWidth={1.2}
+              />
+              {!isSep ? <Line points={[0, tileH / 2, tileW, tileH / 2]} stroke={splitCol} strokeWidth={1} /> : null}
+              <Text
+                width={tileW}
+                height={tileH}
+                align="center"
+                verticalAlign="middle"
+                text={d}
+                fill={node.textColor ?? node.stroke ?? '#38bdf8'}
+                fontSize={Math.max(12, node.fontSize || 22)}
+                fontStyle={node.fontWeight === 'normal' ? 'normal' : 'bold'}
+              />
+            </Group>
+          )
+        })}
+      </Group>
+    )
+  }
+
+  if (node.type === 'border-flow') {
+    const wc = node.widgetConfig ?? {}
+    const isPlaying = wc.autoPlay !== false
+    const c = Math.min(20, Math.min(w, h) * 0.22)
+    const flowW = wc.flowWidth ?? 3
+    const pCol = wc.particleColor ?? node.stroke ?? '#38bdf8'
+    const gCol = wc.glowColor ?? '#818cf8'
+    const isCcw = wc.direction === 'ccw'
+    const radius = node.cornerRadius ?? 6
+    const sw = node.strokeWidth ?? 1.2
+    const borderDash = wc.borderType === 'dashed' ? [6, 4] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const showBrackets = wc.showCornerBrackets !== false
+    const perim = Math.max(1, (w + h) * 2)
+    const baseT = isPlaying ? ((dashOffset * (node.animSpeed ?? 1)) % 40) / 40 : 0
+    const headBase = isCcw ? 1 - baseT : baseT
+    const sampleRectPerim = (t: number): [number, number] => {
+      const d = (((t % 1) + 1) % 1) * perim
+      if (d <= w) return [d, 1]
+      if (d <= w + h) return [w - 1, d - w]
+      if (d <= w * 2 + h) return [w - (d - w - h), h - 1]
+      return [1, h - (d - w * 2 - h)]
+    }
+    const buildBeamPts = (headT: number, tailFrac: number) => {
+      const pts: number[] = []
+      const sign = isCcw ? 1 : -1
+      const segs = 12
+      for (let i = 0; i <= segs; i++) {
+        const [px, py] = sampleRectPerim(headT + sign * (i / segs) * tailFrac)
+        pts.push(px, py)
+      }
+      return pts
+    }
+    const borderBgImg = getCachedHtmlImage(node.imageUrl)
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={node.fill || 'rgba(15,23,42,0.55)'}
+          stroke={node.stroke || 'rgba(56,189,248,0.28)'}
+          strokeWidth={sw}
+          dash={borderDash}
+        />
+        {borderBgImg ? <KonvaImage image={borderBgImg} width={w} height={h} opacity={0.85} /> : null}
+        {[0, 0.5].map((off) => {
+          const ht = (headBase + off) % 1
+          return (
+            <Group key={off}>
+              <Line points={buildBeamPts(ht, 0.22)} stroke={gCol} strokeWidth={flowW * 1.4} lineCap="round" lineJoin="round" shadowColor={gCol} shadowBlur={14} opacity={0.55} />
+              <Line points={buildBeamPts(ht, 0.11)} stroke={pCol} strokeWidth={flowW} lineCap="round" lineJoin="round" shadowColor={pCol} shadowBlur={10} />
+            </Group>
+          )
+        })}
+        {showBrackets ? (
+          <>
+            <Line points={[0, c, 0, 0, c, 0]} stroke={pCol} strokeWidth={flowW} />
+            <Line points={[w - c, 0, w, 0, w, c]} stroke={pCol} strokeWidth={flowW} />
+            <Line points={[0, h - c, 0, h, c, h]} stroke={pCol} strokeWidth={flowW} />
+            <Line points={[w - c, h, w, h, w, h - c]} stroke={pCol} strokeWidth={flowW} />
+          </>
+        ) : null}
+        {node.text ? <Text x={14} y={10} text={node.text} fill={node.textColor ?? '#e2e8f0'} fontSize={node.fontSize ?? 12} fontStyle="bold" /> : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'checkbox-group') {
+    const wc = node.widgetConfig ?? {}
+    const isRadio = false
+    const isMulti = !isRadio && wc.multiple !== false
+    const opts = node.options && node.options.length > 0 ? node.options : ['选项1', '选项2', '选项3']
+    const selectedSet = new Set(
+      node.selectedOption === undefined
+        ? [opts[0]!]
+        : node.selectedOption === ''
+          ? []
+          : isMulti
+            ? node.selectedOption.split(',').map((s) => s.trim()).filter(Boolean)
+            : [node.selectedOption],
+    )
+    const isDisabled = Boolean(node.disabled)
+    const isVertical = Boolean(wc.vertical)
+    const pad = wc.inputPadding ?? 10
+    const radius = node.cornerRadius ?? 8
+    const sw = node.strokeWidth ?? 1
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || 'transparent')
+    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155')
+    const activeCol = isDisabled ? (wc.disabledBorderColor ?? '#475569') : (wc.activeColor ?? wc.focusBgColor ?? '#0284c7')
+    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#e2e8f0')
+    const activeTxtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.focusTextColor ?? txtCol)
+    const fontSize = node.fontSize ?? 12
+    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const boxSize = Math.max(12, Math.min(18, Math.round(fontSize * 1.1)))
+    const iconGap = wc.iconLabelGap ?? 6
+    const count = Math.max(1, opts.length)
+    const itemW = isVertical ? Math.max(20, w - pad * 2) : Math.max(24, (w - pad * 2) / count)
+    const itemH = isVertical ? Math.max(18, (h - pad * 2) / count) : h
+
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={bgCol}
+          stroke={borderCol}
+          strokeWidth={sw}
+          dash={borderDash}
+        />
+        {opts.map((opt, i) => {
+          const isChecked = selectedSet.has(opt)
+          const gx = isVertical ? pad : pad + i * itemW
+          const gy = isVertical ? pad + i * itemH : 0
+          const boxY = (itemH - boxSize) / 2
+          return (
+            <Group key={`${opt}-${i}`} x={gx} y={gy}>
+              {isRadio ? (
+                <>
+                  <Circle
+                    x={boxSize / 2}
+                    y={itemH / 2}
+                    radius={boxSize / 2}
+                    stroke={isChecked ? activeCol : '#64748b'}
+                    strokeWidth={1.6}
+                  />
+                  {isChecked ? <Circle x={boxSize / 2} y={itemH / 2} radius={Math.max(3, boxSize * 0.28)} fill={activeCol} /> : null}
+                </>
+              ) : (
+                <>
+                  <Rect
+                    x={0}
+                    y={boxY}
+                    width={boxSize}
+                    height={boxSize}
+                    cornerRadius={3}
+                    fill={isChecked ? activeCol : 'transparent'}
+                    stroke={isChecked ? activeCol : '#64748b'}
+                    strokeWidth={1.5}
+                  />
+                  {isChecked ? (
+                    <Line
+                      points={[
+                        boxSize * 0.22,
+                        boxY + boxSize * 0.52,
+                        boxSize * 0.44,
+                        boxY + boxSize * 0.74,
+                        boxSize * 0.8,
+                        boxY + boxSize * 0.28,
+                      ]}
+                      stroke="#ffffff"
+                      strokeWidth={1.8}
+                      lineCap="round"
+                      lineJoin="round"
+                    />
+                  ) : null}
+                </>
+              )}
+              <Text
+                x={boxSize + iconGap}
+                y={0}
+                width={Math.max(10, itemW - boxSize - iconGap - 4)}
+                height={itemH}
+                verticalAlign="middle"
+                text={opt}
+                fill={isChecked ? activeTxtCol : txtCol}
+                fontSize={fontSize}
+                fontStyle={fontStyle}
+                ellipsis
+                wrap="none"
+              />
+            </Group>
+          )
+        })}
+      </Group>
+    )
+  }
+
+  if (node.type === 'textarea') {
+    const wc = node.widgetConfig ?? {}
+    const isDisabled = Boolean(node.disabled)
+    const isWarn = Boolean(wc.warning)
+    const pad = wc.inputPadding ?? 10
+    const radius = node.cornerRadius ?? 6
+    const sw = node.strokeWidth ?? 1.5
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const bgCol = isDisabled
+      ? (wc.disabledBgColor ?? '#1e293b')
+      : isWarn
+        ? (wc.warnBgColor ?? '#2a1215')
+        : (node.fill || '#020617')
+    const borderCol = isDisabled
+      ? (wc.disabledBorderColor ?? '#334155')
+      : isWarn
+        ? (wc.warnBorderColor ?? '#ef4444')
+        : (node.stroke || '#475569')
+    const hasText = Boolean(node.text && node.text.length > 0)
+    const txtCol = isDisabled
+      ? (wc.disabledTextColor ?? '#64748b')
+      : isWarn
+        ? (wc.warnTextColor ?? '#fca5a5')
+        : hasText
+          ? (node.textColor || '#e2e8f0')
+          : (wc.placeholderColor ?? '#64748b')
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={bgCol}
+          stroke={borderCol}
+          strokeWidth={sw}
+          dash={borderDash}
+        />
+        <Text
+          x={pad}
+          y={pad}
+          width={Math.max(12, w - pad * 2)}
+          height={Math.max(12, h - pad * 2)}
+          align={node.textAlign ?? 'left'}
+          text={hasText ? node.text! : (node.placeholder ?? '请输入运维备注信息…')}
+          fill={txtCol}
+          fontSize={node.fontSize ?? 12}
+          fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
+          lineHeight={wc.lineHeight ?? 1.4}
+          wrap={wc.wordWrap === false ? 'none' : 'word'}
+          ellipsis
+        />
+      </Group>
+    )
+  }
+
+  if (node.type === 'compass') {
+    const r = Math.min(w, h) * 0.42
+    const cx = w / 2
+    const cy = h / 2
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={10} fill="#0f172a" stroke="#334155" strokeWidth={1.2} />
+        <Circle x={cx} y={cy} radius={r} stroke={node.stroke} strokeWidth={2} />
+        <Text x={cx - 6} y={cy - r + 4} text="N" fill="#ef4444" fontSize={11} fontStyle="bold" />
+        <Text x={cx - 5} y={cy + r - 15} text="S" fill="#94a3b8" fontSize={10} />
+        <Text x={cx + r - 13} y={cy - 5} text="E" fill="#94a3b8" fontSize={10} />
+        <Text x={cx - r + 4} y={cy - 5} text="W" fill="#94a3b8" fontSize={10} />
+        <Line points={[cx, cy - r * 0.65, cx + 6, cy, cx - 6, cy]} closed fill="#ef4444" />
+        <Line points={[cx, cy + r * 0.65, cx + 6, cy, cx - 6, cy]} closed fill="#e2e8f0" />
+        <Circle x={cx} y={cy} radius={3.5} fill="#0f172a" stroke="#f8fafc" strokeWidth={1.5} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'count-card') {
+    const wc = node.widgetConfig ?? {}
+    const dec = wc.decimals ?? 0
+    const minInt = wc.minIntBit ?? 1
+    const pad = wc.inputPadding ?? 12
+    const radius = node.cornerRadius ?? 8
+    const sw = node.strokeWidth ?? 1.5
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const isZero = Number(node.value) === 0 && Boolean(wc.zeroText)
+    let formattedVal = wc.zeroText || '0'
+    if (!isZero) {
+      const fixed = Number(node.value).toFixed(dec)
+      const [intPart = '0', decPart] = fixed.split('.')
+      const neg = intPart.startsWith('-')
+      const digits = (neg ? intPart.slice(1) : intPart).padStart(minInt, '0')
+      const sepInt = wc.useThousandSep !== false ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : digits
+      formattedVal = `${neg ? '-' : ''}${sepInt}${decPart !== undefined ? `.${decPart}` : ''}`
+    }
+    const mainText = `${wc.prefixText ?? ''}${formattedVal}`
+    const unitStr = wc.suffixText || node.unit || ''
+    const mainFontSize = Math.max(12, node.fontSize || 24)
+    const unitFontSize = wc.unitFontSize ?? Math.max(10, Math.round(mainFontSize * 0.55))
+    const unitGap = wc.valueUnitGap ?? 4
+    const hasTitle = Boolean(node.text)
+    const valueY = hasTitle ? 26 : 0
+    const valueH = hasTitle ? Math.max(20, h - 26 - pad * 0.4) : h
+    const estMainW = mainText.length * mainFontSize * 0.62
+
+    const unitW = unitStr ? Math.max(14, unitStr.length * unitFontSize * 0.72) : 0
+    const isRightAlign = node.textAlign === 'right'
+    const unitX = isRightAlign
+      ? Math.max(pad, w - pad - unitW)
+      : Math.min(w - pad - unitW, pad + estMainW + unitGap)
+
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={sw > 0 ? (node.stroke || '#334155') : undefined} strokeWidth={sw} dash={borderDash} />
+        {hasTitle ? (
+          <Text
+            x={pad}
+            y={8}
+            width={Math.max(12, w - pad * 2)}
+            align={node.textAlign ?? 'left'}
+            text={node.text!}
+            fill="#94a3b8"
+            fontSize={11}
+            ellipsis
+          />
+        ) : null}
+        <Text
+          x={pad}
+          y={valueY}
+          width={Math.max(16, w - pad * 2 - (unitStr ? unitW + unitGap : 0))}
+          height={valueH}
+          align={node.textAlign ?? 'left'}
+          verticalAlign="middle"
+          text={mainText}
+          fill={node.textColor ?? node.stroke ?? '#38bdf8'}
+          fontSize={mainFontSize}
+          fontStyle={node.fontWeight === 'normal' ? 'normal' : 'bold'}
+          ellipsis
+          wrap="none"
+        />
+        {unitStr ? (
+          <Text
+            x={unitX}
+            y={valueY}
+            width={Math.max(unitW, isRightAlign ? unitW : w - pad - unitX)}
+            height={valueH}
+            align={isRightAlign ? 'right' : 'left'}
+            verticalAlign="middle"
+            text={unitStr}
+            fill={wc.unitColor ?? '#94a3b8'}
+            fontSize={unitFontSize}
+            ellipsis
+            wrap="none"
+          />
+        ) : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'legend') {
+    const wc = node.widgetConfig ?? {}
+    const isDisabled = Boolean(node.disabled)
+    const palette =
+      node.chartConfig?.colors && node.chartConfig.colors.length > 0
+        ? node.chartConfig.colors
+        : ['#22c55e', '#f59e0b', '#ef4444', '#38bdf8', '#a78bfa', '#f472b6']
+    const labels = wc.items && wc.items.length > 0 ? wc.items : ['正常', '预警', '告警', '离线']
+    const isVert = wc.legendLayout === 'vertical'
+    const pad = wc.inputPadding ?? 10
+    const hGap = wc.gap ?? 14
+    const vGap = wc.vGap ?? 8
+    const iconSize = wc.iconSize ?? 10
+    const iconShape = wc.legendIconShape ?? 'circle'
+    const iconGap = wc.iconLabelGap ?? 6
+    const hAlign = node.textAlign ?? 'left'
+    const vAlign = wc.vAlign ?? 'middle'
+    const nowrap = Boolean(wc.nowrap)
+    const radius = node.cornerRadius ?? 8
+    const sw = node.strokeWidth ?? 1.2
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const fontSize = Math.max(10, node.fontSize || 11)
+    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const txtCol = isDisabled ? (wc.inactiveTextColor ?? '#475569') : (node.textColor ?? '#cbd5e1')
+    const itemH = Math.max(iconSize, fontSize + 4)
+    const measureItemW = (lbl: string) => {
+      let textW = 0
+      for (const ch of lbl) textW += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
+      return iconSize + iconGap + Math.ceil(textW) + 2
+    }
+
+    // 计算行/列排布（支持水平自动换行、水平对齐、垂直对齐、横间距与纵间距）
+    const availW = Math.max(24, w - pad * 2)
+    const rows: Array<Array<{ lbl: string; idx: number; itemW: number }>> = []
+    if (isVert) {
+      labels.forEach((lbl, idx) => rows.push([{ lbl, idx, itemW: Math.min(availW, measureItemW(lbl)) }]))
+    } else {
+      let curRow: Array<{ lbl: string; idx: number; itemW: number }> = []
+      let curW = 0
+      labels.forEach((lbl, idx) => {
+        const iw = Math.min(availW, measureItemW(lbl))
+        if (!nowrap && curRow.length > 0 && curW + hGap + iw > availW) {
+          rows.push(curRow)
+          curRow = [{ lbl, idx, itemW: iw }]
+          curW = iw
+        } else {
+          curW = curRow.length === 0 ? iw : curW + hGap + iw
+          curRow.push({ lbl, idx, itemW: iw })
+        }
+      })
+      if (curRow.length > 0) rows.push(curRow)
+    }
+
+    const totalH = rows.length * itemH + Math.max(0, rows.length - 1) * vGap
+    const startY =
+      vAlign === 'top'
+        ? pad
+        : vAlign === 'bottom'
+          ? Math.max(pad, h - pad - totalH)
+          : Math.max(pad, (h - totalH) / 2)
+
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={sw} dash={borderDash} />
+        {rows.map((row, ri) => {
+          const rowW = row.reduce((s, it) => s + it.itemW, 0) + Math.max(0, row.length - 1) * hGap
+          let cursorX =
+            hAlign === 'center'
+              ? Math.max(pad, (w - rowW) / 2)
+              : hAlign === 'right'
+                ? Math.max(pad, w - pad - rowW)
+                : pad
+          const ry = startY + ri * (itemH + vGap)
+          return row.map((it) => {
+            const ix = cursorX
+            cursorX += it.itemW + hGap
+            const col = isDisabled ? (wc.inactiveTextColor ?? '#475569') : palette[it.idx % palette.length]!
+            return (
+              <Group key={`${it.lbl}-${it.idx}`} x={ix} y={ry}>
+                {iconShape === 'circle' ? (
+                  <Circle x={iconSize / 2} y={itemH / 2} radius={iconSize / 2} fill={col} />
+                ) : iconShape === 'line' ? (
+                  <Line points={[0, itemH / 2, iconSize, itemH / 2]} stroke={col} strokeWidth={Math.max(2, iconSize * 0.28)} lineCap="round" />
+                ) : (
+                  <Rect
+                    x={0}
+                    y={(itemH - iconSize) / 2}
+                    width={iconSize}
+                    height={iconSize}
+                    cornerRadius={iconShape === 'roundRect' ? Math.max(2, iconSize * 0.25) : 0}
+                    fill={col}
+                  />
+                )}
+                <Text
+                  x={iconSize + iconGap}
+                  y={0}
+                  width={Math.max(10, it.itemW - iconSize - iconGap)}
+                  height={itemH}
+                  verticalAlign="middle"
+                  text={it.lbl}
+                  fill={txtCol}
+                  fontSize={fontSize}
+                  fontStyle={fontStyle}
+                  ellipsis
+                  wrap="none"
+                />
+              </Group>
+            )
+          })
+        })}
+      </Group>
+    )
+  }
+
+  if (node.type === 'frosted-glass') {
+    const wc = node.widgetConfig ?? {}
+    const blur = wc.blurAmount ?? 10
+    const alpha = wc.backdropOpacity ?? 0.35
+    const brightness = wc.glassBrightness ?? 1
+    const radius = node.cornerRadius ?? 0
+    const sw = node.strokeWidth ?? 1
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const glassFill = node.fill && node.fill !== '#1e293b' ? node.fill : '#b5b5b5'
+    const sheenOpacity = Math.min(0.32, 0.06 + (blur / 40) * 0.14 + Math.max(0, brightness - 1) * 0.12)
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={glassFill}
+          opacity={alpha}
+          stroke={node.stroke || 'rgba(255,255,255,0.28)'}
+          strokeWidth={sw}
+          dash={borderDash}
+          shadowColor="rgba(255,255,255,0.18)"
+          shadowBlur={Math.min(24, blur * 0.6)}
+        />
+        {/* 玻璃表面光泽折射层 */}
+        <Rect
+          x={1}
+          y={1}
+          width={Math.max(2, w - 2)}
+          height={Math.max(2, h - 2)}
+          cornerRadius={Math.max(0, radius - 1)}
+          fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+          fillLinearGradientEndPoint={{ x: w, y: h }}
+          fillLinearGradientColorStops={[
+            0,
+            `rgba(255,255,255,${sheenOpacity.toFixed(2)})`,
+            0.45,
+            'rgba(255,255,255,0.02)',
+            1,
+            `rgba(255,255,255,${(sheenOpacity * 0.5).toFixed(2)})`,
+          ]}
+          listening={false}
+        />
+      </Group>
+    )
+  }
+
+  if (node.type === 'iframe2d' || node.type === 'video2d') {
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={8} fill="#020617" stroke={node.stroke} strokeWidth={1.5} />
+        <Rect width={w} height={26} cornerRadius={[8, 8, 0, 0]} fill="#1e293b" />
+        <Text x={10} y={6} text={node.text ?? (node.type === 'video2d' ? '2D 监控视频窗口' : '内嵌网页 (Iframe)')} fill="#e2e8f0" fontSize={11} fontStyle="bold" />
+        <Text x={0} y={26} width={w} height={h - 26} align="center" verticalAlign="middle" text={node.mediaUrl ? node.mediaUrl : '预览态加载真实内容（右侧可配 URL）'} fill="#64748b" fontSize={11} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'audio2d') {
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={8} fill="#0f172a" stroke={node.stroke} strokeWidth={1.5} />
+        <Text width={w} height={h} align="center" verticalAlign="middle" text={node.checked ? `🔊 ${node.text ?? '告警语音播报'}` : `🔇 ${node.text ?? '已静音'}`} fill={node.checked ? '#34d399' : '#94a3b8'} fontSize={12} fontStyle="bold" />
+      </Group>
+    )
+  }
+
+  if (node.type === 'panel-kpi') {
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={10} fill="#0f172a" stroke="#1e293b" strokeWidth={1.5} />
+        <Rect width={w} height={4} cornerRadius={[10, 10, 0, 0]} fill={node.stroke} />
+        <Text x={14} y={14} text={node.text ?? '实时总负荷'} fill="#94a3b8" fontSize={12} />
+        <Text x={14} y={36} text={`${node.value * 6.2 | 0} kW`} fill="#f8fafc" fontSize={26} fontStyle="bold" />
+        <Text x={14} y={h - 22} text="▲ 环比 +4.2%  ·  运行正常" fill="#34d399" fontSize={11} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'panel-status') {
+    const pct = Math.max(0, Math.min(100, node.value))
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={10} fill="#0f172a" stroke="#334155" strokeWidth={1.5} />
+        <Circle x={18} y={20} radius={5} fill="#22c55e" />
+        <Text x={30} y={14} text={node.text ?? '1# 制冷机组'} fill="#f8fafc" fontSize={13} fontStyle="bold" />
+        <Text x={14} y={42} text={`当前负载：${pct}%   |   出水温度：7.2℃`} fill="#94a3b8" fontSize={11} />
+        <Rect x={14} y={h - 22} width={w - 28} height={8} cornerRadius={4} fill="#1e293b" />
+        <Rect x={14} y={h - 22} width={((w - 28) * pct) / 100} height={8} cornerRadius={4} fill={node.stroke} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'panel-alarm') {
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={10} fill="#0f172a" stroke="#ef4444" strokeWidth={1.2} />
+        <Rect width={w} height={30} cornerRadius={[10, 10, 0, 0]} fill="rgba(239,68,68,0.18)" />
+        <Text x={12} y={9} text={node.text ?? '实时告警动态 (2)'} fill="#fca5a5" fontSize={12} fontStyle="bold" />
+        <Text x={12} y={40} text="● [高] 2# 冷机回水温度偏高 14.8℃" fill="#f87171" fontSize={11} />
+        <Text x={12} y={64} text="● [中] B 栋配电柜负载超 85%" fill="#fbbf24" fontSize={11} />
+        <Text x={12} y={88} text="● [低] 3F 传感器电池电量低" fill="#94a3b8" fontSize={11} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'panel-header') {
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={8} fill="#0b1220" stroke={node.stroke} strokeWidth={1.5} />
+        <Line points={[16, h / 2, w * 0.22, h / 2]} stroke={node.stroke} strokeWidth={2} />
+        <Line points={[w * 0.78, h / 2, w - 16, h / 2]} stroke={node.stroke} strokeWidth={2} />
+        <Text width={w} height={h} align="center" verticalAlign="middle" text={node.text ?? '智慧园区数字孪生运营总览'} fill="#f8fafc" fontSize={18} fontStyle="bold" />
+      </Group>
+    )
+  }
+
+  if (node.type === 'panel-split') {
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={10} fill="#0f172a" stroke="#334155" strokeWidth={1.5} />
+        <Rect width={w} height={30} cornerRadius={[10, 10, 0, 0]} fill="#1e293b" />
+        <Text x={12} y={8} text={node.text ?? '双区监控容器'} fill="#e2e8f0" fontSize={12} fontStyle="bold" />
+        <Line points={[w / 2, 36, w / 2, h - 8]} stroke="#334155" strokeWidth={1} dash={[4, 4]} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'gauge') {
+    const cfg = node.chartConfig ?? {}
+    const minV = node.minValue ?? 0
+    const maxV = Math.max(minV + 1, node.maxValue ?? 100)
+    const ratio = Math.max(0, Math.min(1, (node.value - minV) / (maxV - minV)))
+    const cx = w / 2
+    const cy = cfg.gaugeShowReadout === false ? h * 0.5 : h * 0.54
+    const r = Math.min(w, h) * 0.44
+    const startAngle = cfg.startAngle ?? 150
+    const endAngle = cfg.endAngle ?? 390
+    const sweepAngle = endAngle - startAngle
+    const clockwise = cfg.gaugeClockwise !== false
+    const unit = node.unit ?? '%'
+    const hasBg = Boolean(node.fill && node.fill !== 'transparent' && node.fill !== 'none')
+
+    const degToRad = (deg: number) => (deg * Math.PI) / 180
+    const valToDeg = (v: number) => {
+      const f = Math.max(0, Math.min(1, (v - minV) / (maxV - minV)))
+      return clockwise ? startAngle + sweepAngle * f : endAngle - sweepAngle * f
+    }
+
+    const lineLayers =
+      cfg.gaugeLines !== undefined
+        ? cfg.gaugeLines
+        : [
+            {
+              radius: 100,
+              width: cfg.lineWidth ?? 10,
+              color: cfg.gaugeTrackColor ?? 'rgba(148,163,184,0.16)',
+              cap: 'round' as const,
+              fitValueColor: Boolean(cfg.gaugeFitValueColor),
+              splitSegments: cfg.gaugeSplitSegments ?? [],
+            },
+          ]
+
+    const resolveColorFromLines = (val: number): string | undefined => {
+      for (const ln of lineLayers) {
+        if (ln.fitValueColor || cfg.gaugeFitValueColor) {
+          const segs = ln.splitSegments ?? []
+          if (segs.length > 0) {
+            for (const seg of segs) {
+              if (val <= seg.to) return seg.color
+            }
+            return segs[segs.length - 1]?.color
+          }
+          if (ln.fitValueColor) return ln.color
+        }
+      }
+      return undefined
+    }
+
+    const fitColor = resolveColorFromLines(node.value)
+    const activeAccent = fitColor ?? cfg.gaugeValueLineColor ?? effectiveStroke ?? '#38bdf8'
+    const pointerColor = fitColor ?? cfg.gaugePointerColor ?? '#f8fafc'
+
+    const showValLine = cfg.gaugeValueLineVisible !== false
+    const valLineR = r * ((cfg.gaugeValueLineRadius ?? 100) / 100)
+    const valLineW = cfg.gaugeValueLineWidth ?? cfg.lineWidth ?? 10
+    const valLineCap = cfg.gaugeValueLineCap ?? 'round'
+
+    const tickLayers =
+      cfg.gaugeTicks !== undefined
+        ? cfg.gaugeTicks
+        : [
+            { position: 'inside' as const, radius: 86, interval: Math.max(1, Math.round((maxV - minV) / 5)), length: 9, width: 1.8, color: '#cbd5e1' },
+            { position: 'inside' as const, radius: 86, interval: Math.max(1, Math.round((maxV - minV) / 20)), length: 5, width: 1, color: 'rgba(148,163,184,0.45)' },
+          ]
+
+    const iconTickLayers = cfg.gaugeIconTicks ?? []
+
+    const labelLayers =
+      cfg.gaugeLabels !== undefined
+        ? cfg.gaugeLabels
+        : cfg.gaugeShowScaleLabels === false
+          ? []
+          : [
+              {
+                radius: cfg.gaugeLabelRadius ?? 64,
+                interval: Math.max(1, cfg.gaugeLabelInterval ?? Math.round((maxV - minV) / 5)),
+                color: cfg.labelColor ?? '#94a3b8',
+                fontSize: cfg.labelFontSize ?? 10,
+                formatter: cfg.gaugeLabelFormatter ?? '{value}',
+              },
+            ]
+
+    const showPointer = cfg.gaugeShowPointer !== false
+    const ptrStyle = cfg.gaugePointerStyle ?? 'taper'
+    const ptrLen = r * ((cfg.gaugePointerLength ?? 68) / 100)
+    const ptrW = cfg.gaugePointerWidth ?? 4
+    const ptrOffX = r * ((cfg.gaugePointerOffsetX ?? 0) / 100)
+    const ptrOffY = cfg.gaugePointerOffsetY ?? 0
+    const needleDeg = valToDeg(node.value)
+    const showReadout = cfg.gaugeShowReadout !== false
+
+    return (
+      <Group {...commonProps}>
+        {hasBg ? (
+          <Rect width={w} height={h} cornerRadius={10} fill={effectiveFill} stroke={toGrayColor('rgba(148,163,184,0.22)', isGray)} strokeWidth={1} {...shapeShadowProps} />
+        ) : (
+          <Rect width={w} height={h} fill="transparent" />
+        )}
+
+        {/* 多层表盘弧线（支持平头/圆头/方头与每层独立分段色带） */}
+        {lineLayers.map((ln, lIdx) => {
+          const arcR = Math.max(2, r * (ln.radius / 100) - ln.width / 2)
+          const cap = ln.cap ?? 'round'
+          const segs = ln.splitSegments ?? []
+          return (
+            <Shape
+              key={`gline-${lIdx}`}
+              listening={false}
+              sceneFunc={(ctx) => {
+                ctx.save()
+                ctx.lineCap = cap
+                ctx.lineWidth = ln.width
+                if (segs.length > 0) {
+                  for (let si = 0; si < segs.length; si++) {
+                    const seg = segs[si]
+                    if (!seg) continue
+                    const prevTo = si === 0 ? minV : (segs[si - 1]?.to ?? minV)
+                    const a0 = degToRad(valToDeg(prevTo))
+                    const a1 = degToRad(valToDeg(seg.to))
+                    if (Math.abs(a1 - a0) < 0.0001) continue
+                    ctx.beginPath()
+                    ctx.strokeStyle = seg.color
+                    ctx.arc(cx, cy, arcR, a0, a1, !clockwise)
+                    ctx.stroke()
+                  }
+                } else {
+                  ctx.beginPath()
+                  ctx.strokeStyle = ln.color
+                  ctx.arc(cx, cy, arcR, degToRad(startAngle), degToRad(endAngle), sweepAngle < 0)
+                  ctx.stroke()
+                }
+                ctx.restore()
+              }}
+            />
+          )
+        })}
+
+        {/* 独立数值进度弧（支持圆头/方头/平头 + 霓虹辉光） */}
+        {showValLine && ratio > 0 ? (
+          <Shape
+            listening={false}
+            sceneFunc={(ctx) => {
+              const arcR = Math.max(2, valLineR - valLineW / 2)
+              const aStart = degToRad(clockwise ? startAngle : endAngle)
+              const aEnd = degToRad(needleDeg)
+              if (Math.abs(aEnd - aStart) < 0.0001) return
+              ctx.save()
+              ctx.lineCap = valLineCap
+              ctx.lineWidth = valLineW
+              ctx.strokeStyle = activeAccent
+              ctx.shadowColor = activeAccent
+              ctx.shadowBlur = 10
+              ctx.beginPath()
+              ctx.arc(cx, cy, arcR, aStart, aEnd, !clockwise)
+              ctx.stroke()
+              ctx.restore()
+            }}
+          />
+        ) : null}
+
+        {/* 多层刻度线 (ticks) */}
+        {cfg.gaugeShowTicks !== false
+          ? tickLayers.map((layer, lIdx) => {
+              const baseR = r * (layer.radius / 100)
+              const step = Math.max(0.5, layer.interval)
+              const lines: number[][] = []
+              for (let v = minV; v <= maxV + 0.0001; v += step) {
+                const rad = degToRad(valToDeg(v))
+                const rIn = layer.position === 'outside' ? baseR : baseR - layer.length
+                const rOut = layer.position === 'outside' ? baseR + layer.length : baseR
+                lines.push([cx + Math.cos(rad) * rIn, cy + Math.sin(rad) * rIn, cx + Math.cos(rad) * rOut, cy + Math.sin(rad) * rOut])
+                if (lines.length > 120) break
+              }
+              return lines.map((pts, i) => (
+                <Line key={`tk-${lIdx}-${i}`} points={pts} stroke={layer.color} strokeWidth={layer.width} listening={false} />
+              ))
+            })
+          : null}
+
+        {/* 多层图标刻度 (iconTicks) */}
+        {iconTickLayers.map((layer, lIdx) => {
+          const baseR = r * (layer.radius / 100)
+          const step = Math.max(0.5, layer.interval)
+          const items: Array<{ x: number; y: number; deg: number }> = []
+          for (let v = minV; v <= maxV + 0.0001; v += step) {
+            const deg = valToDeg(v)
+            const rad = degToRad(deg)
+            items.push({ x: cx + Math.cos(rad) * baseR, y: cy + Math.sin(rad) * baseR, deg })
+            if (items.length > 80) break
+          }
+          const half = layer.size / 2
+          return items.map((pt, i) => {
+            const rot = layer.autoRotate !== false ? pt.deg + 90 : 0
+            if (layer.icon === 'circle') {
+              return <Circle key={`itk-${lIdx}-${i}`} x={pt.x} y={pt.y} radius={half} fill={layer.color} listening={false} />
+            }
+            if (layer.icon === 'rect') {
+              return <Rect key={`itk-${lIdx}-${i}`} x={pt.x} y={pt.y} width={layer.size} height={layer.size} offsetX={half} offsetY={half} rotation={rot} fill={layer.color} listening={false} />
+            }
+            if (layer.icon === 'diamond') {
+              return <RegularPolygon key={`itk-${lIdx}-${i}`} x={pt.x} y={pt.y} sides={4} radius={half * 1.15} rotation={rot} fill={layer.color} listening={false} />
+            }
+            if (layer.icon === 'triangle') {
+              return <RegularPolygon key={`itk-${lIdx}-${i}`} x={pt.x} y={pt.y} sides={3} radius={half * 1.2} rotation={rot} fill={layer.color} listening={false} />
+            }
+            return <Star key={`itk-${lIdx}-${i}`} x={pt.x} y={pt.y} numPoints={5} innerRadius={half * 0.5} outerRadius={half * 1.15} rotation={rot} fill={layer.color} listening={false} />
+          })
+        })}
+
+        {/* 多层圆弧刻度数字 (labels，兼容 {value} 与 {a}) */}
+        {labelLayers.map((layer, lIdx) => {
+          const lblR = r * (layer.radius / 100)
+          const step = Math.max(0.5, layer.interval)
+          const items: Array<{ x: number; y: number; text: string }> = []
+          for (let v = minV; v <= maxV + 0.0001; v += step) {
+            const clamped = Math.min(maxV, Math.round(v * 100) / 100)
+            const rad = degToRad(valToDeg(clamped))
+            const tpl = layer.formatter?.trim() || '{value}'
+            const txt = tpl.replace(/\{value\}/g, String(clamped)).replace(/\{a\}/g, String(clamped))
+            items.push({ x: cx + Math.cos(rad) * lblR, y: cy + Math.sin(rad) * lblR, text: txt })
+            if (items.length > 48) break
+          }
+          return items.map((lbl, i) => (
+            <Text
+              key={`lbl-${lIdx}-${i}`}
+              x={lbl.x - 20}
+              y={lbl.y - layer.fontSize / 2}
+              width={40}
+              align="center"
+              text={lbl.text}
+              fill={layer.color}
+              fontSize={layer.fontSize}
+              listening={false}
+            />
+          ))
+        })}
+
+        {/* 指针与中心轴帽（支持 4 种样式与 X/Y 偏移） */}
+        {showPointer ? (
+          <Group x={cx} y={cy} rotation={needleDeg} listening={false}>
+            {ptrStyle === 'triangle' ? (
+              <Line
+                points={[ptrOffX + ptrLen, ptrOffY, ptrOffX + ptrLen - Math.max(8, ptrW * 2.2), ptrOffY - ptrW, ptrOffX + ptrLen - Math.max(8, ptrW * 2.2), ptrOffY + ptrW]}
+                closed
+                fill={pointerColor}
+                shadowColor={activeAccent}
+                shadowBlur={6}
+              />
+            ) : ptrStyle === 'needle' ? (
+              <Line
+                points={[ptrOffX - 8, ptrOffY, ptrOffX + ptrLen, ptrOffY]}
+                stroke={pointerColor}
+                strokeWidth={Math.max(1.5, ptrW * 0.6)}
+                lineCap="round"
+                shadowColor={activeAccent}
+                shadowBlur={6}
+              />
+            ) : ptrStyle === 'arrow' ? (
+              <Line
+                points={[
+                  ptrOffX - 8,
+                  ptrOffY - ptrW * 0.35,
+                  ptrOffX + ptrLen - Math.max(8, ptrW * 2),
+                  ptrOffY - ptrW * 0.35,
+                  ptrOffX + ptrLen - Math.max(8, ptrW * 2),
+                  ptrOffY - ptrW * 1.15,
+                  ptrOffX + ptrLen,
+                  ptrOffY,
+                  ptrOffX + ptrLen - Math.max(8, ptrW * 2),
+                  ptrOffY + ptrW * 1.15,
+                  ptrOffX + ptrLen - Math.max(8, ptrW * 2),
+                  ptrOffY + ptrW * 0.35,
+                  ptrOffX - 8,
+                  ptrOffY + ptrW * 0.35,
+                ]}
+                closed
+                fill={pointerColor}
+                shadowColor={activeAccent}
+                shadowBlur={6}
+              />
+            ) : (
+              <Line
+                points={[ptrOffX + ptrLen, ptrOffY, ptrOffX, ptrOffY + ptrW, ptrOffX - 8, ptrOffY, ptrOffX, ptrOffY - ptrW]}
+                closed
+                fill={pointerColor}
+                shadowColor={activeAccent}
+                shadowBlur={6}
+              />
+            )}
+            {ptrStyle !== 'triangle' && ptrOffX === 0 && ptrOffY === 0 ? (
+              <Circle x={0} y={0} radius={Math.max(4, ptrW * 1.1)} fill="#0f172a" stroke={activeAccent} strokeWidth={2.5} />
+            ) : null}
+          </Group>
+        ) : null}
+
+        {showReadout ? (() => {
+          const valFs = Math.max(14, Math.round(r * 0.3))
+          const unitFs = node.widgetConfig?.unitFontSize
+          if (unit && unitFs) {
+            const valStr = String(node.value)
+            const valW = valStr.length * valFs * 0.62
+            const unitW = unit.length * unitFs * 0.68
+            const totalW = valW + unitW + 2
+            const startX = (w - totalW) / 2
+            const baseY = cy + r * 0.36
+            return (
+              <>
+                <Text x={startX} y={baseY} width={valW + 4} align="right" text={valStr} fill="#f8fafc" fontSize={valFs} fontStyle="bold" listening={false} />
+                <Text x={startX + valW + 4} y={baseY + Math.max(0, (valFs - unitFs) * 0.72)} width={unitW + 8} align="left" text={unit} fill="#cbd5e1" fontSize={unitFs} fontStyle="bold" listening={false} />
+                {node.text ? <Text x={0} y={h - 18} width={w} align="center" text={node.text} fill="#94a3b8" fontSize={11} listening={false} /> : null}
+              </>
+            )
+          }
+          return (
+            <>
+              <Text x={0} y={cy + r * 0.36} width={w} align="center" text={`${node.value}${unit}`} fill="#f8fafc" fontSize={valFs} fontStyle="bold" listening={false} />
+              {node.text ? <Text x={0} y={h - 18} width={w} align="center" text={node.text} fill="#94a3b8" fontSize={11} listening={false} /> : null}
+            </>
+          )
+        })() : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'ring-progress' || node.type === 'progress') {
+    const cfg = node.chartConfig ?? {}
+    const effectiveType = cfg.progressType ?? (node.type === 'ring-progress' ? 'circle' : 'line')
+    const isValueMode = (cfg.progressValueMode ?? 'percent') === 'value'
+    const maxV = Math.max(1, node.maxValue ?? 100)
+    const ratio = isValueMode
+      ? Math.max(0, Math.min(1, (node.value || 0) / maxV))
+      : Math.max(0, Math.min(1, (node.value || 0) / 100))
+    const successRaw = cfg.successValue ?? 0
+    const successRatio =
+      successRaw > 0
+        ? isValueMode
+          ? Math.max(0, Math.min(1, successRaw / maxV))
+          : Math.max(0, Math.min(1, successRaw / 100))
+        : 0
+    const successColor = cfg.successColor ?? '#22c55e'
+    const rawNum = isValueMode ? node.value : Math.round(ratio * 100)
+    const defaultLabel = isValueMode ? `${rawNum}/${maxV}` : `${rawNum}%`
+    const formattedVal = cfg.valueFormatter
+      ? cfg.valueFormatter.replace('{a}', String(rawNum)).replace('{b}', String(maxV))
+      : defaultLabel
+    const trackColor = cfg.gaugeTrackColor ?? 'rgba(148,163,184,0.18)'
+    const labelColor = cfg.labelColor ?? '#f8fafc'
+    const hasBg = Boolean(node.fill && node.fill !== 'transparent' && node.fill !== 'none')
+
+    // 环形 / 仪表盘进度条渲染（支持半径%、放射状条纹、圆头端点、缺口方向、顺逆时针、第二段完成值）
+    if (effectiveType === 'circle' || effectiveType === 'dashboard') {
+      const cx = w / 2
+      const cy = node.text ? h * 0.45 : h / 2
+      const radiusPct = Math.max(40, Math.min(96, cfg.ringRadius ?? 84)) / 100
+      const r = (Math.min(w, h) / 2) * radiusPct
+      const backW = cfg.backLineWidth ?? cfg.lineWidth ?? 10
+      const progW = cfg.lineWidth ?? 10
+      const isDashboard = effectiveType === 'dashboard'
+      const openAngle = Math.max(20, Math.min(240, cfg.dashboardOpenAngle ?? 90))
+      const fullSweep = isDashboard ? 360 - openAngle : 360
+      const dirBase: Record<string, number> = { bottom: 90, top: -90, left: 180, right: 0 }
+      const autoStart = isDashboard ? (dirBase[cfg.dashboardOpenDirection ?? 'bottom'] ?? 90) + openAngle / 2 : -90
+      const startAngle = !isDashboard && cfg.startAngle !== undefined ? cfg.startAngle : autoStart
+      const clockwise = isDashboard ? true : cfg.ringClockwise !== false
+      const roundCap = cfg.roundLinecap !== false
+      const showVal = cfg.showValueLabel !== false
+      const fontSize = cfg.labelFontSize ?? Math.max(14, Math.round(r * 0.36))
+      const progAngle = fullSweep * ratio
+      const succAngle = fullSweep * successRatio
+      const progStart = clockwise ? startAngle : startAngle + fullSweep - progAngle
+      const succStart = clockwise ? startAngle : startAngle + fullSweep - succAngle
+
+      const stripe = Boolean(cfg.progressStripe)
+      const stripeBack = Boolean(cfg.progressStripeBack)
+      const stripeW = Math.max(2, cfg.progressStripeWidth ?? 6)
+      const gapDeg = Math.max(2, cfg.stripeGapAngle ?? 6)
+      const segDeg = Math.max(2, (stripeW / Math.max(12, r)) * (180 / Math.PI))
+      const stepDeg = segDeg + gapDeg
+      const totalSegs = stripe || stripeBack ? Math.floor(fullSweep / stepDeg) : 0
+      const midR = Math.max(4, r - progW / 2)
+      const capPt = (deg: number) => {
+        const rad = (deg * Math.PI) / 180
+        return { x: cx + Math.cos(rad) * midR, y: cy + Math.sin(rad) * midR }
+      }
+      const pStartPt = capPt(progStart)
+      const pEndPt = capPt(progStart + progAngle)
+
+      return (
+        <Group {...commonProps}>
+          {hasBg ? (
+            <Rect width={w} height={h} cornerRadius={10} fill={effectiveFill} stroke={toGrayColor('rgba(148,163,184,0.22)', isGray)} strokeWidth={1} {...shapeShadowProps} />
+          ) : (
+            <Rect width={w} height={h} fill="transparent" />
+          )}
+          <Circle x={cx} y={cy} radius={r + 3} stroke="rgba(56,189,248,0.18)" strokeWidth={1} dash={[4, 4]} />
+          {stripeBack ? (
+            Array.from({ length: totalSegs }).map((_, idx) => (
+              <Arc
+                key={`rbg-${idx}`}
+                x={cx}
+                y={cy}
+                innerRadius={Math.max(4, r - backW)}
+                outerRadius={r}
+                angle={segDeg}
+                rotation={startAngle + idx * stepDeg}
+                fill={trackColor}
+              />
+            ))
+          ) : (
+            <Arc x={cx} y={cy} innerRadius={Math.max(4, r - backW)} outerRadius={r} angle={fullSweep} rotation={startAngle} fill={trackColor} />
+          )}
+          {stripe ? (
+            Array.from({ length: totalSegs }).map((_, idx) => {
+              const offsetDeg = idx * stepDeg
+              if (offsetDeg >= progAngle) return null
+              const rot = clockwise ? startAngle + offsetDeg : startAngle + fullSweep - offsetDeg - segDeg
+              return (
+                <Arc
+                  key={`rfg-${idx}`}
+                  x={cx}
+                  y={cy}
+                  innerRadius={Math.max(4, r - progW)}
+                  outerRadius={r}
+                  angle={Math.min(segDeg, progAngle - offsetDeg)}
+                  rotation={rot}
+                  fill={effectiveStroke}
+                />
+              )
+            })
+          ) : (
+            <>
+              <Arc
+                x={cx}
+                y={cy}
+                innerRadius={Math.max(4, r - progW)}
+                outerRadius={r}
+                angle={progAngle}
+                rotation={progStart}
+                fill={effectiveStroke}
+                shadowColor={effectiveStroke}
+                shadowBlur={12}
+                shadowOpacity={0.6}
+              />
+              {roundCap && progAngle > 1 && progAngle < 359 ? (
+                <>
+                  <Circle x={pStartPt.x} y={pStartPt.y} radius={progW / 2} fill={effectiveStroke} />
+                  <Circle x={pEndPt.x} y={pEndPt.y} radius={progW / 2} fill={effectiveStroke} />
+                </>
+              ) : null}
+            </>
+          )}
+          {succAngle > 0 ? (
+            <Arc
+              x={cx}
+              y={cy}
+              innerRadius={Math.max(4, r - progW)}
+              outerRadius={r}
+              angle={succAngle}
+              rotation={succStart}
+              fill={successColor}
+            />
+          ) : null}
+          {showVal ? (
+            <Text x={0} y={cy - fontSize / 2} width={w} align="center" text={formattedVal} fill={labelColor} fontSize={fontSize} fontStyle="bold" />
+          ) : null}
+          {node.text ? <Text x={0} y={h - 20} width={w} align="center" text={node.text} fill="#94a3b8" fontSize={11} /> : null}
+        </Group>
+      )
+    }
+
+    // 线型进度条渲染（完整支持水平/垂直、条纹、斜切/菱形末端、内边距、分段完成值、5 方位标签）
+    const vertical = Boolean(cfg.progressVertical)
+    const backThick = cfg.backLineWidth ?? cfg.barWidth ?? 12
+    const progThick = cfg.barWidth ?? 12
+    const roundCap = cfg.roundLinecap !== false
+    const backR = cfg.backLineCornerRadius ?? (roundCap ? Math.round(backThick / 2) : 0)
+    const barR = cfg.barRadius ?? (roundCap ? Math.round(progThick / 2) : 0)
+    const gap = cfg.progressGapToBack ?? 0
+    const endShape = cfg.progressEndShape ?? 'default'
+    const endW = cfg.progressEndShapeWidth ?? 10
+    const stripe = Boolean(cfg.progressStripe)
+    const stripeW = Math.max(2, cfg.progressStripeWidth ?? 8)
+    const stripeGap = Math.max(1, cfg.progressStripeGap ?? 4)
+    const stripeBack = Boolean(cfg.progressStripeBack)
+    const showLabel = cfg.showLabel !== false
+    const labelPos = cfg.progressLabelPos ?? 'right'
+    const fontSize = cfg.labelFontSize ?? 12
+
+    const lblW = 46
+    const lblH = 18
+    const trackX = vertical
+      ? (w - backThick) / 2
+      : showLabel && labelPos === 'left'
+        ? lblW + 6
+        : 8
+    const trackY = vertical
+      ? showLabel && labelPos === 'top'
+        ? lblH + 4
+        : 8
+      : node.text || (showLabel && labelPos === 'top')
+        ? Math.max(20, (h - backThick) / 2 + 4)
+        : showLabel && labelPos === 'bottom'
+          ? Math.max(6, (h - backThick - lblH) / 2)
+          : (h - backThick) / 2
+    const trackLen = vertical
+      ? Math.max(24, h - 16 - (showLabel && (labelPos === 'top' || labelPos === 'bottom') ? lblH : 0))
+      : Math.max(40, w - 16 - (showLabel && (labelPos === 'right' || labelPos === 'left') ? lblW : 0))
+
+    const innerLen = Math.max(4, trackLen - gap * 2)
+    const fillLen = Math.max(0, innerLen * ratio)
+    const succLen = Math.max(0, innerLen * successRatio)
+
+    const buildEndShapePts = (x0: number, y0: number, rw: number, rh: number): number[] => {
+      const e = Math.min(endW, vertical ? rh : rw)
+      if (vertical) {
+        if (endShape === 'shear') return [x0, y0, x0 + rw, y0 + e, x0 + rw, y0 + rh, x0, y0 + rh]
+        if (endShape === 'diamond') return [x0, y0 + e, x0 + rw / 2, y0, x0 + rw, y0 + e, x0 + rw, y0 + rh, x0, y0 + rh]
+      } else {
+        if (endShape === 'shear') return [x0, y0, x0 + rw, y0, x0 + rw - e, y0 + rh, x0, y0 + rh]
+        if (endShape === 'diamond') return [x0, y0, x0 + rw - e, y0, x0 + rw, y0 + rh / 2, x0 + rw - e, y0 + rh, x0, y0 + rh]
+      }
+      return [x0, y0, x0 + rw, y0, x0 + rw, y0 + rh, x0, y0 + rh]
+    }
+
+    const progX = vertical ? (w - progThick) / 2 : trackX + gap
+    const progY = vertical ? trackY + trackLen - gap - fillLen : trackY + (backThick - progThick) / 2
+    const progW = vertical ? progThick : fillLen
+    const progH = vertical ? fillLen : progThick
+    const stripeCount = stripe || stripeBack ? Math.ceil(trackLen / (stripeW + stripeGap)) : 0
+
+    return (
+      <Group {...commonProps}>
+        {hasBg ? (
+          <Rect width={w} height={h} cornerRadius={8} fill={effectiveFill} stroke={toGrayColor('rgba(148,163,184,0.22)', isGray)} strokeWidth={1} {...shapeShadowProps} />
+        ) : (
+          <Rect width={w} height={h} fill="transparent" />
+        )}
+        {node.text ? <Text x={8} y={3} text={node.text} fill="#cbd5e1" fontSize={11} /> : null}
+
+        {/* 背景轨（普通或条纹） */}
+        {stripeBack ? (
+          Array.from({ length: stripeCount }).map((_, idx) => {
+            const offset = idx * (stripeW + stripeGap)
+            if (offset >= trackLen) return null
+            const seg = Math.min(stripeW, trackLen - offset)
+            return vertical ? (
+              <Rect key={`bg-${idx}`} x={trackX} y={trackY + trackLen - offset - seg} width={backThick} height={seg} cornerRadius={1} fill={trackColor} />
+            ) : (
+              <Rect key={`bg-${idx}`} x={trackX + offset} y={trackY} width={seg} height={backThick} cornerRadius={1} fill={trackColor} />
+            )
+          })
+        ) : (
+          <Rect
+            x={trackX}
+            y={trackY}
+            width={vertical ? backThick : trackLen}
+            height={vertical ? trackLen : backThick}
+            cornerRadius={backR}
+            fill={trackColor}
+            stroke="rgba(148,163,184,0.2)"
+            strokeWidth={0.8}
+          />
+        )}
+
+        {/* 进度条主体（条纹 / 斜切菱形 / 普通渐变） */}
+        {fillLen > 0 ? (
+          stripe ? (
+            Array.from({ length: stripeCount }).map((_, idx) => {
+              const offset = idx * (stripeW + stripeGap)
+              if (offset >= fillLen) return null
+              const seg = Math.min(stripeW, fillLen - offset)
+              return vertical ? (
+                <Rect key={`fg-${idx}`} x={progX} y={trackY + trackLen - gap - offset - seg} width={progThick} height={seg} cornerRadius={1} fill={effectiveStroke} />
+              ) : (
+                <Rect key={`fg-${idx}`} x={progX + offset} y={progY} width={seg} height={progThick} cornerRadius={1} fill={effectiveStroke} />
+              )
+            })
+          ) : endShape !== 'default' ? (
+            <Line
+              points={buildEndShapePts(progX, progY, progW, progH)}
+              closed
+              fill={effectiveStroke}
+              shadowColor={effectiveStroke}
+              shadowBlur={8}
+              shadowOpacity={0.55}
+            />
+          ) : (
+            <Rect
+              x={progX}
+              y={progY}
+              width={progW}
+              height={progH}
+              cornerRadius={barR}
+              fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+              fillLinearGradientEndPoint={vertical ? { x: 0, y: Math.max(1, progH) } : { x: Math.max(1, progW), y: 0 }}
+              fillLinearGradientColorStops={[0, '#0284c7', 1, effectiveStroke ?? '#38bdf8']}
+              shadowColor={effectiveStroke}
+              shadowBlur={8}
+              shadowOpacity={0.55}
+            />
+          )
+        ) : null}
+
+        {/* 第二段已完成分段 */}
+        {succLen > 0 ? (
+          <Rect
+            x={progX}
+            y={vertical ? trackY + trackLen - gap - succLen : progY}
+            width={vertical ? progThick : succLen}
+            height={vertical ? succLen : progThick}
+            cornerRadius={barR}
+            fill={successColor}
+          />
+        ) : null}
+
+        {/* 5 方位标签 */}
+        {showLabel && labelPos === 'right' ? (
+          <Text x={vertical ? trackX + backThick + 6 : trackX + trackLen + 6} y={trackY + (backThick - fontSize) / 2} width={lblW - 4} align="left" text={formattedVal} fill={labelColor} fontSize={fontSize} fontStyle="bold" />
+        ) : null}
+        {showLabel && labelPos === 'left' ? (
+          <Text x={4} y={trackY + (backThick - fontSize) / 2} width={lblW - 2} align="right" text={formattedVal} fill={labelColor} fontSize={fontSize} fontStyle="bold" />
+        ) : null}
+        {showLabel && labelPos === 'top' ? (
+          <Text x={8} y={3} width={w - 16} align={vertical ? 'center' : 'right'} text={formattedVal} fill={labelColor} fontSize={fontSize} fontStyle="bold" />
+        ) : null}
+        {showLabel && labelPos === 'bottom' ? (
+          <Text x={8} y={h - fontSize - 4} width={w - 16} align={vertical ? 'center' : 'right'} text={formattedVal} fill={labelColor} fontSize={fontSize} fontStyle="bold" />
+        ) : null}
+        {showLabel && labelPos === 'inside' ? (
+          <Text x={progX} y={progY + (progH - fontSize) / 2} width={Math.max(28, progW - 4)} align="right" text={formattedVal} fill="#ffffff" fontSize={Math.max(9, fontSize - 1)} fontStyle="bold" />
+        ) : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'slider') {
+    const wc = node.widgetConfig ?? {}
+    const isDisabled = Boolean(node.disabled)
+    const isVertical = Boolean(wc.vertical)
+    const isReverse = Boolean(wc.reverse)
+    const minV = node.minValue ?? 0
+    const maxV = Math.max(minV + 1, node.maxValue ?? 100)
+    const ratio = Math.max(0, Math.min(1, (node.value - minV) / (maxV - minV)))
+    const tSize = wc.trackSize ?? 8
+    const thumbR = Math.max(4, (wc.thumbSize ?? 14) / 2)
+    const pad = Math.max(12, thumbR + 4)
+    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? effectiveStroke)
+    const inactiveCol = isDisabled ? '#334155' : (wc.inactiveColor ?? 'rgba(148,163,184,0.22)')
+    const thumbCol = isDisabled ? '#94a3b8' : (wc.thumbColor ?? '#f8fafc')
+    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : effectiveFill
+    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : toGrayColor(node.stroke || 'rgba(148,163,184,0.22)', isGray)
+    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#cbd5e1')
+
+    if (isVertical) {
+      const trackLen = Math.max(16, h - pad * 2)
+      const cx = w / 2
+      const thumbY = isReverse ? pad + ratio * trackLen : pad + (1 - ratio) * trackLen
+      const fillY = isReverse ? pad : thumbY
+      const fillH = Math.max(2, ratio * trackLen)
+      return (
+        <Group {...commonProps}>
+          <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 8} fill={bgCol} stroke={borderCol} strokeWidth={node.strokeWidth ?? 1} {...shapeShadowProps} />
+          <Rect x={cx - tSize / 2} y={pad} width={tSize} height={trackLen} cornerRadius={tSize / 2} fill={inactiveCol} />
+          <Rect x={cx - tSize / 2} y={fillY} width={tSize} height={fillH} cornerRadius={tSize / 2} fill={activeCol} />
+          <Circle x={cx} y={thumbY} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2.2} />
+        </Group>
+      )
+    }
+
+    const trackW = Math.max(16, w - pad * 2)
+    const trackY = node.text ? h - tSize - Math.max(10, thumbR) : (h - tSize) / 2
+    const fillX = isReverse ? pad + (1 - ratio) * trackW : pad
+    const thumbX = isReverse ? pad + (1 - ratio) * trackW : pad + ratio * trackW
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 8} fill={bgCol} stroke={borderCol} strokeWidth={node.strokeWidth ?? 1} {...shapeShadowProps} />
+        {node.text ? <Text x={pad} y={6} text={`${node.text}  ${node.value}${node.unit ?? ''}`} fill={txtCol} fontSize={node.fontSize ?? 11} /> : null}
+        <Rect x={pad} y={trackY} width={trackW} height={tSize} cornerRadius={tSize / 2} fill={inactiveCol} />
+        <Rect x={fillX} y={trackY} width={trackW * ratio} height={tSize} cornerRadius={tSize / 2} fill={activeCol} />
+        {wc.showTicks
+          ? [0, 0.25, 0.5, 0.75, 1].map((t, i) => (
+              <Line
+                key={i}
+                points={[pad + t * trackW, trackY + tSize + 2, pad + t * trackW, trackY + tSize + 6]}
+                stroke="#64748b"
+                strokeWidth={1}
+              />
+            ))
+          : null}
+        <Circle x={thumbX} y={trackY + tSize / 2} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2.2} shadowColor={activeCol} shadowBlur={6} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'liquid') {
+    const cfg = node.chartConfig ?? {}
+    const minV = node.minValue ?? 0
+    const maxV = Math.max(minV + 1, node.maxValue ?? 100)
+    const ratio = Math.max(0, Math.min(1, (node.value - minV) / (maxV - minV)))
+    const cx = w / 2
+    const cy = node.text ? h * 0.45 : h / 2
+    const r = Math.min(w, h) * (node.text ? 0.38 : 0.43)
+    const amp = cfg.waveAmplitude ?? 6
+    const waveLen = Math.max(16, cfg.liquidWaveLength ?? 48)
+    const dir = cfg.liquidReverse ? -1 : 1
+    const shape = cfg.liquidShape ?? 'circle'
+    const isRect = shape === 'rect'
+    const boxX = isRect ? 6 : cx - r
+    const boxY = isRect ? 6 : cy - r
+    const boxW = isRect ? Math.max(20, w - 12) : r * 2
+    const boxH = isRect ? Math.max(20, (node.text ? h - 28 : h - 12)) : r * 2
+    const levelY = boxY + boxH - ratio * boxH
+    const wavesSpec =
+      cfg.liquidWaves && cfg.liquidWaves.length > 0
+        ? cfg.liquidWaves
+        : [
+            { color: cfg.liquidBackWaveColor ?? effectiveStroke ?? '#0ea5e9', length: Math.max(16, waveLen * 0.85), height: Math.max(2, amp * 0.82), speed: (node.animSpeed ?? 1) * 1.4, opacity: 0.38 },
+            { color: effectiveStroke ?? '#38bdf8', length: waveLen, height: amp, speed: node.animSpeed ?? 1, opacity: 0.8 },
+          ]
+    const steps = 32
+    const renderedWaves = wavesSpec.map((wave, wIdx) => {
+      const wLen = Math.max(12, wave.length)
+      const wAmp = Math.max(1, wave.height)
+      const phase = ((((dashOffset * wave.speed) % 40) / 40) * Math.PI * 2) * dir + wIdx * 1.7
+      const pts: number[] = []
+      for (let i = 0; i <= steps; i++) {
+        const px = boxX + (i / steps) * boxW
+        const cycles = (px - boxX) / wLen
+        const py = levelY + Math.sin(cycles * Math.PI * 2 + phase) * wAmp
+        pts.push(px, py)
+      }
+      pts.push(boxX + boxW, boxY + boxH, boxX, boxY + boxH)
+      return { pts, color: toGrayColor(wave.color, isGray) ?? effectiveStroke, opacity: wave.opacity ?? (wIdx === wavesSpec.length - 1 ? 0.8 : 0.42) }
+    })
+
+    const precision = cfg.liquidPrecision ?? 0
+    const rawStr = Number(node.value).toFixed(precision)
+    const pctStr = (ratio * 100).toFixed(precision)
+    const formattedVal = cfg.valueFormatter
+      ? cfg.valueFormatter.replace('{a}', rawStr).replace('{b}', pctStr)
+      : `${pctStr}%`
+    const showBorder = cfg.showLiquidBorder !== false
+    const borderW = cfg.liquidBorderWidth ?? 2.2
+    const borderColor = cfg.liquidBorderColor ?? effectiveStroke
+    const innerBg = cfg.liquidBgColor ?? 'rgba(12,74,110,0.45)'
+    const showVal = cfg.showValueLabel !== false
+    const labelColor = cfg.labelColor ?? '#f8fafc'
+    const fontSize = cfg.labelFontSize ?? Math.max(15, Math.round(r * 0.36))
+    const hasBg = Boolean(node.fill && node.fill !== 'transparent' && node.fill !== 'none')
+    return (
+      <Group {...commonProps}>
+        {hasBg ? (
+          <Rect width={w} height={h} cornerRadius={10} fill={effectiveFill} stroke={toGrayColor('rgba(148,163,184,0.22)', isGray)} strokeWidth={1} {...shapeShadowProps} />
+        ) : (
+          <Rect width={w} height={h} fill="transparent" />
+        )}
+        {isRect ? (
+          <Rect
+            x={boxX}
+            y={boxY}
+            width={boxW}
+            height={boxH}
+            fill={innerBg}
+            opacity={0.75}
+            stroke={showBorder ? borderColor : undefined}
+            strokeWidth={showBorder ? borderW : 0}
+          />
+        ) : shape === 'roundRect' ? (
+          <Rect
+            x={boxX}
+            y={boxY}
+            width={boxW}
+            height={boxH}
+            cornerRadius={Math.round(r * 0.28)}
+            fill={innerBg}
+            opacity={0.75}
+            stroke={showBorder ? borderColor : undefined}
+            strokeWidth={showBorder ? borderW : 0}
+          />
+        ) : shape === 'diamond' ? (
+          <Line
+            points={[cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy]}
+            closed
+            fill={innerBg}
+            opacity={0.75}
+            stroke={showBorder ? borderColor : undefined}
+            strokeWidth={showBorder ? borderW : 0}
+          />
+        ) : (
+          <>
+            {showBorder ? <Circle x={cx} y={cy} radius={r + 4} stroke={borderColor} strokeWidth={1.5} opacity={0.35} /> : null}
+            <Circle
+              x={cx}
+              y={cy}
+              radius={r}
+              fill={innerBg}
+              opacity={0.75}
+              stroke={showBorder ? borderColor : undefined}
+              strokeWidth={showBorder ? borderW : 0}
+              shadowColor={borderColor}
+              shadowBlur={10}
+              shadowOpacity={0.45}
+            />
+          </>
+        )}
+        <Group
+          clipFunc={(ctx) => {
+            ctx.beginPath()
+            if (isRect) {
+              ctx.rect(boxX + 1, boxY + 1, Math.max(2, boxW - 2), Math.max(2, boxH - 2))
+            } else if (shape === 'roundRect') {
+              const rr = Math.round(r * 0.25)
+              ctx.roundRect(boxX + 2, boxY + 2, Math.max(2, boxW - 4), Math.max(2, boxH - 4), rr)
+            } else if (shape === 'diamond') {
+              ctx.moveTo(cx, cy - r + 3)
+              ctx.lineTo(cx + r - 3, cy)
+              ctx.lineTo(cx, cy + r - 3)
+              ctx.lineTo(cx - r + 3, cy)
+            } else {
+              ctx.arc(cx, cy, Math.max(1, r - 3), 0, Math.PI * 2)
+            }
+            ctx.closePath()
+          }}
+          listening={false}
+        >
+          {renderedWaves.map((wLayer, wIdx) => (
+            <Line key={wIdx} points={wLayer.pts} closed fill={wLayer.color} opacity={wLayer.opacity} listening={false} />
+          ))}
+        </Group>
+        {showVal ? (
+          <Text x={0} y={boxY + (boxH - fontSize) / 2} width={w} align="center" text={formattedVal} fill={labelColor} fontSize={fontSize} fontStyle="bold" shadowColor="#020617" shadowBlur={4} />
+        ) : null}
+        {node.text ? <Text x={0} y={h - 20} width={w} align="center" text={node.text} fill="#94a3b8" fontSize={11} /> : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'switch') {
+    const wc = node.widgetConfig ?? {}
+    const isDisabled = Boolean(node.disabled)
+    const isOn = Boolean(node.checked)
+    const onCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (wc.activeColor ?? '#10b981')
+    const offCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (wc.inactiveColor ?? '#475569')
+    const thumbCol = isDisabled ? '#94a3b8' : isOn ? (wc.thumbColor ?? '#ffffff') : (wc.thumbInactiveColor ?? wc.thumbColor ?? '#e2e8f0')
+    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569')
+    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff')
+    const onText = wc.checkedText ?? ''
+    const offText = wc.uncheckedText ?? ''
+    const outerLabel = node.text?.trim() ?? ''
+    const labelGap = wc.iconLabelGap ?? 8
+    const fontSize = node.fontSize ?? 12
+    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const trackW = outerLabel ? Math.max(44, Math.min(w * 0.52, h * 2.1)) : w
+    const trackX = outerLabel ? w - trackW : 0
+    const trackR = Math.min(h / 2, node.cornerRadius ?? h / 2)
+    const slidePad = Math.max(1, Math.min(h * 0.3, wc.slidePadding ?? 3))
+    const slideSize = Math.max(8, h - slidePad * 2)
+    const slideR = Math.min(slideSize / 2, wc.slideRadius ?? slideSize / 2)
+    const slideX = isOn ? trackX + trackW - slidePad - slideSize : trackX + slidePad
+
+    return (
+      <Group
+        {...commonProps}
+        onDblClick={(e) => {
+          e.cancelBubble = true
+          if (!isDisabled) onToggleSwitch()
+        }}
+      >
+        {outerLabel ? (
+          <Text
+            x={0}
+            y={0}
+            width={Math.max(12, w - trackW - labelGap)}
+            height={h}
+            align={node.textAlign ?? 'left'}
+            verticalAlign="middle"
+            text={outerLabel}
+            fill={txtCol}
+            fontSize={fontSize}
+            fontStyle={fontStyle}
+            ellipsis
+            wrap="none"
+          />
+        ) : null}
+        <Rect
+          x={trackX}
+          y={0}
+          width={trackW}
+          height={h}
+          cornerRadius={trackR}
+          fill={isOn ? onCol : offCol}
+          stroke={borderCol}
+          strokeWidth={node.strokeWidth ?? 1}
+        />
+        {(isOn ? onText : offText) ? (
+          <Text
+            x={isOn ? trackX + slidePad + 4 : trackX + slidePad + slideSize + 2}
+            y={0}
+            width={Math.max(10, trackW - slideSize - slidePad * 2 - 6)}
+            height={h}
+            align="center"
+            verticalAlign="middle"
+            text={isOn ? onText : offText}
+            fill={txtCol}
+            fontSize={Math.max(9, fontSize - 1)}
+            fontStyle="bold"
+            ellipsis
+            wrap="none"
+          />
+        ) : null}
+        <Rect x={slideX} y={slidePad} width={slideSize} height={slideSize} cornerRadius={slideR} fill={thumbCol} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'table' || node.type === 'tree-table') {
+    const wc = node.widgetConfig ?? {}
+    const isTreeTable = node.type === 'tree-table'
+    const isDisabled = Boolean(node.disabled)
+    const rawCols =
+      node.tableColumns && node.tableColumns.length > 0
+        ? node.tableColumns
+        : isTreeTable
+          ? ['名称', '运行指标/状态', '运行指标/功耗']
+          : ['设备名称', '状态', '功率']
+    const parsedCols = rawCols.map((raw) => {
+      const idx = raw.indexOf('/')
+      return idx > 0 ? { group: raw.slice(0, idx), label: raw.slice(idx + 1) } : { group: '', label: raw }
+    })
+    const hasCompositeHeader = parsedCols.some((c) => c.group.length > 0)
+    const headOrientation = wc.headOrientation ?? 'top'
+    const showHeader = wc.showHeader !== false
+    const showFilterRow = Boolean(wc.showFilterRow) && headOrientation === 'top' && showHeader
+    const singleHeadH = Math.max(22, wc.headRowHeight ?? 32)
+    const headerTotalH = showHeader ? (hasCompositeHeader ? singleHeadH * 2 : singleHeadH) : 0
+    const filterH = showFilterRow ? 26 : 0
+    const topOffsetH = headOrientation === 'top' ? headerTotalH + filterH : 0
+    const rowH = Math.max(20, wc.rowHeight ?? 32)
+    const rowLineHeight = wc.rowTextLineHeight ?? 1.3
+    const rowRadius = wc.rowClipRadius ?? 0
+    const cellPad = wc.cellPadding ?? 8
+    const radius = node.cornerRadius ?? 8
+    const sw = node.strokeWidth ?? 1.5
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a')
+    const bodyBgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (wc.bodyBgColor ?? bgCol)
+    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155')
+    const headerBg = isDisabled ? '#1e293b' : (node.tableHeaderColor ?? '#1e293b')
+    const headTxtCol = isDisabled ? '#64748b' : (wc.headTextColor ?? '#38bdf8')
+    const headFontSize = wc.headFontSize ?? Math.max(11, node.fontSize ?? 12)
+    const headFontStyle = wc.headFontWeight === 'normal' ? 'normal' : 'bold'
+    const headAlign = wc.headTextAlign ?? 'left'
+    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#cbd5e1')
+    const bodyFontSize = node.fontSize ?? 12
+    const bodyFontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const bodyAlign = node.textAlign ?? 'left'
+    const striped = wc.striped !== false
+    const oddBg = wc.oddRowBgColor ?? 'transparent'
+    const evenBg = wc.evenRowBgColor ?? 'rgba(30,41,59,0.4)'
+    const showRowLine = wc.bordered !== false
+    const rowLineCol = wc.rowLineColor ?? '#1e293b'
+    const rowLineW = wc.rowLineWidth ?? 1
+    const rowLineDash = wc.rowLineType === 'dashed' ? [4, 3] : wc.rowLineType === 'dotted' ? [2, 2] : undefined
+    const showColLine = wc.showColumnLine !== false
+    const colLineCol = wc.columnLineColor ?? '#1e293b'
+    const colLineW = wc.columnLineWidth ?? 1
+    const showCheck = Boolean(wc.showCheckbox)
+    const checkSize = wc.checkIconSize ?? 14
+    const checkColW = showCheck && headOrientation === 'top' ? checkSize + 14 : 0
+    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? '#0284c7')
+    const checkBorder = wc.checkBorderColor ?? '#64748b'
+    const showScroll = wc.showScrollbar !== false
+    const scrollW = showScroll ? (wc.scrollbarWidth ?? 6) : 0
+    const scrollCol = wc.scrollbarColor ?? '#475569'
+    const scrollTrack = wc.scrollbarTrackColor ?? '#0f172a'
+    const sortable = wc.sortable !== false
+    const sortCol = wc.sortActiveColor ?? '#38bdf8'
+    const sortInactive = wc.sortInactiveColor ?? '#64748b'
+    const indent = wc.treeIndent ?? 16
+    const expandCol = wc.expandIconColor ?? '#38bdf8'
+    const expandSize = wc.expandIconSize ?? 12
+    const showLink = isTreeTable && wc.showLinkLine !== false
+    const linkCol = wc.linkLineColor ?? '#334155'
+
+    const bodyData: Array<{ cells: string[]; level: number; isParent?: boolean }> = isTreeTable
+      ? wc.collapsed
+        ? [{ cells: ['A栋机电系统', '正常', '420 kW'], level: 0, isParent: true }]
+        : [
+            { cells: ['A栋机电系统', '正常', '420 kW'], level: 0, isParent: true },
+            { cells: ['1# 离心冷机', '运行', '185 kW'], level: 1 },
+            { cells: ['2# 循环水泵', '待机', '24 kW'], level: 1 },
+          ]
+      : [
+          { cells: ['1# 变压器', '在线', '342 kW', '78%'], level: 0 },
+          { cells: ['2# 冷却塔', '在线', '88 kW', '52%'], level: 0 },
+          { cells: ['3# 冷水机', '待机', '12 kW', '15%'], level: 0 },
+        ]
+
+    // 左侧纵置表头模式 (headOrientation === 'left')
+    if (headOrientation === 'left') {
+      const leftHeadW = Math.max(72, Math.min(140, Math.round(w * 0.34)))
+      const valAreaW = Math.max(40, w - leftHeadW - scrollW - 2)
+      const valColW = valAreaW / Math.max(1, bodyData.length)
+      const maxRows = Math.max(1, Math.floor((h - 2) / rowH))
+      const visibleFields = parsedCols.slice(0, maxRows)
+      return (
+        <Group {...commonProps}>
+          <Rect width={w} height={h} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} dash={borderDash} />
+          <Rect x={leftHeadW} y={1} width={Math.max(10, w - leftHeadW - 1)} height={Math.max(10, h - 2)} fill={bodyBgCol} />
+          {showHeader ? (
+            <Rect x={1} y={1} width={leftHeadW - 1} height={Math.max(10, h - 2)} cornerRadius={[radius, 0, 0, radius]} fill={headerBg} />
+          ) : null}
+          {visibleFields.map((col, ri) => {
+            const ry = 1 + ri * rowH
+            const rowFill = striped ? (ri % 2 === 1 ? evenBg : oddBg) : 'transparent'
+            return (
+              <Group key={ri} y={ry}>
+                {rowFill !== 'transparent' ? (
+                  <Rect x={leftHeadW} y={0} width={valAreaW} height={rowH} cornerRadius={rowRadius} fill={rowFill} />
+                ) : null}
+                {showRowLine && ri > 0 ? (
+                  <Line points={[1, 0, w - scrollW - 2, 0]} stroke={rowLineCol} strokeWidth={rowLineW} dash={rowLineDash} />
+                ) : null}
+                {showHeader ? (
+                  <Text
+                    x={cellPad}
+                    y={0}
+                    width={Math.max(10, leftHeadW - cellPad * 2)}
+                    height={rowH}
+                    align={headAlign}
+                    verticalAlign="middle"
+                    text={col.group ? `${col.group}/${col.label}` : col.label}
+                    fill={headTxtCol}
+                    fontSize={headFontSize}
+                    fontStyle={headFontStyle}
+                    ellipsis
+                    wrap="none"
+                  />
+                ) : null}
+                {bodyData.map((rec, ci) => (
+                  <Group key={ci} x={leftHeadW + ci * valColW}>
+                    {showColLine ? <Line points={[0, 0, 0, rowH]} stroke={colLineCol} strokeWidth={colLineW} /> : null}
+                    <Text
+                      x={cellPad}
+                      y={0}
+                      width={Math.max(8, valColW - cellPad * 2)}
+                      height={rowH}
+                      align={bodyAlign}
+                      verticalAlign="middle"
+                      text={rec.cells[ri] ?? '-'}
+                      fill={txtCol}
+                      fontSize={bodyFontSize}
+                      fontStyle={bodyFontStyle}
+                      lineHeight={rowLineHeight}
+                      ellipsis
+                      wrap="none"
+                    />
+                  </Group>
+                ))}
+              </Group>
+            )
+          })}
+        </Group>
+      )
+    }
+
+    // 顶部表头模式：构造复合表头分组区间
+    const headerGroups: Array<{ group: string; startIdx: number; span: number }> = []
+    if (hasCompositeHeader) {
+      let i = 0
+      while (i < parsedCols.length) {
+        const g = parsedCols[i]!.group
+        if (!g) {
+          headerGroups.push({ group: '', startIdx: i, span: 1 })
+          i += 1
+        } else {
+          let span = 1
+          while (i + span < parsedCols.length && parsedCols[i + span]!.group === g) span += 1
+          headerGroups.push({ group: g, startIdx: i, span })
+          i += span
+        }
+      }
+    }
+
+    const gridW = Math.max(40, w - scrollW - checkColW - 2)
+    const colW = gridW / Math.max(1, parsedCols.length)
+    const maxBodyRows = Math.max(0, Math.floor((h - topOffsetH - 2) / rowH))
+    const visibleBody = bodyData.slice(0, maxBodyRows)
+
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} dash={borderDash} />
+        {/* 独立表体底色 */}
+        {h - topOffsetH > 2 ? (
+          <Rect
+            x={1}
+            y={1 + topOffsetH}
+            width={Math.max(10, w - 2)}
+            height={Math.max(2, h - topOffsetH - 2)}
+            cornerRadius={[0, 0, radius, radius]}
+            fill={bodyBgCol}
+          />
+        ) : null}
+        {showHeader ? (
+          <Group y={1}>
+            <Rect x={1} y={0} width={Math.max(10, w - 2)} height={headerTotalH} cornerRadius={[radius, radius, 0, 0]} fill={headerBg} />
+            {showCheck ? (
+              <Rect
+                x={Math.round((checkColW - checkSize) / 2)}
+                y={(headerTotalH - checkSize) / 2}
+                width={checkSize}
+                height={checkSize}
+                cornerRadius={3}
+                fill="transparent"
+                stroke={checkBorder}
+                strokeWidth={1.3}
+              />
+            ) : null}
+            {hasCompositeHeader
+              ? headerGroups.map((hg, gi) => {
+                  const gx = checkColW + hg.startIdx * colW
+                  const gw = hg.span * colW
+                  if (!hg.group) {
+                    const col = parsedCols[hg.startIdx]!
+                    return (
+                      <Group key={`single-${gi}`} x={gx}>
+                        {showColLine && hg.startIdx > 0 ? <Line points={[0, 0, 0, h - 2]} stroke={colLineCol} strokeWidth={colLineW} /> : null}
+                        <Text
+                          x={cellPad}
+                          y={0}
+                          width={Math.max(8, gw - cellPad * 2 - (sortable ? 12 : 0))}
+                          height={headerTotalH}
+                          align={headAlign}
+                          verticalAlign="middle"
+                          text={col.label}
+                          fill={headTxtCol}
+                          fontSize={headFontSize}
+                          fontStyle={headFontStyle}
+                          ellipsis
+                          wrap="none"
+                        />
+                      </Group>
+                    )
+                  }
+                  return (
+                    <Group key={`grp-${gi}`} x={gx}>
+                      {showColLine && hg.startIdx > 0 ? <Line points={[0, 0, 0, h - 2]} stroke={colLineCol} strokeWidth={colLineW} /> : null}
+                      <Text
+                        x={cellPad}
+                        y={0}
+                        width={Math.max(8, gw - cellPad * 2)}
+                        height={singleHeadH}
+                        align="center"
+                        verticalAlign="middle"
+                        text={hg.group}
+                        fill={headTxtCol}
+                        fontSize={headFontSize}
+                        fontStyle={headFontStyle}
+                        ellipsis
+                        wrap="none"
+                      />
+                      <Line points={[0, singleHeadH, gw, singleHeadH]} stroke={colLineCol} strokeWidth={colLineW} />
+                      {Array.from({ length: hg.span }, (_, subIdx) => {
+                        const ci = hg.startIdx + subIdx
+                        const subCol = parsedCols[ci]!
+                        return (
+                          <Group key={ci} x={subIdx * colW} y={singleHeadH}>
+                            {showColLine && subIdx > 0 ? (
+                              <Line points={[0, 0, 0, h - singleHeadH - 2]} stroke={colLineCol} strokeWidth={colLineW} />
+                            ) : null}
+                            <Text
+                              x={cellPad}
+                              y={0}
+                              width={Math.max(8, colW - cellPad * 2 - (sortable ? 12 : 0))}
+                              height={singleHeadH}
+                              align={headAlign}
+                              verticalAlign="middle"
+                              text={subCol.label}
+                              fill={headTxtCol}
+                              fontSize={Math.max(10, headFontSize - 1)}
+                              fontStyle={headFontStyle}
+                              ellipsis
+                              wrap="none"
+                            />
+                            {sortable ? (
+                              <Text
+                                x={colW - 14}
+                                y={0}
+                                width={12}
+                                height={singleHeadH}
+                                align="center"
+                                verticalAlign="middle"
+                                text="↕"
+                                fill={ci === 0 ? sortCol : sortInactive}
+                                fontSize={10}
+                              />
+                            ) : null}
+                          </Group>
+                        )
+                      })}
+                    </Group>
+                  )
+                })
+              : parsedCols.map((col, ci) => (
+                  <Group key={`${col.label}-${ci}`} x={checkColW + ci * colW}>
+                    {showColLine && ci > 0 ? <Line points={[0, 0, 0, h - 2]} stroke={colLineCol} strokeWidth={colLineW} /> : null}
+                    <Text
+                      x={cellPad}
+                      y={0}
+                      width={Math.max(8, colW - cellPad * 2 - (sortable ? 12 : 0))}
+                      height={headerTotalH}
+                      align={headAlign}
+                      verticalAlign="middle"
+                      text={col.label}
+                      fill={headTxtCol}
+                      fontSize={headFontSize}
+                      fontStyle={headFontStyle}
+                      ellipsis
+                      wrap="none"
+                    />
+                    {sortable ? (
+                      <Text
+                        x={colW - 14}
+                        y={0}
+                        width={12}
+                        height={headerTotalH}
+                        align="center"
+                        verticalAlign="middle"
+                        text="↕"
+                        fill={ci === 0 ? sortCol : sortInactive}
+                        fontSize={10}
+                      />
+                    ) : null}
+                  </Group>
+                ))}
+          </Group>
+        ) : null}
+        {showFilterRow ? (
+          <Group y={1 + headerTotalH}>
+            <Rect x={1} y={0} width={Math.max(10, w - scrollW - 2)} height={filterH} fill="rgba(15,23,42,0.85)" />
+            <Line points={[1, 0, w - scrollW - 2, 0]} stroke={rowLineCol} strokeWidth={rowLineW} />
+            {parsedCols.map((_, ci) => (
+              <Group key={`flt-${ci}`} x={checkColW + ci * colW}>
+                <Rect
+                  x={4}
+                  y={4}
+                  width={Math.max(10, colW - 8)}
+                  height={filterH - 8}
+                  cornerRadius={3}
+                  fill="#020617"
+                  stroke="#334155"
+                  strokeWidth={1}
+                />
+                <Text
+                  x={8}
+                  y={4}
+                  width={Math.max(8, colW - 16)}
+                  height={filterH - 8}
+                  verticalAlign="middle"
+                  text="筛选…"
+                  fill={wc.filterIconColor ?? '#64748b'}
+                  fontSize={10}
+                  ellipsis
+                />
+              </Group>
+            ))}
+          </Group>
+        ) : null}
+        {visibleBody.map((row, ri) => {
+          const ry = 1 + topOffsetH + ri * rowH
+          const rowFill = striped ? (ri % 2 === 1 ? evenBg : oddBg) : 'transparent'
+          const isChecked = ri === 0
+          return (
+            <Group key={ri} y={ry}>
+              {rowFill !== 'transparent' ? (
+                <Rect x={1} y={0} width={Math.max(10, w - scrollW - 3)} height={rowH} cornerRadius={rowRadius} fill={rowFill} />
+              ) : null}
+              {showRowLine ? <Line points={[1, 0, w - scrollW - 2, 0]} stroke={rowLineCol} strokeWidth={rowLineW} dash={rowLineDash} /> : null}
+              {showCheck ? (
+                <>
+                  <Rect
+                    x={Math.round((checkColW - checkSize) / 2)}
+                    y={(rowH - checkSize) / 2}
+                    width={checkSize}
+                    height={checkSize}
+                    cornerRadius={3}
+                    fill={isChecked ? activeCol : 'transparent'}
+                    stroke={isChecked ? activeCol : checkBorder}
+                    strokeWidth={1.3}
+                  />
+                  {isChecked ? (
+                    <Line
+                      points={[
+                        Math.round((checkColW - checkSize) / 2) + checkSize * 0.22,
+                        (rowH - checkSize) / 2 + checkSize * 0.52,
+                        Math.round((checkColW - checkSize) / 2) + checkSize * 0.44,
+                        (rowH - checkSize) / 2 + checkSize * 0.74,
+                        Math.round((checkColW - checkSize) / 2) + checkSize * 0.8,
+                        (rowH - checkSize) / 2 + checkSize * 0.28,
+                      ]}
+                      stroke="#ffffff"
+                      strokeWidth={1.5}
+                      lineCap="round"
+                      lineJoin="round"
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {parsedCols.map((_, ci) => {
+                const cellText = row.cells[ci] ?? '-'
+                const isTreeCol = isTreeTable && ci === 0
+                const lvlOffset = isTreeCol ? row.level * indent : 0
+                const arrowW = isTreeCol ? expandSize + 4 : 0
+                return (
+                  <Group key={ci} x={checkColW + ci * colW}>
+                    {showLink && isTreeCol && row.level > 0 ? (
+                      <>
+                        <Line points={[cellPad + indent * 0.4, -rowH / 2, cellPad + indent * 0.4, rowH / 2]} stroke={linkCol} strokeWidth={1} dash={[3, 3]} />
+                        <Line points={[cellPad + indent * 0.4, rowH / 2, cellPad + lvlOffset - 2, rowH / 2]} stroke={linkCol} strokeWidth={1} dash={[3, 3]} />
+                      </>
+                    ) : null}
+                    {isTreeCol ? (
+                      <Text
+                        x={cellPad + lvlOffset}
+                        y={0}
+                        width={arrowW}
+                        height={rowH}
+                        verticalAlign="middle"
+                        text={row.isParent ? (wc.collapsed ? '▸' : '▾') : '•'}
+                        fill={row.isParent ? expandCol : linkCol}
+                        fontSize={expandSize}
+                      />
+                    ) : null}
+                    <Text
+                      x={cellPad + lvlOffset + arrowW}
+                      y={0}
+                      width={Math.max(8, colW - cellPad * 2 - lvlOffset - arrowW)}
+                      height={rowH}
+                      align={bodyAlign}
+                      verticalAlign="middle"
+                      text={cellText}
+                      fill={txtCol}
+                      fontSize={bodyFontSize}
+                      fontStyle={bodyFontStyle}
+                      lineHeight={rowLineHeight}
+                      ellipsis
+                      wrap="none"
+                    />
+                  </Group>
+                )
+              })}
+            </Group>
+          )
+        })}
+        {showScroll && scrollW > 0 ? (
+          <Group x={w - scrollW - 3} y={topOffsetH + 4}>
+            <Rect width={scrollW} height={Math.max(12, h - topOffsetH - 8)} cornerRadius={scrollW / 2} fill={scrollTrack} opacity={0.6} />
+            <Rect width={scrollW} height={Math.max(18, (h - topOffsetH - 8) * 0.45)} cornerRadius={scrollW / 2} fill={scrollCol} />
+          </Group>
+        ) : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'input' || node.type === 'input-number' || node.type === 'input-password') {
+    const wc = node.widgetConfig ?? {}
+    const isNum = node.type === 'input-number'
+    const isPwd = node.type === 'input-password'
+    const isDisabled = Boolean(node.disabled)
+    const isWarn = Boolean(wc.warning) && !isDisabled
+    const padX = wc.inputPadding ?? 10
+    const radius = node.cornerRadius ?? 6
+    const borderW = node.strokeWidth ?? 1.5
+    const bgCol = isDisabled
+      ? (wc.disabledBgColor ?? '#1e293b')
+      : isWarn
+        ? (wc.warnBgColor ?? '#2a1215')
+        : (effectiveFill || '#0f172a')
+    const borderCol = isDisabled
+      ? (wc.disabledBorderColor ?? '#334155')
+      : isWarn
+        ? (wc.warnBorderColor ?? '#ef4444')
+        : (effectiveStroke || '#475569')
+    const borderDash =
+      wc.borderType === 'dashed' ? [6, 4] : wc.borderType === 'dotted' ? [2, 3] : undefined
+
+    const prefixTxt = (wc.prefixText ?? '').trim()
+    const prefixSize = wc.prefixFontSize ?? 12
+    const prefixGap = wc.prefixGap ?? 6
+    const prefixW = prefixTxt ? Math.min(w * 0.4, prefixTxt.length * (prefixSize * 0.85) + prefixGap) : 0
+
+    const showStepper = isNum && wc.showStepper !== false
+    const stepperW = showStepper ? (wc.stepperWidth ?? 22) : 0
+    const showEye = isPwd && wc.showPasswordToggle !== false
+    const eyeSize = wc.passwordToggleSize ?? 14
+    const eyeW = showEye ? eyeSize + 10 : 0
+    const showClear = Boolean(wc.clearable) && !isDisabled && !wc.readonly
+    const clearSize = wc.clearBtnSize ?? 13
+    const clearGap = wc.clearBtnGap ?? 8
+    const clearW = showClear ? clearSize + clearGap : 0
+    const rightReserve = stepperW + eyeW + clearW + padX
+
+    let rawDisplay = ''
+    let isPlaceholder = false
+    const numUnit = isNum && node.unit ? node.unit : ''
+    const numUnitFs = wc.unitFontSize ?? Math.max(10, (node.fontSize || 12) - 1)
+    const numUnitW = numUnit ? Math.max(16, numUnit.length * numUnitFs * 0.75 + 6) : 0
+    if (isNum) {
+      const decimals = wc.decimals ?? 0
+      const formatted = Number.isFinite(node.value) ? node.value.toFixed(decimals) : ''
+      rawDisplay = formatted || (node.placeholder || '请输入数字…')
+      isPlaceholder = !formatted
+    } else if (isPwd) {
+      const val = node.text ?? ''
+      if (val) {
+        rawDisplay = wc.passwordVisible ? val : '•'.repeat(Math.max(4, Math.min(20, val.length)))
+      } else {
+        rawDisplay = node.placeholder || '请输入密码…'
+        isPlaceholder = true
+      }
+    } else {
+      const val = node.text ?? ''
+      if (val) {
+        rawDisplay = wc.maxLength ? val.slice(0, wc.maxLength) : val
+      } else {
+        rawDisplay = node.placeholder || '请输入内容…'
+        isPlaceholder = true
+      }
+    }
+
+    const txtColor = isDisabled
+      ? (wc.disabledTextColor ?? '#64748b')
+      : isPlaceholder
+        ? (wc.placeholderColor ?? '#64748b')
+        : isWarn
+          ? (wc.warnTextColor ?? '#fca5a5')
+          : (node.textColor || '#e2e8f0')
+
+    const textX = padX + prefixW
+    const textW = Math.max(16, w - textX - rightReserve)
+
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={bgCol}
+          stroke={borderCol}
+          strokeWidth={borderW}
+          dash={borderDash}
+          opacity={isDisabled ? 0.72 : 1}
+          {...shapeShadowProps}
+        />
+        {node.imageUrl && inputBgImg ? (
+          <Group
+            clipFunc={(ctx) => {
+              ctx.beginPath()
+              ctx.roundRect(0, 0, w, h, radius)
+              ctx.closePath()
+            }}
+            listening={false}
+          >
+            <KonvaImage image={inputBgImg} width={w} height={h} opacity={isDisabled ? 0.5 : 0.9} listening={false} />
+          </Group>
+        ) : null}
+        {prefixTxt ? (
+          <Text
+            x={padX}
+            y={0}
+            width={prefixW}
+            height={h}
+            verticalAlign="middle"
+            text={prefixTxt}
+            fill={wc.prefixColor ?? '#94a3b8'}
+            fontSize={prefixSize}
+            ellipsis
+            listening={false}
+          />
+        ) : null}
+        <Text
+          x={textX}
+          y={0}
+          width={Math.max(12, textW - numUnitW)}
+          height={h}
+          align={node.textAlign ?? 'left'}
+          verticalAlign="middle"
+          text={rawDisplay}
+          fill={txtColor}
+          fontSize={node.fontSize || 12}
+          fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
+          ellipsis
+          listening={false}
+        />
+        {numUnit ? (
+          <Text
+            x={textX + Math.max(12, textW - numUnitW)}
+            y={0}
+            width={numUnitW}
+            height={h}
+            align="right"
+            verticalAlign="middle"
+            text={numUnit}
+            fill={wc.unitColor ?? '#94a3b8'}
+            fontSize={numUnitFs}
+            listening={false}
+          />
+        ) : null}
+        {showClear ? (
+          <Text
+            x={w - stepperW - eyeW - clearW}
+            y={0}
+            width={clearSize + 4}
+            height={h}
+            align="center"
+            verticalAlign="middle"
+            text="×"
+            fill={wc.clearBtnColor ?? '#94a3b8'}
+            fontSize={clearSize}
+            fontStyle="bold"
+            listening={false}
+          />
+        ) : null}
+        {showEye ? (
+          <Shape
+            x={w - eyeW / 2 - 4}
+            y={h / 2}
+            listening={false}
+            sceneFunc={(ctx) => {
+              const r = Math.max(5, eyeSize * 0.5)
+              const eyeColor = wc.passwordToggleColor ?? '#94a3b8'
+              ctx.save()
+              ctx.strokeStyle = eyeColor
+              ctx.fillStyle = eyeColor
+              ctx.lineWidth = Math.max(1.3, r * 0.22)
+              ctx.lineCap = 'round'
+              ctx.lineJoin = 'round'
+              // 眼睛轮廓（上下双二次贝塞尔曲线）
+              ctx.beginPath()
+              ctx.moveTo(-r, 0)
+              ctx.quadraticCurveTo(0, -r * 0.85, r, 0)
+              ctx.quadraticCurveTo(0, r * 0.85, -r, 0)
+              ctx.stroke()
+              // 瞳孔
+              ctx.beginPath()
+              ctx.arc(0, 0, Math.max(1.5, r * 0.3), 0, Math.PI * 2)
+              ctx.stroke()
+              // 密文态加斜杠（闭眼/隐藏）
+              if (!wc.passwordVisible) {
+                ctx.beginPath()
+                ctx.moveTo(-r * 0.85, -r * 0.72)
+                ctx.lineTo(r * 0.85, r * 0.72)
+                ctx.stroke()
+              }
+              ctx.restore()
+            }}
+          />
+        ) : null}
+        {showStepper ? (
+          <Group x={w - stepperW} y={0} listening={false}>
+            <Line points={[0, 2, 0, h - 2]} stroke={borderCol} strokeWidth={1} opacity={0.5} />
+            <Line points={[2, h / 2, stepperW - 2, h / 2]} stroke={borderCol} strokeWidth={1} opacity={0.4} />
+            <Text
+              x={0}
+              y={0}
+              width={stepperW}
+              height={h / 2}
+              align="center"
+              verticalAlign="middle"
+              text="▲"
+              fill={isDisabled ? (wc.stepperDisabledColor ?? '#475569') : (wc.stepperColor ?? '#94a3b8')}
+              fontSize={Math.max(7, Math.min(10, h * 0.24))}
+            />
+            <Text
+              x={0}
+              y={h / 2}
+              width={stepperW}
+              height={h / 2}
+              align="center"
+              verticalAlign="middle"
+              text="▼"
+              fill={isDisabled ? (wc.stepperDisabledColor ?? '#475569') : (wc.stepperColor ?? '#94a3b8')}
+              fontSize={Math.max(7, Math.min(10, h * 0.24))}
+            />
+          </Group>
+        ) : null}
+        {wc.popoverEnabled && wc.popoverText ? (
+          <Group
+            x={wc.popoverPosition === 'right' ? w + 6 : wc.popoverPosition === 'left' ? -116 : 0}
+            y={wc.popoverPosition === 'bottom' ? h + 6 : wc.popoverPosition === 'left' || wc.popoverPosition === 'right' ? 0 : -26}
+            listening={false}
+          >
+            <Rect
+              width={Math.max(90, Math.min(180, wc.popoverText.length * 10 + 16))}
+              height={22}
+              cornerRadius={4}
+              fill={wc.popoverBgColor ?? '#1e293b'}
+              stroke={wc.popoverBorderColor ?? '#38bdf8'}
+              strokeWidth={1}
+            />
+            <Text
+              x={6}
+              y={0}
+              width={Math.max(78, Math.min(168, wc.popoverText.length * 10 + 4))}
+              height={22}
+              verticalAlign="middle"
+              text={wc.popoverText}
+              fill={wc.popoverTextColor ?? '#e2e8f0'}
+              fontSize={10}
+              ellipsis
+            />
+          </Group>
+        ) : null}
+      </Group>
+    )
+  }
+
+  const extendedNode = renderExtendedWidget2D({ node, w, h, dashOffset, commonProps, onToggleSwitch })
+  if (extendedNode) return extendedNode
+
+  if (node.type === 'button') {
+    const wc = node.widgetConfig ?? {}
+    const isDisabled = Boolean(node.disabled)
+    const isCircle = wc.buttonShape === 'circle'
+    const pad = wc.inputPadding ?? 10
+    const sw = node.strokeWidth ?? 1.5
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0284c7')
+    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#38bdf8')
+    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff')
+    const iconCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.iconColor || txtCol)
+    const labelText = node.text ?? '按钮'
+    const iconText = wc.prefixText ?? ''
+    const iconPos = wc.iconPosition ?? 'left'
+    const iconSize = wc.iconSize ?? 14
+    const iconGap = wc.iconLabelGap ?? 6
+    const fontSize = node.fontSize ?? 13
+    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const showDrop = Boolean(wc.showDropdownIcon)
+    const dropW = showDrop ? 18 : 0
+    const dia = Math.min(w, h)
+    const boxX = isCircle ? (w - dia) / 2 : 0
+    const boxY = isCircle ? (h - dia) / 2 : 0
+    const boxW = isCircle ? dia : w
+    const boxH = isCircle ? dia : h
+    const radius = isCircle ? dia / 2 : (node.cornerRadius ?? 6)
+    const contentW = Math.max(10, boxW - pad * 2 - dropW)
+    const combinedText =
+      iconText && (iconPos === 'left' || iconPos === 'right')
+        ? iconPos === 'left'
+          ? `${iconText}${' '.repeat(Math.max(1, Math.round(iconGap / 4)))}${labelText}`
+          : `${labelText}${' '.repeat(Math.max(1, Math.round(iconGap / 4)))}${iconText}`
+        : labelText
+
+    return (
+      <Group {...commonProps}>
+        <Rect
+          x={boxX}
+          y={boxY}
+          width={boxW}
+          height={boxH}
+          cornerRadius={radius}
+          fill={bgCol}
+          stroke={borderCol}
+          strokeWidth={sw}
+          dash={borderDash}
+          shadowEnabled={Boolean(node.shadowEnabled)}
+          shadowColor={node.shadowColor || '#020617'}
+          shadowBlur={node.shadowBlur ?? 10}
+          shadowOffsetX={node.shadowOffsetX ?? 0}
+          shadowOffsetY={node.shadowOffsetY ?? 4}
+        />
+        {node.shadowEnabled && !isDisabled ? (
+          <>
+            <Rect
+              x={boxX + 1}
+              y={boxY + 1}
+              width={Math.max(2, boxW - 2)}
+              height={Math.max(2, boxH * 0.52)}
+              cornerRadius={[Math.max(0, radius - 1), Math.max(0, radius - 1), 0, 0]}
+              fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+              fillLinearGradientEndPoint={{ x: 0, y: Math.max(2, boxH * 0.52) }}
+              fillLinearGradientColorStops={[0, 'rgba(255,255,255,0.24)', 1, 'rgba(255,255,255,0)']}
+              listening={false}
+            />
+            <Rect
+              x={boxX + 1}
+              y={boxY + boxH * 0.65}
+              width={Math.max(2, boxW - 2)}
+              height={Math.max(2, boxH * 0.35 - 1)}
+              cornerRadius={[0, 0, Math.max(0, radius - 1), Math.max(0, radius - 1)]}
+              fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+              fillLinearGradientEndPoint={{ x: 0, y: Math.max(2, boxH * 0.35 - 1) }}
+              fillLinearGradientColorStops={[0, 'rgba(2,6,23,0)', 1, 'rgba(2,6,23,0.32)']}
+              listening={false}
+            />
+            <InsetShadowOverlay node={node} width={boxW} height={boxH} cornerRadius={radius} isGray={isGray} />
+          </>
+        ) : null}
+        {iconText && (iconPos === 'top' || iconPos === 'bottom') ? (
+          <>
+            <Text
+              x={boxX + pad}
+              y={iconPos === 'top' ? boxY + boxH / 2 - iconSize - iconGap / 2 : boxY + boxH / 2 + iconGap / 2}
+              width={contentW}
+              height={iconSize + 2}
+              align={node.textAlign ?? 'center'}
+              verticalAlign="middle"
+              text={iconText}
+              fill={iconCol}
+              fontSize={iconSize}
+              listening={false}
+            />
+            <Text
+              x={boxX + pad}
+              y={iconPos === 'top' ? boxY + boxH / 2 + iconGap / 2 : boxY + boxH / 2 - fontSize - iconGap / 2}
+              width={contentW}
+              height={fontSize + 4}
+              align={node.textAlign ?? 'center'}
+              verticalAlign="middle"
+              text={labelText}
+              fill={txtCol}
+              fontSize={fontSize}
+              fontStyle={fontStyle}
+              ellipsis
+              wrap="none"
+              listening={false}
+            />
+          </>
+        ) : (
+          <Text
+            x={boxX + pad}
+            y={boxY}
+            width={contentW}
+            height={boxH}
+            align={node.textAlign ?? 'center'}
+            verticalAlign="middle"
+            text={combinedText}
+            fill={txtCol}
+            fontSize={fontSize}
+            fontStyle={fontStyle}
+            ellipsis
+            wrap="none"
+            listening={false}
+          />
+        )}
+        {showDrop ? (
+          <Text
+            x={boxX + boxW - dropW - 2}
+            y={boxY}
+            width={dropW}
+            height={boxH}
+            align="center"
+            verticalAlign="middle"
+            text="▾"
+            fill={isDisabled ? '#475569' : (wc.dropdownIconColor ?? '#e2e8f0')}
+            fontSize={Math.max(10, Math.min(16, fontSize * 0.9))}
+            listening={false}
+          />
+        ) : null}
+      </Group>
+    )
+  }
+
+  if (node.type === 'select' || node.type === 'date-picker' || node.type === 'color-picker') {
+    const wc = node.widgetConfig ?? {}
+    const isSel = node.type === 'select'
+    const isDate = node.type === 'date-picker'
+    const isColor = node.type === 'color-picker'
+    const isDisabled = Boolean(node.disabled)
+    const isWarn = Boolean(wc.warning)
+    const pad = wc.inputPadding ?? 10
+    const radius = node.cornerRadius ?? 6
+    const sw = node.strokeWidth ?? 1.5
+    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const bgCol = isDisabled
+      ? (wc.disabledBgColor ?? '#1e293b')
+      : isWarn
+        ? (wc.warnBgColor ?? '#2a1215')
+        : (node.fill || '#020617')
+    const borderCol = isDisabled
+      ? (wc.disabledBorderColor ?? '#334155')
+      : isWarn
+        ? (wc.warnBorderColor ?? '#ef4444')
+        : (node.stroke || '#475569')
+    const txtCol = isDisabled
+      ? (wc.disabledTextColor ?? '#64748b')
+      : isWarn
+        ? (wc.warnTextColor ?? '#fca5a5')
+        : (node.textColor || '#e2e8f0')
+    const selectedText = node.selectedOption ?? node.options?.[0] ?? ''
+    const hasValue = isSel ? Boolean(selectedText) : isDate ? Boolean(node.text) : true
+    const placeholderCol = wc.placeholderColor ?? '#64748b'
+    const displayText = isSel
+      ? (selectedText || node.placeholder || '请选择…')
+      : isDate
+        ? (node.text || node.placeholder || '2026-11-28')
+        : (node.stroke || '#38bdf8')
+    const showClear = (isSel || isDate) && Boolean(wc.clearable) && hasValue
+    const clearW = showClear ? (wc.clearBtnSize ?? 12) + 6 : 0
+    const rightIconW = isSel || isDate ? 20 : 0
+    const colorSwatchSize = Math.min(h - 10, wc.colorIconSize ?? Math.max(14, h - 12))
+    const textStartX = isColor ? pad + colorSwatchSize + (wc.iconLabelGap ?? 8) : pad
+    const textW = Math.max(12, w - textStartX - pad - clearW - rightIconW)
+
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={bgCol}
+          stroke={borderCol}
+          strokeWidth={sw}
+          dash={borderDash}
+        />
+        {isColor ? (
+          <Rect
+            x={pad}
+            y={(h - colorSwatchSize) / 2}
+            width={colorSwatchSize}
+            height={colorSwatchSize}
+            cornerRadius={4}
+            fill={node.stroke || '#38bdf8'}
+            stroke="#94a3b8"
+            strokeWidth={1}
+            listening={false}
+          />
+        ) : null}
+        <Text
+          x={textStartX}
+          y={0}
+          width={textW}
+          height={h}
+          align={node.textAlign ?? 'left'}
+          verticalAlign="middle"
+          text={displayText}
+          fill={hasValue ? txtCol : placeholderCol}
+          fontSize={node.fontSize ?? 13}
+          fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
+          ellipsis
+          wrap="none"
+          listening={false}
+        />
+        {showClear ? (
+          <Text
+            x={w - rightIconW - clearW}
+            y={0}
+            width={clearW}
+            height={h}
+            align="center"
+            verticalAlign="middle"
+            text="×"
+            fill={wc.clearBtnColor ?? '#94a3b8'}
+            fontSize={wc.clearBtnSize ?? 12}
+            fontStyle="bold"
+            listening={false}
+          />
+        ) : null}
+        {isSel ? (
+          <Text
+            x={w - rightIconW - 2}
+            y={0}
+            width={rightIconW}
+            height={h}
+            align="center"
+            verticalAlign="middle"
+            text="▾"
+            fill={isDisabled ? '#475569' : '#94a3b8'}
+            fontSize={Math.max(10, Math.min(16, (node.fontSize ?? 13) * 0.9))}
+            listening={false}
+          />
+        ) : null}
+        {isDate ? (
+          <Shape
+            x={w - rightIconW / 2 - 4}
+            y={h / 2}
+            listening={false}
+            sceneFunc={(ctx) => {
+              const s = Math.max(10, Math.min(16, (node.fontSize ?? 13) * 0.95))
+              const half = s / 2
+              const iconCol = isDisabled ? '#475569' : '#94a3b8'
+              ctx.save()
+              ctx.strokeStyle = iconCol
+              ctx.fillStyle = iconCol
+              ctx.lineWidth = Math.max(1.2, s * 0.1)
+              ctx.lineCap = 'round'
+              ctx.lineJoin = 'round'
+              // 日历外框（略微下移给顶部挂环留空间）
+              const topY = -half + s * 0.16
+              const boxH = s * 0.84
+              const r = Math.max(1.5, s * 0.14)
+              ctx.beginPath()
+              ctx.moveTo(-half + r, topY)
+              ctx.lineTo(half - r, topY)
+              ctx.quadraticCurveTo(half, topY, half, topY + r)
+              ctx.lineTo(half, topY + boxH - r)
+              ctx.quadraticCurveTo(half, topY + boxH, half - r, topY + boxH)
+              ctx.lineTo(-half + r, topY + boxH)
+              ctx.quadraticCurveTo(-half, topY + boxH, -half, topY + boxH - r)
+              ctx.lineTo(-half, topY + r)
+              ctx.quadraticCurveTo(-half, topY, -half + r, topY)
+              ctx.closePath()
+              ctx.stroke()
+              // 顶部两个挂环
+              ctx.beginPath()
+              ctx.moveTo(-s * 0.22, -half)
+              ctx.lineTo(-s * 0.22, topY + s * 0.12)
+              ctx.moveTo(s * 0.22, -half)
+              ctx.lineTo(s * 0.22, topY + s * 0.12)
+              ctx.stroke()
+              // 顶部横线
+              const headY = topY + boxH * 0.34
+              ctx.beginPath()
+              ctx.moveTo(-half, headY)
+              ctx.lineTo(half, headY)
+              ctx.stroke()
+              // 日期小圆点 (2x3)
+              const dotR = Math.max(0.8, s * 0.06)
+              const cols = [-s * 0.24, 0, s * 0.24]
+              const rows = [headY + boxH * 0.24, headY + boxH * 0.48]
+              for (const ry of rows) {
+                for (const rx of cols) {
+                  ctx.beginPath()
+                  ctx.arc(rx, ry, dotR, 0, Math.PI * 2)
+                  ctx.fill()
+                }
+              }
+              ctx.restore()
+            }}
+          />
+        ) : null}
+      </Group>
+    )
+  }
+
+  return (
+    <Group {...commonProps}>
+      <Rect width={w} height={h} cornerRadius={node.cornerRadius} fill={effectiveFill} {...strokeProps} />
+      {dash3dProps ? <Rect width={w} height={h} cornerRadius={node.cornerRadius} fill="transparent" {...dash3dProps} /> : null}
+      {node.type === 'panel' ? (
+        <>
+          <Rect width={w} height={32} cornerRadius={[node.cornerRadius, node.cornerRadius, 0, 0]} fill={toGrayColor('#1e293b', isGray)} />
+          <Text x={12} y={8} text={node.text ?? node.name} fill={toGrayColor('#e2e8f0', isGray)} fontSize={13} fontStyle="bold" />
+        </>
+      ) : node.text ? (
+        <Text width={w} height={h} align="center" verticalAlign="middle" text={node.text} fill={effectiveTextColor} fontSize={node.fontSize} />
+      ) : null}
+      <InsetShadowOverlay node={node} width={w} height={h} cornerRadius={node.cornerRadius} isGray={isGray} />
+    </Group>
+  )
+}
+
+function applyEasing(t: number, easing: AnimationEasing = 'linear'): number {
+  const c = Math.max(0, Math.min(1, t))
+  if (easing === 'easeIn') return c * c
+  if (easing === 'easeOut') return 1 - (1 - c) * (1 - c)
+  if (easing === 'easeInOut') return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2
+  return c
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '')
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0]! + clean[0]!, 16),
+      parseInt(clean[1]! + clean[1]!, 16),
+      parseInt(clean[2]! + clean[2]!, 16),
+    ]
+  }
+  if (clean.length >= 6) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ]
+  }
+  return null
+}
+
+function lerpHexColor(a: string, b: string, t: number): string {
+  const ra = parseHexRgb(a)
+  const rb = parseHexRgb(b)
+  if (!ra || !rb) return t < 0.5 ? a : b
+  const r = Math.round(ra[0] + (rb[0] - ra[0]) * t)
+  const g = Math.round(ra[1] + (rb[1] - ra[1]) * t)
+  const bl = Math.round(ra[2] + (rb[2] - ra[2]) * t)
+  return `rgb(${r}, ${g}, ${bl})`
+}
+
+function applyAnimationsToNode(node: Node2D, animations: NodeAnimation[], elapsedMs: number): Node2D {
+  let out = node
+  for (const anim of animations) {
+    if (anim.targetNodeId && anim.targetNodeId !== node.id) continue
+    if (anim.type === 'custom' && anim.frames && anim.frames.length > 0) {
+      const total = anim.frames.reduce((sum, f) => sum + Math.max(100, f.durationMs), 0)
+      const cycle = anim.loop === 'infinite' ? elapsedMs % total : Math.min(elapsedMs, total)
+      let acc = 0
+      let prevRot = out.rotation
+      let prevOpacity = out.opacity
+      let prevScale = out.scaleX ?? 1
+      for (const frame of anim.frames) {
+        const dur = Math.max(100, frame.durationMs)
+        const targetRot = frame.attrs.rotation !== undefined ? Number(frame.attrs.rotation) : prevRot
+        const targetOpacity = frame.attrs.opacity !== undefined ? Number(frame.attrs.opacity) : prevOpacity
+        const targetScale = frame.attrs.scale !== undefined ? Number(frame.attrs.scale) : prevScale
+        if (cycle <= acc + dur) {
+          const p = applyEasing((cycle - acc) / dur, frame.easing)
+          out = {
+            ...out,
+            rotation: prevRot + (targetRot - prevRot) * p,
+            opacity: Math.max(0, Math.min(1, prevOpacity + (targetOpacity - prevOpacity) * p)),
+            scaleX: prevScale + (targetScale - prevScale) * p,
+            scaleY: prevScale + (targetScale - prevScale) * p,
+          }
+          break
+        }
+        acc += dur
+        prevRot = targetRot
+        prevOpacity = targetOpacity
+        prevScale = targetScale
+      }
+      continue
+    }
+
+    const dur = Math.max(100, anim.durationMs || 1200)
+    let rawT = anim.loop === 'infinite' ? (elapsedMs % dur) / dur : Math.min(1, elapsedMs / dur)
+    if (anim.retrace) {
+      rawT = rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2
+    }
+    const t = applyEasing(rawT, anim.easing ?? 'linear')
+
+    if (anim.type === 'rotation') {
+      const start = anim.startValue ?? 0
+      const end = anim.endValue ?? 360
+      out = { ...out, rotation: out.rotation + start + (end - start) * t }
+    } else if (anim.type === 'blink') {
+      const start = anim.startValue ?? 1
+      const end = anim.endValue ?? 0.2
+      out = { ...out, opacity: Math.max(0, Math.min(1, start + (end - start) * t)) }
+    } else if (anim.type === 'blend') {
+      const col = lerpHexColor(anim.startColor ?? '#38bdf8', anim.endColor ?? '#ef4444', t)
+      out = { ...out, fill: col, stroke: col }
+    } else if (anim.type === 'scale' || anim.type === 'heartbeat') {
+      const start = anim.startValue ?? 1
+      const end = anim.endValue ?? 1.15
+      const factor =
+        anim.type === 'heartbeat'
+          ? start + (end - start) * Math.abs(Math.sin(t * Math.PI * 2))
+          : start + (end - start) * t
+      out = { ...out, scaleX: (out.scaleX ?? 1) * factor, scaleY: (out.scaleY ?? 1) * factor }
+    } else if (anim.type === 'position' || anim.type === 'throb') {
+      const ox = anim.offsetX ?? 0
+      const oy = anim.offsetY ?? (anim.type === 'throb' ? -10 : 0)
+      out = { ...out, x: out.x + ox * t, y: out.y + oy * t }
+    } else if (anim.type === 'flow') {
+      const speed = anim.flowSpeed ?? 20
+      out = { ...out, dashEnabled: true, dashOffset: (out.dashOffset ?? 0) - (elapsedMs / 1000) * speed }
+    }
+  }
+  return out
+}
+
+function evalDriverEasing(t: number, easing?: string): number {
+  const x = Math.max(0, Math.min(1, t))
+  if (easing === 'easeInOut') return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2
+  if (easing === 'easeOut') return 1 - (1 - x) * (1 - x)
+  if (easing === 'bounce') {
+    if (x < 1 / 2.75) return 7.5625 * x * x
+    if (x < 2 / 2.75) {
+      const u = x - 1.5 / 2.75
+      return 7.5625 * u * u + 0.75
+    }
+    if (x < 2.5 / 2.75) {
+      const u = x - 2.25 / 2.75
+      return 7.5625 * u * u + 0.9375
+    }
+    const u = x - 2.625 / 2.75
+    return 7.5625 * u * u + 0.984375
+  }
+  return x
+}
+
+function lerpDriverHex(c1: string, c2: string, t: number): string {
+  const parse = (hex: string): [number, number, number] => {
+    const clean = hex.replace('#', '')
+    if (clean.length === 3) {
+      return [
+        parseInt(clean[0]! + clean[0]!, 16),
+        parseInt(clean[1]! + clean[1]!, 16),
+        parseInt(clean[2]! + clean[2]!, 16),
+      ]
+    }
+    if (clean.length === 6) {
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16),
+      ]
+    }
+    return [56, 189, 248]
+  }
+  const [r1, g1, b1] = parse(c1)
+  const [r2, g2, b2] = parse(c2)
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)))
+  const toHex = (v: number) => clamp(v).toString(16).padStart(2, '0')
+  return `#${toHex(r1 + (r2 - r1) * t)}${toHex(g1 + (g2 - g1) * t)}${toHex(b1 + (b2 - b1) * t)}`
+}
+
+function applyCommonAnimDrivers(node: Node2D, drivers: Node2D[], elapsedMs: number): Node2D {
+  const matching = drivers.filter((d) => d.widgetConfig?.animTargetNodeId === node.id)
+  if (matching.length === 0) return node
+  let next: Node2D = { ...node }
+  for (const drv of matching) {
+    const wc = drv.widgetConfig ?? {}
+    const delay = wc.animDelayMs ?? 0
+    const speed = drv.animSpeed ?? 1
+    const duration = Math.max(100, (wc.animDurationMs ?? 1500) / Math.max(0.1, speed))
+    const rawElapsed = elapsedMs - delay
+    if (rawElapsed < 0) continue
+    const loopCount = wc.loop === false ? 1 : (wc.animLoopCount ?? 0)
+    const cycles = rawElapsed / duration
+    let rawT: number
+    if (loopCount > 0 && cycles >= loopCount) {
+      rawT = wc.nextLoopReverse && loopCount % 2 === 0 ? 0 : 1
+    } else {
+      const cycleIdx = Math.floor(cycles)
+      const frac = cycles - cycleIdx
+      rawT = wc.nextLoopReverse && cycleIdx % 2 === 1 ? 1 - frac : frac
+    }
+    const eased = evalDriverEasing(rawT, wc.animEasing)
+    const prop = wc.animProperty ?? 'rotation'
+    if (prop === 'fill' || prop === 'stroke') {
+      const col = lerpDriverHex(wc.animFromColor ?? '#38bdf8', wc.animToColor ?? '#ef4444', eased)
+      next = prop === 'fill' ? { ...next, fill: col } : { ...next, stroke: col }
+    } else {
+      const defaultFrom = prop === 'scale' ? 1 : prop === 'opacity' ? 0.25 : 0
+      const defaultTo = prop === 'rotation' ? 360 : prop === 'scale' ? 1.25 : prop === 'opacity' ? 1 : 80
+      const fromV = wc.animFromValue ?? defaultFrom
+      const toV = wc.animToValue ?? defaultTo
+      const val = fromV + (toV - fromV) * eased
+      if (prop === 'rotation') next = { ...next, rotation: next.rotation + val }
+      else if (prop === 'opacity') next = { ...next, opacity: Math.max(0, Math.min(1, val)) }
+      else if (prop === 'scale') next = { ...next, scaleX: (next.scaleX ?? 1) * val, scaleY: (next.scaleY ?? 1) * val }
+      else if (prop === 'x') next = { ...next, x: next.x + val }
+      else if (prop === 'y') next = { ...next, y: next.y + val }
+      else if (prop === 'value') next = { ...next, value: val }
+    }
+  }
+  return next
+}
+
+function applyNodeLayouts(nodes: Node2D[]): Node2D[] {
+  if (!nodes.some((n) => n.hostNodeId && (n.layoutH || n.layoutV))) return nodes
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  return nodes.map((node) => {
+    if (!node.hostNodeId) return node
+    const host = byId.get(node.hostNodeId)
+    if (!host || host.id === node.id) return node
+    const patch: Partial<Node2D> = {}
+    const w = Math.max(1, node.width)
+    const h = Math.max(1, node.height)
+    if (node.layoutH === 'left') patch.x = host.x
+    else if (node.layoutH === 'right') patch.x = host.x + host.width - w
+    else if (node.layoutH === 'center') patch.x = host.x + (host.width - w) / 2
+    else if (node.layoutH === 'leftright') {
+      patch.x = host.x
+      patch.width = host.width
+    } else if (node.layoutH === 'scale') {
+      patch.x = host.x
+      patch.width = host.width
+    }
+    if (node.layoutV === 'top') patch.y = host.y
+    else if (node.layoutV === 'bottom') patch.y = host.y + host.height - h
+    else if (node.layoutV === 'center') patch.y = host.y + (host.height - h) / 2
+    else if (node.layoutV === 'topbottom') {
+      patch.y = host.y
+      patch.height = host.height
+    } else if (node.layoutV === 'scale') {
+      patch.y = host.y
+      patch.height = host.height
+    }
+    return Object.keys(patch).length > 0 ? { ...node, ...patch } : node
+  })
+}
+
+export function Viewport2D({
+  nodes,
+  selectedId,
+  selectedIds = [],
+  layers = [],
+  customSymbols = [],
+  resourceAssets = [],
+  backgroundColor,
+  gridVisible = true,
+  gridSize = 28,
+  iconCanvas,
+  canvas2d,
+  artboardSize,
+  activeState,
+  activeAnimations = [],
+  sceneProperties = [],
+  datasetData = {},
+  theme = 'dark',
+  mode,
+  onSelect,
+  onSelectMany,
+  onUpdateNode,
+  onAlign,
+  onAutoLayout,
+  onNodeEvent,
+  onNodeContextMenu,
+  onCanvasContextMenu,
+  onDropAsset,
+  onCaptureReady,
+  drawing2DType = null,
+  onFinishDraw2D,
+  onCancelDraw2D,
+  onCreateEdge2D,
+}: Viewport2DProps) {
+  const hiddenLayerIds = new Set(layers.filter((l) => !l.visible).map((l) => l.id))
+  const lockedLayerIds = new Set(layers.filter((l) => l.locked).map((l) => l.id))
+  const resolvedNodes = useMemo(() => {
+    const base = mode === 'preview' ? resolveNodes2DBindings(nodes, sceneProperties, datasetData) : nodes
+    return applyNodeLayouts(base)
+  }, [nodes, sceneProperties, datasetData, mode])
+  const visibleNodes = resolvedNodes.filter(
+    (n) =>
+      n.visible &&
+      (!n.layerId || !hiddenLayerIds.has(n.layerId)) &&
+      (!activeState || !n.state || n.state === activeState),
+  )
+  const rawBg = iconCanvas?.backgroundColor ?? backgroundColor
+  const isDefaultDarkBg = !rawBg || ['#0b1220', '#020617', '#0f172a'].includes(rawBg.trim().toLowerCase())
+  const effectiveBg = theme === 'light' && isDefaultDarkBg ? '#f1f5f9' : rawBg
+  const isDefaultDarkGrid = (c?: string) => !c || ['#162238', '#1e293b', '#1e3050', '#334155'].includes(c.trim().toLowerCase())
+  const effectiveGridLightColor =
+    theme === 'light' && isDefaultDarkGrid(iconCanvas?.gridLightColor) ? '#e2e8f0' : iconCanvas?.gridLightColor
+  const effectiveGridThickColor =
+    theme === 'light' && isDefaultDarkGrid(iconCanvas?.gridThickColor) ? '#cbd5e1' : iconCanvas?.gridThickColor
+  const effectiveGridVisible = iconCanvas ? iconCanvas.showGrid : gridVisible
+  const effectiveGridSize = iconCanvas?.gridSize ?? gridSize
+  const canvasVisible = iconCanvas ? iconCanvas.visible : true
+  const canvasOpacity = iconCanvas ? iconCanvas.opacity : 1
+  const boundExtend = iconCanvas?.boundExtend ?? 0
+  const artboardClipProps =
+    iconCanvas?.clip && artboardSize
+      ? {
+          clipX: -boundExtend,
+          clipY: -boundExtend,
+          clipWidth: artboardSize.width + boundExtend * 2,
+          clipHeight: artboardSize.height + boundExtend * 2,
+        }
+      : {}
+  const computeObjectSnap = (
+    node: Node2D,
+    rawX: number,
+    rawY: number,
+  ): { x: number; y: number; guideX?: number; guideY?: number } => {
+    let x = rawX
+    let y = rawY
+    let guideX: number | undefined
+    let guideY: number | undefined
+    if (node.type === 'line' || node.type === 'pipe2d' || node.type === 'edge2d' || node.type === 'edge' || node.type === 'cross-line') {
+      return { x, y }
+    }
+    const threshold = 6 / Math.max(0.25, scale)
+    const w = Math.max(20, node.width)
+    const h = Math.max(20, node.height)
+    const ox = node.anchorX !== undefined ? w * node.anchorX : 0
+    const oy = node.anchorY !== undefined ? h * node.anchorY : 0
+    const left = rawX - ox
+    const top = rawY - oy
+    const dragXAnchors = [left, left + w / 2, left + w]
+    const dragYAnchors = [top, top + h / 2, top + h]
+    let bestDx = 0
+    let bestDxDist = threshold
+    let matchedX: number | undefined
+    let bestDy = 0
+    let bestDyDist = threshold
+    let matchedY: number | undefined
+    for (const other of visibleNodes) {
+      if (other.id === node.id || other.type === 'edge2d') continue
+      if (other.parentId && other.parentId === node.parentId && other.id === node.id) continue
+      const ow = Math.max(20, other.width)
+      const oh = Math.max(20, other.height)
+      const oox = other.anchorX !== undefined ? ow * other.anchorX : 0
+      const ooy = other.anchorY !== undefined ? oh * other.anchorY : 0
+      const oLeft = other.x - oox
+      const oTop = other.y - ooy
+      const otherXAnchors = [oLeft, oLeft + ow / 2, oLeft + ow]
+      const otherYAnchors = [oTop, oTop + oh / 2, oTop + oh]
+      for (const da of dragXAnchors) {
+        for (const oa of otherXAnchors) {
+          const diff = oa - da
+          const dist = Math.abs(diff)
+          if (dist < bestDxDist || (dist === bestDxDist && bestDx === 0)) {
+            if (dist <= threshold) {
+              bestDxDist = dist
+              bestDx = diff
+              matchedX = oa
+            }
+          }
+        }
+      }
+      for (const da of dragYAnchors) {
+        for (const oa of otherYAnchors) {
+          const diff = oa - da
+          const dist = Math.abs(diff)
+          if (dist < bestDyDist || (dist === bestDyDist && bestDy === 0)) {
+            if (dist <= threshold) {
+              bestDyDist = dist
+              bestDy = diff
+              matchedY = oa
+            }
+          }
+        }
+      }
+    }
+    if (matchedX !== undefined) {
+      x = rawX + bestDx
+      guideX = matchedX
+    }
+    if (matchedY !== undefined) {
+      y = rawY + bestDy
+      guideY = matchedY
+    }
+    return { x, y, guideX, guideY }
+  }
+
+  const snapToGuides = (node: Node2D, rawX: number, rawY: number): { x: number; y: number } => {
+    const objectSnap = computeObjectSnap(node, rawX, rawY)
+    let x = objectSnap.x
+    let y = objectSnap.y
+    if (iconCanvas?.alignmentGuideEnabled) {
+      const threshold = 6 / Math.max(0.25, scale)
+      const w = Math.max(20, node.width)
+      const h = Math.max(20, node.height)
+      const ox = node.anchorX !== undefined ? w * node.anchorX : 0
+      const oy = node.anchorY !== undefined ? h * node.anchorY : 0
+      for (const gx of iconCanvas.xAlignmentGuides) {
+        const left = x - ox
+        const center = left + w / 2
+        const right = left + w
+        if (Math.abs(left - gx) <= threshold) {
+          x = gx + ox
+          break
+        }
+        if (Math.abs(center - gx) <= threshold) {
+          x = gx - w / 2 + ox
+          break
+        }
+        if (Math.abs(right - gx) <= threshold) {
+          x = gx - w + ox
+          break
+        }
+      }
+      for (const gy of iconCanvas.yAlignmentGuides) {
+        const top = y - oy
+        const middle = top + h / 2
+        const bottom = top + h
+        if (Math.abs(top - gy) <= threshold) {
+          y = gy + oy
+          break
+        }
+        if (Math.abs(middle - gy) <= threshold) {
+          y = gy - h / 2 + oy
+          break
+        }
+        if (Math.abs(bottom - gy) <= threshold) {
+          y = gy - h + oy
+          break
+        }
+      }
+    }
+    const roundCoord = (node.pixelPerfect ?? iconCanvas?.pixelPerfect ?? true) !== false
+    return {
+      x: roundCoord ? Math.round(x) : x,
+      y: roundCoord ? Math.round(y) : y,
+    }
+  }
+  const containerRef = useRef<HTMLDivElement>(null)
+  const contentLayerRef = useRef<Konva.Layer>(null)
+  const trRef = useRef<Konva.Transformer>(null)
+  const shapeRefs = useRef<Map<string, Konva.Node>>(new Map())
+  const [size, setSize] = useState({ width: 1000, height: 640 })
+  const [scale, setScale] = useState(1)
+  const [stagePos, setStagePos] = useState({ x: 24, y: 24 })
+  const [drawPoints, setDrawPoints] = useState<Array<[number, number]>>([])
+  const [drawHover, setDrawHover] = useState<[number, number] | null>(null)
+  const [dragGuides, setDragGuides] = useState<{ x?: number; y?: number }>({})
+  const [edgeHoverPoint, setEdgeHoverPoint] = useState<EdgeAttachPoint | null>(null)
+  const [edgeDragSource, setEdgeDragSource] = useState<EdgeAttachPoint | null>(null)
+  const [edgeDragTarget, setEdgeDragTarget] = useState<EdgeAttachPoint | null>(null)
+  const [edgePointer, setEdgePointer] = useState<[number, number] | null>(null)
+  const [busStart, setBusStart] = useState<[number, number] | null>(null)
+
+  const isDrawingActive = mode === 'edit' && Boolean(drawing2DType)
+  const isEdgeDrawing = isDrawingActive && (drawing2DType === 'edge' || drawing2DType === 'cross-line')
+  const isBusDrawing = isDrawingActive && drawing2DType === 'bus-line'
+  const resolveBusDrawPoint = (wx: number, wy: number, start: [number, number]): [number, number] => {
+    const dx = wx - start[0]
+    const dy = wy - start[1]
+    const len = Math.hypot(dx, dy)
+    if (len < 0.001) return [Math.round(wx), Math.round(wy)]
+    let angle = Math.atan2(dy, dx)
+    const halfPi = Math.PI / 2
+    const remainder = angle % halfPi
+    angle -= remainder
+    if (Math.abs(remainder) > Math.PI / 4) angle += remainder > 0 ? halfPi : -halfPi
+    return [Math.round(start[0] + Math.cos(angle) * len), Math.round(start[1] + Math.sin(angle) * len)]
+  }
+  const edgeAttachPoints = useMemo<EdgeAttachPoint[]>(() => {
+    if (!isEdgeDrawing) return []
+    const points: EdgeAttachPoint[] = []
+    for (const n of visibleNodes) {
+      if (n.type === 'edge' || n.type === 'cross-line' || n.type === 'edge2d') continue
+      if (n.selectable === false) continue
+      if (n.layerId && lockedLayerIds.has(n.layerId)) continue
+      for (const anchor of EDGE_ATTACH_ANCHORS) {
+        const world = getEdgeAttachWorldPoint(n, anchor.x, anchor.y)
+        points.push({
+          nodeId: n.id,
+          side: anchor.side,
+          anchorX: anchor.x,
+          anchorY: anchor.y,
+          x: world.x,
+          y: world.y,
+        })
+      }
+    }
+    return points
+  }, [isEdgeDrawing, visibleNodes, lockedLayerIds])
+  const findEdgeAttachPoint = (
+    wx: number,
+    wy: number,
+    exclude?: { nodeId: string; side: EdgeAttachSide } | null,
+  ): EdgeAttachPoint | null => {
+    const threshold = 11 / Math.max(0.25, scale)
+    let best: EdgeAttachPoint | null = null
+    let bestDist = threshold
+    for (const point of edgeAttachPoints) {
+      if (exclude && point.nodeId === exclude.nodeId && point.side === exclude.side) continue
+      const dist = Math.hypot(point.x - wx, point.y - wy)
+      if (dist <= bestDist) {
+        bestDist = dist
+        best = point
+      }
+    }
+    return best
+  }
+  useEffect(() => {
+    if (mode !== 'edit') {
+      setEdgeHoverPoint(null)
+      setEdgeDragSource(null)
+      setEdgeDragTarget(null)
+      setEdgePointer(null)
+    }
+    if ((drawing2DType !== 'edge' && drawing2DType !== 'cross-line') || mode !== 'edit') {
+      setEdgeHoverPoint(null)
+      setEdgeDragSource(null)
+      setEdgeDragTarget(null)
+      setEdgePointer(null)
+    }
+    if ((drawing2DType !== 'bus-line') || mode !== 'edit') {
+      setBusStart(null)
+    }
+  }, [drawing2DType, mode])
+  const isPolygonDraw =
+    drawing2DType === 'heatmap2d' ||
+    drawing2DType === 'hotspot' ||
+    drawing2DType === 'fixed-area' ||
+    drawing2DType === 'irregular'
+  const minDrawPts = isPolygonDraw ? 3 : 2
+  const drawTypeLabel =
+    drawing2DType === 'edge'
+      ? '连线'
+      : drawing2DType === 'cross-line'
+        ? '跨越线'
+      : drawing2DType === 'pipe2d'
+      ? '管线'
+      : drawing2DType === 'bus-line'
+        ? '母线'
+        : drawing2DType === 'heatmap2d'
+            ? '区域热力图'
+            : drawing2DType === 'hotspot'
+              ? '交互热区'
+              : drawing2DType === 'fixed-area'
+                ? '固定区域'
+                : drawing2DType === 'irregular'
+                  ? '不规则图形'
+                  : (drawing2DType ?? '')
+
+  useEffect(() => {
+    setDrawPoints([])
+    setDrawHover(null)
+    setBusStart(null)
+  }, [drawing2DType, mode])
+
+  useEffect(() => {
+    if (!isDrawingActive || !drawing2DType) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setDrawPoints([])
+        setDrawHover(null)
+        onCancelDraw2D?.()
+      } else if (e.key === 'Enter') {
+        if (drawPoints.length >= minDrawPts) {
+          e.preventDefault()
+          const pts = [...drawPoints]
+          setDrawPoints([])
+          setDrawHover(null)
+          onFinishDraw2D?.(drawing2DType, pts)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isDrawingActive, drawing2DType, drawPoints, minDrawPts, onFinishDraw2D, onCancelDraw2D])
+
+  const resolveDrawPoint = (
+    rawX: number,
+    rawY: number,
+    shiftKey: boolean,
+    prevPt?: [number, number],
+  ): [number, number] => {
+    let x = Math.round(rawX)
+    let y = Math.round(rawY)
+    if (shiftKey && prevPt) {
+      const dx = x - prevPt[0]
+      const dy = y - prevPt[1]
+      const len = Math.hypot(dx, dy)
+      if (len > 0) {
+        const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+        x = Math.round(prevPt[0] + Math.cos(angle) * len)
+        y = Math.round(prevPt[1] + Math.sin(angle) * len)
+      }
+    }
+    return [x, y]
+  }
+  const [dashOffset, setDashOffset] = useState(0)
+  const [animElapsedMs, setAnimElapsedMs] = useState(0)
+  const [marqueeMode, setMarqueeMode] = useState(false)
+  const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
+  const [isDragOver, setIsDragOver] = useState(false)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const update = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ width: Math.floor(rect.width), height: Math.floor(rect.height) })
+      }
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!onCaptureReady) return
+    onCaptureReady(() => {
+      const layer = contentLayerRef.current
+      if (!layer) return ''
+      const tr = trRef.current
+      const prevTrVisible = tr ? tr.visible() : false
+      try {
+        if (tr && prevTrVisible) {
+          tr.visible(false)
+          layer.draw()
+        }
+        let worldX = 0
+        let worldY = 0
+        let worldW = artboardSize?.width ?? 0
+        let worldH = artboardSize?.height ?? 0
+        if (!artboardSize || worldW <= 0 || worldH <= 0) {
+          if (visibleNodes.length > 0) {
+            let minX = Infinity
+            let minY = Infinity
+            let maxX = -Infinity
+            let maxY = -Infinity
+            for (const n of visibleNodes) {
+              const ox = n.anchorX !== undefined ? n.width * n.anchorX : 0
+              const oy = n.anchorY !== undefined ? n.height * n.anchorY : 0
+              minX = Math.min(minX, n.x - ox)
+              minY = Math.min(minY, n.y - oy)
+              maxX = Math.max(maxX, n.x - ox + Math.max(20, n.width))
+              maxY = Math.max(maxY, n.y - oy + Math.max(20, n.height))
+            }
+            const pad = 12
+            worldX = minX - pad
+            worldY = minY - pad
+            worldW = Math.max(64, maxX - minX + pad * 2)
+            worldH = Math.max(64, maxY - minY + pad * 2)
+          } else {
+            worldW = Math.max(200, size.width / Math.max(0.25, scale))
+            worldH = Math.max(200, size.height / Math.max(0.25, scale))
+          }
+        }
+        const safeScale = Math.max(0.25, scale)
+        const pixelRatio = Math.min(3, Math.max(1.5, 2 / safeScale))
+        return layer.toDataURL({
+          x: stagePos.x + worldX * scale,
+          y: stagePos.y + worldY * scale,
+          width: worldW * scale,
+          height: worldH * scale,
+          pixelRatio,
+          mimeType: 'image/png',
+        })
+      } catch {
+        return ''
+      } finally {
+        if (tr && prevTrVisible) {
+          tr.visible(true)
+          layer.draw()
+        }
+      }
+    })
+  }, [onCaptureReady, artboardSize, visibleNodes, stagePos.x, stagePos.y, scale, size.width, size.height])
+
+  const flowEnabled = canvas2d?.flow !== false
+  useEffect(() => {
+    if (!flowEnabled) return
+    const timer = window.setInterval(() => setDashOffset((v) => (v + 2) % 40), 60)
+    return () => window.clearInterval(timer)
+  }, [flowEnabled])
+
+  const commonAnimDrivers = useMemo(
+    () =>
+      nodes.filter(
+        (n) =>
+          n.visible &&
+          n.type === 'anim-common' &&
+          n.widgetConfig?.animMode === 'target' &&
+          n.widgetConfig?.autoPlay !== false &&
+          Boolean(n.widgetConfig?.animTargetNodeId),
+      ),
+    [nodes],
+  )
+  const hasActiveAnimations = activeAnimations.length > 0 || commonAnimDrivers.length > 0
+  useEffect(() => {
+    if (!hasActiveAnimations) {
+      setAnimElapsedMs(0)
+      return
+    }
+    let rafId = 0
+    const startedAt = performance.now()
+    const tick = (now: number) => {
+      setAnimElapsedMs(now - startedAt)
+      rafId = window.requestAnimationFrame(tick)
+    }
+    rafId = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(rafId)
+  }, [hasActiveAnimations])
+
+  useEffect(() => {
+    const tr = trRef.current
+    if (!tr) return
+    const activeIds = selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
+    if (mode !== 'edit' || activeIds.length === 0) {
+      tr.nodes([])
+      tr.getLayer()?.batchDraw()
+      return
+    }
+    const targets: Konva.Node[] = []
+    for (const id of activeIds) {
+      const target = shapeRefs.current.get(id)
+      const node = nodes.find((n) => n.id === id)
+      const isLayerLocked = Boolean(node?.layerId && lockedLayerIds.has(node.layerId))
+      if (
+        target &&
+        node &&
+        !node.locked &&
+        !isLayerLocked &&
+        node.selectable !== false &&
+        node.editable !== false &&
+        node.type !== 'pipe2d' &&
+        node.type !== 'line' &&
+        node.type !== 'edge' &&
+        node.type !== 'cross-line'
+      ) {
+        targets.push(target)
+      }
+    }
+    tr.nodes(targets)
+    tr.getLayer()?.batchDraw()
+  }, [selectedId, selectedIds, mode, nodes, layers])
+
+  useEffect(() => {
+    if (mode !== 'edit' && mode !== 'preview') return
+    for (const node of visibleNodes) {
+      if (node.shadowEnabled === undefined) continue
+      const root = shapeRefs.current.get(node.id)
+      if (!root) continue
+      const attrs = {
+        shadowEnabled: Boolean(node.shadowEnabled && !node.shadowInset),
+        shadowColor: node.shadowColor ?? '#000000',
+        shadowBlur: node.shadowBlur ?? 6,
+        shadowOffsetX: node.shadowOffsetX ?? 3,
+        shadowOffsetY: node.shadowOffsetY ?? 3,
+      }
+      const walk = (child: Konva.Node) => {
+        if (child instanceof Konva.Shape) child.setAttrs(attrs)
+        if (child instanceof Konva.Container) child.getChildren().forEach(walk)
+      }
+      walk(root)
+    }
+    contentLayerRef.current?.batchDraw()
+  }, [visibleNodes, mode])
+
+  const registerRef = (id: string, ref: Konva.Node | null) => {
+    if (ref) shapeRefs.current.set(id, ref)
+    else shapeRefs.current.delete(id)
+  }
+
+  const findTopGroup = (nodeId: string): Node2D | null => {
+    const byId = new Map(nodes.map((n) => [n.id, n]))
+    let cur = byId.get(nodeId)
+    let topGroup: Node2D | null = cur?.type === 'group2d' ? cur : null
+    const visited = new Set<string>()
+    while (cur?.parentId && !visited.has(cur.parentId)) {
+      visited.add(cur.parentId)
+      const parent = byId.get(cur.parentId)
+      if (!parent) break
+      if (parent.type === 'group2d') topGroup = parent
+      cur = parent
+    }
+    return topGroup
+  }
+
+  const getDescendantNodes = (groupId: string): Node2D[] => {
+    const ids = new Set<string>()
+    let added = true
+    while (added) {
+      added = false
+      for (const n of nodes) {
+        if (n.parentId && (n.parentId === groupId || ids.has(n.parentId)) && !ids.has(n.id)) {
+          ids.add(n.id)
+          added = true
+        }
+      }
+    }
+    return nodes.filter((n) => ids.has(n.id))
+  }
+
+  const ticksX = Array.from({ length: Math.ceil(size.width / 80) + 1 }, (_, i) => i * 80)
+  const ticksY = Array.from({ length: Math.ceil(size.height / 80) + 1 }, (_, i) => i * 80)
+
+  const isDisplayBgMode = canvas2d?.backgroundMode === 'display' && Boolean(artboardSize)
+  const outerBg = isDisplayBgMode ? (theme === 'light' ? '#e2e8f0' : '#020617') : effectiveBg
+  const isPreviewFullscreen = mode === 'preview' && Boolean(canvas2d) && Boolean(artboardSize) && canvas2d?.fullscreenable !== false
+  let stageScaleX = scale
+  let stageScaleY = scale
+  let stageOffsetX = stagePos.x
+  let stageOffsetY = stagePos.y
+  if (isPreviewFullscreen && artboardSize && size.width > 0 && size.height > 0) {
+    const aw = Math.max(1, artboardSize.width)
+    const ah = Math.max(1, artboardSize.height)
+    const fsMode = canvas2d?.fullscreenMode ?? 'uniform'
+    const fsLock = canvas2d?.fullscreenLock ?? 'none'
+    if (fsMode === 'fill') {
+      stageScaleX = size.width / aw
+      stageScaleY = size.height / ah
+      stageOffsetX = 0
+      stageOffsetY = 0
+    } else {
+      const s =
+        fsLock === 'h'
+          ? size.width / aw
+          : fsLock === 'v'
+            ? size.height / ah
+            : Math.min(size.width / aw, size.height / ah)
+      stageScaleX = s
+      stageScaleY = s
+      stageOffsetX = (size.width - aw * s) / 2
+      stageOffsetY = (size.height - ah * s) / 2
+    }
+  }
+  const canPanPreview =
+    mode === 'preview' &&
+    (canvas2d ? canvas2d.fullscreenable === false && canvas2d.pannable !== false : Boolean(iconCanvas?.scrollable))
+  const canZoomPreview =
+    mode === 'preview' &&
+    (canvas2d ? canvas2d.fullscreenable === false && canvas2d.zoomable !== false : !iconCanvas || Boolean(iconCanvas.scrollable))
+
+  const selectedStyleNode =
+    visibleNodes.find((n) => n.id === selectedId) ??
+    visibleNodes.find((n) => selectedIds.includes(n.id))
+
+  return (
+    <div
+      ref={containerRef}
+      className={`absolute inset-0 h-full w-full overflow-hidden bg-slate-950 select-none ${
+        isDragOver ? 'ring-2 ring-inset ring-sky-400/80' : ''
+      }`}
+      style={outerBg ? { backgroundColor: outerBg } : undefined}
+      onDragOver={(e) => {
+        if (mode !== 'edit' || !onDropAsset) return
+        if (e.dataTransfer.types.includes('application/x-harns-twin-asset')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+          if (!isDragOver) setIsDragOver(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsDragOver(false)
+        }
+      }}
+      onDrop={(e) => {
+        setIsDragOver(false)
+        if (mode !== 'edit' || !onDropAsset) return
+        const payload = e.dataTransfer.getData('application/x-harns-twin-asset')
+        if (!payload) return
+        e.preventDefault()
+        const rect = containerRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const wx = Math.round((e.clientX - rect.left - stagePos.x) / scale)
+        const wy = Math.round((e.clientY - rect.top - stagePos.y) / scale)
+        onDropAsset(payload, { x: wx, y: wy })
+      }}
+    >
+      {/* 顶部标尺 */}
+      {mode === 'edit' ? (
+        <div className="pointer-events-none absolute top-0 right-0 left-5 z-10 flex h-5 border-b border-slate-800 bg-slate-900/90 text-[9px] text-slate-500">
+          {ticksX.map((px) => (
+            <span key={px} style={{ width: 80 }} className="shrink-0 border-l border-slate-800 pl-1 leading-5">
+              {Math.round((px - stagePos.x) / scale)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {/* 左侧标尺 */}
+      {mode === 'edit' ? (
+        <div className="pointer-events-none absolute top-5 bottom-0 left-0 z-10 flex w-5 flex-col border-r border-slate-800 bg-slate-900/90 text-[9px] text-slate-500">
+          {ticksY.map((px) => (
+            <span key={px} style={{ height: 80 }} className="shrink-0 border-t border-slate-800 pt-0.5 text-center">
+              {Math.round((px - stagePos.y) / scale)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {isDrawingActive && drawing2DType ? (
+        <div className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-sky-500/50 bg-slate-900/95 px-3 py-1.5 text-[11px] text-slate-200 shadow-xl backdrop-blur">
+          <span className="inline-block size-2 animate-pulse rounded-full bg-sky-400" />
+          <span>
+            {isEdgeDrawing
+              ? `正在绘制「${drawTypeLabel}」：从组件端点按住拖到另一个组件端点完成连接，右键 / Esc 取消`
+              : isBusDrawing
+                ? '正在绘制「母线」：按住鼠标拖动绘制母线，松开完成，右键 / Esc 取消'
+                : `正在绘制「${drawTypeLabel}」：左键逐点绘制${isPolygonDraw ? (drawing2DType === 'irregular' ? '多边形' : '区域') : ''}，双击或回车完成，右键 / Esc 取消（按住 Shift 锁定方向）`}
+          </span>
+          {!isEdgeDrawing && !isBusDrawing && drawPoints.length >= minDrawPts ? (
+            <button
+              type="button"
+              onClick={() => {
+                const pts = [...drawPoints]
+                setDrawPoints([])
+                setDrawHover(null)
+                onFinishDraw2D?.(drawing2DType, pts)
+              }}
+              className="rounded bg-sky-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-sky-500"
+            >
+              完成 ({drawPoints.length}点)
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setDrawPoints([])
+              setDrawHover(null)
+              onCancelDraw2D?.()
+            }}
+            className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+          >
+            取消
+          </button>
+        </div>
+      ) : null}
+
+      <Stage
+        width={size.width}
+        height={size.height}
+        scaleX={stageScaleX}
+        scaleY={stageScaleY}
+        x={stageOffsetX}
+        y={stageOffsetY}
+        style={{ cursor: isDrawingActive ? 'crosshair' : undefined }}
+        draggable={(mode === 'edit' && !marqueeMode && !isDrawingActive) || canPanPreview}
+        onDragEnd={(e) => {
+          if (e.target === e.target.getStage()) {
+            setStagePos({ x: e.target.x(), y: e.target.y() })
+          }
+        }}
+        onWheel={(e) => {
+          e.evt.preventDefault()
+          if (mode === 'preview' && !canZoomPreview) return
+          const next = Math.max(0.2, Math.min(2.5, scale * (e.evt.deltaY > 0 ? 0.92 : 1.08)))
+          setScale(Number(next.toFixed(2)))
+        }}
+        onContextMenu={(e) => {
+          if (mode !== 'edit') return
+          if (isDrawingActive) {
+            e.evt.preventDefault()
+            setDrawPoints([])
+            setDrawHover(null)
+            onCancelDraw2D?.()
+            return
+          }
+          const stage = e.target.getStage()
+          if (e.target === stage) {
+            e.evt.preventDefault()
+            const p = stage.getPointerPosition()
+            const wx = p ? Math.round((p.x - stagePos.x) / scale) : 0
+            const wy = p ? Math.round((p.y - stagePos.y) / scale) : 0
+            onCanvasContextMenu?.(e.evt.clientX, e.evt.clientY, { x: wx, y: wy })
+          }
+        }}
+        onMouseDown={(e) => {
+          const stage = e.target.getStage()
+          if (isDrawingActive && stage) {
+            if (e.evt.button === 2) {
+              setDrawPoints([])
+              setDrawHover(null)
+              onCancelDraw2D?.()
+              return
+            }
+            if (e.evt.button !== 0) return
+            const p = stage.getPointerPosition()
+            if (!p) return
+            const wx = (p.x - stagePos.x) / scale
+            const wy = (p.y - stagePos.y) / scale
+            if (isBusDrawing) {
+              const pt: [number, number] = [Math.round(wx), Math.round(wy)]
+              setBusStart(pt)
+              setDrawHover(pt)
+              return
+            }
+            if (isEdgeDrawing) {
+              const hit = findEdgeAttachPoint(wx, wy)
+              if (!hit) return
+              setEdgeDragSource(hit)
+              setEdgeDragTarget(null)
+              setEdgePointer([hit.x, hit.y])
+              setEdgeHoverPoint(hit)
+              return
+            }
+            const prev = drawPoints[drawPoints.length - 1]
+            const pt = resolveDrawPoint(wx, wy, e.evt.shiftKey, prev)
+            if (prev && Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) < 4) {
+              return
+            }
+            setDrawPoints((list) => [...list, pt])
+            setDrawHover(pt)
+            return
+          }
+          if (e.target === stage && mode === 'edit') {
+            if (e.evt.button === 2) return
+            if ((marqueeMode || e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey) && canvas2d?.rectSelectable !== false) {
+              const p = stage.getPointerPosition()
+              if (p) {
+                const wx = (p.x - stagePos.x) / scale
+                const wy = (p.y - stagePos.y) / scale
+                setMarquee({ x1: wx, y1: wy, x2: wx, y2: wy })
+              }
+            } else {
+              onSelect(null)
+            }
+          }
+        }}
+        onDblClick={() => {
+          if (isDrawingActive && drawing2DType && drawPoints.length >= minDrawPts) {
+            const pts = [...drawPoints]
+            setDrawPoints([])
+            setDrawHover(null)
+            onFinishDraw2D?.(drawing2DType, pts)
+          }
+        }}
+        onMouseMove={(e) => {
+          if (isBusDrawing) {
+            const p = e.target.getStage()?.getPointerPosition()
+            if (!p) return
+            const wx = (p.x - stagePos.x) / scale
+            const wy = (p.y - stagePos.y) / scale
+            if (busStart) setDrawHover(resolveBusDrawPoint(wx, wy, busStart))
+            return
+          }
+          if (isEdgeDrawing) {
+            const p = e.target.getStage()?.getPointerPosition()
+            if (!p) return
+            const wx = (p.x - stagePos.x) / scale
+            const wy = (p.y - stagePos.y) / scale
+            if (edgeDragSource) {
+              const target = findEdgeAttachPoint(wx, wy, edgeDragSource)
+              setEdgeDragTarget(target)
+              setEdgePointer(target ? [target.x, target.y] : [wx, wy])
+            } else {
+              setEdgeHoverPoint(findEdgeAttachPoint(wx, wy))
+            }
+            return
+          }
+          if (isDrawingActive) {
+            const p = e.target.getStage()?.getPointerPosition()
+            if (!p) return
+            const wx = (p.x - stagePos.x) / scale
+            const wy = (p.y - stagePos.y) / scale
+            const prev = drawPoints[drawPoints.length - 1]
+            setDrawHover(resolveDrawPoint(wx, wy, e.evt.shiftKey, prev))
+            return
+          }
+          if (!marquee) return
+          const p = e.target.getStage()?.getPointerPosition()
+          if (!p) return
+          setMarquee((m) => (m ? { ...m, x2: (p.x - stagePos.x) / scale, y2: (p.y - stagePos.y) / scale } : null))
+        }}
+        onMouseUp={(e) => {
+          if (isBusDrawing) {
+            if (!busStart) return
+            const p = e.target.getStage()?.getPointerPosition()
+            const start = busStart
+            setBusStart(null)
+            setDrawHover(null)
+            if (!p) return
+            const wx = (p.x - stagePos.x) / scale
+            const wy = (p.y - stagePos.y) / scale
+            const end = resolveBusDrawPoint(wx, wy, start)
+            if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 8) {
+              onFinishDraw2D?.(drawing2DType, [start, end])
+            }
+            return
+          }
+          if (isEdgeDrawing) {
+            const source = edgeDragSource
+            setEdgeDragSource(null)
+            setEdgeDragTarget(null)
+            setEdgePointer(null)
+            if (!source) return
+            const p = e.target.getStage()?.getPointerPosition()
+            if (!p) return
+            const wx = (p.x - stagePos.x) / scale
+            const wy = (p.y - stagePos.y) / scale
+            const target = findEdgeAttachPoint(wx, wy, source)
+            if (target) {
+              setEdgeHoverPoint(null)
+              onCreateEdge2D?.({
+                type: drawing2DType === 'cross-line' ? 'cross-line' : 'edge',
+                sourceId: source.nodeId,
+                targetId: target.nodeId,
+                sourceAnchorX: source.anchorX,
+                sourceAnchorY: source.anchorY,
+                sourceOffsetX: 0,
+                sourceOffsetY: 0,
+                targetAnchorX: target.anchorX,
+                targetAnchorY: target.anchorY,
+                targetOffsetX: 0,
+                targetOffsetY: 0,
+              })
+            }
+            return
+          }
+          if (!marquee) return
+          const minX = Math.min(marquee.x1, marquee.x2)
+          const maxX = Math.max(marquee.x1, marquee.x2)
+          const minY = Math.min(marquee.y1, marquee.y2)
+          const maxY = Math.max(marquee.y1, marquee.y2)
+          if (maxX - minX > 6 && maxY - minY > 6) {
+            const hit = visibleNodes
+              .filter(
+                (n) =>
+                  n.type !== 'edge2d' &&
+                  n.selectable !== false &&
+                  n.x + n.width >= minX &&
+                  n.x <= maxX &&
+                  n.y + n.height >= minY &&
+                  n.y <= maxY,
+              )
+              .map((n) => n.id)
+            if (hit.length > 0) onSelectMany?.(hit)
+          }
+          setMarquee(null)
+        }}
+      >
+        <Layer listening={false}>
+          {isDisplayBgMode && artboardSize ? (
+            <Rect
+              x={0}
+              y={0}
+              width={artboardSize.width}
+              height={artboardSize.height}
+              fill={effectiveBg || '#0f172a'}
+              listening={false}
+            />
+          ) : null}
+          {effectiveGridVisible && mode === 'edit' ? (
+            <GridLayer
+              width={size.width}
+              height={size.height}
+              step={effectiveGridSize}
+              thickEvery={iconCanvas?.gridThickLinesEvery}
+              lightColor={effectiveGridLightColor}
+              thickColor={effectiveGridThickColor}
+              angle={iconCanvas?.gridAngle}
+              rotation={iconCanvas?.gridRotation}
+            />
+          ) : null}
+          {artboardSize && mode === 'edit' ? (
+            <Group listening={false}>
+              {boundExtend > 0 ? (
+                <Rect
+                  x={-boundExtend}
+                  y={-boundExtend}
+                  width={artboardSize.width + boundExtend * 2}
+                  height={artboardSize.height + boundExtend * 2}
+                  stroke="#f59e0b"
+                  strokeWidth={1 / scale}
+                  dash={[4 / scale, 4 / scale]}
+                  opacity={0.55}
+                  listening={false}
+                />
+              ) : null}
+              <Rect
+                x={0}
+                y={0}
+                width={artboardSize.width}
+                height={artboardSize.height}
+                stroke="#38bdf8"
+                strokeWidth={1.2 / scale}
+                dash={[6 / scale, 4 / scale]}
+                opacity={0.75}
+                listening={false}
+              />
+              {canvas2d ? (
+                <Text
+                  x={4 / scale}
+                  y={-18 / scale}
+                  text={`${artboardSize.width} × ${artboardSize.height}`}
+                  fill="#38bdf8"
+                  fontSize={11 / scale}
+                  opacity={0.75}
+                  listening={false}
+                />
+              ) : null}
+              {iconCanvas ? (
+                <Group
+                  x={artboardSize.width * iconCanvas.anchorX}
+                  y={artboardSize.height * iconCanvas.anchorY}
+                  listening={false}
+                >
+                  <Line points={[-6 / scale, 0, 6 / scale, 0]} stroke="#38bdf8" strokeWidth={1.2 / scale} listening={false} />
+                  <Line points={[0, -6 / scale, 0, 6 / scale]} stroke="#38bdf8" strokeWidth={1.2 / scale} listening={false} />
+                </Group>
+              ) : null}
+            </Group>
+          ) : null}
+          {mode === 'edit' && iconCanvas?.alignmentGuideEnabled ? (
+            <GuidesLayer
+              xGuides={iconCanvas.xAlignmentGuides}
+              yGuides={iconCanvas.yAlignmentGuides}
+              color={iconCanvas.alignmentGuideColor}
+              extent={Math.max(size.width, size.height) + 1200}
+              scale={scale}
+            />
+          ) : null}
+          {mode === 'edit' && dragGuides.x !== undefined ? (
+            <Line
+              points={[dragGuides.x, -4000, dragGuides.x, 4000]}
+              stroke="#f472b6"
+              strokeWidth={1 / Math.max(0.25, scale)}
+              dash={[6 / Math.max(0.25, scale), 4 / Math.max(0.25, scale)]}
+              listening={false}
+            />
+          ) : null}
+          {mode === 'edit' && dragGuides.y !== undefined ? (
+            <Line
+              points={[-4000, dragGuides.y, 4000, dragGuides.y]}
+              stroke="#f472b6"
+              strokeWidth={1 / Math.max(0.25, scale)}
+              dash={[6 / Math.max(0.25, scale), 4 / Math.max(0.25, scale)]}
+              listening={false}
+            />
+          ) : null}
+        </Layer>
+        <Layer ref={contentLayerRef} visible={canvasVisible} opacity={canvasOpacity}>
+          <Group {...artboardClipProps}>
+          {/* 2D 拓扑连线层 (edge2d：自动跟随源/目标节点中心) */}
+          {visibleNodes
+            .filter((n) => n.type === 'edge2d')
+            .map((edge) => {
+              const src = visibleNodes.find((n) => n.id === edge.sourceId)
+              const dst = visibleNodes.find((n) => n.id === edge.targetId)
+              const sx = src ? src.x + src.width / 2 : edge.x
+              const sy = src ? src.y + src.height / 2 : edge.y
+              const tx = dst ? dst.x + dst.width / 2 : edge.x + 180
+              const ty = dst ? dst.y + dst.height / 2 : edge.y
+              const pts =
+                edge.edgeStyle === 'ortho'
+                  ? [sx, sy, (sx + tx) / 2, sy, (sx + tx) / 2, ty, tx, ty]
+                  : [sx, sy, tx, ty]
+              return (
+                <Arrow
+                  key={edge.id}
+                  points={pts}
+                  stroke={edge.stroke}
+                  fill={edge.stroke}
+                  strokeWidth={edge.strokeWidth}
+                  pointerLength={10}
+                  pointerWidth={8}
+                  dash={edge.dashFlow ? [10, 6] : undefined}
+                  dashOffset={edge.dashFlow ? -dashOffset : 0}
+                  onClick={(e) => {
+                    e.cancelBubble = true
+                    if (mode === 'edit') onSelect(edge.id, Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+                  }}
+                />
+              )
+            })}
+          {visibleNodes
+            .filter((n) => n.type !== 'edge2d' && !(mode === 'preview' && n.type === 'anim-common' && n.widgetConfig?.animMode === 'target'))
+            .map((rawNode) => {
+            const animNode = activeAnimations.length > 0 ? applyAnimationsToNode(rawNode, activeAnimations, animElapsedMs) : rawNode
+            const animatedNode = commonAnimDrivers.length > 0 ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs) : animNode
+            const node = resolveEdgeRenderNode(animatedNode, visibleNodes)
+            const isConnectedEdge = (node.type === 'edge' || node.type === 'cross-line') && Boolean(node.sourceId && node.targetId)
+            const isLayerLocked = Boolean(rawNode.layerId && lockedLayerIds.has(rawNode.layerId))
+            return (
+              <Group key={node.id}>
+              <WidgetShape
+                node={node}
+                dashOffset={dashOffset}
+                customSymbols={customSymbols}
+                resourceAssets={resourceAssets}
+                mode={mode}
+                listening={!isDrawingActive}
+                draggable={
+                  mode === 'edit' &&
+                  !isEdgeDrawing &&
+                  !isConnectedEdge &&
+                  !node.locked &&
+                  !isLayerLocked &&
+                  node.movable !== false &&
+                  node.editable !== false
+                }
+                onSelect={(multi) => {
+                  if (mode === 'edit' && node.selectable !== false) {
+                    const topGroup = findTopGroup(node.id)
+                    onSelect(topGroup ? topGroup.id : node.id, multi)
+                  }
+                }}
+                onDragMove={(nx, ny) => {
+                  const topGroup = findTopGroup(node.id)
+                  if (!topGroup) {
+                    if (mode === 'edit' && node.type !== 'line' && node.type !== 'pipe2d' && node.type !== 'edge2d' && node.type !== 'edge' && node.type !== 'cross-line') {
+                      const snapped = computeObjectSnap(node, nx, ny)
+                      setDragGuides({ x: snapped.guideX, y: snapped.guideY })
+                      if (snapped.x !== nx || snapped.y !== ny) {
+                        shapeRefs.current.get(node.id)?.position({ x: snapped.x, y: snapped.y })
+                      }
+                    }
+                    return
+                  }
+                  const dx = nx - node.x
+                  const dy = ny - node.y
+                  if (topGroup.id !== node.id) {
+                    const gRef = shapeRefs.current.get(topGroup.id)
+                    if (gRef) {
+                      gRef.x(topGroup.x + dx)
+                      gRef.y(topGroup.y + dy)
+                    }
+                  }
+                  for (const child of getDescendantNodes(topGroup.id)) {
+                    if (child.id === node.id) continue
+                    const cRef = shapeRefs.current.get(child.id)
+                    if (cRef) {
+                      cRef.x(child.x + dx)
+                      cRef.y(child.y + dy)
+                    }
+                  }
+                }}
+                onDragEnd={(x, y) => {
+                  setDragGuides({})
+                  const topGroup = findTopGroup(node.id)
+                  if (topGroup) {
+                    const dx = x - node.x
+                    const dy = y - node.y
+                    const snapped = snapToGuides(topGroup, topGroup.x + dx, topGroup.y + dy)
+                    onUpdateNode?.(topGroup.id, snapped)
+                    return
+                  }
+                  const snapped = snapToGuides(node, x, y)
+                  onUpdateNode?.(node.id, snapped)
+                }}
+                onTransformEnd={(patch) => onUpdateNode?.(node.id, patch)}
+                onToggleSwitch={() => onUpdateNode?.(node.id, { checked: !node.checked })}
+                onNodeEvent={onNodeEvent}
+                onContextMenu={(cx, cy) => {
+                  const topGroup = findTopGroup(node.id)
+                  onNodeContextMenu?.(topGroup ? topGroup.id : node.id, cx, cy)
+                }}
+                registerRef={registerRef}
+                datasetData={datasetData}
+                canvasScale={scale}
+                selected={selectedId === node.id || selectedIds.includes(node.id)}
+              />
+              <NodeCommonOverlay node={node} />
+              {node.shadowEnabled && node.shadowInset ? <NodeInsetShadowOverlay node={node} /> : null}
+              {mode === 'edit' && (selectedId === node.id || selectedIds.includes(node.id)) ? (
+                <NodeSelectionOverlay node={node} />
+              ) : null}
+              </Group>
+            )
+          })}
+          </Group>
+          {isEdgeDrawing ? (
+            <Group listening={false}>
+              {edgeDragSource && edgePointer ? (
+                <Line
+                  points={[
+                    edgeDragSource.x,
+                    edgeDragSource.y,
+                    edgeDragTarget ? edgeDragTarget.x : edgePointer[0],
+                    edgeDragTarget ? edgeDragTarget.y : edgePointer[1],
+                  ]}
+                  stroke="rgb(51,153,255)"
+                  strokeWidth={Math.max(1, 1.5 / scale)}
+                  dash={[6 / scale, 4 / scale]}
+                  lineCap="round"
+                  listening={false}
+                />
+              ) : null}
+              {edgeAttachPoints.map((point) => {
+                const key = `${point.nodeId}:${point.side}`
+                const active =
+                  (edgeDragSource && edgeDragSource.nodeId === point.nodeId && edgeDragSource.side === point.side) ||
+                  (edgeDragTarget && edgeDragTarget.nodeId === point.nodeId && edgeDragTarget.side === point.side) ||
+                  (!edgeDragSource && edgeHoverPoint && edgeHoverPoint.nodeId === point.nodeId && edgeHoverPoint.side === point.side)
+                const size = (active ? 12 : 9) / Math.max(0.25, scale)
+                return (
+                  <Rect
+                    key={key}
+                    x={point.x}
+                    y={point.y}
+                    width={size}
+                    height={size}
+                    offsetX={size / 2}
+                    offsetY={size / 2}
+                    rotation={45}
+                    fill={active ? 'rgb(51,153,255)' : 'rgb(247,247,247)'}
+                    stroke={active ? '#ffffff' : 'rgb(51,153,255)'}
+                    strokeWidth={Math.max(0.8, 1 / Math.max(0.25, scale))}
+                    listening={false}
+                  />
+                )
+              })}
+            </Group>
+          ) : null}
+          {isBusDrawing && busStart && drawHover ? (
+            <Group listening={false}>
+              <Line
+                points={[busStart[0], busStart[1], drawHover[0], drawHover[1]]}
+                stroke="#38bdf8"
+                strokeWidth={Math.max(1, 2 / Math.max(0.25, scale))}
+                lineCap="round"
+                listening={false}
+              />
+              <Circle
+                x={busStart[0]}
+                y={busStart[1]}
+                radius={Math.max(2, 4 / Math.max(0.25, scale))}
+                fill="#38bdf8"
+                stroke="#f8fafc"
+                strokeWidth={Math.max(0.8, 1 / Math.max(0.25, scale))}
+                listening={false}
+              />
+            </Group>
+          ) : null}
+          {isDrawingActive && drawPoints.length > 0 ? (
+            <Group listening={false}>
+              {(() => {
+                const previewPts: Array<[number, number]> = drawHover
+                  ? [...drawPoints, drawHover]
+                  : drawPoints
+                const flat = previewPts.flatMap(([px, py]) => [px, py])
+                return (
+                  <>
+                    <Line
+                      points={flat}
+                      closed={isPolygonDraw && previewPts.length >= 3}
+                      fill={
+                        isPolygonDraw
+                          ? drawing2DType === 'heatmap2d'
+                            ? 'rgba(249,115,22,0.2)'
+                            : drawing2DType === 'fixed-area'
+                              ? 'rgba(230,245,255,0.12)'
+                              : drawing2DType === 'irregular'
+                                ? 'rgba(156,156,156,0.28)'
+                                : 'rgba(245,108,108,0.18)'
+                          : undefined
+                      }
+                      stroke={drawing2DType === 'heatmap2d' ? '#f97316' : '#38bdf8'}
+                      strokeWidth={drawing2DType === 'pipe2d' ? 6 : drawing2DType === 'bus-line' ? 6 : 2.5}
+                      dash={drawing2DType === 'pipe2d' ? undefined : drawing2DType === 'bus-line' ? undefined : [8, 4]}
+                      lineCap="round"
+                      lineJoin="round"
+                      opacity={0.9}
+                    />
+                    {previewPts.map(([px, py], idx) => (
+                      <Circle
+                        key={idx}
+                        x={px}
+                        y={py}
+                        radius={idx === previewPts.length - 1 && drawHover ? 3.5 : 4.5}
+                        fill={idx === previewPts.length - 1 && drawHover ? '#f8fafc' : '#38bdf8'}
+                        stroke="#0f172a"
+                        strokeWidth={1.2}
+                      />
+                    ))}
+                  </>
+                )
+              })()}
+            </Group>
+          ) : null}
+          {marquee ? (
+            <Rect
+              x={Math.min(marquee.x1, marquee.x2)}
+              y={Math.min(marquee.y1, marquee.y2)}
+              width={Math.abs(marquee.x2 - marquee.x1)}
+              height={Math.abs(marquee.y2 - marquee.y1)}
+              fill="rgba(56,189,248,0.16)"
+              stroke="#38bdf8"
+              strokeWidth={1.5 / scale}
+              dash={[6 / scale, 4 / scale]}
+              listening={false}
+            />
+          ) : null}
+          {mode === 'edit' ? (
+            <Transformer
+              ref={trRef}
+              borderEnabled={
+                !iconCanvas?.disableSelectedBorder &&
+                canvas2d?.selectBorderVisible !== false &&
+                (selectedIds.length > 1 || !selectedStyleNode?.selectType) &&
+                (selectedStyleNode?.selectWidth ?? 1) > 0
+              }
+              resizeEnabled={canvas2d?.anchorEditable !== false}
+              rotateEnabled={canvas2d?.anchorEditable !== false}
+              borderStroke={selectedStyleNode?.selectColor || '#38bdf8'}
+              borderStrokeWidth={selectedStyleNode?.selectWidth ?? 1}
+              anchorStroke={selectedStyleNode?.selectColor || '#38bdf8'}
+              anchorFill="#0f172a"
+              anchorSize={7}
+              padding={selectedStyleNode?.selectPadding ?? 2}
+            />
+          ) : null}
+        </Layer>
+      </Stage>
+
+      {/* 运行态真实可交互 HTML 控件覆盖层（精准同步 2D 画布缩放与平移） */}
+      {mode === 'preview' && canvasVisible ? (
+        <div
+          className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+          style={{ opacity: canvasOpacity }}
+        >
+          {visibleNodes
+            .filter(
+              (n) =>
+                n.visible &&
+                (
+                  ['frosted-glass', 'collapse-panel', 'input', 'input-number', 'input-password', 'textarea', 'search-box', 'area-select', 'button-group', 'switch-group', 'checkbox-group', 'radio-group', 'select', 'date-picker', 'color-picker', 'switch', 'toggle-button', 'button', 'slider', 'iframe2d', 'html-box', 'video2d', 'audio2d'].includes(n.type) ||
+                  (n.type === 'anim-gif' && Boolean(n.imageUrl || n.mediaUrl)) ||
+                  (n.type === 'anim-marquee' && Boolean(n.widgetConfig?.toolTipEnabled))
+                ),
+            )
+            .map((rawNode) => {
+              const animNode = activeAnimations.length > 0 ? applyAnimationsToNode(rawNode, activeAnimations, animElapsedMs) : rawNode
+              const node = commonAnimDrivers.length > 0 ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs) : animNode
+              const ox = node.anchorX !== undefined ? node.width * node.anchorX : 0
+              const oy = node.anchorY !== undefined ? node.height * node.anchorY : 0
+              const left = stagePos.x + (node.x - ox) * scale
+              const top = stagePos.y + (node.y - oy) * scale
+              const width = node.width * scale
+              const height = node.height * scale
+              const sx = node.scaleX ?? 1
+              const sy = node.scaleY ?? 1
+              return (
+                <div
+                  key={`live-${node.id}`}
+                  onClick={() => {
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'click')
+                  }}
+                  onDoubleClick={() => {
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'dblclick')
+                  }}
+                  onMouseEnter={() => {
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseenter')
+                  }}
+                  onMouseLeave={() => {
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseleave')
+                  }}
+                  onMouseDown={() => {
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mousedown')
+                  }}
+                  onMouseUp={() => {
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseup')
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    if (node.interactive !== false) onNodeEvent?.(node.id, 'contextmenu')
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left,
+                    top,
+                    width,
+                    height,
+                    opacity: node.opacity,
+                    cursor: node.cursor ?? 'default',
+                    filter: node.gray ? 'grayscale(100%)' : undefined,
+                    transform:
+                      node.rotation !== 0 || sx !== 1 || sy !== 1
+                        ? `rotate(${node.rotation}deg) scale(${sx}, ${sy})`
+                        : undefined,
+                    transformOrigin:
+                      node.anchorX !== undefined || node.anchorY !== undefined
+                        ? `${(node.anchorX ?? 0) * 100}% ${(node.anchorY ?? 0) * 100}%`
+                        : '0 0',
+                    pointerEvents: node.interactive === false ? 'none' : 'auto',
+                  }}
+                  className="flex items-center"
+                >
+                  {node.type === 'anim-gif' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const src = node.imageUrl || node.mediaUrl
+                    return (
+                      <div
+                        className="h-full w-full overflow-hidden"
+                        style={{
+                          borderRadius: node.cornerRadius ?? 8,
+                          backgroundColor: node.fill || '#0f172a',
+                          borderColor: node.stroke || '#334155',
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                        }}
+                      >
+                        {src ? (
+                          <img
+                            src={src}
+                            alt={node.name}
+                            className="h-full w-full"
+                            style={{ objectFit: wc.objectFit ?? 'contain' }}
+                          />
+                        ) : null}
+                      </div>
+                    )
+                  })() : node.type === 'anim-marquee' ? (
+                    <div
+                      className="h-full w-full"
+                      title={node.text || '系统运行正常 · 实时监控中'}
+                    />
+                  ) : node.type === 'frosted-glass' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const blur = wc.blurAmount ?? 10
+                    const alpha = wc.backdropOpacity ?? 0.35
+                    const saturate = wc.glassSaturate ?? 1
+                    const brightness = wc.glassBrightness ?? 1
+                    const glassColor = node.fill && node.fill !== '#1e293b' ? node.fill : '#b5b5b5'
+                    const filterStr = `blur(${blur}px) saturate(${saturate}) brightness(${brightness})`
+                    return (
+                      <div
+                        className="pointer-events-none h-full w-full"
+                        style={{
+                          borderRadius: node.cornerRadius ?? 0,
+                          borderColor: node.stroke || 'rgba(255,255,255,0.28)',
+                          borderWidth: node.strokeWidth ?? 1,
+                          borderStyle: wc.borderType ?? 'solid',
+                          backdropFilter: filterStr,
+                          WebkitBackdropFilter: filterStr,
+                          backgroundColor: `color-mix(in srgb, ${glassColor} ${Math.round(alpha * 100)}%, transparent)`,
+                        }}
+                      />
+                    )
+                  })() : node.type === 'collapse-panel' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    const rawPanels =
+                      wc.items && wc.items.length > 0
+                        ? wc.items
+                        : ['设备运行参数|进水温度 12.4℃，出水压力 0.42 MPa', '能耗统计指标|当日用电 1,280 kWh', '告警联动规则|暂无活动告警']
+                    const panels = rawPanels.map((raw) => {
+                      const sep = raw.indexOf('|')
+                      return sep >= 0 ? { title: raw.slice(0, sep), body: raw.slice(sep + 1) } : { title: raw, body: `${raw} · 展开内容区` }
+                    })
+                    const activeKey = wc.collapsed ? '' : (node.selectedOption ?? panels[0]?.title ?? '')
+                    return (
+                      <div
+                        className="flex h-full w-full flex-col overflow-y-auto"
+                        style={{
+                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a'),
+                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155'),
+                          borderWidth: node.strokeWidth ?? 1.2,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: node.cornerRadius ?? 8,
+                          padding: wc.inputPadding ?? 6,
+                          gap: wc.gap ?? 6,
+                        }}
+                      >
+                        {panels.map((panel, idx) => {
+                          const isExp = panel.title === activeKey
+                          return (
+                            <div
+                              key={`${panel.title}-${idx}`}
+                              className="overflow-hidden rounded border"
+                              style={{
+                                borderColor: isExp ? (wc.expandIconColor ?? '#38bdf8') : (node.stroke || '#334155'),
+                                backgroundColor: wc.bodyBgColor ?? '#0b1220',
+                              }}
+                            >
+                              <button
+                                type="button"
+                                disabled={isDisabled}
+                                onClick={() =>
+                                  !isDisabled &&
+                                  onUpdateNode?.(node.id, {
+                                    selectedOption: isExp ? '' : panel.title,
+                                    widgetConfig: { ...(node.widgetConfig ?? {}), collapsed: isExp },
+                                  })
+                                }
+                                className="flex w-full items-center text-left transition"
+                                style={{
+                                  height: wc.headRowHeight ?? 32,
+                                  paddingInline: 8,
+                                  gap: wc.iconLabelGap ?? 6,
+                                  backgroundColor: isExp ? (wc.activeColor ?? '#0f2942') : (node.tableHeaderColor ?? '#1e293b'),
+                                  color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.headTextColor ?? node.textColor ?? '#e2e8f0'),
+                                  fontSize: wc.headFontSize ?? (node.fontSize ?? 12),
+                                  fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                                  cursor: isDisabled ? 'not-allowed' : 'pointer',
+                                }}
+                              >
+                                <span style={{ color: wc.expandIconColor ?? '#38bdf8', fontSize: wc.expandIconSize ?? 12 }}>
+                                  {isExp ? '▾' : '▸'}
+                                </span>
+                                <span className="truncate">{panel.title}</span>
+                              </button>
+                              {isExp ? (
+                                <div
+                                  style={{
+                                    padding: wc.cellPadding ?? 10,
+                                    color: node.textColor ?? '#94a3b8',
+                                    fontSize: node.fontSize ?? 11,
+                                  }}
+                                >
+                                  {wc.paletteMode ? (
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                      {[1, 2, 3].map((k) => (
+                                        <div key={k} className="rounded border border-slate-700 bg-slate-800/70 py-1.5 text-center text-[10px]">
+                                          项 {k}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span>{panel.body}</span>
+                                  )}
+                                </div>
+                              ) : null}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  })() : node.type === 'iframe2d' || node.type === 'html-box' ? (() => {
+                    const attrList = node.widgetConfig?.iframeAttrs ?? []
+                    const attrMap = new Map(
+                      attrList
+                        .filter((a) => a.key.trim().length > 0)
+                        .map((a) => [a.key.trim().toLowerCase(), a.value]),
+                    )
+                    const sandboxAttr = attrMap.get('sandbox') ?? (node.type === 'html-box' ? 'allow-scripts' : undefined)
+                    const allowAttr = attrMap.get('allow')
+                    const referrerAttr = attrMap.get('referrerpolicy') as
+                      | React.HTMLAttributeReferrerPolicy
+                      | undefined
+                    const defaultHtml = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  html, body { margin: 0; padding: 12px; width: 100%; height: 100%; box-sizing: border-box; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
+  h3 { margin: 0 0 6px; font-size: 14px; color: #38bdf8; }
+  p { margin: 0; font-size: 12px; color: #94a3b8; }
+</style>
+</head>
+<body>
+  <h3>HTML 容器</h3>
+  <p>在右侧「内容」中编写自定义 HTML / CSS / JS。</p>
+</body>
+</html>`
+                    return (
+                      <iframe
+                        src={node.type === 'iframe2d' ? (node.mediaUrl || 'about:blank') : undefined}
+                        srcDoc={node.type === 'html-box' ? (node.mediaUrl || defaultHtml) : undefined}
+                        title={node.name}
+                        sandbox={sandboxAttr}
+                        allow={allowAttr}
+                        referrerPolicy={referrerAttr}
+                        style={{
+                          backgroundColor: node.fill && node.fill !== 'transparent' ? node.fill : '#ffffff',
+                          borderRadius: node.cornerRadius ?? 8,
+                        }}
+                        className="h-full w-full border border-sky-500/70"
+                      />
+                    )
+                  })() : node.type === 'video2d' ? (
+                    <video
+                      src={node.mediaUrl || undefined}
+                      controls
+                      autoPlay
+                      muted
+                      loop
+                      className="h-full w-full rounded-lg border border-sky-500/70 bg-black object-cover"
+                    />
+                  ) : node.type === 'audio2d' ? (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateNode?.(node.id, { checked: !node.checked })}
+                      className="h-full w-full rounded-lg border border-emerald-500/60 bg-slate-900/95 text-xs font-semibold text-emerald-300"
+                    >
+                      {node.checked ? `🔊 ${node.text ?? '播报中'}` : '🔇 已静音'}
+                    </button>
+                  ) : node.type === 'textarea' ? (
+                    <textarea
+                      value={node.text ?? ''}
+                      onChange={(e) => onUpdateNode?.(node.id, { text: e.target.value })}
+                      className="h-full w-full resize-none rounded-md border border-slate-600 bg-slate-950/95 p-2 text-xs text-slate-100 outline-none focus:border-sky-400"
+                    />
+                  ) : node.type === 'input' || node.type === 'input-number' || node.type === 'input-password' || node.type === 'search-box' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isNum = node.type === 'input-number'
+                    const isPwd = node.type === 'input-password'
+                    const isDisabled = Boolean(node.disabled)
+                    const isWarn = Boolean(wc.warning) && !isDisabled
+                    const bgCol = isDisabled
+                      ? (wc.disabledBgColor ?? '#1e293b')
+                      : isWarn
+                        ? (wc.warnBgColor ?? '#2a1215')
+                        : (node.fill || '#0f172a')
+                    const borderCol = isDisabled
+                      ? (wc.disabledBorderColor ?? '#334155')
+                      : isWarn
+                        ? (wc.warnBorderColor ?? '#ef4444')
+                        : (node.stroke || '#475569')
+                    const txtCol = isDisabled
+                      ? (wc.disabledTextColor ?? '#64748b')
+                      : isWarn
+                        ? (wc.warnTextColor ?? '#fca5a5')
+                        : (node.textColor || '#e2e8f0')
+                    const step = wc.step ?? 1
+                    const dec = wc.decimals ?? 0
+                    const clampNum = (v: number) => {
+                      let out = v
+                      if (node.minValue !== undefined) out = Math.max(node.minValue, out)
+                      if (node.maxValue !== undefined) out = Math.min(node.maxValue, out)
+                      return Number(out.toFixed(dec))
+                    }
+                    return (
+                      <div
+                        title={wc.popoverEnabled ? wc.popoverText : undefined}
+                        style={{
+                          backgroundColor: bgCol,
+                          backgroundImage: node.imageUrl ? `url(${node.imageUrl})` : undefined,
+                          backgroundSize: 'cover',
+                          borderColor: borderCol,
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: node.cornerRadius ?? 6,
+                          paddingLeft: wc.inputPadding ?? 10,
+                          paddingRight: wc.inputPadding ?? 6,
+                        }}
+                        className="flex h-full w-full items-center gap-1 overflow-hidden"
+                      >
+                        {wc.prefixText ? (
+                          <span style={{ color: wc.prefixColor ?? '#94a3b8', fontSize: wc.prefixFontSize ?? 12 }} className="shrink-0">
+                            {wc.prefixText}
+                          </span>
+                        ) : null}
+                        <input
+                          type={isNum ? 'number' : isPwd && !wc.passwordVisible ? 'password' : 'text'}
+                          disabled={isDisabled}
+                          readOnly={Boolean(wc.readonly)}
+                          maxLength={!isNum ? wc.maxLength : undefined}
+                          min={isNum ? node.minValue : undefined}
+                          max={isNum ? node.maxValue : undefined}
+                          step={isNum ? step : undefined}
+                          value={isNum ? node.value : (node.text ?? '')}
+                          placeholder={node.placeholder || (isPwd ? '请输入密码…' : isNum ? '请输入数字…' : '请输入…')}
+                          onFocus={(e) => {
+                            if (wc.selectTextOnFocus) e.currentTarget.select()
+                          }}
+                          onChange={(e) => {
+                            if (isNum) {
+                              const parsed = Number(e.target.value)
+                              if (!Number.isNaN(parsed)) onUpdateNode?.(node.id, { value: clampNum(parsed) })
+                            } else {
+                              onUpdateNode?.(node.id, { text: e.target.value })
+                            }
+                          }}
+                          style={{
+                            color: txtCol,
+                            fontSize: node.fontSize || 12,
+                            fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                            textAlign: node.textAlign ?? 'left',
+                          }}
+                          className="h-full min-w-0 flex-1 bg-transparent outline-none"
+                        />
+                        {wc.clearable && !isDisabled && !wc.readonly ? (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateNode?.(node.id, isNum ? { value: node.minValue ?? 0 } : { text: '' })}
+                            style={{ color: wc.clearBtnColor ?? '#94a3b8', fontSize: wc.clearBtnSize ?? 13 }}
+                            className="shrink-0 px-0.5 leading-none hover:opacity-80"
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                        {isPwd && wc.showPasswordToggle !== false ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateNode?.(node.id, {
+                                widgetConfig: { ...(node.widgetConfig ?? {}), passwordVisible: !wc.passwordVisible },
+                              })
+                            }
+                            style={{ color: wc.passwordToggleColor ?? '#94a3b8' }}
+                            className="flex shrink-0 items-center justify-center px-0.5 leading-none"
+                          >
+                            <svg
+                              width={wc.passwordToggleSize ?? 14}
+                              height={wc.passwordToggleSize ?? 14}
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                              <circle cx="12" cy="12" r="3" />
+                              {!wc.passwordVisible ? <line x1="3" y1="3" x2="21" y2="21" /> : null}
+                            </svg>
+                          </button>
+                        ) : null}
+                        {isNum && wc.showStepper !== false ? (
+                          <div className="flex h-full shrink-0 flex-col border-l border-slate-700/60 pl-1">
+                            <button
+                              type="button"
+                              disabled={isDisabled}
+                              onClick={() => onUpdateNode?.(node.id, { value: clampNum((node.value ?? 0) + step) })}
+                              style={{ color: wc.stepperColor ?? '#94a3b8' }}
+                              className="flex-1 text-[8px] leading-none hover:text-sky-300 disabled:opacity-40"
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDisabled}
+                              onClick={() => onUpdateNode?.(node.id, { value: clampNum((node.value ?? 0) - step) })}
+                              style={{ color: wc.stepperColor ?? '#94a3b8' }}
+                              className="flex-1 text-[8px] leading-none hover:text-sky-300 disabled:opacity-40"
+                            >
+                              ▼
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })() : node.type === 'button-group' || node.type === 'switch-group' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const items =
+                      node.options && node.options.length > 0
+                        ? node.options
+                        : node.type === 'button-group'
+                          ? ['按钮1', '按钮2', '按钮3']
+                          : ['自动', '手动', '检修']
+                    const isVertical = Boolean(wc.vertical)
+                    const gap = wc.gap ?? 4
+                    const isDisabled = Boolean(node.disabled)
+                    const isMulti = Boolean(wc.multiple)
+                    const checkMode = Boolean(wc.checkMode)
+                    const cancelable = Boolean(wc.cancelableWhenSingle)
+                    const radius = node.cornerRadius ?? 6
+                    const borderStyle = wc.borderType ?? 'solid'
+                    const sw = node.strokeWidth ?? 1.2
+                    const selectedList =
+                      node.selectedOption === undefined
+                        ? [items[0]!]
+                        : node.selectedOption === ''
+                          ? []
+                          : isMulti
+                            ? node.selectedOption.split(',').map((s) => s.trim()).filter(Boolean)
+                            : [node.selectedOption]
+                    const selectedSet = new Set(selectedList)
+                    const handleToggle = (opt: string) => {
+                      if (isDisabled) return
+                      if (isMulti) {
+                        const next = new Set(selectedSet)
+                        if (next.has(opt)) next.delete(opt)
+                        else next.add(opt)
+                        onUpdateNode?.(node.id, { selectedOption: Array.from(next).join(',') })
+                      } else if (selectedSet.has(opt) && cancelable) {
+                        onUpdateNode?.(node.id, { selectedOption: '' })
+                      } else {
+                        onUpdateNode?.(node.id, { selectedOption: opt })
+                      }
+                    }
+                    return (
+                      <div
+                        className={`flex h-full w-full ${isVertical ? 'flex-col' : 'flex-row'}`}
+                        style={{ gap }}
+                      >
+                        {items.map((opt, idx) => {
+                          const isSel = selectedSet.has(opt)
+                          const bg = isDisabled
+                            ? (wc.disabledBgColor ?? '#1e293b')
+                            : isSel
+                              ? (wc.focusBgColor ?? wc.activeColor ?? '#0284c7')
+                              : (node.fill || '#0f172a')
+                          const bd = isDisabled
+                            ? (wc.disabledBorderColor ?? '#334155')
+                            : isSel
+                              ? (wc.focusBorderColor ?? wc.activeColor ?? '#38bdf8')
+                              : (node.stroke || '#475569')
+                          const fg = isDisabled
+                            ? (wc.disabledTextColor ?? '#64748b')
+                            : isSel
+                              ? (wc.focusTextColor ?? '#ffffff')
+                              : (node.textColor || '#cbd5e1')
+                          const btnRadius =
+                            gap === 0 && items.length > 1
+                              ? isVertical
+                                ? idx === 0
+                                  ? `${radius}px ${radius}px 0 0`
+                                  : idx === items.length - 1
+                                    ? `0 0 ${radius}px ${radius}px`
+                                    : '0'
+                                : idx === 0
+                                  ? `${radius}px 0 0 ${radius}px`
+                                  : idx === items.length - 1
+                                    ? `0 ${radius}px ${radius}px 0`
+                                    : '0'
+                              : `${radius}px`
+                          return (
+                            <button
+                              key={`${opt}-${idx}`}
+                              type="button"
+                              disabled={isDisabled}
+                              onClick={() => handleToggle(opt)}
+                              className="flex-1 truncate transition"
+                              style={{
+                                backgroundColor: bg,
+                                borderColor: bd,
+                                borderWidth: sw,
+                                borderStyle,
+                                borderRadius: btnRadius,
+                                color: fg,
+                                fontSize: node.fontSize ?? 12,
+                                fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                                textAlign: node.textAlign ?? 'center',
+                                paddingInline: wc.inputPadding ?? 6,
+                                cursor: isDisabled ? 'not-allowed' : 'pointer',
+                              }}
+                            >
+                              {checkMode && isSel ? `✓ ${opt}` : opt}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })() : node.type === 'checkbox-group' || node.type === 'radio-group' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isRadio = node.type === 'radio-group'
+                    const isMulti = !isRadio && wc.multiple !== false
+                    const opts = node.options && node.options.length > 0 ? node.options : ['选项1', '选项2', '选项3']
+                    const isDisabled = Boolean(node.disabled)
+                    const isVertical = Boolean(wc.vertical)
+                    const selectedSet = new Set(
+                      node.selectedOption === undefined
+                        ? [opts[0]!]
+                        : node.selectedOption === ''
+                          ? []
+                          : isMulti
+                            ? node.selectedOption.split(',').map((s) => s.trim()).filter(Boolean)
+                            : [node.selectedOption],
+                    )
+                    const toggle = (opt: string) => {
+                      if (isDisabled) return
+                      if (isMulti) {
+                        const next = new Set(selectedSet)
+                        if (next.has(opt)) next.delete(opt)
+                        else next.add(opt)
+                        onUpdateNode?.(node.id, { selectedOption: Array.from(next).join(',') })
+                      } else {
+                        onUpdateNode?.(node.id, { selectedOption: opt })
+                      }
+                    }
+                    return (
+                      <div
+                        className={`flex h-full w-full ${isVertical ? 'flex-col justify-center' : 'flex-row items-center'}`}
+                        style={{
+                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || 'transparent'),
+                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155'),
+                          borderWidth: node.strokeWidth ?? 1,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: node.cornerRadius ?? 8,
+                          paddingInline: wc.inputPadding ?? 10,
+                          gap: wc.gap ?? 12,
+                        }}
+                      >
+                        {opts.map((opt, idx) => {
+                          const checked = selectedSet.has(opt)
+                          return (
+                            <label
+                              key={`${opt}-${idx}`}
+                              className="flex flex-1 items-center truncate"
+                              style={{
+                                gap: wc.iconLabelGap ?? 6,
+                                color: isDisabled
+                                  ? (wc.disabledTextColor ?? '#64748b')
+                                  : checked
+                                    ? (wc.focusTextColor ?? node.textColor ?? '#e2e8f0')
+                                    : (node.textColor ?? '#e2e8f0'),
+                                fontSize: node.fontSize ?? 12,
+                                fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                                cursor: isDisabled ? 'not-allowed' : 'pointer',
+                              }}
+                            >
+                              <input
+                                type={isRadio ? 'radio' : 'checkbox'}
+                                disabled={isDisabled}
+                                checked={checked}
+                                onChange={() => toggle(opt)}
+                                style={{ accentColor: wc.activeColor ?? wc.focusBgColor ?? '#0284c7' }}
+                              />
+                              <span className="truncate">{opt}</span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )
+                  })() : node.type === 'select' || node.type === 'area-select' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    const isWarn = Boolean(wc.warning)
+                    return (
+                      <select
+                        disabled={isDisabled}
+                        value={node.selectedOption ?? node.options?.[0] ?? ''}
+                        onChange={(e) => onUpdateNode?.(node.id, { selectedOption: e.target.value })}
+                        className="h-full w-full outline-none"
+                        style={{
+                          backgroundColor: isDisabled
+                            ? (wc.disabledBgColor ?? '#1e293b')
+                            : isWarn
+                              ? (wc.warnBgColor ?? '#2a1215')
+                              : (node.fill || '#020617'),
+                          borderColor: isDisabled
+                            ? (wc.disabledBorderColor ?? '#334155')
+                            : isWarn
+                              ? (wc.warnBorderColor ?? '#ef4444')
+                              : (node.stroke || '#475569'),
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: node.cornerRadius ?? 6,
+                          color: isDisabled
+                            ? (wc.disabledTextColor ?? '#64748b')
+                            : isWarn
+                              ? (wc.warnTextColor ?? '#fca5a5')
+                              : (node.textColor || '#e2e8f0'),
+                          fontSize: node.fontSize ?? 13,
+                          fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                          textAlign: node.textAlign ?? 'left',
+                          paddingInline: wc.inputPadding ?? 10,
+                          cursor: isDisabled ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {(node.options && node.options.length > 0
+                          ? node.options
+                          : ['A 栋 · 研发中心', 'B 栋 · 数据中心', '冷站机房']
+                        ).map((opt) => (
+                          <option key={opt} value={opt} style={{ backgroundColor: '#0f172a', color: '#e2e8f0' }}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    )
+                  })() : node.type === 'date-picker' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    return (
+                      <input
+                        type="date"
+                        disabled={isDisabled}
+                        value={node.text && /^\d{4}-\d{2}-\d{2}$/.test(node.text) ? node.text : '2026-11-28'}
+                        onChange={(e) => onUpdateNode?.(node.id, { text: e.target.value })}
+                        className="h-full w-full outline-none"
+                        style={{
+                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#020617'),
+                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569'),
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: node.cornerRadius ?? 6,
+                          color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#e2e8f0'),
+                          fontSize: node.fontSize ?? 13,
+                          fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                          paddingInline: wc.inputPadding ?? 10,
+                        }}
+                      />
+                    )
+                  })() : node.type === 'color-picker' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    return (
+                      <label
+                        className="flex h-full w-full cursor-pointer items-center"
+                        style={{
+                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#020617'),
+                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569'),
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: node.cornerRadius ?? 6,
+                          color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#e2e8f0'),
+                          fontSize: node.fontSize ?? 13,
+                          fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                          paddingInline: wc.inputPadding ?? 10,
+                          gap: wc.iconLabelGap ?? 8,
+                        }}
+                      >
+                        <input
+                          type="color"
+                          disabled={isDisabled}
+                          value={node.stroke}
+                          onChange={(e) => onUpdateNode?.(node.id, { stroke: e.target.value })}
+                          className="h-5 w-7 bg-transparent"
+                        />
+                        <span>{node.stroke}</span>
+                      </label>
+                    )
+                  })() : node.type === 'switch' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    return (
+                      <button
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => !isDisabled && onUpdateNode?.(node.id, { checked: !node.checked })}
+                        className="relative flex h-full w-full items-center transition"
+                        style={{
+                          backgroundColor: isDisabled
+                            ? (wc.disabledBgColor ?? '#1e293b')
+                            : node.checked
+                              ? (wc.activeColor ?? '#10b981')
+                              : (wc.inactiveColor ?? '#475569'),
+                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569'),
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: '9999px',
+                          color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff'),
+                          fontSize: node.fontSize ?? 12,
+                          fontWeight: node.fontWeight === 'normal' ? 400 : 700,
+                          justifyContent: node.checked ? 'flex-start' : 'flex-end',
+                          paddingInline: 12,
+                          cursor: isDisabled ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <span>{node.checked ? (wc.checkedText ?? 'ON') : (wc.uncheckedText ?? 'OFF')}</span>
+                      </button>
+                    )
+                  })() : node.type === 'toggle-button' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    const isCircle = wc.buttonShape === 'circle'
+                    const iconText = wc.prefixText ?? ''
+                    const iconPos = wc.iconPosition ?? 'left'
+                    const labelText = node.checked && wc.checkedText ? wc.checkedText : (node.text ?? '切换按钮')
+                    const flexDir =
+                      iconPos === 'top'
+                        ? 'flex-col'
+                        : iconPos === 'bottom'
+                          ? 'flex-col-reverse'
+                          : iconPos === 'right'
+                            ? 'flex-row-reverse'
+                            : 'flex-row'
+                    return (
+                      <button
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => !isDisabled && onUpdateNode?.(node.id, { checked: !node.checked })}
+                        className={`flex h-full w-full items-center justify-center transition ${flexDir}`}
+                        style={{
+                          backgroundColor: isDisabled
+                            ? (wc.disabledBgColor ?? '#1e293b')
+                            : node.checked
+                              ? (wc.activeColor ?? wc.focusBgColor ?? '#0284c7')
+                              : (wc.inactiveColor ?? '#1e293b'),
+                          borderColor: isDisabled
+                            ? (wc.disabledBorderColor ?? '#334155')
+                            : node.checked
+                              ? (wc.focusBorderColor ?? '#38bdf8')
+                              : (node.stroke || '#475569'),
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: isCircle ? '9999px' : (node.cornerRadius ?? 6),
+                          color: isDisabled
+                            ? (wc.disabledTextColor ?? '#64748b')
+                            : node.checked
+                              ? (wc.focusTextColor ?? '#ffffff')
+                              : (node.textColor || '#cbd5e1'),
+                          fontSize: node.fontSize ?? 12,
+                          fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                          paddingInline: wc.inputPadding ?? 10,
+                          gap: wc.iconLabelGap ?? 6,
+                          cursor: isDisabled ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {iconText ? (
+                          <span style={{ color: isDisabled ? undefined : (wc.iconColor || undefined), fontSize: wc.iconSize ?? 14 }}>
+                            {iconText}
+                          </span>
+                        ) : null}
+                        <span className="truncate">{labelText}</span>
+                      </button>
+                    )
+                  })() : node.type === 'slider' ? (
+                    <div className="flex h-full w-full flex-col justify-center rounded-md border border-slate-700 bg-slate-900/95 px-2.5">
+                      <div className="flex justify-between text-[11px] text-slate-300">
+                        <span>{node.text ?? node.name}</span>
+                        <span>{node.value}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={node.value}
+                        onChange={(e) => onUpdateNode?.(node.id, { value: Number(e.target.value) })}
+                        className="w-full accent-sky-500"
+                      />
+                    </div>
+                  ) : (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const isDisabled = Boolean(node.disabled)
+                    const isCircle = wc.buttonShape === 'circle'
+                    const iconText = wc.prefixText ?? ''
+                    const iconPos = wc.iconPosition ?? 'left'
+                    const flexDir =
+                      iconPos === 'top'
+                        ? 'flex-col'
+                        : iconPos === 'bottom'
+                          ? 'flex-col-reverse'
+                          : iconPos === 'right'
+                            ? 'flex-row-reverse'
+                            : 'flex-row'
+                    const has3dBevel = !isDisabled && Boolean(node.shadowEnabled)
+                    const outerShadow = has3dBevel
+                      ? `${node.shadowOffsetX ?? 0}px ${node.shadowOffsetY ?? 4}px ${node.shadowBlur ?? 10}px ${node.shadowColor || 'rgba(2, 6, 23, 0.55)'}`
+                      : ''
+                    const bevelShadow = has3dBevel
+                      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1.5px 0 rgba(2, 6, 23, 0.45)'
+                      : ''
+                    const combinedShadow = [bevelShadow, outerShadow].filter(Boolean).join(', ')
+                    const baseBg = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0284c7')
+                    return (
+                      <button
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => onUpdateNode?.(node.id, { text: node.text ?? '按钮' })}
+                        className={`flex h-full w-full items-center justify-center transition active:scale-[0.98] ${flexDir}`}
+                        style={{
+                          backgroundColor: baseBg,
+                          backgroundImage: has3dBevel
+                            ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(2, 6, 23, 0.08) 52%, rgba(2, 6, 23, 0.26) 100%)'
+                            : undefined,
+                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#38bdf8'),
+                          borderWidth: node.strokeWidth ?? 1.5,
+                          borderStyle: wc.borderType ?? 'solid',
+                          borderRadius: isCircle ? '9999px' : (node.cornerRadius ?? 6),
+                          boxShadow: combinedShadow || undefined,
+                          color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff'),
+                          fontSize: node.fontSize ?? 13,
+                          fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                          paddingInline: wc.inputPadding ?? 10,
+                          gap: wc.iconLabelGap ?? 6,
+                          cursor: isDisabled ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {iconText ? (
+                          <span style={{ color: isDisabled ? undefined : (wc.iconColor || node.textColor || '#ffffff'), fontSize: wc.iconSize ?? 14 }}>
+                            {iconText}
+                          </span>
+                        ) : null}
+                        <span className="truncate">{node.text ?? '按钮'}</span>
+                        {wc.showDropdownIcon ? (
+                          <span style={{ color: isDisabled ? '#475569' : (wc.dropdownIconColor ?? '#e2e8f0') }}>▾</span>
+                        ) : null}
+                      </button>
+                    )
+                  })()}
+                </div>
+              )
+            })}
+        </div>
+      ) : null}
+
+      {/* 2D 鹰眼缩略图 (Overview Minimap) */}
+      {mode === 'edit' && visibleNodes.length > 0 ? (
+        <div className="pointer-events-none absolute bottom-3 left-7 z-20 overflow-hidden rounded-lg border border-slate-700 bg-slate-900/90 p-1 shadow-xl backdrop-blur">
+          <div className="mb-0.5 text-[9px] text-slate-400">鹰眼图 (Overview)</div>
+          <svg width={132} height={82} viewBox="0 0 1100 700" className="rounded bg-slate-950">
+            {visibleNodes
+              .filter((n) => n.type !== 'edge2d')
+              .map((n) => (
+                <rect
+                  key={`mini-${n.id}`}
+                  x={Math.max(0, n.x)}
+                  y={Math.max(0, n.y)}
+                  width={Math.max(24, n.width)}
+                  height={Math.max(18, n.height)}
+                  rx={6}
+                  fill={selectedId === n.id || selectedIds.includes(n.id) ? '#38bdf8' : '#334155'}
+                  stroke="#64748b"
+                  strokeWidth={4}
+                />
+              ))}
+          </svg>
+        </div>
+      ) : null}
+
+      {/* 底部 2D 对齐、自动布局与缩放 HUD */}
+      {mode === 'edit' ? (
+        <div className="absolute right-3 bottom-3 z-20 flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2 py-1 text-[11px] text-slate-300 shadow-lg backdrop-blur">
+          <button
+            type="button"
+            onClick={() => setMarqueeMode((v) => !v)}
+            className={`rounded px-1.5 py-0.5 ${marqueeMode ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+          >
+            {marqueeMode ? '框选中' : '框选'}
+          </button>
+          <span className="mx-0.5 h-3 w-px bg-slate-700" />
+          {onAutoLayout ? (
+            <>
+              {(
+                [
+                  ['grid', '网格布局'],
+                  ['circle', '环形布局'],
+                  ['force', '力导向'],
+                ] as const
+              ).map(([op, label]) => (
+                <button
+                  key={op}
+                  type="button"
+                  onClick={() => onAutoLayout(op)}
+                  className="rounded px-1.5 py-0.5 text-emerald-300 hover:bg-slate-800"
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="mx-1 h-3 w-px bg-slate-700" />
+            </>
+          ) : null}
+          {onAlign ? (
+            <>
+              {(
+                [
+                  ['left', '左对齐', 1],
+                  ['center', '水平中', 1],
+                  ['right', '右对齐', 1],
+                  ['top', '顶对齐', 1],
+                  ['middle', '垂直中', 1],
+                  ['bottom', '底对齐', 1],
+                  ['distributeH', '水平均分', 3],
+                  ['distributeV', '垂直均分', 3],
+                ] as const
+              ).map(([op, label, minSel]) => {
+                const disabled = selectedIds.length < minSel
+                return (
+                  <button
+                    key={op}
+                    type="button"
+                    disabled={disabled}
+                    title={disabled ? `${label}（请先按 Ctrl 或框选至少 ${minSel} 个节点）` : label}
+                    onClick={() => onAlign(op)}
+                    className={`rounded px-1.5 py-0.5 ${
+                      disabled
+                        ? 'cursor-not-allowed text-slate-600'
+                        : 'hover:bg-slate-800 hover:text-sky-300'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+              <span className="mx-1 h-3 w-px bg-slate-700" />
+            </>
+          ) : null}
+          <button type="button" onClick={() => setScale((s) => Math.max(0.35, Number((s - 0.1).toFixed(2))))} className="rounded px-1.5 hover:bg-slate-800">-</button>
+          <span className="w-10 text-center tabular-nums">{Math.round(scale * 100)}%</span>
+          <button type="button" onClick={() => setScale((s) => Math.min(2.5, Number((s + 0.1).toFixed(2))))} className="rounded px-1.5 hover:bg-slate-800">+</button>
+          <button
+            type="button"
+            onClick={() => {
+              setScale(1)
+              setStagePos({ x: 24, y: 24 })
+            }}
+            className="rounded px-1.5 text-sky-400 hover:bg-slate-800"
+          >
+            重置
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}

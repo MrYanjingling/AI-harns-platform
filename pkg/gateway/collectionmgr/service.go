@@ -338,7 +338,7 @@ func (s *Service) Get(ctx context.Context, id string) (*CollectionRecord, error)
 func (s *Service) List(ctx context.Context, q v1.CollectionQuery) (*apis.PageResp[*v1.CollectionVo], error) {
 	defer logging.Trace("collectionmgr.List", "keyword", q.Keyword, "page", q.Page, "pageSize", q.PageSize)()
 
-	q.Normalize()
+	q.NormalizeOrAll()
 	records, total, err := s.store.List(ctx, q.PageQuery, q.Keyword, q.DriverType, q.DriverModel)
 	if err != nil {
 		return nil, response.ErrInternal(err)
@@ -355,6 +355,9 @@ func (s *Service) List(ctx context.Context, q v1.CollectionQuery) (*apis.PageRes
 			}
 		}
 		list = append(list, vo)
+	}
+	if q.IsAll() {
+		return apis.NewAllPageResp(list, total), nil
 	}
 	return apis.NewPageResp(list, total, q.PageQuery), nil
 }
@@ -811,7 +814,7 @@ func (s *Service) ListVariables(ctx context.Context, collectionID string, q v1.V
 	if _, err := s.getCollection(ctx, collectionID); err != nil {
 		return nil, err
 	}
-	q.Normalize()
+	q.NormalizeOrAll()
 	variables, total, err := s.store.ListVariables(ctx, collectionID, q.PageQuery, q.Keyword)
 	if err != nil {
 		return nil, response.ErrInternal(err)
@@ -836,6 +839,9 @@ func (s *Service) ListVariables(ctx context.Context, collectionID string, q v1.V
 	list := make([]*v1.VariableVo, 0, len(variables))
 	for _, variable := range variables {
 		list = append(list, toVariableVo(variable))
+	}
+	if q.IsAll() {
+		return apis.NewAllPageResp(list, total), nil
 	}
 	return apis.NewPageResp(list, total, q.PageQuery), nil
 }
