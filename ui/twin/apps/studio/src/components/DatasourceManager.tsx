@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import {
   CheckCircle2,
   ChevronLeft,
@@ -905,8 +906,7 @@ export function DatasourceManager({
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">超时时间 (ms)</label>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={1000}
                             max={60000}
                             step={500}
@@ -1010,8 +1010,7 @@ export function DatasourceManager({
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">超时时间 (ms)</label>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={1000}
                             max={60000}
                             step={500}

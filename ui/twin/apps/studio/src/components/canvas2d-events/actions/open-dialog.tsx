@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import { BackgroundStyleBlock, getParamBool, getParamNum, getParamStr, INPUT_CLS } from '../controls'
 import type { EventActionDefinition } from '../types'
 
@@ -42,8 +43,7 @@ export const openDialogAction: EventActionDefinition = {
         <div className="grid grid-cols-2 gap-2.5">
           <label className="space-y-1 text-[11px] text-slate-400">
             <span>宽 (px)</span>
-            <input
-              type="number"
+            <NumberInput
               min={100}
               value={getParamNum(action, 'dialogWidth', 800)}
               onChange={(e) => setParam('dialogWidth', Math.max(100, Number(e.target.value) || 800))}
@@ -52,8 +52,7 @@ export const openDialogAction: EventActionDefinition = {
           </label>
           <label className="space-y-1 text-[11px] text-slate-400">
             <span>高 (px)</span>
-            <input
-              type="number"
+            <NumberInput
               min={100}
               value={getParamNum(action, 'dialogHeight', 600)}
               onChange={(e) => setParam('dialogHeight', Math.max(100, Number(e.target.value) || 600))}

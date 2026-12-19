@@ -18,7 +18,7 @@ export const chartSankeyWidget: WidgetDefinition = {
       <path d="M7 8C13 8 15 7.5 21 7.5M7 12C13 12 15 14.5 21 14.5M7 19.5C13 19.5 15 21 21 21" fill="none" stroke="currentColor" strokeOpacity="0.55" strokeWidth="2.4" />
     </svg>
   ),
-  /** 参照 CDP Op.drawingSankey 属性配置（无重复「基础」分组） */
+  /** 参照 CDP Op.drawingSankey 属性配置(无重复「基础」分组) */
   getInspectorSections: () => [
     {
       id: 'chart-sankey-cdp',
@@ -31,8 +31,8 @@ export const chartSankeyWidget: WidgetDefinition = {
           key: 'orient',
           label: '布局方向',
           options: [
-            { value: 'LR', label: '水平流向（左 → 右）' },
-            { value: 'TB', label: '垂直流向（上 → 下）' },
+            { value: 'LR', label: '水平流向(左 → 右)' },
+            { value: 'TB', label: '垂直流向(上 → 下)' },
           ],
         },
         { kind: 'cfgRange', key: 'barWidth', label: '节点宽度', min: 8, max: 40, step: 2, fallback: 16, suffix: 'px' },

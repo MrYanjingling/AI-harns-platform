@@ -63,11 +63,11 @@ export function getWidgetsByCategory(category: WidgetCategory): WidgetDefinition
 }
 
 export function getWidgetDataEditorKind(type: Node2DType): WidgetDataEditorKind {
-  return WIDGET_MAP.get(type)?.dataEditorKind ?? 'generic'
+  return WIDGET_MAP.get(type)?.dataEditorKind ?? 'none'
 }
 
-export function getWidgetCustomInspectorSections(node: Node2D): ComponentStyleSection[] | null {
-  return WIDGET_MAP.get(node.type)?.getInspectorSections?.(node) ?? null
+export function getWidgetCustomInspectorSections(node: Node2D, locale?: string): ComponentStyleSection[] | null {
+  return WIDGET_MAP.get(node.type)?.getInspectorSections?.(node, locale) ?? null
 }
 
 export function renderWidgetGlyph(type: Node2DType, className = 'size-8'): ReactNode | null {

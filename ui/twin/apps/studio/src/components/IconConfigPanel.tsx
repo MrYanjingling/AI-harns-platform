@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import { ChevronDown, ChevronRight, SlidersHorizontal, X } from 'lucide-react'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { useState, type ReactNode } from 'react'
 
 import { ChartDataBindingPanel } from '@/components/ChartDataBindingPanel'
@@ -50,7 +52,6 @@ const DATA_TAB_NODE_TYPES = new Set<Node2DType>([
   'count-card',
   'flop',
   'collapse-panel',
-  'dynamic-panel',
   'timeline-box',
   // 数据类组件 (15)
   'input-number',
@@ -140,8 +141,7 @@ function NumberRow({
   return (
     <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
       <span>{label}</span>
-      <input
-        type="number"
+      <NumberInput
         min={min}
         max={max}
         step={step}
@@ -170,10 +170,9 @@ function ColorRow({
       <span>{label}</span>
       <div className="flex items-center gap-1.5">
         <span className="font-mono text-[10px] text-slate-500">{value}</span>
-        <input
-          type="color"
+        <GradientColorPicker
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={onChange}
           className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
         />
       </div>
@@ -181,7 +180,7 @@ function ColorRow({
   )
 }
 
-export function IconConfigPanel({ onClose }: { onClose?: () => void }) {
+export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () => void; embedded?: boolean }) {
   const [tab, setTab] = useState<ConfigTab>('props')
 
   const doc = useStudioStore((s) => s.document)
@@ -227,23 +226,31 @@ export function IconConfigPanel({ onClose }: { onClose?: () => void }) {
   }
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-l border-slate-800 bg-slate-900/95 text-xs">
-      <div className="flex items-center justify-between gap-1.5 border-b border-slate-800 px-3 py-2 font-medium text-slate-200">
-        <span className="flex min-w-0 items-center gap-1.5 truncate">
-          <SlidersHorizontal className="size-3.5 shrink-0 text-sky-400" />
-          <span className="truncate">{node ? `属性配置 · ${node.name}` : '属性配置 · 画布'}</span>
-        </span>
-        {onClose ? (
-          <button
-            type="button"
-            title="关闭属性配置"
-            onClick={onClose}
-            className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+    <aside
+      className={
+        embedded
+          ? 'flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs'
+          : 'flex w-72 shrink-0 flex-col border-l border-slate-800 bg-slate-900/95 text-xs'
+      }
+    >
+      {!embedded ? (
+        <div className="flex items-center justify-between gap-1.5 border-b border-slate-800 px-3 py-2 font-medium text-slate-200">
+          <span className="flex min-w-0 items-center gap-1.5 truncate">
+            <SlidersHorizontal className="size-3.5 shrink-0 text-sky-400" />
+            <span className="truncate">{node ? `属性配置 · ${node.name}` : '属性配置 · 画布'}</span>
+          </span>
+          {onClose ? (
+            <button
+              type="button"
+              title="关闭属性配置"
+              onClick={onClose}
+              className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {node ? (
         <div className={`grid border-b border-slate-800 ${hasDataTab ? 'grid-cols-3' : 'grid-cols-2'}`}>
@@ -282,8 +289,7 @@ export function IconConfigPanel({ onClose }: { onClose?: () => void }) {
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="space-y-1">
                   <span className="text-[10px] text-slate-400">宽度</span>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={20}
                     value={asset.width}
                     onChange={(e) =>
@@ -294,8 +300,7 @@ export function IconConfigPanel({ onClose }: { onClose?: () => void }) {
                 </label>
                 <label className="space-y-1">
                   <span className="text-[10px] text-slate-400">高度</span>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={20}
                     value={asset.height}
                     onChange={(e) =>

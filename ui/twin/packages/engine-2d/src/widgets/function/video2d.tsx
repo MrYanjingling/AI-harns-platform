@@ -1,6 +1,7 @@
 import type { Node2D } from '@twin-studio/schema'
 import { Circle, Group, Line, Rect, Text } from 'react-konva'
 
+import { resolveVideoWallGrid, resolveVideoWallSources } from '../../videoWallModel'
 import { buildBorderSection } from '../helpers'
 import type { ComponentStyleSection, WidgetCanvasContext, WidgetDefinition } from '../types'
 
@@ -67,171 +68,154 @@ function computeVideoCells(
 }
 
 export function buildUnifiedVideoInspectorSections(
-  node: Node2D,
-  defaultGrid = 1,
+  _node: Node2D,
+  defaultGrid = 2,
+  locale = 'zh-CN',
 ): ComponentStyleSection[] {
-  const wc = node.widgetConfig ?? {}
-  const rows = Math.max(1, Math.min(6, Math.round(wc.videoRows ?? defaultGrid)))
-  const cols = Math.max(1, Math.min(6, Math.round(wc.videoCols ?? defaultGrid)))
-  const total = rows * cols
-  const isWall = total > 1
-
+  const L = (zh: string, en: string) => (locale === 'en-US' ? en : zh)
+  const resolutionOptions = [
+    { value: '', label: L('自动', 'Auto') },
+    { value: '-2:480', label: '480P' },
+    { value: '-2:720', label: '720P' },
+    { value: '-2:1080', label: '1080P' },
+  ]
   return [
     {
       id: 'video-layout',
-      title: '画面与布局',
-      badge: isWall ? `${rows}×${cols} 视频墙` : '单画面',
+      title: L('视频墙', 'Video Wall'),
       fields: [
-        { kind: 'text', key: 'text', label: '视频标题', placeholder: '主通道监控画面' },
-        { kind: 'wRange', key: 'videoRows', label: '视频行数', min: 1, max: 6, step: 1, fallback: defaultGrid },
-        { kind: 'wRange', key: 'videoCols', label: '视频列数', min: 1, max: 6, step: 1, fallback: defaultGrid },
-        ...(isWall
-          ? [
-              {
-                kind: 'wSelect' as const,
-                key: 'transformLayout' as const,
-                label: '变换布局',
-                options: [
-                  { value: 'grid', label: '均分网格' },
-                  { value: 'focus-left', label: '左主右辅' },
-                  { value: 'focus-top', label: '上主下辅' },
-                ],
-              },
-              { kind: 'wRange' as const, key: 'rowLineWidth' as const, label: '行线宽', min: 0, max: 6, step: 1, fallback: 2, suffix: 'px' },
-              { kind: 'wColor' as const, key: 'rowLineColor' as const, label: '行线颜色', fallback: '#334155' },
-              { kind: 'wRange' as const, key: 'colLineWidth' as const, label: '列线宽', min: 0, max: 6, step: 1, fallback: 2, suffix: 'px' },
-              { kind: 'wColor' as const, key: 'colLineColor' as const, label: '列线颜色', fallback: '#334155' },
-            ]
-          : []),
-        {
-          kind: 'wSelect',
-          key: 'objectFit',
-          label: '画面填充方式',
-          options: [
-            { value: 'contain', label: '等比完整显示 (contain)' },
-            { value: 'cover', label: '等比裁切铺满 (cover)' },
-            { value: 'fill', label: '拉伸填充 (fill)' },
-          ],
-        },
-        { kind: 'color', key: 'fill', label: '背景色', fallback: '#020617' },
+        { kind: 'wRange', key: 'videoSpecsRow', label: L('视频行', 'Video Row'), min: 1, max: 4, step: 1, fallback: defaultGrid },
+        { kind: 'wRange', key: 'videoSpecsColumn', label: L('视频列', 'Video Column'), min: 1, max: 4, step: 1, fallback: defaultGrid },
+        { kind: 'wRange', key: 'videoColumnWidth', label: L('行线宽', 'Line width'), min: 0, max: 8, step: 1, fallback: 0, suffix: 'px' },
+        { kind: 'wRange', key: 'videoRowWidth', label: L('列线宽', 'Column line width'), min: 0, max: 8, step: 1, fallback: 0, suffix: 'px' },
+        { kind: 'wColor', key: 'videoColumnColor', label: L('行线颜色', 'Line color'), fallback: 'rgba(255,0,0)' },
+        { kind: 'wColor', key: 'videoRowColor', label: L('列线颜色', 'Column line color'), fallback: 'rgba(255,0,0)' },
+        { kind: 'color', key: 'fill', label: L('背景', 'Background'), fallback: '#020617' },
       ],
     },
     {
-      id: 'video-source',
-      title: '视频源配置',
-      badge: `${total} 路`,
+      id: 'video-url',
+      title: L('视频地址配置', 'Video URL Configuration'),
       fields: [
-        {
-          kind: 'wSelect',
-          key: 'videoSourceMode',
-          label: '接入方式',
-          options: [
-            { value: 'url', label: '视频地址配置' },
-            { value: 'device', label: '设备 ID 配置' },
-          ],
-        },
-        {
-          kind: 'wVideoChannels',
-          key: 'videoChannels',
-          label: wc.videoSourceMode === 'device' ? '设备与通道列表' : '视频地址列表',
-        },
+        { kind: 'wVideoUrlList', key: 'videosURL', label: L('视频地址列表', 'Video URL List') },
+      ],
+    },
+    {
+      id: 'video-device',
+      title: L('设备 ID 配置', 'Device ID Configuration'),
+      fields: [
+        { kind: 'wVideoDeviceList', key: 'videosId', label: L('设备与通道列表', 'Device & Channel List') },
       ],
     },
     {
       id: 'video-playback',
-      title: '播放与调试',
+      title: L('播放与调试', 'Playback & Debug'),
       fields: [
-        { kind: 'wBoolean', key: 'autoPlay', label: '自动播放', fallback: true },
-        { kind: 'wBoolean', key: 'isLive', label: '直播 / 实时', fallback: true },
-        { kind: 'wBoolean', key: 'muted', label: '静音', fallback: true },
-        { kind: 'wBoolean', key: 'hasAudio', label: '有声视频', fallback: false },
-        { kind: 'wBoolean', key: 'debugMode', label: '调试', fallback: false },
-        { kind: 'wBoolean', key: 'showControls', label: '显示控制条', fallback: true },
-        { kind: 'wBoolean', key: 'loop', label: '循环播放', fallback: true },
-        { kind: 'wNumber', key: 'playCount', label: '播放次数 (0=无限)', min: 0, max: 999, step: 1, fallback: 0 },
+        { kind: 'wBoolean', key: 'debugMode', label: L('调试 (debug)', 'Debug (debug)'), fallback: true },
+        { kind: 'wBoolean', key: 'isLive', label: L('直播 / 实时 (isLive)', 'Live / Real time (isLive)'), fallback: true },
+        { kind: 'wBoolean', key: 'autoPlay', label: L('自动播放 (autoplay)', 'Auto play (autoplay)'), fallback: true },
+        { kind: 'wBoolean', key: 'muted', label: L('静音 (muted)', 'Mute (muted)'), fallback: true },
+        { kind: 'wBoolean', key: 'useTransform', label: L('变换布局 (useTransform)', 'Transform Layout (useTransform)'), fallback: true },
+        { kind: 'wBoolean', key: 'videoPlay', label: L('播放 (videoPlay)', 'Play (videoPlay)'), fallback: true },
+        { kind: 'wBoolean', key: 'hasAudio', label: L('有声视频 (hasAudio)', 'Has Audio (hasAudio)'), fallback: true },
+        { kind: 'wNumber', key: 'maxReconnCount', label: L('重连次数 (maxReconnCount)', 'Reconnect Count (maxReconnCount)'), min: 0, max: 100, step: 1, fallback: 10 },
       ],
     },
     {
       id: 'video-backend',
-      title: '后端配置',
+      title: L('后端配置', 'Backend Configuration'),
       fields: [
-        { kind: 'wText', key: 'videoBackendUrl', label: '后端地址', placeholder: 'https://media.example.com' },
-        { kind: 'wText', key: 'videoServiceNode', label: '视频服务节点', placeholder: 'node-01 / zlm-edge' },
-        { kind: 'wBoolean', key: 'videoCopyCodec', label: '使用原始编码', fallback: true },
-        {
-          kind: 'wSelect',
-          key: 'videoResolution',
-          label: '视频分辨率',
-          options: [
-            { value: 'auto', label: '自动适应' },
-            { value: '3840x2160', label: '4K (3840×2160)' },
-            { value: '2560x1440', label: '2K (2560×1440)' },
-            { value: '1920x1080', label: '1080P (1920×1080)' },
-            { value: '1280x720', label: '720P (1280×720)' },
-            { value: '640x360', label: '标清 (640×360)' },
-          ],
-        },
+        { kind: 'wText', key: 'videoServiceNode', label: L('视频服务节点 (videoServiceNodeUuid)', 'Video service node (videoServiceNodeUuid)'), placeholder: 'node-01 / zlm-edge' },
+        { kind: 'wBoolean', key: 'videoCopyCodec', label: L('使用原始编码 (copyCodec)', 'Use original encoding (copyCodec)'), fallback: true },
+        { kind: 'wSelect', key: 'videoResolution', label: L('视频分辨率 (resolution)', 'Video resolution (resolution)'), options: resolutionOptions },
       ],
     },
-    buildBorderSection('video2d'),
+    buildBorderSection('video-wall2d'),
   ]
 }
 
 export function renderUnifiedVideoCanvas(ctx: WidgetCanvasContext, defaultGrid = 1) {
   const { node, w, h, commonProps, effectiveFill, strokeProps } = ctx
   const wc = node.widgetConfig ?? {}
-  const rows = Math.max(1, Math.min(6, Math.round(wc.videoRows ?? defaultGrid)))
-  const cols = Math.max(1, Math.min(6, Math.round(wc.videoCols ?? defaultGrid)))
-  const total = rows * cols
+  const grid = resolveVideoWallGrid(node, defaultGrid)
+  const { rows, cols, total, rowLineWidth: rowLW, rowLineColor: rowLC, colLineWidth: colLW, colLineColor: colLC } = grid
   const layout = wc.transformLayout ?? 'grid'
-  const sourceMode = wc.videoSourceMode ?? 'url'
-  const channels = wc.videoChannels ?? []
+  const channels = resolveVideoWallSources(node, total)
   const isLive = wc.isLive !== false
-  const isDebug = Boolean(wc.debugMode)
-  const showControls = wc.showControls !== false
-  const cr = node.cornerRadius ?? 8
+  const cr = node.cornerRadius ?? (defaultGrid > 1 ? 0 : 8)
 
   if (total === 1) {
     const ch0 = channels[0]
-    const subLabel =
-      sourceMode === 'device'
-        ? ch0?.deviceId
-          ? `设备: ${ch0.deviceId}${ch0.channelId ? ` / 通道: ${ch0.channelId}` : ''}`
-          : '请配置设备 ID 与通道 ID'
-        : ch0?.url || node.mediaUrl || '请配置视频地址 (HLS/RTSP/MP4)'
+    const deviceId = ch0?.deviceId || wc.videoDeviceId || ''
+    const channelId = ch0?.channelId || wc.videoChannelId || ''
+    const videoUrl = ch0?.url || node.mediaUrl || ''
+    const hasAudio = wc.hasAudio !== false
+    const muted = wc.muted !== false
+    const autoPlay = wc.autoPlay !== false
+    const isPlaying = wc.videoPlay !== false
+    const useTransform = wc.useTransform !== false
+    const debug = wc.debugMode !== false
+    const live = wc.isLive !== false
+    const maxReconn = wc.maxReconnCount ?? 0
+    const copyCodec = wc.videoCopyCodec !== false
+    const resolutionText = (() => {
+      const raw = wc.videoResolution ?? ''
+      if (!raw) return 'AUTO'
+      if (raw === '-2:480') return '480P'
+      if (raw === '-2:720') return '720P'
+      if (raw === '-2:1080') return '1080P'
+      if (raw.includes('x')) return `${raw.split('x')[1]}P`
+      return raw.toUpperCase()
+    })()
+    const serviceNode = wc.videoServiceNode ?? 'default'
+    const subLabel = videoUrl
+      ? videoUrl
+      : deviceId
+        ? `设备ID: ${deviceId}${channelId ? ` / 通道ID: ${channelId}` : ''}`
+        : '请配置视频地址或设备/通道'
+    const backendText = `${serviceNode} · ${copyCodec ? '原始编码' : '转码'} · ${resolutionText} · ${useTransform ? '变换布局' : '原始布局'}`
     const cx = w / 2
     const cy = h / 2
+    const controlY = h - 24
+    const trackX = 76
+    const trackW = Math.max(24, w - 188)
 
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#020617'} {...strokeProps} />
+        <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#ffffff'} {...strokeProps} />
         <Rect x={0} y={0} width={w} height={26} cornerRadius={[cr, cr, 0, 0]} fill="#1e293b" listening={false} />
-        <Text
-          x={10}
-          y={7}
-          width={Math.max(40, w - 110)}
-          text={node.text || '视频'}
-          fill="#e2e8f0"
-          fontSize={11}
-          fontStyle="bold"
-          ellipsis
-          wrap="none"
-          listening={false}
-        />
-        {isDebug ? (
-          <Group x={w - (isLive ? 98 : 50)} y={5} listening={false}>
+        {debug ? (
+          <Group x={w - (live ? 98 : 50)} y={5} listening={false}>
             <Rect width={40} height={16} cornerRadius={8} fill="#d97706" />
             <Text x={0} y={3} width={40} align="center" text="DBG" fill="#ffffff" fontSize={9} fontStyle="bold" />
+            <Text
+              x={-10}
+              y={22}
+              width={Math.max(140, w - 20)}
+              align="right"
+              text={`${backendText} · 重连${maxReconn}次`}
+              fill="#d97706"
+              fontSize={9}
+              ellipsis
+              wrap="none"
+            />
           </Group>
         ) : null}
-        {isLive ? (
+        {live ? (
           <Group x={w - 52} y={5} listening={false}>
             <Rect width={44} height={16} cornerRadius={8} fill="#dc2626" />
             <Text x={0} y={3} width={44} align="center" text="LIVE" fill="#ffffff" fontSize={9} fontStyle="bold" />
           </Group>
         ) : null}
         <Circle x={cx} y={cy} radius={20} fill="rgba(56,189,248,0.2)" stroke="#38bdf8" strokeWidth={1.6} listening={false} />
-        <Line points={[cx - 5, cy - 8, cx + 9, cy, cx - 5, cy + 8]} closed fill="#38bdf8" listening={false} />
+        {isPlaying ? (
+          <>
+            <Rect x={cx - 6} y={cy - 8} width={4} height={16} fill="#38bdf8" listening={false} />
+            <Rect x={cx + 2} y={cy - 8} width={4} height={16} fill="#38bdf8" listening={false} />
+          </>
+        ) : (
+          <Line points={[cx - 5, cy - 8, cx + 9, cy, cx - 5, cy + 8]} closed fill="#38bdf8" listening={false} />
+        )}
         <Text
           x={12}
           y={cy + 26}
@@ -244,45 +228,59 @@ export function renderUnifiedVideoCanvas(ctx: WidgetCanvasContext, defaultGrid =
           wrap="none"
           listening={false}
         />
-        {showControls ? (
-          <Group y={h - 24} listening={false}>
-            <Rect width={w} height={24} cornerRadius={[0, 0, cr, cr]} fill="rgba(15,23,42,0.85)" />
-            <Text x={10} y={6} text={wc.muted !== false && !wc.hasAudio ? '▶  🔇' : '▶  🔊'} fill="#94a3b8" fontSize={10} />
-            <Rect x={56} y={10} width={Math.max(24, w - 110)} height={4} cornerRadius={2} fill="#334155" />
-            <Rect x={56} y={10} width={Math.max(12, (w - 110) * 0.35)} height={4} cornerRadius={2} fill="#38bdf8" />
-            <Text
-              x={w - 48}
-              y={6}
-              width={40}
-              align="right"
-              text={wc.videoResolution && wc.videoResolution !== 'auto' ? wc.videoResolution.split('x')[1] + 'P' : 'AUTO'}
-              fill="#64748b"
-              fontSize={9}
-            />
-          </Group>
-        ) : null}
+        <Text
+          x={12}
+          y={cy + 42}
+          width={w - 24}
+          align="center"
+          text={backendText}
+          fill="#94a3b8"
+          fontSize={9}
+          ellipsis
+          wrap="none"
+          listening={false}
+        />
+        <Group y={controlY} listening={false}>
+          <Rect width={w} height={24} cornerRadius={[0, 0, cr, cr]} fill="rgba(15,23,42,0.85)" />
+          <Text
+            x={10}
+            y={6}
+            text={`${autoPlay ? '▶' : '⏸'} ${isPlaying ? '播放' : '暂停'}  ${muted || !hasAudio ? '🔇' : '🔊'}`}
+            fill="#94a3b8"
+            fontSize={10}
+          />
+          <Rect x={trackX} y={10} width={trackW} height={4} cornerRadius={2} fill="#334155" />
+          <Rect x={trackX} y={10} width={Math.max(12, trackW * (isPlaying ? 0.35 : 0.08))} height={4} cornerRadius={2} fill="#38bdf8" />
+          <Text
+            x={w - 150}
+            y={6}
+            width={140}
+            align="right"
+            text={`${resolutionText}${copyCodec ? ' · 原始编码' : ' · 转码'}${maxReconn > 0 ? ` · 重连${maxReconn}` : ''}`}
+            fill="#64748b"
+            fontSize={9}
+            ellipsis
+            wrap="none"
+          />
+        </Group>
       </Group>
     )
   }
 
   const cells = computeVideoCells(w, h, rows, cols, layout)
-  const rowLW = wc.rowLineWidth ?? 2
-  const rowLC = wc.rowLineColor ?? '#334155'
-  const colLW = wc.colLineWidth ?? 2
-  const colLC = wc.colLineColor ?? '#334155'
+  const wallBackground = effectiveFill || '#020617'
 
   return (
     <Group {...commonProps}>
-      <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#020617'} {...strokeProps} />
+      <Rect width={w} height={h} cornerRadius={cr} fill={wallBackground} {...strokeProps} />
       {cells.map((cell) => {
         const ch = channels[cell.index]
         const title = ch?.label?.trim() || `CAM-${String(cell.index + 1).padStart(2, '0')}`
-        const detail =
-          sourceMode === 'device'
-            ? ch?.deviceId
-              ? `${ch.deviceId}${ch.channelId ? `:${ch.channelId}` : ''}`
-              : '未绑定设备'
-            : ch?.url || (cell.index === 0 ? node.mediaUrl : undefined) || '未配置地址'
+        const detail = ch?.url
+          ? ch.url
+          : ch?.deviceId
+            ? `${ch.deviceId}${ch.channelId ? `:${ch.channelId}` : ''}`
+            : '未配置视频源'
         return (
           <Group key={cell.index} x={cell.x} y={cell.y} listening={false}>
             <Rect
@@ -359,10 +357,10 @@ export const video2dWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 360, height: 220 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="3" y="6" width="22" height="16" rx="2" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.6" /><polygon points="12,10 19,14 12,18" fill="currentColor" /></svg>
   ),
-  getInspectorSections: (node) => buildUnifiedVideoInspectorSections(node, 1),
+  getInspectorSections: () => [],
   renderCanvas: (ctx) => renderUnifiedVideoCanvas(ctx, 1),
 }

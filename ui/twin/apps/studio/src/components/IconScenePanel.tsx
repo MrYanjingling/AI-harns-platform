@@ -1,3 +1,5 @@
+import { NumberInput } from '@/components/NumberInput'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import {
   ChevronDown,
   ChevronRight,
@@ -189,9 +191,11 @@ interface AnimDraft {
 export function IconScenePanel({
   onClose,
   onDragHeaderMouseDown,
+  embedded = false,
 }: {
   onClose?: () => void
   onDragHeaderMouseDown?: (e: React.MouseEvent) => void
+  embedded?: boolean
 }) {
   const [tab, setTab] = useState<SceneTab>('list')
   const [query, setQuery] = useState('')
@@ -475,27 +479,29 @@ export function IconScenePanel({
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
-      <div
-        onMouseDown={onDragHeaderMouseDown}
-        className="flex cursor-move items-center justify-between border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none"
-      >
-        <span className="flex items-center gap-1.5">
-          <Layers className="size-3.5 text-sky-400" />
-          场景
-          <span className="text-[10px] font-normal text-slate-500">({doc.nodes2d.length})</span>
-        </span>
-        {onClose ? (
-          <button
-            type="button"
-            title="关闭场景面板"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={onClose}
-            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+      {!embedded ? (
+        <div
+          onMouseDown={onDragHeaderMouseDown}
+          className="flex cursor-move items-center justify-between border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none"
+        >
+          <span className="flex items-center gap-1.5">
+            <Layers className="size-3.5 text-sky-400" />
+            场景
+            <span className="text-[10px] font-normal text-slate-500">({doc.nodes2d.length})</span>
+          </span>
+          {onClose ? (
+            <button
+              type="button"
+              title="关闭场景面板"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-4 border-b border-slate-800">
         {(
@@ -1127,17 +1133,13 @@ export function IconScenePanel({
               </label>
             ) : propDraft.prop.type === 'color' ? (
               <div className="flex items-center gap-2 rounded border border-slate-700 bg-slate-950 px-2.5 py-1">
-                <input
-                  type="color"
-                  value={
-                    typeof propDraft.prop.value === 'string' && propDraft.prop.value.startsWith('#')
-                      ? propDraft.prop.value
-                      : '#38bdf8'
-                  }
-                  onChange={(e) =>
+                <GradientColorPicker
+                  value={typeof propDraft.prop.value === 'string' ? propDraft.prop.value : '#38bdf8'}
+                  fallback="#38bdf8"
+                  onChange={(next) =>
                     setPropDraft({
                       ...propDraft,
-                      prop: { ...propDraft.prop, value: e.target.value },
+                      prop: { ...propDraft.prop, value: next },
                     })
                   }
                   className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent"
@@ -1166,8 +1168,7 @@ export function IconScenePanel({
               propDraft.prop.type === 'percentage' ||
               propDraft.prop.type === 'opacity' ||
               propDraft.prop.type === 'angle' ? (
-              <input
-                type="number"
+              <NumberInput
                 step={propDraft.prop.type === 'opacity' ? 0.05 : propDraft.prop.type === 'int' ? 1 : 0.1}
                 value={Number(propDraft.prop.value) || 0}
                 onChange={(e) =>
@@ -1371,8 +1372,7 @@ export function IconScenePanel({
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">时长 (ms)</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={100}
                   step={100}
                   value={animDraft.anim.durationMs}
@@ -1404,8 +1404,7 @@ export function IconScenePanel({
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">起始角度 (°)</span>
-                <input
-                  type="number"
+                <NumberInput
                   value={animDraft.anim.startValue ?? 0}
                   onChange={(e) => patchDraftAnim({ startValue: Number(e.target.value) })}
                   className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
@@ -1413,8 +1412,7 @@ export function IconScenePanel({
               </label>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">结束角度 (°)</span>
-                <input
-                  type="number"
+                <NumberInput
                   value={animDraft.anim.endValue ?? 360}
                   onChange={(e) => patchDraftAnim({ endValue: Number(e.target.value) })}
                   className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
@@ -1427,8 +1425,7 @@ export function IconScenePanel({
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">起始透明度</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   max={1}
                   step={0.1}
@@ -1439,8 +1436,7 @@ export function IconScenePanel({
               </label>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">结束透明度</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   max={1}
                   step={0.1}
@@ -1456,20 +1452,20 @@ export function IconScenePanel({
             <div className="grid grid-cols-2 gap-2.5">
               <label className="flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5">
                 <span className="text-[11px] text-slate-400">起始染色</span>
-                <input
-                  type="color"
+                <GradientColorPicker
                   value={animDraft.anim.startColor ?? '#38bdf8'}
-                  onChange={(e) => patchDraftAnim({ startColor: e.target.value })}
-                  className="h-6 w-10 rounded border border-slate-700 bg-transparent"
+                  fallback="#38bdf8"
+                  onChange={(next) => patchDraftAnim({ startColor: next })}
+                  className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
                 />
               </label>
               <label className="flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5">
                 <span className="text-[11px] text-slate-400">结束染色</span>
-                <input
-                  type="color"
+                <GradientColorPicker
                   value={animDraft.anim.endColor ?? '#ef4444'}
-                  onChange={(e) => patchDraftAnim({ endColor: e.target.value })}
-                  className="h-6 w-10 rounded border border-slate-700 bg-transparent"
+                  fallback="#ef4444"
+                  onChange={(next) => patchDraftAnim({ endColor: next })}
+                  className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
                 />
               </label>
             </div>
@@ -1479,8 +1475,7 @@ export function IconScenePanel({
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">起始缩放</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={0.1}
                   step={0.05}
                   value={animDraft.anim.startValue ?? 1}
@@ -1490,8 +1485,7 @@ export function IconScenePanel({
               </label>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">结束缩放</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={0.1}
                   step={0.05}
                   value={animDraft.anim.endValue ?? 1.15}
@@ -1506,8 +1500,7 @@ export function IconScenePanel({
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">X 位移 (px)</span>
-                <input
-                  type="number"
+                <NumberInput
                   value={animDraft.anim.offsetX ?? 0}
                   onChange={(e) => patchDraftAnim({ offsetX: Number(e.target.value) })}
                   className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
@@ -1515,8 +1508,7 @@ export function IconScenePanel({
               </label>
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">Y 位移 (px)</span>
-                <input
-                  type="number"
+                <NumberInput
                   value={animDraft.anim.offsetY ?? (animDraft.anim.type === 'throb' ? -10 : 0)}
                   onChange={(e) => patchDraftAnim({ offsetY: Number(e.target.value) })}
                   className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
@@ -1528,8 +1520,7 @@ export function IconScenePanel({
           {animDraft.anim.type === 'flow' ? (
             <label className="block space-y-1">
               <span className="text-[11px] text-slate-400">流速（偏移 / 秒）</span>
-              <input
-                type="number"
+              <NumberInput
                 value={animDraft.anim.flowSpeed ?? 20}
                 onChange={(e) => patchDraftAnim({ flowSpeed: Number(e.target.value) })}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
@@ -1569,8 +1560,7 @@ export function IconScenePanel({
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="space-y-0.5">
                       <span className="text-[10px] text-slate-500">时长 (ms)</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         min={100}
                         step={100}
                         value={frame.durationMs}
@@ -1602,8 +1592,7 @@ export function IconScenePanel({
                   <div className="grid grid-cols-3 gap-1.5">
                     <label className="space-y-0.5">
                       <span className="text-[10px] text-slate-500">旋转 (°)</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         value={Number(frame.attrs.rotation ?? 0)}
                         onChange={(e) =>
                           updateDraftFrame(frame.id, {
@@ -1615,8 +1604,7 @@ export function IconScenePanel({
                     </label>
                     <label className="space-y-0.5">
                       <span className="text-[10px] text-slate-500">透明度</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         min={0}
                         max={1}
                         step={0.1}
@@ -1631,8 +1619,7 @@ export function IconScenePanel({
                     </label>
                     <label className="space-y-0.5">
                       <span className="text-[10px] text-slate-500">缩放</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         min={0.1}
                         step={0.1}
                         value={Number(frame.attrs.scale ?? 1)}

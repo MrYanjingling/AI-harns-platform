@@ -195,6 +195,8 @@ export function Node2DInteractivePanel({
         open={handlerModalOpen}
         title={`组件事件处理 · ${node.name}`}
         mode="function"
+        functionArgs="event, data, view"
+        sampleCode="  console.log('组件事件:', event, data, view);"
         value={node.eventHandlers?.handleDrawingEvent ?? ''}
         onClose={() => setHandlerModalOpen(false)}
         onSave={(code) => {

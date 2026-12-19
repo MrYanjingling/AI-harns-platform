@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import { Bookmark, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { useState } from 'react'
 
 import { AssetBindingsInspector } from '@/components/AssetBindingsInspector'
@@ -35,8 +37,7 @@ function Vec3Input({
             className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1"
           >
             <span className="text-[10px] font-semibold text-slate-500">{axis}</span>
-            <input
-              type="number"
+            <NumberInput
               step={step}
               value={Number((value[idx] ?? 0).toFixed(2))}
               onChange={(e) => {
@@ -59,10 +60,12 @@ export function RightInspector({
   onGetLiveCamera,
   onClose,
   onDragHeaderMouseDown,
+  embedded = false,
 }: {
   onGetLiveCamera?: () => { position: Vec3; target: Vec3 } | null
   onClose?: () => void
   onDragHeaderMouseDown?: (e: React.MouseEvent) => void
+  embedded?: boolean
 }) {
   const doc = useStudioStore((s) => s.document)
   const selectedId = useStudioStore((s) => s.selectedId)
@@ -127,36 +130,38 @@ export function RightInspector({
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
-      <div
-        onMouseDown={onDragHeaderMouseDown}
-        className={`flex items-center justify-between gap-1.5 border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none ${
-          onDragHeaderMouseDown ? 'cursor-move' : ''
-        }`}
-      >
-        <span className="flex min-w-0 items-center gap-1.5 truncate">
-          <SlidersHorizontal className="size-3.5 shrink-0 text-sky-400" />
-          <span className="truncate">
-            {node3d
-              ? `属性配置 · ${node3d.name}`
-              : node2d
-                ? `属性配置 · ${node2d.name}`
-                : doc.mode === '2d'
-                  ? '属性配置 · 画布'
-                  : '属性配置 · 环境渲染'}
+      {!embedded ? (
+        <div
+          onMouseDown={onDragHeaderMouseDown}
+          className={`flex items-center justify-between gap-1.5 border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none ${
+            onDragHeaderMouseDown ? 'cursor-move' : ''
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-1.5 truncate">
+            <SlidersHorizontal className="size-3.5 shrink-0 text-sky-400" />
+            <span className="truncate">
+              {node3d
+                ? `属性配置 · ${node3d.name}`
+                : node2d
+                  ? `属性配置 · ${node2d.name}`
+                  : doc.mode === '2d'
+                    ? '属性配置 · 画布'
+                    : '属性配置 · 环境渲染'}
+            </span>
           </span>
-        </span>
-        {onClose ? (
-          <button
-            type="button"
-            title="关闭属性配置"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={onClose}
-            className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+          {onClose ? (
+            <button
+              type="button"
+              title="关闭属性配置"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+              className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {activeNode ? (
         <div className={`grid border-b border-slate-800 ${hasDataBinding ? 'grid-cols-4' : 'grid-cols-3'}`}>
@@ -204,6 +209,7 @@ export function RightInspector({
           effectiveTab === 'data' ? (
             !editingAssetId && node2d.type === 'resource-instance' ? (
               <AssetBindingsInspector
+                key={`data-asset-${node2d.id}`}
                 assetName={linkedResourceAsset?.name ?? node2d.name}
                 assetKindLabel={linkedResourceAsset?.kind === 'panel' ? '面板' : '图标'}
                 assetDefinitions={linkedResourceAsset?.dataBindings}
@@ -214,6 +220,7 @@ export function RightInspector({
               />
             ) : (
               <ChartDataBindingPanel
+                key={`data-${node2d.id}`}
                 node={node2d}
                 availableIconProps={editingAsset?.dataBindings ?? []}
                 onCreateIconProp={handleCreateEditingAssetProp}
@@ -222,6 +229,7 @@ export function RightInspector({
             )
           ) : effectiveTab === 'events' ? (
             <Node2DInteractivePanel
+              key={`events-${node2d.id}`}
               node={node2d}
               nodes2d={doc.nodes2d}
               onChange={(interactiveActions) => updateNode2D(node2d.id, { interactiveActions })}
@@ -229,6 +237,7 @@ export function RightInspector({
             />
           ) : effectiveTab === 'anim' ? (
             <Node2DAnimationPanel
+              key={`anim-${node2d.id}`}
               animations={node2d.animations ?? []}
               nodes2d={doc.nodes2d}
               customProperties={node2d.customProperties ?? []}
@@ -436,10 +445,9 @@ export function RightInspector({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300">灯光颜色</span>
-                  <input
-                    type="color"
+                  <GradientColorPicker
                     value={node3d.light.color}
-                    onChange={(e) => updateNode3D(node3d.id, { light: { ...node3d.light!, color: e.target.value } })}
+                    onChange={(next) => updateNode3D(node3d.id, { light: { ...node3d.light!, color: next } })}
                     className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent"
                   />
                 </div>
@@ -557,15 +565,14 @@ export function RightInspector({
                 </select>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300">设备高亮色</span>
-                  <input
-                    type="color"
+                  <GradientColorPicker
                     value={node3d.device3d.accentColor}
-                    onChange={(e) =>
+                    onChange={(next) =>
                       updateNode3D(node3d.id, {
-                        device3d: { ...node3d.device3d!, accentColor: e.target.value },
+                        device3d: { ...node3d.device3d!, accentColor: next },
                       })
                     }
-                    className="h-6 w-12 rounded border border-slate-700 bg-transparent"
+                    className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent"
                   />
                 </div>
               </section>
@@ -591,11 +598,11 @@ export function RightInspector({
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="space-y-0.5">
                     <span className="text-[10px] text-slate-500">行数</span>
-                    <input type="number" min={1} max={12} value={node3d.cloner.rows} onChange={(e) => updateNode3D(node3d.id, { cloner: { ...node3d.cloner!, rows: Math.max(1, Math.min(12, Number(e.target.value))) } })} className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100" />
+                    <NumberInput min={1} max={12} value={node3d.cloner.rows} onChange={(e) => updateNode3D(node3d.id, { cloner: { ...node3d.cloner!, rows: Math.max(1, Math.min(12, Number(e.target.value))) } })} className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100" />
                   </label>
                   <label className="space-y-0.5">
                     <span className="text-[10px] text-slate-500">列数</span>
-                    <input type="number" min={1} max={12} value={node3d.cloner.cols} onChange={(e) => updateNode3D(node3d.id, { cloner: { ...node3d.cloner!, cols: Math.max(1, Math.min(12, Number(e.target.value))) } })} className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100" />
+                    <NumberInput min={1} max={12} value={node3d.cloner.cols} onChange={(e) => updateNode3D(node3d.id, { cloner: { ...node3d.cloner!, cols: Math.max(1, Math.min(12, Number(e.target.value))) } })} className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100" />
                   </label>
                 </div>
               </section>
@@ -764,8 +771,7 @@ export function RightInspector({
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="space-y-0.5">
                     <span className="text-[10px] text-slate-500">纬度 (WGS84)</span>
-                    <input
-                      type="number"
+                    <NumberInput
                       step={0.001}
                       value={node3d.gis?.centerLat ?? 31.2304}
                       onChange={(e) =>
@@ -784,8 +790,7 @@ export function RightInspector({
                   </label>
                   <label className="space-y-0.5">
                     <span className="text-[10px] text-slate-500">经度 (WGS84)</span>
-                    <input
-                      type="number"
+                    <NumberInput
                       step={0.001}
                       value={node3d.gis?.centerLon ?? 121.4737}
                       onChange={(e) =>
@@ -820,7 +825,7 @@ export function RightInspector({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300">基础颜色</span>
-                  <input type="color" value={node3d.material.color} onChange={(e) => updateNodeMaterial(node3d.id, { color: e.target.value })} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
+                  <GradientColorPicker value={node3d.material.color} onChange={(next) => updateNodeMaterial(node3d.id, { color: next })} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
@@ -851,8 +856,7 @@ export function RightInspector({
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1">
                       <span className="text-[10px] text-slate-500">UV-X</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         step={0.5}
                         min={0.1}
                         value={node3d.material.uvRepeat[0]}
@@ -867,8 +871,7 @@ export function RightInspector({
                     </label>
                     <label className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1">
                       <span className="text-[10px] text-slate-500">UV-Y</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         step={0.5}
                         min={0.1}
                         value={node3d.material.uvRepeat[1]}
@@ -934,7 +937,7 @@ export function RightInspector({
                 </label>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300">自发光颜色</span>
-                  <input type="color" value={node3d.material.emissive} onChange={(e) => updateNodeMaterial(node3d.id, { emissive: e.target.value })} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
+                  <GradientColorPicker value={node3d.material.emissive} onChange={(next) => updateNodeMaterial(node3d.id, { emissive: next })} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
                 </div>
                 <label className="block space-y-1">
                   <div className="flex justify-between text-[11px] text-slate-400"><span>自发光强度</span><span>{node3d.material.emissiveIntensity.toFixed(1)}</span></div>
@@ -1045,7 +1048,7 @@ export function RightInspector({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">背景色</span>
-                <input type="color" value={env.backgroundColor} onChange={(e) => updateEnvironment3D({ backgroundColor: e.target.value })} className="h-6 w-12 rounded border border-slate-700 bg-transparent" />
+                <GradientColorPicker value={env.backgroundColor} onChange={(next) => updateEnvironment3D({ backgroundColor: next })} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">HDRI 环境光</span>

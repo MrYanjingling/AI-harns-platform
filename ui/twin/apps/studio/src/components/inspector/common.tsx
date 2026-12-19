@@ -32,18 +32,91 @@ export function CollapsibleInspectorGroup({
   )
 }
 
+export const DEFAULT_FONT_FAMILY = 'Arial'
 export const FONT_OPTIONS = [
-  { value: '', label: '默认字体' },
+  { value: 'Arial', label: 'Arial' },
   { value: 'Microsoft YaHei', label: '微软雅黑' },
   { value: 'SimHei', label: '黑体' },
   { value: 'SimSun', label: '宋体' },
   { value: 'KaiTi', label: '楷体' },
   { value: 'PingFang SC', label: '苹方' },
   { value: 'Noto Sans SC', label: '思源黑体' },
-  { value: 'Arial', label: 'Arial' },
   { value: 'Times New Roman', label: 'Times New Roman' },
   { value: 'Courier New', label: 'Courier New' },
 ]
+
+const FONT_FAMILY_ALIASES: Record<string, string> = {
+  '': DEFAULT_FONT_FAMILY,
+  arial: DEFAULT_FONT_FAMILY,
+  'arial, sans-serif': DEFAULT_FONT_FAMILY,
+  'arial,sans-serif': DEFAULT_FONT_FAMILY,
+  'sans-serif, arial': DEFAULT_FONT_FAMILY,
+  'sans-serif,arial': DEFAULT_FONT_FAMILY,
+  'sans-serif, arial, sans-serif': DEFAULT_FONT_FAMILY,
+}
+
+export function normalizeFontFamily(value: unknown): string {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!raw) return DEFAULT_FONT_FAMILY
+  const alias = FONT_FAMILY_ALIASES[raw.toLowerCase()]
+  return alias ?? raw
+}
+
+export function getFontFamilyOptions(value?: unknown): Array<{ value: string; label: string }> {
+  const normalized = normalizeFontFamily(value)
+  return FONT_OPTIONS.some((option) => option.value === normalized)
+    ? FONT_OPTIONS
+    : [...FONT_OPTIONS, { value: normalized, label: normalized }]
+}
+
+export function FontFamilySelect({
+  value,
+  onChange,
+  locale = 'zh-CN',
+  className = '',
+  title,
+}: {
+  value: unknown
+  onChange: (value: string) => void
+  locale?: string
+  className?: string
+  title?: string
+}) {
+  const en = locale === 'en-US'
+  const current = normalizeFontFamily(value)
+  const options = getFontFamilyOptions(current)
+  return (
+    <select
+      value={current}
+      title={title ?? current}
+      onChange={(e) => onChange(e.target.value)}
+      className={className || compactSelectClass}
+    >
+      {options.map((option) => {
+        const label = en
+          ? option.value === 'Microsoft YaHei'
+            ? 'Microsoft YaHei'
+            : option.value === 'SimHei'
+              ? 'SimHei'
+              : option.value === 'SimSun'
+                ? 'SimSun'
+                : option.value === 'KaiTi'
+                  ? 'KaiTi'
+                  : option.value === 'PingFang SC'
+                    ? 'PingFang SC'
+                    : option.value === 'Noto Sans SC'
+                      ? 'Noto Sans SC'
+                      : option.label
+          : option.label
+        return (
+          <option key={option.value} value={option.value}>
+            {label}
+          </option>
+        )
+      })}
+    </select>
+  )
+}
 
 export const POSITION_OPTIONS = [
   { value: 'top', label: '上方' },

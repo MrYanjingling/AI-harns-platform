@@ -41,7 +41,7 @@ export const radioGroupWidget: WidgetDefinition = {
           { kind: 'wRange', key: 'gap', label: '选项间距', min: 2, max: 36, step: 2, fallback: 12, suffix: 'px' },
           { kind: 'wRange', key: 'iconLabelGap', label: '图标与文字间距', min: 2, max: 20, step: 1, fallback: 6, suffix: 'px' },
           { kind: 'wColor', key: 'activeColor', label: '选中高亮色', fallback: '#0284c7' },
-          { kind: 'wColor', key: 'inactiveColor', label: '未选边框色', fallback: '#64748b' },
+          { kind: 'wColor', key: 'inactiveColor', label: '未选边框色', fallback: '#ffffff' },
           { kind: 'color', key: 'fill', label: '背景', fallback: 'transparent' },
         ],
       },

@@ -1,3 +1,4 @@
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import {
   Bookmark,
   Box,
@@ -40,10 +41,12 @@ export function WorldOutliner({
   onGetLiveCamera,
   onClose,
   onDragHeaderMouseDown,
+  embedded = false,
 }: {
   onGetLiveCamera?: () => { position: Vec3; target: Vec3 } | null
   onClose?: () => void
   onDragHeaderMouseDown?: (e: React.MouseEvent) => void
+  embedded?: boolean
 }) {
   const [tab, setTab] = useState<'nodes' | 'layers' | 'groups'>('nodes')
   const [query, setQuery] = useState('')
@@ -172,29 +175,31 @@ export function WorldOutliner({
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
-      <div
-        onMouseDown={onDragHeaderMouseDown}
-        className="flex cursor-move items-center justify-between border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none"
-      >
-        <span className="flex items-center gap-1.5">
-          <Layers className="size-3.5 text-sky-400" />
-          场景
-          <span className="text-[10px] font-normal text-slate-500">
-            ({doc.mode === '3d' ? doc.nodes3d.length : doc.nodes2d.length})
+      {!embedded ? (
+        <div
+          onMouseDown={onDragHeaderMouseDown}
+          className="flex cursor-move items-center justify-between border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none"
+        >
+          <span className="flex items-center gap-1.5">
+            <Layers className="size-3.5 text-sky-400" />
+            场景
+            <span className="text-[10px] font-normal text-slate-500">
+              ({doc.mode === '3d' ? doc.nodes3d.length : doc.nodes2d.length})
+            </span>
           </span>
-        </span>
-        {onClose ? (
-          <button
-            type="button"
-            title="关闭场景"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={onClose}
-            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+          {onClose ? (
+            <button
+              type="button"
+              title="关闭场景"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className={`grid border-b border-slate-800 ${doc.mode === '3d' ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {(doc.mode === '3d'
@@ -820,10 +825,9 @@ export function WorldOutliner({
                   <div className="space-y-1.5">
                     <span className="block text-[11px] font-medium text-slate-200">标识颜色</span>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="color"
+                      <GradientColorPicker
                         value={newLayerColor}
-                        onChange={(e) => setNewLayerColor(e.target.value)}
+                        onChange={setNewLayerColor}
                         className="h-7 w-9 cursor-pointer rounded border border-slate-700 bg-transparent"
                       />
                       <div className="flex flex-wrap gap-1.5">

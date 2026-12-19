@@ -1,4 +1,77 @@
-import { computeBoolean2D, type Align2DType, type BooleanOp2D, type Layout2DType } from '@twin-studio/engine-2d'
+import {
+  DEFAULT_COLLAPSE_AUTO_SCROLL_STYLE,
+  DEFAULT_COLLAPSE_BODY_STYLE,
+  DEFAULT_COLLAPSE_BORDER_STYLE,
+  DEFAULT_COLLAPSE_DATA_MODEL,
+  DEFAULT_COLLAPSE_DISABLED_STYLE,
+  DEFAULT_COLLAPSE_EXPAND_ICON_STYLE,
+  DEFAULT_COLLAPSE_HEAD_STYLE,
+  DEFAULT_COLLAPSE_HOVER_STYLE,
+  DEFAULT_COLLAPSE_LABEL_STYLE,
+  DEFAULT_COLLAPSE_LOADING_STYLE,
+  DEFAULT_COLLAPSE_PALETTE_ICON_STYLE,
+  DEFAULT_COLLAPSE_SCROLLBAR_STYLE,
+  DEFAULT_COLLAPSE_SELECT_STYLE,
+  DEFAULT_COLLAPSE_TRACK_STYLE,
+  DEFAULT_INPUT_CLEAR_ICON,
+  DEFAULT_INPUT_STEPPER_ICON,
+  DEFAULT_PASSWORD_INVISIBLE_ICON,
+  DEFAULT_PASSWORD_VISIBLE_ICON,
+  DEFAULT_MULTI_SELECT_DROPDOWN_ICON_STYLE,
+  DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES,
+  DEFAULT_MULTI_SELECT_ITEM_STYLE,
+  DEFAULT_MULTI_SELECT_OPTIONS,
+  DEFAULT_MULTI_SELECT_TRANSITION,
+  DEFAULT_TEMPLATE_SELECT_CLEAR_ICON,
+  DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE,
+  DEFAULT_TEMPLATE_SELECT_DROPDOWN_PROPERTIES,
+  DEFAULT_TEMPLATE_SELECT_OPTIONS,
+  DEFAULT_TEXTAREA_CLEAR_ICON,
+  VBOX_DEFAULT_AUTO_SCROLL_STYLE,
+  DEFAULT_TAB_BOX_ITEM_STYLE,
+  DEFAULT_TAB_BOX_LABEL_STYLE,
+  DEFAULT_TAB_BOX_ICON_STYLE,
+  DEFAULT_TAB_BOX_CLOSE_ICON_STYLE,
+  DEFAULT_TAB_BOX_BADGE_STYLE,
+  DEFAULT_TAB_BOX_SPLIT_LINE_STYLE,
+  DEFAULT_TAB_BOX_BOTTOM_LINE_STYLE,
+  DEFAULT_TAB_BOX_HOVER_STYLE,
+  DEFAULT_TAB_BOX_SELECT_STYLE,
+  DEFAULT_TAB_BOX_DISABLED_STYLE,
+  DEFAULT_TAB_BOX_SCROLLBAR_STYLE,
+  DEFAULT_TIMELINE_ITEMS,
+  buttonGroupDataToOptions,
+  computeBoolean2D,
+  categoryDataToItems,
+  createDefaultButtonGroupConfig,
+  createDefaultButtonGroupData,
+  createDefaultSelectConfig,
+  createDefaultSelectData,
+  createDefaultCategoryConfig,
+  createDefaultCategoryData,
+  createDefaultSideMenuConfig,
+  createDefaultTopMenuData,
+  createDefaultSideMenuData,
+  getWidgetDef,
+  normalizeButtonGroupData,
+  normalizeCategoryData,
+  normalizeSelectData,
+  normalizeSideMenuData,
+  normalizeTopMenuData,
+  serializeTimelineItem,
+  resolveButtonGroupConfig,
+  resolveCategoryConfig,
+  resolveSelectConfig,
+  resolveSideMenuConfig,
+  selectDataToOptions,
+  sideMenuDataToItems,
+  topMenuDataToFlatLabels,
+  normalizeVBoxAutoScrollStyle,
+  normalizeVBoxSpacing,
+  type Align2DType,
+  type BooleanOp2D,
+  type Layout2DType,
+} from '@twin-studio/engine-2d'
 import {
   createBlankScene,
   createDefaultMaterial,
@@ -206,6 +279,7 @@ const LOCALIZED_DEFAULT_NAMES: Partial<Record<Node2D['type'], LocalizedDefaultNa
   text: { zh: '文本组件', en: 'Text Component' },
   pipe2d: { zh: '管线组件', en: 'Pipeline Component' },
   edge: { zh: '连线组件', en: 'Edge Component' },
+  'embed-view': { zh: '嵌入视图组件', en: 'Embed View Component' },
   'cross-line': { zh: '跨越线组件', en: 'Cross Line Component' },
   'bus-line': { zh: '母线组件', en: 'Bus Line Component' },
   arrow: { zh: '单向箭头组件', en: 'Arrow Component' },
@@ -227,7 +301,119 @@ const LOCALIZED_DEFAULT_NAMES: Partial<Record<Node2D['type'], LocalizedDefaultNa
   trapezoid: { zh: '梯形组件', en: 'Trapezoid Component' },
   polygon: { zh: '多边形组件', en: 'Polygon Component' },
   arc: { zh: '弧形组件', en: 'Arc Component' },
+  'area-select': { zh: '分区下拉组件', en: 'Area Select Component' },
+  audio2d: { zh: '音频播报组件', en: 'Audio Broadcast Component' },
+  'border-box': { zh: '边框容器组件', en: 'Border Box Component' },
+  'box-layout': { zh: '盒布局组件', en: 'Box Layout Component' },
+  button: { zh: '动作按钮组件', en: 'Action Button Component' },
+  'calendar-box': { zh: '日历面板组件', en: 'Calendar Panel Component' },
+  carousel: { zh: '轮播卡片组件', en: 'Carousel Component' },
+  'category-nav': { zh: '分类导航组件', en: 'Category Nav Component' },
+  'collapse-panel': { zh: '折叠面板组件', en: 'Collapse Panel Component' },
+  compass: { zh: '指南针组件', en: 'Compass Component' },
+  'count-card': { zh: '数字牌组件', en: 'Count Card Component' },
+  'datetime-clock': { zh: '日期时间组件', en: 'Datetime Clock Component' },
+  'dialog-box': { zh: '弹框容器组件', en: 'Dialog Box Component' },
+  'fixed-area': { zh: '固定区域组件', en: 'Fixed Area Component' },
+  flop: { zh: '数字翻牌器组件', en: 'Flop Counter Component' },
+  'flow-box': { zh: '流式容器组件', en: 'Flow Box Component' },
+  'grid-layout': { zh: '网格布局组件', en: 'Grid Layout Component' },
+  'h-box': { zh: '横向布局组件', en: 'H Box Component' },
+  heatmap2d: { zh: '区域热力图组件', en: 'Heatmap Component' },
+  hotspot: { zh: '交互热区组件', en: 'Hotspot Component' },
+  'html-box': { zh: 'HTML 容器组件', en: 'HTML Box Component' },
+  iframe2d: { zh: '内嵌网页组件', en: 'IFrame Component' },
+  'image-card': { zh: '图像卡片组件', en: 'Image Card Component' },
+  legend: { zh: '自定义图例组件', en: 'Legend Component' },
+  'perspective-box': { zh: '透视变形组件', en: 'Perspective Box Component' },
+  'roam-panel': { zh: '漫游控制组件', en: 'Roam Panel Component' },
+  'rotate-panel': { zh: '旋转面板组件', en: 'Rotate Panel Component' },
+  'search-box': { zh: '搜索框组件', en: 'Search Box Component' },
+  'side-menu': { zh: '侧边导航组件', en: 'Side Menu Component' },
+  'split-box': { zh: '分栏容器组件', en: 'Split Box Component' },
+  switch: { zh: '开关按钮组件', en: 'Switch Component' },
+  'tab-box': { zh: '标签页容器组件', en: 'Tab Box Component' },
+  'text-box': { zh: '文本框组件', en: 'Text Box Component' },
+  'timeline-box': { zh: '时间轴', en: 'Timeline' },
+  'toggle-button': { zh: '切换按钮组件', en: 'Toggle Button Component' },
+  'top-menu': { zh: '顶部导航组件', en: 'Top Menu Component' },
+  'transfer-box': { zh: '穿梭框组件', en: 'Transfer Box Component' },
+  'v-box': { zh: '纵向布局组件', en: 'V Box Component' },
+  'video-wall2d': { zh: '视频墙组件', en: 'Video Wall Component' },
+  video2d: { zh: '视频播放组件', en: 'Video Component' },
+  'weather-ctrl': { zh: '天气控制组件', en: 'Weather Control Component' },
+  'zone-area': { zh: '业务分区框组件', en: 'Zone Area Component' },
+  // 数据组件（默认组件名称按当前语言生成本地化名称，禁止使用 type 大写英文兜底）
+  input: { zh: '文本输入组件', en: 'Text Input Component' },
+  'input-number': { zh: '数字输入组件', en: 'Number Input Component' },
+  'input-password': { zh: '密码输入组件', en: 'Password Input Component' },
+  textarea: { zh: '多行文本域组件', en: 'Textarea Component' },
+  'button-group': { zh: '按钮组组件', en: 'Button Group Component' },
+  select: { zh: '单项选择组件', en: 'Select Component' },
+  'multi-select': { zh: '多项选择组件', en: 'Multi Select Component' },
+  'tpl-select': { zh: '模板单选组件', en: 'Template Select Component' },
+  'tpl-multi-select': { zh: '模板多选组件', en: 'Template Multi Select Component' },
+  'date-picker': { zh: '日期选择组件', en: 'Date Picker Component' },
+  'color-picker': { zh: '颜色选择组件', en: 'Color Picker Component' },
+  'checkbox-group': { zh: '复选按钮组组件', en: 'Checkbox Group Component' },
+  'radio-group': { zh: '单选按钮组组件', en: 'Radio Group Component' },
+  slider: { zh: '拉条滑块组件', en: 'Slider Component' },
+  'range-slider': { zh: '范围拉条组件', en: 'Range Slider Component' },
+  'multi-slider': { zh: '多滑块组件', en: 'Multi Slider Component' },
+  'arc-slider': { zh: '弧形拉条组件', en: 'Arc Slider Component' },
+  'arc-range-slider': { zh: '弧形范围条组件', en: 'Arc Range Slider Component' },
+  'data-list': { zh: '数据列表组件', en: 'Data List Component' },
+  'data-tree': { zh: '树形列表组件', en: 'Data Tree Component' },
+  table: { zh: '数据表格组件', en: 'Data Table Component' },
+  'tree-table': { zh: '树型表格组件', en: 'Tree Table Component' },
+  pagination: { zh: '分页组件', en: 'Pagination Component' },
+  'icon-group': { zh: '图标组组件', en: 'Icon Group Component' },
 }
+
+const FUNCTION_WIDGET_TYPE_SET = new Set<string>([
+  'embed-view',
+  'iframe2d',
+  'html-box',
+  'dialog-box',
+  'legend',
+  'compass',
+  'button',
+  'toggle-button',
+  'switch',
+  'search-box',
+  'roam-panel',
+  'area-select',
+  'image-card',
+  'audio2d',
+  'video2d',
+  'datetime-clock',
+  'count-card',
+  'zone-area',
+  'hotspot',
+  'fixed-area',
+  'heatmap2d',
+  'weather-ctrl',
+  'grid-layout',
+  'h-box',
+  'v-box',
+  'box-layout',
+  'collapse-panel',
+  'tab-box',
+  'flow-box',
+  'split-box',
+  'border-box',
+  'text-box',
+  'transfer-box',
+  'carousel',
+  'rotate-panel',
+  'top-menu',
+  'side-menu',
+  'category-nav',
+  'calendar-box',
+  'timeline-box',
+  'flop',
+  'perspective-box',
+])
 
 function createLocalizedNodeDefaultName(type: Node2D['type'], nodes: Node2D[]): string {
   let locale = 'zh-CN'
@@ -250,6 +436,1137 @@ function createLocalizedNodeDefaultName(type: Node2D['type'], nodes: Node2D[]): 
   return locale === 'en-US' ? `${base} ${max + 1}` : `${base}${max + 1}`
 }
 
+const DEFAULT_SEARCH_CLEAR_ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='%23606266' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"
+const LEGACY_SEARCH_CLEAR_ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.2' fill='none' stroke='%23a8abb2' stroke-width='1.3'/%3E%3Cpath d='M5.4 5.4l5.2 5.2M10.6 5.4l-5.2 5.2' stroke='%23a8abb2' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"
+const DEFAULT_AREA_CLEAR_ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='%2363a4ff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"
+
+function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
+  const wc = node.widgetConfig
+  if (!wc) {
+    if (node.type === 'search-box') {
+      return {
+        ...node,
+        fill: node.fill === undefined || node.fill === '#1e293b' ? '#ffffff' : node.fill,
+        widgetConfig: {
+          clearBtnIcon: DEFAULT_SEARCH_CLEAR_ICON,
+          clearBtnShowWhenHover: false,
+          placeholderColor: '#a8abb2',
+          searchPaddingLeft: 8,
+          searchPaddingRight: 0,
+          searchPaddingTop: 0,
+          searchPaddingBottom: 0,
+        },
+      }
+    }
+    return node
+  }
+  const next: Record<string, unknown> = { ...wc }
+  let changed = false
+  let nodeUnitPatch: string | undefined
+  const fill = (key: string, value: unknown) => {
+    if (value !== undefined && next[key] === undefined) {
+      next[key] = value
+      changed = true
+    }
+  }
+  const legacyAlign = typeof next.boxAlign === 'string' ? next.boxAlign : undefined
+  const legacyVAlign = typeof next.boxVAlign === 'string' ? next.boxVAlign : undefined
+  switch (node.type) {
+    case 'search-box': {
+      if (next.clearBtnIcon === undefined || next.clearBtnIcon === LEGACY_SEARCH_CLEAR_ICON) {
+        next.clearBtnIcon = DEFAULT_SEARCH_CLEAR_ICON
+        changed = true
+      }
+      if (next.clearBtnShowWhenHover === true && next.clearBtnIcon === DEFAULT_SEARCH_CLEAR_ICON) {
+        next.clearBtnShowWhenHover = false
+        changed = true
+      }
+      fill('placeholderColor', '#a8abb2')
+      fill('clearBtnShowWhenHover', false)
+      fill('areaSelectEvent', 'change')
+      break
+    }
+    case 'count-card': {
+      if (node.unit === undefined && typeof next.suffixText === 'string' && next.suffixText) {
+        nodeUnitPatch = next.suffixText
+        changed = true
+      }
+      if (next.decimal === undefined && next.decimals !== undefined) {
+        next.decimal = next.decimals
+        changed = true
+      }
+      fill('decimal', 0)
+      fill('countMode', false)
+      fill('valueUnitGap', 0)
+      fill('zeroText', '')
+      fill('useThousandSep', true)
+      fill('separatorGap', 0)
+      fill('separatorChar', ',')
+      fill('countTransitionEnabled', true)
+      fill('countTransitionDuration', 500)
+      fill('countTransitionFrames', 0)
+      fill('countTransitionEasing', 'easeOut')
+      fill('vAlign', 'middle')
+      fill('unitAlign', 'right')
+      fill('unitVAlign', 'middle')
+      break
+    }
+    case 'video2d': {
+      const legacyResolution = next.videoResolution
+      if (legacyResolution === 'auto') {
+        next.videoResolution = ''
+        changed = true
+      } else if (legacyResolution === '1920x1080') {
+        next.videoResolution = '-2:1080'
+        changed = true
+      } else if (legacyResolution === '1280x720') {
+        next.videoResolution = '-2:720'
+        changed = true
+      } else if (legacyResolution === '640x360' || legacyResolution === '3840x2160' || legacyResolution === '2560x1440') {
+        next.videoResolution = '-2:480'
+        changed = true
+      }
+      fill('videoServiceNode', 'default')
+      fill('videoCopyCodec', true)
+      fill('useTransform', true)
+      fill('videoPlay', true)
+      fill('autoPlay', true)
+      fill('hasAudio', true)
+      fill('isLive', true)
+      fill('debugMode', true)
+      fill('muted', true)
+      fill('maxReconnCount', 0)
+      break
+    }
+    case 'input': {
+      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('inputPaddingTop', 0)
+      fill('inputPaddingRight', 0)
+      fill('inputPaddingBottom', 0)
+      fill('inputPaddingLeft', 8)
+      fill('inputTransitionEnabled', false)
+      fill('inputTransitionDuration', 500)
+      fill('inputTransitionFrames', 0)
+      fill('inputTransitionEasing', 'linear')
+      fill('inputTextOverflow', 'ellipsis')
+      fill('inputFormatter', '')
+      fill('inputGetFormatterCode', '')
+      fill('inputBorderSimpleMode', false)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('prefixIconWidth', 16)
+      fill('prefixIconHeight', 16)
+      fill('prefixIconLeftGap', 0)
+      fill('prefixIconRightGap', 0)
+      fill('clearable', true)
+      fill('clearBtnIcon', DEFAULT_INPUT_CLEAR_ICON)
+      fill('clearBtnWidth', 16)
+      fill('clearBtnHeight', 16)
+      fill('clearBtnRightGap', 12)
+      fill('clearBtnCursor', 'pointer')
+      fill('clearBtnShowWhenHover', true)
+      fill('hoverCursor', 'text')
+      fill('disabledCursor', 'not-allowed')
+      fill('warning', false)
+      fill('enterEndable', true)
+      fill('escCancelable', true)
+      fill('selectTextOnFocus', true)
+      fill('instantChange', true)
+      fill('maxLength', 100)
+      fill('keepEditing', false)
+      fill('textShadowBlur', 6)
+      fill('textShadowOffsetX', 3)
+      fill('textShadowOffsetY', 3)
+      break
+    }
+    case 'input-number': {
+      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('inputPaddingTop', 0)
+      fill('inputPaddingRight', 0)
+      fill('inputPaddingBottom', 0)
+      fill('inputPaddingLeft', 8)
+      fill('inputTransitionEnabled', false)
+      fill('inputTransitionDuration', 500)
+      fill('inputTransitionFrames', 0)
+      fill('inputTransitionEasing', 'linear')
+      fill('inputTextOverflow', 'ellipsis')
+      fill('inputFormatter', '')
+      fill('inputGetFormatterCode', '')
+      fill('inputBorderSimpleMode', false)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('prefixIconWidth', 16)
+      fill('prefixIconHeight', 16)
+      fill('prefixIconLeftGap', 0)
+      fill('prefixIconRightGap', 0)
+      fill('clearable', true)
+      fill('clearBtnIcon', DEFAULT_INPUT_CLEAR_ICON)
+      fill('clearBtnWidth', 16)
+      fill('clearBtnHeight', 16)
+      fill('clearBtnRightGap', 6)
+      fill('clearBtnCursor', 'pointer')
+      fill('clearBtnShowWhenHover', true)
+      fill('hoverCursor', 'text')
+      fill('disabledCursor', 'not-allowed')
+      fill('warning', false)
+      fill('enterEndable', true)
+      fill('escCancelable', true)
+      fill('selectTextOnFocus', true)
+      fill('instantChange', true)
+      fill('maxLength', 100)
+      fill('keepEditing', false)
+      fill('textShadowBlur', 6)
+      fill('textShadowOffsetX', 3)
+      fill('textShadowOffsetY', 3)
+      fill('step', 1)
+      fill('decimals', 0)
+      fill('showStepper', true)
+      fill('stepperIcon', DEFAULT_INPUT_STEPPER_ICON)
+      fill('stepperWidth', 12)
+      fill('stepperHeight', 12)
+      fill('stepperGap', 0)
+      fill('stepperRightGap', 10)
+      fill('stepperColor', '#5bb5f9')
+      fill('stepperActiveColor', '#4C94CB')
+      fill('stepperDisabledColor', 'rgba(120,128,136,0.6)')
+      fill('stepperCursor', 'pointer')
+      break
+    }
+    case 'tpl-select': {
+      fill('dropdownTemplate', 'darkBlue')
+      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('inputPaddingTop', 0)
+      fill('inputPaddingRight', 0)
+      fill('inputPaddingBottom', 0)
+      fill('inputPaddingLeft', 8)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('inputBorderSimpleMode', false)
+      fill('hoverBorderColor', 'rgba(91,181,249,0.6)')
+      fill('hoverCursor', 'text')
+      fill('focusBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBgColor', 'rgba(99,164,255,0.20)')
+      fill('warnBorderColor', 'rgb(255,120,80)')
+      fill('warnBgColor', 'rgba(255,190,184,0.08)')
+      fill('disabledBorderColor', 'rgba(120,128,136,0.2)')
+      fill('disabledBgColor', 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)')
+      fill('disabledTextColor', 'rgba(120,128,136,0.6)')
+      fill('disabledDropdownIconColor', 'rgba(145,175,255,0.30)')
+      fill('disabledCursor', 'not-allowed')
+      fill('prefixFontFamily', 'sans-serif, Arial')
+      fill('prefixFontSize', 12)
+      fill('prefixFontWeight', 'normal')
+      fill('prefixFontStyle', 'normal')
+      fill('prefixColor', 'rgb(0,0,0)')
+      fill('prefixTextLeftGap', 6)
+      fill('prefixTextRightGap', 6)
+      fill('prefixTextBgColor', 'rgb(247,247,247)')
+      fill('inputPrefixIcon', '')
+      fill('prefixIconWidth', 12)
+      fill('prefixIconHeight', 12)
+      fill('prefixIconLeftGap', 6)
+      fill('prefixIconRightGap', 6)
+      fill('clearable', true)
+      fill('clearBtnIcon', DEFAULT_TEMPLATE_SELECT_CLEAR_ICON)
+      fill('clearBtnWidth', 16)
+      fill('clearBtnHeight', 16)
+      fill('clearBtnRightGap', 12)
+      fill('clearBtnCursor', 'pointer')
+      fill('clearBtnShowWhenHover', true)
+      fill('clearBtnColor', '#5bb5f9')
+      fill('warning', false)
+      fill('invalidValueVisible', false)
+      fill('readonly', false)
+      fill('enterEndable', true)
+      fill('escCancelable', true)
+      fill('selectTextOnFocus', false)
+      if (next.dropdownIconStyle === undefined) {
+        next.dropdownIconStyle = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE))
+        changed = true
+      }
+      if (next.dropdownProperties === undefined) {
+        next.dropdownProperties = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_DROPDOWN_PROPERTIES))
+        changed = true
+      }
+      break
+    }
+    case 'multi-select': {
+      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('inputPaddingTop', 5)
+      fill('inputPaddingRight', 0)
+      fill('inputPaddingBottom', 5)
+      fill('inputPaddingLeft', 8)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('inputBorderSimpleMode', false)
+      fill('hoverBorderColor', 'rgba(91,181,249,0.6)')
+      fill('hoverCursor', 'pointer')
+      fill('focusBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBgColor', 'rgba(99,164,255,0.20)')
+      fill('warnBorderColor', 'rgb(255,120,80)')
+      fill('warnBgColor', 'rgba(255,190,184,0.08)')
+      fill('disabledBorderColor', 'rgba(120,128,136,0.2)')
+      fill('disabledBgColor', 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)')
+      fill('disabledTextColor', 'rgba(120,128,136,0.6)')
+      fill('disabledItemBackground', 'linear-gradient(180deg, rgb(184,79,79) 0%, rgb(140,36,36) 100%)')
+      fill('disabledDropdownIconColor', 'rgba(145,175,255,0.30)')
+      fill('disabledCursor', 'not-allowed')
+      fill('scrollable', true)
+      fill('pannable', true)
+      fill('scrollbarColor', 'rgba(255,255,255,0.1)')
+      fill('scrollbarWidth', 4)
+      fill('scrollbarGap', 0)
+      fill('scrollbarWidthAbsolute', false)
+      fill('scrollbarInteractiveSize', 6)
+      fill('scrollSpeed', 1)
+      fill('autoHideScrollbar', false)
+      fill('momentumScroll', true)
+      fill('stopPropagation', false)
+      fill('scrollbarTrackColor', 'transparent')
+      fill('scrollbarTrackCornerRadius', 0)
+      fill('scrollbarTrackExtendSize', 0)
+      fill('prefixFontFamily', 'sans-serif, Arial')
+      fill('prefixFontSize', 12)
+      fill('prefixFontWeight', 'normal')
+      fill('prefixFontStyle', 'normal')
+      fill('prefixColor', 'rgb(0,0,0)')
+      fill('prefixTextLeftGap', 6)
+      fill('prefixTextRightGap', 6)
+      fill('prefixTextBgColor', 'rgb(247,247,247)')
+      fill('inputPrefixIcon', '')
+      fill('prefixIconWidth', 12)
+      fill('prefixIconHeight', 12)
+      fill('prefixIconLeftGap', 6)
+      fill('prefixIconRightGap', 6)
+      fill('warning', false)
+      fill('invalidValueVisible', false)
+      fill('enterEndable', true)
+      fill('escCancelable', true)
+      fill('syncSize', false)
+      fill('transition', JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_TRANSITION)))
+      if (next.itemStyle === undefined) {
+        next.itemStyle = JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_ITEM_STYLE))
+        changed = true
+      }
+      if (next.dropdownIconStyle === undefined) {
+        next.dropdownIconStyle = JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_DROPDOWN_ICON_STYLE))
+        changed = true
+      }
+      if (next.dropdownProperties === undefined) {
+        next.dropdownProperties = JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES))
+        changed = true
+      }
+      break
+    }
+    case 'textarea': {
+      if (next.lineHeight !== undefined) {
+        const lh = Number(next.lineHeight)
+        if (Number.isFinite(lh) && lh > 0 && lh < 4) {
+          next.lineHeight = lh * (node.fontSize || 14)
+          changed = true
+        }
+      }
+      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('inputPaddingTop', 8)
+      fill('inputPaddingRight', 8)
+      fill('inputPaddingBottom', 8)
+      fill('inputPaddingLeft', 8)
+      fill('lineHeight', 24)
+      fill('lastLine', true)
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('inputBorderSimpleMode', false)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('hoverBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBgColor', 'rgba(99,164,255,0.20)')
+      fill('warnBorderColor', 'rgb(255,120,80)')
+      fill('warnBgColor', 'rgba(255,190,184,0.08)')
+      fill('disabledBorderColor', 'rgba(120,128,136,0.2)')
+      fill('disabledBgColor', 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)')
+      fill('disabledTextColor', 'rgba(120,128,136,0.6)')
+      fill('clearable', true)
+      fill('clearBtnIcon', DEFAULT_TEXTAREA_CLEAR_ICON)
+      fill('clearBtnWidth', 16)
+      fill('clearBtnHeight', 16)
+      fill('clearBtnRightGap', 6)
+      fill('clearBtnCursor', 'pointer')
+      fill('clearBtnShowWhenHover', true)
+      fill('clearBtnColor', '#5bb5f9')
+      fill('hoverCursor', 'text')
+      fill('disabledCursor', 'not-allowed')
+      fill('warning', false)
+      fill('readonly', false)
+      fill('escCancelable', true)
+      fill('selectTextOnFocus', true)
+      fill('instantChange', false)
+      fill('keepEditing', false)
+      fill('scrollable', true)
+      fill('pannable', true)
+      fill('scrollbarColor', 'rgba(23,139,255,0.60)')
+      fill('scrollbarWidth', 4)
+      fill('scrollbarGap', 0)
+      fill('scrollbarWidthAbsolute', false)
+      fill('scrollbarInteractiveSize', 6)
+      fill('scrollSpeed', 1)
+      fill('autoHideScrollbar', false)
+      fill('momentumScroll', true)
+      fill('stopPropagation', false)
+      fill('scrollbarTrackColor', 'transparent')
+      fill('scrollbarTrackCornerRadius', 0)
+      fill('scrollbarTrackExtendSize', 0)
+      break
+    }
+    case 'input-password': {
+      if (next.passwordToggleTogglable === undefined && next.showPasswordToggle !== undefined) {
+        next.passwordToggleTogglable = Boolean(next.showPasswordToggle)
+        changed = true
+      }
+      if (next.passwordToggleWidth === undefined && next.passwordToggleSize !== undefined) {
+        next.passwordToggleWidth = next.passwordToggleSize
+        changed = true
+      }
+      if (next.passwordToggleHeight === undefined && next.passwordToggleSize !== undefined) {
+        next.passwordToggleHeight = next.passwordToggleSize
+        changed = true
+      }
+      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('inputPaddingTop', 0)
+      fill('inputPaddingRight', 0)
+      fill('inputPaddingBottom', 0)
+      fill('inputPaddingLeft', 8)
+      fill('inputTransitionEnabled', false)
+      fill('inputTransitionDuration', 500)
+      fill('inputTransitionFrames', 0)
+      fill('inputTransitionEasing', 'linear')
+      fill('inputTextOverflow', 'ellipsis')
+      fill('inputFormatter', '')
+      fill('inputGetFormatterCode', '')
+      fill('inputBorderSimpleMode', false)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('hoverBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBgColor', 'rgba(99,164,255,0.20)')
+      fill('warnBorderColor', 'rgb(255,120,80)')
+      fill('warnBgColor', 'rgba(255,190,184,0.08)')
+      fill('disabledBorderColor', 'rgba(120,128,136,0.2)')
+      fill('disabledBgColor', 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)')
+      fill('disabledTextColor', 'rgba(120,128,136,0.6)')
+      fill('prefixFontFamily', 'sans-serif, Arial')
+      fill('prefixFontSize', 12)
+      fill('prefixFontWeight', 'normal')
+      fill('prefixFontStyle', 'normal')
+      fill('prefixColor', 'rgb(0,0,0)')
+      fill('prefixTextLeftGap', 6)
+      fill('prefixTextRightGap', 6)
+      fill('prefixTextBgColor', 'rgb(247,247,247)')
+      fill('inputPrefixIcon', '')
+      fill('prefixIconWidth', 12)
+      fill('prefixIconHeight', 12)
+      fill('prefixIconLeftGap', 6)
+      fill('prefixIconRightGap', 6)
+      fill('clearable', true)
+      fill('clearBtnIcon', DEFAULT_INPUT_CLEAR_ICON)
+      fill('clearBtnWidth', 16)
+      fill('clearBtnHeight', 16)
+      fill('clearBtnRightGap', 6)
+      fill('clearBtnCursor', 'pointer')
+      fill('clearBtnShowWhenHover', true)
+      fill('hoverCursor', 'text')
+      fill('disabledCursor', 'not-allowed')
+      fill('warning', false)
+      fill('enterEndable', true)
+      fill('escCancelable', true)
+      fill('selectTextOnFocus', true)
+      fill('instantChange', false)
+      fill('keepEditing', false)
+      fill('textShadowBlur', 6)
+      fill('textShadowOffsetX', 3)
+      fill('textShadowOffsetY', 3)
+      fill('passwordVisible', false)
+      fill('passwordToggleTogglable', true)
+      fill('passwordVisibleIcon', DEFAULT_PASSWORD_VISIBLE_ICON)
+      fill('passwordInvisibleIcon', DEFAULT_PASSWORD_INVISIBLE_ICON)
+      fill('passwordToggleWidth', 12)
+      fill('passwordToggleHeight', 12)
+      fill('passwordToggleRightGap', 12)
+      fill('passwordToggleCursor', 'pointer')
+      break
+    }
+    case 'video-wall2d': {
+      const legacyResolution = next.videoResolution
+      if (legacyResolution === 'auto') {
+        next.videoResolution = ''
+        changed = true
+      } else if (legacyResolution === '1920x1080') {
+        next.videoResolution = '-2:1080'
+        changed = true
+      } else if (legacyResolution === '1280x720') {
+        next.videoResolution = '-2:720'
+        changed = true
+      } else if (legacyResolution === '640x360' || legacyResolution === '3840x2160' || legacyResolution === '2560x1440') {
+        next.videoResolution = '-2:480'
+        changed = true
+      }
+      if (next.videoSpecsRow === undefined) {
+        next.videoSpecsRow = typeof next.videoRows === 'number' ? Math.max(1, Math.min(4, Math.round(next.videoRows))) : 2
+        changed = true
+      }
+      if (next.videoSpecsColumn === undefined) {
+        next.videoSpecsColumn = typeof next.videoCols === 'number' ? Math.max(1, Math.min(4, Math.round(next.videoCols))) : 2
+        changed = true
+      }
+      fill('videoServiceNode', 'default')
+      fill('videoCopyCodec', true)
+      fill('useTransform', true)
+      fill('videoPlay', true)
+      fill('autoPlay', true)
+      fill('hasAudio', true)
+      fill('isLive', true)
+      fill('debugMode', true)
+      fill('muted', true)
+      fill('maxReconnCount', 0)
+      break
+    }
+    case 'area-select': {
+      const oldAreaIcon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='%23606266' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"
+      if (next.clearBtnIcon === undefined || next.clearBtnIcon === LEGACY_SEARCH_CLEAR_ICON || next.clearBtnIcon === DEFAULT_SEARCH_CLEAR_ICON || next.clearBtnIcon === oldAreaIcon) {
+        next.clearBtnIcon = DEFAULT_AREA_CLEAR_ICON
+        changed = true
+        if (next.clearBtnWidth === undefined || next.clearBtnWidth === 16) {
+          next.clearBtnWidth = 12
+          changed = true
+        }
+        if (next.clearBtnHeight === undefined || next.clearBtnHeight === 16) {
+          next.clearBtnHeight = 12
+          changed = true
+        }
+        if (next.clearBtnColor === undefined || next.clearBtnColor === '#a8abb2') {
+          next.clearBtnColor = '#63a4ff'
+          changed = true
+        }
+      }
+      if (next.clearBtnShowWhenHover === undefined) {
+        next.clearBtnShowWhenHover = false
+        changed = true
+      }
+      fill('placeholderColor', '#a8abb2')
+      fill('areaPaddingTop', 0)
+      fill('areaPaddingRight', 0)
+      fill('areaPaddingBottom', 0)
+      fill('areaPaddingLeft', 10)
+      fill('dropdownIconColor', '#63a4ff')
+      fill('dropdownIconWidth', 12)
+      fill('dropdownIconHeight', 12)
+      fill('dropdownIconRightGap', 8)
+      break
+    }
+    case 'h-box': {
+      fill('layoutWidthFull', false)
+      fill('layoutHeightFull', false)
+      fill(
+        'layoutAlign',
+        legacyAlign === 'center' ? 'center' : legacyAlign === 'right' ? 'right' : 'left',
+      )
+      fill(
+        'layoutVAlign',
+        legacyVAlign === 'middle' ? 'middle' : legacyVAlign === 'bottom' ? 'bottom' : 'top',
+      )
+      if (next.layoutMargin === undefined) {
+        next.layoutMargin = [0, 0, 0, 0]
+        changed = true
+      } else {
+        const normalized = normalizeVBoxSpacing(next.layoutMargin)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.layoutMargin)) {
+          next.layoutMargin = normalized
+          changed = true
+        }
+      }
+      if (next.padding === undefined) {
+        next.padding = normalizeVBoxSpacing(next.gridPadding ?? 0)
+        changed = true
+      } else {
+        const normalized = normalizeVBoxSpacing(next.padding)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.padding)) {
+          next.padding = normalized
+          changed = true
+        }
+      }
+      fill('pannable', next.scrollable ?? false)
+      fill('scrollbarColor', '#0097f7')
+      fill('scrollbarGap', 0)
+      fill('scrollbarWidth', 5)
+      fill('scrollbarWidthAbsolute', false)
+      fill('scrollbarInteractiveSize', 6)
+      fill('autoHideScrollbar', false)
+      fill('scrollSpeed', 1)
+      if (next.autoScrollStyle === undefined) {
+        next.autoScrollStyle = { ...VBOX_DEFAULT_AUTO_SCROLL_STYLE }
+        changed = true
+      } else {
+        const normalized = normalizeVBoxAutoScrollStyle(next.autoScrollStyle)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.autoScrollStyle)) {
+          next.autoScrollStyle = normalized
+          changed = true
+        }
+      }
+      break
+    }
+    case 'v-box': {
+      fill('layoutWidthFull', false)
+      fill('layoutHeightFull', false)
+      fill(
+        'layoutAlign',
+        legacyAlign === 'center'
+          ? 'center'
+          : legacyAlign === 'right'
+            ? 'right'
+            : legacyAlign
+              ? 'left'
+              : 'left',
+      )
+      fill(
+        'layoutVAlign',
+        legacyVAlign === 'middle'
+          ? 'middle'
+          : legacyVAlign === 'bottom'
+            ? 'bottom'
+            : legacyVAlign
+              ? 'top'
+              : 'top',
+      )
+      if (next.layoutMargin === undefined) {
+        next.layoutMargin = [0, 0, 0, 0]
+        changed = true
+      } else {
+        const normalized = normalizeVBoxSpacing(next.layoutMargin)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.layoutMargin)) {
+          next.layoutMargin = normalized
+          changed = true
+        }
+      }
+      if (next.padding === undefined) {
+        next.padding = normalizeVBoxSpacing(next.gridPadding ?? 0)
+        changed = true
+      } else {
+        const normalized = normalizeVBoxSpacing(next.padding)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.padding)) {
+          next.padding = normalized
+          changed = true
+        }
+      }
+      fill('pannable', next.scrollable ?? false)
+      fill('scrollbarColor', '#0097f7')
+      fill('scrollbarGap', 0)
+      fill('scrollbarWidth', 5)
+      fill('scrollbarWidthAbsolute', false)
+      fill('scrollbarInteractiveSize', 6)
+      fill('autoHideScrollbar', false)
+      fill('scrollSpeed', 1)
+      if (next.autoScrollStyle === undefined) {
+        next.autoScrollStyle = { ...VBOX_DEFAULT_AUTO_SCROLL_STYLE }
+        changed = true
+      } else {
+        const normalized = normalizeVBoxAutoScrollStyle(next.autoScrollStyle)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.autoScrollStyle)) {
+          next.autoScrollStyle = normalized
+          changed = true
+        }
+      }
+      break
+    }
+    case 'flow-box': {
+      fill('layoutFlowDirection', 'left-top')
+      const flowInlineAlign =
+        legacyAlign === 'center'
+          ? 'center'
+          : legacyAlign === 'right'
+            ? 'right'
+            : legacyAlign
+              ? 'left'
+              : 'left'
+      const flowInlineVAlign =
+        legacyVAlign === 'middle'
+          ? 'middle'
+          : legacyVAlign === 'bottom'
+            ? 'bottom'
+            : legacyVAlign
+              ? 'top'
+              : 'top'
+      const flowOuterAlign =
+        legacyAlign === 'center'
+          ? 'center'
+          : legacyAlign === 'right'
+            ? 'right'
+            : legacyAlign
+              ? 'left'
+              : 'left'
+      const flowOuterVAlign =
+        legacyVAlign === 'middle'
+          ? 'middle'
+          : legacyVAlign === 'bottom'
+            ? 'bottom'
+            : legacyVAlign
+              ? 'top'
+              : 'top'
+      fill('layoutFlowInlineAlign', flowInlineAlign)
+      fill('layoutFlowInlineVAlign', flowInlineVAlign)
+      fill('layoutFlowAlign', flowOuterAlign)
+      fill('layoutFlowVAlign', flowOuterVAlign)
+      if (next.layoutFlowHGap === undefined) {
+        next.layoutFlowHGap = Number.isFinite(Number(next.gap)) ? Number(next.gap) : 5
+        changed = true
+      }
+      if (next.layoutFlowVGap === undefined) {
+        next.layoutFlowVGap = Number.isFinite(Number(next.vGap)) ? Number(next.vGap) : 5
+        changed = true
+      }
+      fill('layoutFlowPack', false)
+      if (next.layoutPadding === undefined) {
+        next.layoutPadding = normalizeVBoxSpacing(next.gridPadding ?? 0)
+        changed = true
+      } else {
+        const normalized = normalizeVBoxSpacing(next.layoutPadding)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.layoutPadding)) {
+          next.layoutPadding = normalized
+          changed = true
+        }
+      }
+      fill('pannable', next.scrollable ?? false)
+      fill('scrollbarColor', '#0097f7')
+      if (next.trackStyle === undefined) {
+        next.trackStyle = { color: '', cornerRadius: [0, 0, 0, 0], extendSize: 0 }
+        changed = true
+      } else {
+        const rawTrack = next.trackStyle && typeof next.trackStyle === 'object' ? (next.trackStyle as Record<string, unknown>) : {}
+        const normalizedTrack = {
+          ...rawTrack,
+          color: typeof rawTrack.color === 'string' ? rawTrack.color : '',
+          cornerRadius: normalizeVBoxSpacing(rawTrack.cornerRadius ?? [0, 0, 0, 0]),
+          extendSize: Math.max(0, Number.isFinite(Number(rawTrack.extendSize)) ? Number(rawTrack.extendSize) : 0),
+        }
+        if (JSON.stringify(normalizedTrack) !== JSON.stringify(next.trackStyle)) {
+          next.trackStyle = normalizedTrack
+          changed = true
+        }
+      }
+      fill('scrollbarGap', 0)
+      fill('scrollbarWidth', 5)
+      fill('scrollbarWidthAbsolute', false)
+      fill('scrollbarInteractiveSize', 6)
+      fill('autoHideScrollbar', false)
+      fill('scrollSpeed', 1)
+      if (next.padding === undefined) {
+        next.padding = normalizeVBoxSpacing(0)
+        changed = true
+      } else {
+        const normalized = normalizeVBoxSpacing(next.padding)
+        if (JSON.stringify(normalized) !== JSON.stringify(next.padding)) {
+          next.padding = normalized
+          changed = true
+        }
+      }
+      break
+    }
+    case 'split-box':
+      fill('layoutVertical', next.splitOrientation === 'vertical')
+      fill('layoutPosition', typeof next.splitPosition === 'number' ? next.splitPosition / 100 : undefined)
+      fill('layoutSplitterVisible', next.splitterVisible)
+      fill('layoutSplitterSize', next.splitterSize)
+      fill('splitterColor', next.splitLineColor)
+      fill('regionEmptyBackground', next.regionEmptyBg)
+      fill('iconVisible', next.splitterIconVisible)
+      fill('iconWidth', next.splitterIconW)
+      fill('iconHeight', next.splitterIconH)
+      break
+    case 'border-box':
+      fill('layoutLeftVisible', next.borderLeftVisible)
+      fill('layoutLeftWidth', next.borderLeftWidth)
+      fill('layoutRightVisible', next.borderRightVisible)
+      fill('layoutRightWidth', next.borderRightWidth)
+      fill('layoutTopVisible', next.borderTopVisible)
+      fill('layoutTopHeight', next.borderTopHeight)
+      fill('layoutBottomVisible', next.borderBottomVisible)
+      fill('layoutBottomHeight', next.borderBottomHeight)
+      fill('layoutSplitterVisible', next.splitterVisible)
+      fill('layoutSplitterSize', next.splitterSize)
+      fill('splitterColor', next.splitLineColor)
+      fill('regionEmptyBackground', next.regionEmptyBg)
+      fill('icon', next.splitterIcon)
+      fill('iconVisible', next.splitterIconVisible)
+      fill('iconWidth', next.splitterIconW)
+      fill('iconHeight', next.splitterIconH)
+      fill('layoutLeftVisible', true)
+      fill('layoutLeftWidth', 150)
+      fill('layoutRightVisible', true)
+      fill('layoutRightWidth', 150)
+      fill('layoutTopVisible', true)
+      fill('layoutTopHeight', 150)
+      fill('layoutBottomVisible', true)
+      fill('layoutBottomHeight', 150)
+      fill('layoutSplitterVisible', [true, true, true, true])
+      fill('splitterResizable', [true, true, true, true])
+      fill('layoutSplitterSize', [8, 8, 8, 8])
+      fill('splitterColor', [
+        'rgb(43,156,242)',
+        'rgb(43,156,242)',
+        'rgb(43,156,242)',
+        'rgb(43,156,242)',
+      ])
+      fill('regionEmptyBackground', 'rgba(43,156,242,0.2)')
+      fill('icon', 'drawing.triangleTransparent')
+      fill('iconVisible', [true, true, true, true])
+      fill('iconWidth', [8, 8, 8, 8])
+      fill('iconHeight', [8, 8, 8, 8])
+      break
+    case 'collapse-panel':
+      fill('expandAnimationTime', next.expandAnimTime)
+      break
+    case 'tab-box':
+      fill('tabBackgroundCornerRadius', next.tabCornerRadius)
+      fill('tabLeftGap', next.inputPadding)
+      fill('tabRightGap', next.inputPadding)
+      fill('autoSlideTimeGap', next.autoSlideGap)
+      break
+    case 'text-box':
+      if (next.textOverflow === undefined && next.wordWrap === false) {
+        next.textOverflow = 'ellipsis'
+        changed = true
+      }
+      break
+    case 'transfer-box':
+      fill('inputVisible', next.searchable)
+      fill('bodyBackground', next.inactiveColor)
+      fill('transferButtonColor', next.focusBgColor)
+      fill('bodyTextColor', next.textColor)
+      fill('bodyFontSize', next.fontSize)
+      break
+    case 'carousel': {
+      fill('paginationVisible', next.firstAndLastVisible)
+      fill('navigationVisible', next.showLinkLine)
+      fill('autoSlideTimeGap', next.autoSlideGap)
+      fill('carouselItemBackground', next.inactiveColor)
+      if (next.carouselItemBackground === '#1e293b') {
+        next.carouselItemBackground = 'rgba(201,219,255,0.05)'
+        changed = true
+      }
+      if (next.carouselHoverNavBg === 'rgba(84,204,255,0.66)') {
+        next.carouselHoverNavBg =
+          'linear-gradient(228deg, rgba(84,204,255,0.66) 0%, rgba(66,98,255,0.66) 100%)'
+        changed = true
+      }
+      if (next.carouselActiveNavBg === 'rgb(84,204,255)') {
+        next.carouselActiveNavBg = 'linear-gradient(228deg, rgb(84,204,255) 0%, rgb(66,98,255) 100%)'
+        changed = true
+      }
+      fill('padding', 30)
+      fill('loop', false)
+      fill('freeMode', false)
+      fill('draggable', true)
+      fill('vertical', false)
+      fill('fadeOut', false)
+      fill('fadeOutMaskColor', 'rgba(255,255,255,0.5)')
+      fill('unLoopOverRange', 0)
+      fill('gap', 100)
+      fill('effectType', 'slide')
+      fill('effectScaleMin', 0.7)
+      fill('effectEqualScale', false)
+      fill('effectOffsetMax', 70)
+      fill('effectRotateMax', 90)
+      fill('carouselItemWidth', 400)
+      fill('carouselItemHeight', 300)
+      fill('carouselItemBackground', 'rgba(201,219,255,0.05)')
+      fill('carouselItemBackImage', '')
+      fill('carouselItemOpacity', 1)
+      fill('carouselItemDraw', '')
+      fill('labelVisible', true)
+      fill('carouselLabelOffsetX', 0)
+      fill('carouselLabelOffsetY', 0)
+      fill('carouselItemStyles', [])
+      fill('carouselItemLabelStyles', [])
+      fill('paginationVisible', false)
+      fill('paginationOffset', 15)
+      fill('paginationIsIcon', true)
+      fill('paginationIcon', '')
+      fill('paginationIconWidth', 8)
+      fill('paginationIconHeight', 8)
+      fill('paginationIconGap', 15)
+      fill('paginationIconCornerRadius', 6)
+      fill('paginationIconColor', 'rgba(184,203,255,0.22)')
+      const legacyFontSize = typeof next.paginationCurrentFontSize === 'number' ? next.paginationCurrentFontSize : 20
+      fill('paginationCurrentFontSize', legacyFontSize)
+      fill('paginationCurrentPageLabelFont', `${legacyFontSize}px sans-serif, Arial`)
+      fill('paginationTotalPageLabelFont', `${legacyFontSize}px sans-serif, Arial`)
+      fill('paginationSplitLabelFont', `${legacyFontSize}px sans-serif, Arial`)
+      fill('paginationCurrentColor', 'rgb(0,186,255)')
+      fill('paginationTotalColor', 'rgb(0,186,255)')
+      fill('paginationSplitColor', 'rgb(0,186,255)')
+      fill('navigationVisible', true)
+      fill('navigationAutoHide', false)
+      fill('navigationIconBackground', '')
+      fill('navigationIconBackCornerRadius', 16)
+      fill('navigationIconWidth', 32)
+      fill('navigationIconHeight', 32)
+      fill('navigationIconOffset', 5)
+      fill('navigationDefaultIconWidth', 16)
+      fill('navigationDefaultIconHeight', 16)
+      fill('navigationDefaultIconColor', 'rgb(101,129,163)')
+      fill('navigationPreIcon', '')
+      fill('navigationNextIcon', '')
+      fill('carouselHoverCursor', 'pointer')
+      fill('carouselHoverNavBg', 'linear-gradient(228deg, rgba(84,204,255,0.66) 0%, rgba(66,98,255,0.66) 100%)')
+      fill('carouselHoverNavPreIcon', '')
+      fill('carouselHoverNavNextIcon', '')
+      fill('carouselHoverNavColor', 'rgba(196,218,255,0.82)')
+      fill('carouselActiveNavBg', 'linear-gradient(228deg, rgb(84,204,255) 0%, rgb(66,98,255) 100%)')
+      fill('carouselActiveNavPreIcon', '')
+      fill('carouselActiveNavNextIcon', '')
+      fill('carouselActiveNavColor', 'rgb(255,255,255)')
+      fill('carouselSelectPagOpacity', 1)
+      fill('carouselSelectPagWidth', 12)
+      fill('carouselSelectPagHeight', 12)
+      fill('carouselSelectPagIcon', '')
+      fill('carouselSelectPagColor', 'rgb(64,159,255)')
+      fill('carouselDisabledCursor', 'not-allowed')
+      fill('carouselDisabledNavBg', '')
+      fill('carouselDisabledNavPreIcon', '')
+      fill('carouselDisabledNavNextIcon', '')
+      fill('carouselDisabledNavColor', 'rgb(84,85,99)')
+      fill('autoSlide', false)
+      fill('autoSlideTimeGap', 2000)
+      fill('slideTime', 360)
+      fill('toolTipEnabled', false)
+      fill('toolTipFormatter', '')
+      fill('getToolTipFormatter', '')
+      fill('toolTipImage', '')
+      fill('getToolTipSize', '')
+      fill('getToolTipAttr', '')
+      fill('carouselEventHandler', '')
+      fill('items', ['page1', 'page2', 'page3'])
+      fill('frameImages', [])
+      break
+    }
+    case 'rotate-panel':
+      fill('autoRotate', next.autoSlide)
+      fill('selectFrontStayTime', next.autoSlideGap)
+      fill('iconBackground', next.focusBgColor)
+      fill('iconTextColor', next.focusTextColor)
+      fill('iconFontSize', next.fontSize)
+      break
+    case 'top-menu': {
+      const normalizedData = normalizeTopMenuData(next.topMenuData ?? next.items, createDefaultTopMenuData())
+      if (JSON.stringify(normalizedData) !== JSON.stringify(next.topMenuData)) {
+        next.topMenuData = normalizedData
+        changed = true
+      }
+      const items = topMenuDataToFlatLabels(normalizedData)
+      if (JSON.stringify(items) !== JSON.stringify(next.items)) {
+        next.items = items
+        changed = true
+      }
+      break
+    }
+    case 'side-menu': {
+      const normalizedConfig = resolveSideMenuConfig(next)
+      if (JSON.stringify(normalizedConfig) !== JSON.stringify(next.sideMenuConfig)) {
+        next.sideMenuConfig = normalizedConfig
+        changed = true
+      }
+      const normalizedData = normalizeSideMenuData(next.sideMenuData ?? next.items, createDefaultSideMenuData())
+      if (JSON.stringify(normalizedData) !== JSON.stringify(next.sideMenuData)) {
+        next.sideMenuData = normalizedData
+        changed = true
+      }
+      const items = sideMenuDataToItems(normalizedData)
+      if (JSON.stringify(items) !== JSON.stringify(next.items)) {
+        next.items = items
+        changed = true
+      }
+      break
+    }
+    case 'select': {
+      const normalizedConfig = resolveSelectConfig(next)
+      if (JSON.stringify(normalizedConfig) !== JSON.stringify(next.selectConfig)) {
+        next.selectConfig = normalizedConfig
+        changed = true
+      }
+      const normalizedData = normalizeSelectData(next.dropdownData ?? next.options, createDefaultSelectData())
+      if (JSON.stringify(normalizedData) !== JSON.stringify(next.dropdownData)) {
+        next.dropdownData = normalizedData
+        changed = true
+      }
+      const options = selectDataToOptions(normalizedData)
+      if (JSON.stringify(options) !== JSON.stringify(next.options)) {
+        next.options = options
+        changed = true
+      }
+      break
+    }
+    case 'button-group': {
+      const normalizedConfig = resolveButtonGroupConfig(next)
+      if (JSON.stringify(normalizedConfig) !== JSON.stringify(next.buttonGroupConfig)) {
+        next.buttonGroupConfig = normalizedConfig
+        changed = true
+      }
+      const normalizedData = normalizeButtonGroupData(next.buttonGroupData ?? next.options, createDefaultButtonGroupData())
+      if (JSON.stringify(normalizedData) !== JSON.stringify(next.buttonGroupData)) {
+        next.buttonGroupData = normalizedData
+        changed = true
+      }
+      const options = buttonGroupDataToOptions(normalizedData)
+      if (JSON.stringify(options) !== JSON.stringify(next.options)) {
+        next.options = options
+        changed = true
+      }
+      break
+    }
+    case 'category-nav': {
+      const normalizedConfig = resolveCategoryConfig(next)
+      if (JSON.stringify(normalizedConfig) !== JSON.stringify(next.categoryConfig)) {
+        next.categoryConfig = normalizedConfig
+        changed = true
+      }
+      const normalizedData = normalizeCategoryData(next.categoryData ?? next.items, createDefaultCategoryData())
+      if (JSON.stringify(normalizedData) !== JSON.stringify(next.categoryData)) {
+        next.categoryData = normalizedData
+        changed = true
+      }
+      const items = categoryDataToItems(normalizedData)
+      if (JSON.stringify(items) !== JSON.stringify(next.items)) {
+        next.items = items
+        changed = true
+      }
+      break
+    }
+    case 'timeline-box': {
+      const rawItems = next.items ?? next.dataModel
+      if (!Array.isArray(rawItems) || rawItems.length === 0) {
+        next.items = DEFAULT_TIMELINE_ITEMS.map(serializeTimelineItem)
+        changed = true
+      }
+      break
+    }
+    case 'flop':
+      if (next.content === undefined && typeof next.text === 'string') {
+        next.content = next.text
+        changed = true
+      }
+      break
+    case 'calendar-box': {
+      fill('calendarLanguage', 'zh')
+      fill('calendarHeadVisible', next.firstAndLastVisible)
+      fill('headBackground', next.inactiveColor)
+      fill('weekLabelColor', next.inactiveTextColor)
+      fill('selectDateCellBackground', next.focusBgColor)
+      fill('selectDateLabelColor', next.focusTextColor)
+      fill('dateLabelColor', next.textColor)
+      fill('dateLabelFontSize', next.fontSize)
+      if (next.dates === undefined) {
+        const ym = typeof next.calendarYearMonth === 'string' ? next.calendarYearMonth.match(/^(\d{4})[-/](\d{1,2})$/) : null
+        const y = ym ? Number(ym[1]) : new Date().getFullYear()
+        const m = ym ? Number(ym[2]) : new Date().getMonth() + 1
+        const d = typeof next.calendarSelectedDay === 'number' ? next.calendarSelectedDay : new Date().getDate()
+        next.dates = [`${y}-${String(m).padStart(2, '0')}-${String(Math.max(1, Math.min(31, d))).padStart(2, '0')}`]
+        changed = true
+      }
+      break
+    }
+    case 'perspective-box':
+      fill('editEnable', true)
+      fill('editPointSize', 12)
+      break
+    case 'audio2d':
+      if (typeof next.volume === 'number' && next.volume > 1) {
+        next.volume = next.volume / 100
+        changed = true
+      }
+      break
+    default:
+      break
+  }
+  if (!changed) return node
+  return {
+    ...node,
+    ...(nodeUnitPatch !== undefined ? { unit: nodeUnitPatch } : {}),
+    widgetConfig: next as Node2D['widgetConfig'],
+  }
+}
+
 function normalizeLegacyDefaultNodeNames(nodes: Node2D[]): Node2D[] {
   let locale = 'zh-CN'
   try {
@@ -259,11 +1576,61 @@ function normalizeLegacyDefaultNodeNames(nodes: Node2D[]): Node2D[] {
   }
   let changed = false
   const next = nodes.map((n) => {
+    if (FUNCTION_WIDGET_TYPE_SET.has(n.type)) {
+      let nextNode = n
+      if (nextNode.fill === '#1e293b') {
+        nextNode = { ...nextNode, fill: '#ffffff' }
+        changed = true
+      }
+      if (nextNode.type === 'collapse-panel' && nextNode.fill === '#ffffff') {
+        nextNode = { ...nextNode, fill: 'transparent' }
+        changed = true
+      }
+      if (nextNode.type === 'border-box' && nextNode.fill === '#ffffff') {
+        nextNode = { ...nextNode, fill: 'transparent' }
+        changed = true
+      }
+      if (nextNode.type === 'carousel' && nextNode.fill === '#ffffff') {
+        nextNode = { ...nextNode, fill: 'transparent' }
+        changed = true
+      }
+      if (nextNode.type === 'flow-box' && nextNode.fill === '#ffffff') {
+        nextNode = { ...nextNode, fill: 'rgba(181,208,255,0.15)' }
+        changed = true
+      }
+      const normalizedConfig = normalizeFunctionWidgetConfig(nextNode)
+      if (normalizedConfig !== nextNode) {
+        nextNode = normalizedConfig
+        changed = true
+      }
+      if (nextNode.type === 'image-card' && !nextNode.stretch) {
+        const legacyFit = nextNode.widgetConfig?.objectFit
+        nextNode = {
+          ...nextNode,
+          stretch: legacyFit === 'fill' ? 'fill' : 'uniform',
+        }
+        changed = true
+      }
+      if (
+        nextNode.stroke === '#38bdf8' &&
+        nextNode.strokeWidth === 2 &&
+        nextNode.type !== 'compass'
+      ) {
+        nextNode = { ...nextNode, stroke: '#ffffff', strokeWidth: 0, cornerRadius: 0 }
+        changed = true
+      }
+      return nextNode
+    }
     if (
       ['rect', 'round-rect', 'circle', 'ellipse', 'star', 'pentagram', 'n-star', 'triangle', 'right-triangle', 'hexagon', 'pentagon', 'diamond', 'parallelogram', 'trapezoid', 'polygon', 'arc'].includes(n.type)
     ) {
       const patch: Partial<Node2D> = {}
       if (n.fill === '#1e293b') patch.fill = '#ffffff'
+      if (n.stroke === '#38bdf8' && n.strokeWidth === 2) {
+        patch.stroke = '#ffffff'
+        patch.strokeWidth = 0
+        patch.cornerRadius = 0
+      }
       if (n.clipPercentage === undefined) patch.clipPercentage = 1
       if (n.clipDirection === undefined) patch.clipDirection = 'none'
       if (n.type === 'circle' && n.shapeCircle === undefined) patch.shapeCircle = true
@@ -826,8 +2193,9 @@ export const useStudioStore = create<StudioState>()(
           state.document.mode === '3d'
             ? state.document.nodes3d.find((n) => n.id === nodeId)
             : state.document.nodes2d.find((n) => n.id === nodeId)
-        const handlerCode = node?.eventHandlers?.[trigger]
-        if (handlerCode) {
+        const triggerCode = node?.eventHandlers?.[trigger]
+        const drawingCode = node?.eventHandlers?.handleDrawingEvent
+        if (triggerCode) {
           try {
             const handler = new Function(
               'event',
@@ -836,15 +2204,46 @@ export const useStudioStore = create<StudioState>()(
               'point',
               'width',
               'height',
-              handlerCode,
+              triggerCode,
             )
+            const width = node && 'width' in node ? node.width : 0
+            const height = node && 'height' in node ? node.height : 0
             handler(
-              { trigger },
-              node,
-              null,
+              { trigger, kind: trigger, type: trigger },
+              node ?? {},
+              { id: node?.id ?? '', name: node?.name ?? '', type: node?.type ?? '', width, height },
               undefined,
-              node && 'width' in node ? node.width : 0,
-              node && 'height' in node ? node.height : 0,
+              width,
+              height,
+            )
+          } catch (err) {
+            set({ toastMessage: `事件处理异常：${err instanceof Error ? err.message : String(err)}` })
+          }
+        } else if (
+          drawingCode &&
+          (node?.type === 'area-select' ||
+            node?.type === 'v-box' ||
+            node?.type === 'h-box' ||
+            node?.type === 'flow-box' ||
+            trigger === 'valueChange')
+        ) {
+          try {
+            const handler = new Function('event', 'data', 'view', drawingCode)
+            handler(
+              {
+                kind: node?.type === 'area-select' ? 'change' : trigger,
+                type: node?.type === 'area-select' ? 'change' : trigger,
+                trigger,
+                newValue: node && 'selectedOption' in node ? node.selectedOption : undefined,
+              },
+              node ?? {},
+              {
+                id: node?.id ?? '',
+                name: node?.name ?? '',
+                type: node?.type ?? '',
+                width: node && 'width' in node ? node.width : 0,
+                height: node && 'height' in node ? node.height : 0,
+              },
             )
           } catch (err) {
             set({ toastMessage: `事件处理异常：${err instanceof Error ? err.message : String(err)}` })
@@ -1287,6 +2686,10 @@ export const useStudioStore = create<StudioState>()(
         })),
 
       addNode2D: (type, symbolId, pos) => {
+        if (getWidgetDef(type)?.interactiveDraw) {
+          set({ drawing2DType: type })
+          return
+        }
         const id = `n2d-${Date.now().toString(36)}`
         const count = get().document.nodes2d.length
         const isChart = type.startsWith('chart-')
@@ -1339,7 +2742,6 @@ export const useStudioStore = create<StudioState>()(
           'transfer-box',
           'calendar-box',
           'timeline-box',
-          'dynamic-panel',
           'heatmap2d',
           'video-wall2d',
           'form-box',
@@ -1393,17 +2795,41 @@ export const useStudioStore = create<StudioState>()(
           x: 100 + (count % 6) * 45,
           y: 90 + (count % 5) * 45,
           width:
-            type === 'panel-header'
-              ? 680
-              : type === 'top-menu' || type === 'category-nav'
-                ? 380
+            type === 'multi-select' || type === 'tpl-select'
+              ? 300
+            : type === 'button-group'
+              ? 300
+              : type === 'side-menu'
+              ? 300
+              : type === 'carousel'
+                ? 500
+              : type === 'transfer-box'
+                ? 560
+                : type === 'rotate-panel'
+                  ? 400
+                  : type === 'border-box'
+                    ? 500
+                    : type === 'panel-header'
+                ? 680
+                : type === 'top-menu'
+                ? 300
+                : type === 'category-nav'
+                ? 400
+                : type === 'input' || type === 'input-number' || type === 'input-password'
+                  ? 300
                 : type === 'panel-split' || type === 'iframe2d' || type === 'video2d' || type === 'video-wall2d'
                   ? 360
-                  : type === 'border-flow' || type === 'carousel' || type === 'zone-area' || isLargeBox
+                  : type === 'calendar-box'
+                    ? 918
+                    : type === 'flop'
+                      ? 84
+                    : type === 'perspective-box'
+                      ? 100
+                  : type === 'border-flow' || type === 'zone-area' || isLargeBox
                     ? 300
-                    : type === 'legend' || type === 'frosted-glass' || type === 'anim-marquee'
+                    : type === 'legend' || type === 'anim-marquee'
                       ? 260
-                      : type === 'flop' || type === 'search-box' || type === 'roam-panel' || type === 'weather-ctrl' || type === 'pagination'
+                      : type === 'search-box' || type === 'roam-panel' || type === 'weather-ctrl' || type === 'pagination'
                         ? 260
                         : type === 'h-box' || type === 'v-box' || type === 'box-layout'
                           ? 300
@@ -1429,17 +2855,37 @@ export const useStudioStore = create<StudioState>()(
                                           ? 180
                                           : isWidget
                                             ? 156
-                                        : type === 'radio-group' || type === 'checkbox-group' || type === 'textarea' || isInputLike
+                                        : type === 'textarea'
+                                          ? 300
+                                        : type === 'radio-group' || type === 'checkbox-group' || isInputLike
                                           ? 210
-                                          : type === 'rate' || type === 'audio2d'
+                                          : type === 'audio2d'
+                                            ? 300
+                                          : type === 'rate'
                                             ? 164
                                             : type === 'symbol'
                                               ? 112
                                               : 150,
           height:
-            type === 'panel-header'
-              ? 56
-              : type === 'pagination'
+            type === 'multi-select'
+              ? 84
+            : type === 'tpl-select'
+              ? 42
+            : type === 'button-group'
+              ? 42
+              : type === 'side-menu'
+              ? 320
+              : type === 'carousel'
+                ? 350
+              : type === 'transfer-box'
+                ? 240
+                : type === 'rotate-panel'
+                  ? 250
+                  : type === 'border-box'
+                    ? 500
+                    : type === 'panel-header'
+                ? 56
+                : type === 'pagination'
                 ? 40
                 : type === 'bus-line' || type === 'cross-line'
                   ? 28
@@ -1451,17 +2897,27 @@ export const useStudioStore = create<StudioState>()(
                   ? 96
                   : type === 'panel-alarm' || type === 'compass'
                     ? 120
-                    : type === 'panel-split' || type === 'border-flow' || type === 'iframe2d' || type === 'video2d' || type === 'zone-area' || isLargeBox
-                      ? 200
-                      : type === 'carousel' || type === 'frosted-glass' || type === 'side-menu' || isAnim
+                    : type === 'collapse-panel'
+                      ? 346
+                      : type === 'perspective-box'
+                        ? 100
+                      : type === 'timeline-box'
+                        ? 80
+                      : type === 'calendar-box'
+                        ? 738
+                      : type === 'panel-split' || type === 'border-flow' || type === 'iframe2d' || type === 'video2d' || type === 'zone-area' || isLargeBox
+                        ? 200
+                      : isAnim
                         ? 150
                         : type === 'flop'
-                          ? 92
+                          ? 114
                           : type === 'count-card' || type === 'datetime-clock'
                             ? 76
                             : isChart
                               ? 220
-                              : type === 'table' || type === 'textarea'
+                              : type === 'textarea'
+                                ? 130
+                              : type === 'table'
                                 ? 100
                                 : type === 'panel'
                                   ? 220
@@ -1471,7 +2927,15 @@ export const useStudioStore = create<StudioState>()(
                                       ? 156
                                       : type === 'symbol'
                                         ? 108
-                                        : isInputLike || type === 'top-menu' || type === 'category-nav' || type === 'arrow' || type === 'double-arrow' || type === 'dash-line' || type === 'rate' || type === 'radio-group' || type === 'checkbox-group' || type === 'legend' || type === 'search-box' || type === 'audio2d'
+                                        : type === 'audio2d'
+                                          ? 54
+                                        : type === 'category-nav'
+                                          ? 200
+                                        : type === 'top-menu'
+                                          ? 26
+                                        : type === 'input' || type === 'input-number' || type === 'input-password'
+                                          ? 42
+                                        : isInputLike || type === 'arrow' || type === 'double-arrow' || type === 'dash-line' || type === 'rate' || type === 'radio-group' || type === 'checkbox-group' || type === 'legend' || type === 'search-box'
                                           ? 40
                                           : type === 'progress'
                                             ? 32
@@ -1479,24 +2943,52 @@ export const useStudioStore = create<StudioState>()(
                                               ? 54
                                               : 84,
           rotation: 0,
-          fill: isChart || type === 'progress' || type === 'ring-progress' || type === 'liquid' || type === 'gauge' ? 'transparent' : '#1e293b',
-          stroke: '#38bdf8',
-          strokeWidth: 2,
+          fill:
+            type === 'video-wall2d'
+              ? '#020617'
+              : isChart || type === 'progress' || type === 'ring-progress' || type === 'liquid' || type === 'gauge'
+                ? 'transparent'
+                : '#1e293b',
+          stroke:
+            isChart ||
+            isAnim ||
+            type === 'gauge' ||
+            type === 'progress' ||
+            type === 'ring-progress' ||
+            type === 'liquid' ||
+            type === 'arc-slider' ||
+            type === 'arc-range-slider' ||
+            type === 'slider' ||
+            type === 'range-slider' ||
+            type === 'multi-slider' ||
+            type === 'rate' ||
+            type === 'symbol' ||
+            type === 'icon-svg'
+              ? '#38bdf8'
+              : '#ffffff',
+          strokeWidth: 0,
           opacity: 1,
-          cornerRadius: type === 'round-rect' ? 16 : type === 'rect' ? 0 : 8,
+          cornerRadius: 0,
           text:
-            type === 'text'
-              ? '双击编辑文本'
-              : type === 'date-picker'
+            type === 'toggle-button'
+              ? 'OFF'
+              : type === 'switch'
+                ? 'Option'
+                : type === 'search-box' || type === 'area-select' || type === 'input' || type === 'input-password' || type === 'textarea' || type === 'multi-select' || type === 'tpl-select' || type === 'video2d' || type === 'video-wall2d' || type === 'image-card'
+                  ? ''
+                  : type === 'text'
+                ? '双击编辑文本'
+                : type === 'date-picker'
                 ? '2026-11-28'
                 : isChart || type === 'progress' || type === 'ring-progress' || type === 'liquid' || type === 'gauge'
                   ? ''
                   : label,
           chartShowLegend: isChart ? true : undefined,
-          fontSize: 14,
+          fontSize: type === 'switch' ? 12 : 14,
           sides: 6,
-          value: 72,
-          checked: true,
+          value: type === 'flop' || type === 'input-number' ? 0 : 72,
+          ...(type === 'heatmap2d' ? { minValue: 0, maxValue: 30 } : {}),
+          checked: type === 'switch' ? false : true,
           dashFlow: true,
           ...(type === 'pipe2d'
             ? {
@@ -1581,6 +3073,150 @@ export const useStudioStore = create<StudioState>()(
                 flowPrecision: 1,
               }
             : {}),
+          ...(FUNCTION_WIDGET_TYPE_SET.has(type) ? { fill: '#ffffff' } : {}),
+          ...(type === 'rotate-panel' ? { fill: 'transparent', strokeWidth: 0 } : {}),
+          ...(type === 'top-menu' ? { fill: 'transparent', strokeWidth: 0, fontFamily: 'Arial', fontWeight: 'normal' as const, fontStyle: 'normal' as const } : {}),
+          ...(type === 'calendar-box' ? { fill: 'transparent', strokeWidth: 0 } : {}),
+          ...(type === 'timeline-box' ? { fill: 'transparent', strokeWidth: 0 } : {}),
+          ...(type === 'flop' ? { fill: 'transparent', strokeWidth: 0 } : {}),
+          ...(type === 'perspective-box' ? { fill: 'transparent', strokeWidth: 0 } : {}),
+          ...(type === 'text-box'
+            ? {
+                textColor: '#303133',
+                fontFamily: 'Arial',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                verticalAlign: 'top' as const,
+              }
+            : {}),
+          ...(type === 'h-box' || type === 'v-box'
+            ? {
+                fill: 'rgb(237,248,255)',
+                stroke: 'rgb(99,134,230)',
+                strokeWidth: 1,
+                cornerRadius: 4,
+              }
+            : {}),
+          ...(type === 'zone-area' ? { fill: '#e6f5ff', stroke: 'rgba(255,255,255,0)', strokeWidth: 2 } : {}),
+          ...(type === 'hotspot' ? { fill: '#f56c6c', stroke: 'rgba(245,108,108,0.5)', strokeWidth: 1 } : {}),
+          ...(type === 'fixed-area' ? { fill: '#e6f5ff', stroke: '#e4e7ed', strokeWidth: 1 } : {}),
+          ...(type === 'count-card' ? { fill: 'transparent' } : {}),
+          ...(type === 'collapse-panel' ? { fill: 'transparent' } : {}),
+          ...(type === 'flow-box' ? { fill: 'rgba(181,208,255,0.15)' } : {}),
+          ...(type === 'border-box' ? { fill: 'transparent' } : {}),
+          ...(type === 'category-nav'
+            ? {
+                fill: 'transparent',
+                stroke: '#ffffff',
+                strokeWidth: 0,
+                cornerRadius: 0,
+              }
+            : {}),
+          ...(type === 'side-menu'
+            ? {
+                fill: 'transparent',
+                stroke: '#ffffff',
+                strokeWidth: 0,
+                cornerRadius: 0,
+              }
+            : {}),
+          ...(type === 'carousel'
+            ? {
+                fill: 'transparent',
+                textColor: 'rgb(115,255,253)',
+                fontSize: 30,
+                fontFamily: 'sans-serif, Arial',
+              }
+            : {}),
+          ...(type === 'button' ? { fill: '#0284c7', textColor: '#ffffff' } : {}),
+          ...(type === 'image-card' ? { stretch: 'uniform' as const } : {}),
+          ...(type === 'audio2d' ? { stroke: '#ffffff', strokeWidth: 0 } : {}),
+          ...(type === 'input'
+            ? {
+                fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+                stroke: 'rgba(91,181,249,0.2)',
+                strokeWidth: 1,
+                cornerRadius: 3,
+                textColor: 'rgb(255,255,255)',
+                fontFamily: 'arial, sans-serif',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                fontSize: 14,
+              }
+            : {}),
+          ...(type === 'input-number'
+            ? {
+                fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+                stroke: 'rgba(91,181,249,0.2)',
+                strokeWidth: 1,
+                cornerRadius: 3,
+                textColor: 'rgb(255,255,255)',
+                fontFamily: 'arial, sans-serif',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                fontSize: 14,
+              }
+            : {}),
+          ...(type === 'input-password'
+            ? {
+                fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+                stroke: 'rgba(91,181,249,0.2)',
+                strokeWidth: 1,
+                cornerRadius: 3,
+                textColor: 'rgb(255,255,255)',
+                fontFamily: 'arial, sans-serif',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                fontSize: 14,
+              }
+            : {}),
+          ...(type === 'textarea'
+            ? {
+                fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+                stroke: 'rgba(91,181,249,0.2)',
+                strokeWidth: 1,
+                cornerRadius: 3,
+                textColor: 'rgb(255,255,255)',
+                fontFamily: 'arial, sans-serif',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                fontSize: 14,
+              }
+            : {}),
+          ...(type === 'multi-select'
+            ? {
+                fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+                stroke: 'rgba(91,181,249,0.2)',
+                strokeWidth: 1,
+                cornerRadius: 3,
+                textColor: 'rgb(255,255,255)',
+                fontFamily: 'arial, sans-serif',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                fontSize: 14,
+              }
+            : {}),
+          ...(type === 'tpl-select'
+            ? {
+                fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+                stroke: 'rgba(91,181,249,0.2)',
+                strokeWidth: 1,
+                cornerRadius: 3,
+                textColor: 'rgb(255,255,255)',
+                fontFamily: 'arial, sans-serif',
+                fontWeight: 'normal' as const,
+                fontStyle: 'normal' as const,
+                textAlign: 'left' as const,
+                fontSize: 14,
+              }
+            : {}),
+          ...(type === 'line' || type === 'dash-line' ? { stroke: '#38bdf8', strokeWidth: 2 } : {}),
           ...(type === 'bus-line'
             ? {
                 stroke: '#000000',
@@ -1598,8 +3234,8 @@ export const useStudioStore = create<StudioState>()(
           ...(type === 'irregular'
             ? {
                 fill: '#9c9c9c',
-                stroke: '#9c9c9c',
-                strokeWidth: 1,
+                stroke: '#ffffff',
+                strokeWidth: 0,
                 closePath: true,
                 clipPercentage: 1,
                 clipDirection: 'none' as const,
@@ -1617,10 +3253,42 @@ export const useStudioStore = create<StudioState>()(
             : {}),
           symbolId: type === 'symbol' ? (symbolId ?? 'pump') : undefined,
           options:
-            type === 'select' || type === 'multi-select'
-              ? ['A 栋 · 研发中心', 'B 栋 · 数据中心', '冷站机房']
-              : undefined,
-          selectedOption: type === 'select' ? 'A 栋 · 研发中心' : undefined,
+            type === 'multi-select'
+              ? DEFAULT_MULTI_SELECT_OPTIONS.map((o) => o.label)
+              : type === 'tpl-select'
+                ? DEFAULT_TEMPLATE_SELECT_OPTIONS.map((o) => o.label)
+              : type === 'select'
+                ? ['A 栋 · 研发中心', 'B 栋 · 数据中心', '冷站机房']
+              : type === 'button-group'
+                ? buttonGroupDataToOptions(
+                    createDefaultButtonGroupData(
+                      typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+                        ? 'en-US'
+                        : 'zh-CN',
+                    ),
+                  )
+                : undefined,
+          ...(type === 'multi-select'
+            ? { dropdownData: DEFAULT_MULTI_SELECT_OPTIONS.map((o) => ({ ...o })) }
+            : type === 'tpl-select'
+              ? { dropdownData: DEFAULT_TEMPLATE_SELECT_OPTIONS.map((o) => ({ ...o })) }
+            : type === 'select'
+              ? { dropdownData: createDefaultSelectData() }
+              : {}),
+          selectedOption:
+            type === 'multi-select' || type === 'tpl-select'
+              ? ''
+            : type === 'select'
+              ? 'A 栋 · 研发中心'
+              : type === 'button-group'
+                ? buttonGroupDataToOptions(
+                    createDefaultButtonGroupData(
+                      typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+                        ? 'en-US'
+                        : 'zh-CN',
+                    ),
+                  )[0]
+                : undefined,
           points:
             type === 'line' || type === 'pipe2d'
               ? [
@@ -1638,9 +3306,1072 @@ export const useStudioStore = create<StudioState>()(
                   ]
                 : undefined,
           widgetConfig:
-            type === 'dynamic-panel'
-              ? { activeState: '默认态', states: ['默认态', '运行态', '告警态'] }
-              : undefined,
+            type === 'select'
+              ? {
+                  selectConfig: createDefaultSelectConfig(),
+                }
+              : type === 'button-group'
+              ? {
+                  buttonGroupData: createDefaultButtonGroupData(
+                    typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+                      ? 'en-US'
+                      : 'zh-CN',
+                  ),
+                  buttonGroupConfig: createDefaultButtonGroupConfig(),
+                }
+              : type === 'toggle-button'
+              ? { checkedText: 'ON' }
+              : type === 'timeline-box'
+                ? { items: DEFAULT_TIMELINE_ITEMS.map(serializeTimelineItem) }
+              : type === 'flop'
+                ? { content: '0' }
+              : type === 'perspective-box'
+                ? { editEnable: true, editPointSize: 12 }
+              : type === 'switch'
+                ? { labelButtonGap: 8 }
+                : type === 'video2d'
+                  ? {
+                      videoServiceNode: 'default',
+                      videoResolution: '',
+                      videoCopyCodec: true,
+                      useTransform: true,
+                      videoPlay: true,
+                      autoPlay: true,
+                      muted: true,
+                      hasAudio: true,
+                      isLive: true,
+                      debugMode: true,
+                      maxReconnCount: 0,
+                    }
+                : type === 'video-wall2d'
+                  ? {
+                      videoSpecsRow: 2,
+                      videoSpecsColumn: 2,
+                      videoColumnWidth: 0,
+                      videoRowWidth: 0,
+                      videoColumnColor: 'rgba(255,0,0)',
+                      videoRowColor: 'rgba(255,0,0)',
+                      videosURL: [],
+                      videosId: [],
+                      GBChannel: [],
+                      videoServiceNode: 'default',
+                      videoResolution: '',
+                      videoCopyCodec: true,
+                      useTransform: true,
+                      videoPlay: true,
+                      autoPlay: true,
+                      muted: true,
+                      hasAudio: true,
+                      isLive: true,
+                      debugMode: true,
+                      maxReconnCount: 0,
+                    }
+                : type === 'area-select'
+                  ? {
+                      areaSelectEvent: 'change',
+                      placeholderColor: '#a8abb2',
+                      areaPaddingTop: 0,
+                      areaPaddingRight: 0,
+                      areaPaddingBottom: 0,
+                      areaPaddingLeft: 10,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_AREA_CLEAR_ICON,
+                      clearBtnWidth: 12,
+                      clearBtnHeight: 12,
+                      clearBtnRightGap: 6,
+                      clearBtnColor: '#63a4ff',
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: false,
+                      dropdownIconColor: '#63a4ff',
+                      dropdownIconWidth: 12,
+                      dropdownIconHeight: 12,
+                      dropdownIconRightGap: 8,
+                      dropdownIconCursor: 'pointer',
+                      iconLabelGap: 6,
+                    }
+                : type === 'input'
+                  ? {
+                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      inputPaddingTop: 0,
+                      inputPaddingRight: 0,
+                      inputPaddingBottom: 0,
+                      inputPaddingLeft: 8,
+                      inputTransitionEnabled: false,
+                      inputTransitionDuration: 500,
+                      inputTransitionFrames: 0,
+                      inputTransitionEasing: 'linear',
+                      inputTextOverflow: 'ellipsis' as const,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      prefixIconWidth: 16,
+                      prefixIconHeight: 16,
+                      prefixIconLeftGap: 0,
+                      prefixIconRightGap: 0,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_INPUT_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 12,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: true,
+                      hoverCursor: 'text',
+                      disabledCursor: 'not-allowed',
+                      warning: false,
+                      enterEndable: true,
+                      escCancelable: true,
+                      selectTextOnFocus: true,
+                      instantChange: true,
+                      maxLength: 100,
+                      keepEditing: false,
+                      textShadowBlur: 6,
+                      textShadowOffsetX: 3,
+                      textShadowOffsetY: 3,
+                    }
+                : type === 'input-number'
+                  ? {
+                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      inputPaddingTop: 0,
+                      inputPaddingRight: 0,
+                      inputPaddingBottom: 0,
+                      inputPaddingLeft: 8,
+                      inputTransitionEnabled: false,
+                      inputTransitionDuration: 500,
+                      inputTransitionFrames: 0,
+                      inputTransitionEasing: 'linear',
+                      inputTextOverflow: 'ellipsis' as const,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      prefixIconWidth: 16,
+                      prefixIconHeight: 16,
+                      prefixIconLeftGap: 0,
+                      prefixIconRightGap: 0,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_INPUT_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 6,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: true,
+                      hoverCursor: 'text',
+                      disabledCursor: 'not-allowed',
+                      warning: false,
+                      enterEndable: true,
+                      escCancelable: true,
+                      selectTextOnFocus: true,
+                      instantChange: true,
+                      maxLength: 100,
+                      keepEditing: false,
+                      textShadowBlur: 6,
+                      textShadowOffsetX: 3,
+                      textShadowOffsetY: 3,
+                      step: 1,
+                      decimals: 0,
+                      showStepper: true,
+                      stepperIcon: DEFAULT_INPUT_STEPPER_ICON,
+                      stepperWidth: 12,
+                      stepperHeight: 12,
+                      stepperGap: 0,
+                      stepperRightGap: 10,
+                      stepperColor: '#5bb5f9',
+                      stepperActiveColor: '#4C94CB',
+                      stepperDisabledColor: 'rgba(120,128,136,0.6)',
+                      stepperCursor: 'pointer',
+                    }
+                : type === 'tpl-select'
+                  ? {
+                      dropdownTemplate: 'darkBlue' as const,
+                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      inputPaddingTop: 0,
+                      inputPaddingRight: 0,
+                      inputPaddingBottom: 0,
+                      inputPaddingLeft: 8,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      inputBorderSimpleMode: false,
+                      hoverBorderColor: 'rgba(91,181,249,0.6)',
+                      hoverCursor: 'text',
+                      focusBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBgColor: 'rgba(99,164,255,0.20)',
+                      warnBorderColor: 'rgb(255,120,80)',
+                      warnBgColor: 'rgba(255,190,184,0.08)',
+                      disabledBorderColor: 'rgba(120,128,136,0.2)',
+                      disabledBgColor: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)',
+                      disabledTextColor: 'rgba(120,128,136,0.6)',
+                      disabledDropdownIconColor: 'rgba(145,175,255,0.30)',
+                      disabledCursor: 'not-allowed',
+                      prefixFontFamily: 'sans-serif, Arial',
+                      prefixFontSize: 12,
+                      prefixFontWeight: 'normal' as const,
+                      prefixFontStyle: 'normal' as const,
+                      prefixColor: 'rgb(0,0,0)',
+                      prefixTextLeftGap: 6,
+                      prefixTextRightGap: 6,
+                      prefixTextBgColor: 'rgb(247,247,247)',
+                      inputPrefixIcon: '',
+                      prefixIconWidth: 12,
+                      prefixIconHeight: 12,
+                      prefixIconLeftGap: 6,
+                      prefixIconRightGap: 6,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_TEMPLATE_SELECT_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 12,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: true,
+                      clearBtnColor: '#5bb5f9',
+                      warning: false,
+                      invalidValueVisible: false,
+                      readonly: false,
+                      enterEndable: true,
+                      escCancelable: true,
+                      selectTextOnFocus: false,
+                      dropdownIconStyle: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE)),
+                      dropdownProperties: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_DROPDOWN_PROPERTIES)),
+                    }
+                : type === 'multi-select'
+                  ? {
+                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      inputPaddingTop: 5,
+                      inputPaddingRight: 0,
+                      inputPaddingBottom: 5,
+                      inputPaddingLeft: 8,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      inputBorderSimpleMode: false,
+                      hoverBorderColor: 'rgba(91,181,249,0.6)',
+                      hoverCursor: 'pointer',
+                      focusBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBgColor: 'rgba(99,164,255,0.20)',
+                      warnBorderColor: 'rgb(255,120,80)',
+                      warnBgColor: 'rgba(255,190,184,0.08)',
+                      disabledBorderColor: 'rgba(120,128,136,0.2)',
+                      disabledBgColor: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)',
+                      disabledTextColor: 'rgba(120,128,136,0.6)',
+                      disabledItemBackground: 'linear-gradient(180deg, rgb(184,79,79) 0%, rgb(140,36,36) 100%)',
+                      disabledDropdownIconColor: 'rgba(145,175,255,0.30)',
+                      disabledCursor: 'not-allowed',
+                      scrollable: true,
+                      pannable: true,
+                      scrollbarColor: 'rgba(255,255,255,0.1)',
+                      scrollbarWidth: 4,
+                      scrollbarGap: 0,
+                      scrollbarWidthAbsolute: false,
+                      scrollbarInteractiveSize: 6,
+                      scrollSpeed: 1,
+                      autoHideScrollbar: false,
+                      momentumScroll: true,
+                      stopPropagation: false,
+                      scrollbarTrackColor: 'transparent',
+                      scrollbarTrackCornerRadius: 0,
+                      scrollbarTrackExtendSize: 0,
+                      prefixFontFamily: 'sans-serif, Arial',
+                      prefixFontSize: 12,
+                      prefixFontWeight: 'normal' as const,
+                      prefixFontStyle: 'normal' as const,
+                      prefixColor: 'rgb(0,0,0)',
+                      prefixTextLeftGap: 6,
+                      prefixTextRightGap: 6,
+                      prefixTextBgColor: 'rgb(247,247,247)',
+                      inputPrefixIcon: '',
+                      prefixIconWidth: 12,
+                      prefixIconHeight: 12,
+                      prefixIconLeftGap: 6,
+                      prefixIconRightGap: 6,
+                      warning: false,
+                      invalidValueVisible: false,
+                      enterEndable: true,
+                      escCancelable: true,
+                      syncSize: false,
+                      itemStyle: JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_ITEM_STYLE)),
+                      dropdownIconStyle: JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_DROPDOWN_ICON_STYLE)),
+                      dropdownProperties: JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES)),
+                      transition: JSON.parse(JSON.stringify(DEFAULT_MULTI_SELECT_TRANSITION)),
+                    }
+                : type === 'textarea'
+                  ? {
+                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      inputPaddingTop: 8,
+                      inputPaddingRight: 8,
+                      inputPaddingBottom: 8,
+                      inputPaddingLeft: 8,
+                      lineHeight: 24,
+                      lastLine: true,
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      inputBorderSimpleMode: false,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      hoverBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBgColor: 'rgba(99,164,255,0.20)',
+                      warnBorderColor: 'rgb(255,120,80)',
+                      warnBgColor: 'rgba(255,190,184,0.08)',
+                      disabledBorderColor: 'rgba(120,128,136,0.2)',
+                      disabledBgColor: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)',
+                      disabledTextColor: 'rgba(120,128,136,0.6)',
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_TEXTAREA_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 6,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: true,
+                      clearBtnColor: '#5bb5f9',
+                      hoverCursor: 'text',
+                      disabledCursor: 'not-allowed',
+                      warning: false,
+                      readonly: false,
+                      escCancelable: true,
+                      selectTextOnFocus: true,
+                      instantChange: false,
+                      keepEditing: false,
+                      scrollable: true,
+                      pannable: true,
+                      scrollbarColor: 'rgba(23,139,255,0.60)',
+                      scrollbarWidth: 4,
+                      scrollbarGap: 0,
+                      scrollbarWidthAbsolute: false,
+                      scrollbarInteractiveSize: 6,
+                      scrollSpeed: 1,
+                      autoHideScrollbar: false,
+                      momentumScroll: true,
+                      stopPropagation: false,
+                      scrollbarTrackColor: 'transparent',
+                      scrollbarTrackCornerRadius: 0,
+                      scrollbarTrackExtendSize: 0,
+                    }
+                : type === 'input-password'
+                  ? {
+                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      inputPaddingTop: 0,
+                      inputPaddingRight: 0,
+                      inputPaddingBottom: 0,
+                      inputPaddingLeft: 8,
+                      inputTransitionEnabled: false,
+                      inputTransitionDuration: 500,
+                      inputTransitionFrames: 0,
+                      inputTransitionEasing: 'linear',
+                      inputTextOverflow: 'ellipsis' as const,
+                      inputBorderSimpleMode: false,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      hoverBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBgColor: 'rgba(99,164,255,0.20)',
+                      warnBorderColor: 'rgb(255,120,80)',
+                      warnBgColor: 'rgba(255,190,184,0.08)',
+                      disabledBorderColor: 'rgba(120,128,136,0.2)',
+                      disabledBgColor: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)',
+                      disabledTextColor: 'rgba(120,128,136,0.6)',
+                      prefixFontFamily: 'sans-serif, Arial',
+                      prefixFontSize: 12,
+                      prefixFontWeight: 'normal' as const,
+                      prefixFontStyle: 'normal' as const,
+                      prefixColor: 'rgb(0,0,0)',
+                      prefixTextLeftGap: 6,
+                      prefixTextRightGap: 6,
+                      prefixTextBgColor: 'rgb(247,247,247)',
+                      inputPrefixIcon: '',
+                      prefixIconWidth: 12,
+                      prefixIconHeight: 12,
+                      prefixIconLeftGap: 6,
+                      prefixIconRightGap: 6,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_INPUT_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 6,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: true,
+                      hoverCursor: 'text',
+                      disabledCursor: 'not-allowed',
+                      warning: false,
+                      enterEndable: true,
+                      escCancelable: true,
+                      selectTextOnFocus: true,
+                      instantChange: false,
+                      keepEditing: false,
+                      textShadowBlur: 6,
+                      textShadowOffsetX: 3,
+                      textShadowOffsetY: 3,
+                      passwordVisible: false,
+                      passwordToggleTogglable: true,
+                      passwordVisibleIcon: DEFAULT_PASSWORD_VISIBLE_ICON,
+                      passwordInvisibleIcon: DEFAULT_PASSWORD_INVISIBLE_ICON,
+                      passwordToggleWidth: 12,
+                      passwordToggleHeight: 12,
+                      passwordToggleRightGap: 12,
+                      passwordToggleCursor: 'pointer',
+                    }
+                : type === 'search-box'
+                  ? {
+                      placeholderColor: '#a8abb2',
+                      searchPaddingTop: 0,
+                      searchPaddingRight: 0,
+                      searchPaddingBottom: 0,
+                      searchPaddingLeft: 8,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_SEARCH_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 6,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: false,
+                      showControls: true,
+                      activeColor: '#63a4ff',
+                      prefixGap: 6,
+                    }
+              : type === 'datetime-clock'
+                ? { dateFormat: 'YYYY-MM-DD HH:mm:ss', showSeconds: true, timeLanguage: 'zh' as const }
+                : type === 'count-card'
+                  ? {
+                      countMode: false,
+                      decimal: 0,
+                      useThousandSep: true,
+                      separatorGap: 0,
+                      separatorChar: ',',
+                      valueUnitGap: 0,
+                      zeroText: '',
+                      countTransitionEnabled: true,
+                      countTransitionDuration: 500,
+                      countTransitionFrames: 0,
+                      countTransitionEasing: 'easeOut' as const,
+                      vAlign: 'middle' as const,
+                      unitAlign: 'right' as const,
+                      unitVAlign: 'middle' as const,
+                    }
+                  : type === 'zone-area'
+                    ? {}
+                    : type === 'hotspot'
+                      ? {
+                          fillOpacity: 0.15,
+                        }
+                      : type === 'fixed-area'
+                        ? {
+                            fillOpacity: 0,
+                            shapeRepeatStretch: 'fill' as const,
+                            shapeRepeatRotation: 0,
+                            shapeFillClipPercentage: 1,
+                            shapeFillClipDirection: 'top' as const,
+                            shapeBorderPattern: [3, 3],
+                            shapeDepth: 0,
+                          }
+                        : type === 'heatmap2d'
+                          ? {
+                              offsetX: 0,
+                              offsetY: 0,
+                              heatRadius: 50,
+                              heatBlur: 0.85,
+                              heatGradient: 'classic' as const,
+                            }
+                          : type === 'weather-ctrl'
+                            ? {
+                                activeWeather: 'sunny' as const,
+                                activeColor: 'linear-gradient(180deg, rgb(43, 160, 255) 0%, rgb(56, 73, 255) 100%)',
+                                iconColor: '#e2e8f0',
+                                gap: 6,
+                                weatherSunny: true,
+                                weatherSnow: true,
+                                weatherRain: true,
+                                weatherWind: true,
+                                weatherThunder: true,
+                                weatherSand: true,
+                                weatherFog: true,
+                                weatherIntervals: [50, 50, 50, 50, 50, 50, 50],
+                              }
+                            : type === 'grid-layout'
+                                ? {
+                                    overlay: false,
+                                    layoutRowNum: 2,
+                                    layoutColumnNum: 3,
+                                    layoutHGap: 8,
+                                    layoutVGap: 8,
+                                    gridVisible: true,
+                                    isGridVisibleOnPreview: false,
+                                    gridBackground: '#1e293b',
+                                    matchBackground: '#0284c7',
+                                    layoutPadding: 10,
+                                    gridCornerRadius: 6,
+                                    padding: 6,
+                                  }
+                                : type === 'h-box'
+                                  ? {
+                                      layoutAlign: 'left' as const,
+                                      layoutVAlign: 'top' as const,
+                                      layoutWidthFull: false,
+                                      layoutHeightFull: false,
+                                      layoutMargin: [0, 0, 0, 0],
+                                      padding: [0, 0, 0, 0],
+                                      pannable: false,
+                                      scrollbarColor: '#0097f7',
+                                      scrollbarGap: 0,
+                                      scrollbarWidth: 5,
+                                      scrollbarWidthAbsolute: false,
+                                      scrollbarInteractiveSize: 6,
+                                      autoHideScrollbar: false,
+                                      scrollSpeed: 1,
+                                      autoScrollStyle: { ...VBOX_DEFAULT_AUTO_SCROLL_STYLE },
+                                      gridCols: 2,
+                                      gap: 8,
+                                    }
+                                  : type === 'v-box'
+                                    ? {
+                                        layoutWidthFull: false,
+                                        layoutHeightFull: false,
+                                        layoutAlign: 'left' as const,
+                                        layoutVAlign: 'top' as const,
+                                        layoutMargin: [0, 0, 0, 0],
+                                        padding: [0, 0, 0, 0],
+                                        pannable: false,
+                                        scrollbarColor: '#0097f7',
+                                        scrollbarGap: 0,
+                                        scrollbarWidth: 5,
+                                        scrollbarWidthAbsolute: false,
+                                        scrollbarInteractiveSize: 6,
+                                        autoHideScrollbar: false,
+                                        scrollSpeed: 1,
+                                        autoScrollStyle: { ...VBOX_DEFAULT_AUTO_SCROLL_STYLE },
+                                      }
+                                    : type === 'box-layout'
+                                      ? {}
+                                      : type === 'collapse-panel'
+                                        ? {
+                                            dataModel: DEFAULT_COLLAPSE_DATA_MODEL.map((item) => ({ ...item })),
+                                            gap: 0,
+                                            iconLabelGap: 5,
+                                            nestedPanelPadding: [10, 10, 10, 10] as [number, number, number, number],
+                                            vertical: true,
+                                            accordion: true,
+                                            expandByIconOnly: false,
+                                            expandAnimationTime: 100,
+                                            collapseAnimationTime: 100,
+                                            loading: false,
+                                            collapsed: false,
+                                            loadingStyle: { ...DEFAULT_COLLAPSE_LOADING_STYLE },
+                                            headStyle: {
+                                              ...DEFAULT_COLLAPSE_HEAD_STYLE,
+                                              icons: [],
+                                            },
+                                            labelStyle: { ...DEFAULT_COLLAPSE_LABEL_STYLE },
+                                            expandIconStyle: { ...DEFAULT_COLLAPSE_EXPAND_ICON_STYLE },
+                                            bodyStyle: { ...DEFAULT_COLLAPSE_BODY_STYLE },
+                                            paletteIconStyle: {
+                                              ...DEFAULT_COLLAPSE_PALETTE_ICON_STYLE,
+                                              margin: [...DEFAULT_COLLAPSE_PALETTE_ICON_STYLE.margin] as [number, number, number, number],
+                                              backgroundCornerRadius: [...DEFAULT_COLLAPSE_PALETTE_ICON_STYLE.backgroundCornerRadius] as [number, number, number, number],
+                                            },
+                                            borderStyle: {
+                                              ...DEFAULT_COLLAPSE_BORDER_STYLE,
+                                              pattern: [],
+                                              cornerRadius: [...DEFAULT_COLLAPSE_BORDER_STYLE.cornerRadius] as [number, number, number, number],
+                                            },
+                                            hoverStyle: { ...DEFAULT_COLLAPSE_HOVER_STYLE, icons: [] },
+                                            selectStyle: { ...DEFAULT_COLLAPSE_SELECT_STYLE, icons: [] },
+                                            disabledStyle: { ...DEFAULT_COLLAPSE_DISABLED_STYLE, icons: [] },
+                                            scrollbarStyle: {
+                                              ...DEFAULT_COLLAPSE_SCROLLBAR_STYLE,
+                                              padding: [...DEFAULT_COLLAPSE_SCROLLBAR_STYLE.padding] as [number, number, number, number],
+                                              trackStyle: {
+                                                ...DEFAULT_COLLAPSE_TRACK_STYLE,
+                                                cornerRadius: [...DEFAULT_COLLAPSE_TRACK_STYLE.cornerRadius] as [number, number, number, number],
+                                              },
+                                              autoScrollStyle: { ...DEFAULT_COLLAPSE_AUTO_SCROLL_STYLE },
+                                            },
+                                            paletteMode: false,
+                                            paletteDraggable: false,
+                                            palettePadding: [0, 0, 0, 0] as [number, number, number, number],
+                                            paletteHGap: 10,
+                                            paletteVGap: 10,
+                                            toolTipEnabled: true,
+                                            toolTipFormatter: '',
+                                            getToolTipFormatter: '',
+                                            toolTipImage: '',
+                                            getToolTipSize: '',
+                                            getToolTipAttr: '',
+                                            isDraggable: '',
+                                          }
+                                        : type === 'tab-box'
+                                          ? {
+                                              items: ['Tab1', 'Tab2', 'Tab3'],
+                                              layoutPosition: 'top' as const,
+                                              gap: 2,
+                                              headAndTailOccupyGap: false,
+                                              iconLabelGap: 6,
+                                              badgeLabelGap: 6,
+                                              backgroundCornerRadius: 4,
+                                              tabBackgroundCornerRadius: 4,
+                                              layoutPadding: 0,
+                                              widthAutoDivide: false,
+                                              autoClose: true,
+                                              itemHeight: 46,
+                                              tabLeftGap: 20,
+                                              tabRightGap: 20,
+                                              tabItemCornerRadius: 2,
+                                              inactiveColor: '#f0f2f5',
+                                              labelVisible: true,
+                                              inactiveTextColor: '#606266',
+                                              splitLineWidth: 1,
+                                              splitLineHeight: 15,
+                                              splitLineColor: 'rgba(145,175,255,0.30)',
+                                              bottomLineWidth: 1,
+                                              hoverBgColor: '#f5f7fa',
+                                              hoverTextColor: '#606266',
+                                              focusBgColor: '#5bb5f9',
+                                              focusTextColor: '#ffffff',
+                                              disabledTextColor: '#c0c4cc',
+                                              closeIconVisible: false,
+                                              closeIconOnHoverShow: false,
+                                              closeIconWidth: 8,
+                                              closeIconHeight: 8,
+                                              draggable: false,
+                                              dragLineWidth: 2,
+                                              dragLineColor: '#d40000',
+                                              skewAutoFill: false,
+                                              isContentSkew: false,
+                                              hSkewAngle: 0,
+                                              vSkewAngle: 0,
+                                              autoSlide: false,
+                                              autoSlideTimeGap: 1000,
+                                              align: 'left' as const,
+                                              vAlign: 'top' as const,
+                                              tabBoxItemStyle: { ...DEFAULT_TAB_BOX_ITEM_STYLE },
+                                              tabBoxLabelStyle: { ...DEFAULT_TAB_BOX_LABEL_STYLE },
+                                              tabBoxIconStyle: { ...DEFAULT_TAB_BOX_ICON_STYLE },
+                                              tabBoxCloseIconStyle: { ...DEFAULT_TAB_BOX_CLOSE_ICON_STYLE },
+                                              tabBoxBadgeStyle: { ...DEFAULT_TAB_BOX_BADGE_STYLE },
+                                              tabBoxSplitLineStyle: { ...DEFAULT_TAB_BOX_SPLIT_LINE_STYLE },
+                                              tabBoxBottomLineStyle: { ...DEFAULT_TAB_BOX_BOTTOM_LINE_STYLE },
+                                              tabBoxHoverStyle: { ...DEFAULT_TAB_BOX_HOVER_STYLE },
+                                              tabBoxSelectStyle: { ...DEFAULT_TAB_BOX_SELECT_STYLE },
+                                              tabBoxDisabledStyle: { ...DEFAULT_TAB_BOX_DISABLED_STYLE },
+                                              tabBoxScrollbarStyle: { ...DEFAULT_TAB_BOX_SCROLLBAR_STYLE },
+                                              tabBoxEventHandler: '',
+                                            }
+                                                                                  : type === 'flow-box'
+                                            ? {
+                                                layoutFlowDirection: 'left-top' as const,
+                                                layoutFlowInlineAlign: 'left' as const,
+                                                layoutFlowInlineVAlign: 'top' as const,
+                                                layoutFlowAlign: 'left' as const,
+                                                layoutFlowVAlign: 'top' as const,
+                                                layoutFlowHGap: 5,
+                                                layoutFlowVGap: 5,
+                                                layoutFlowPack: false,
+                                                layoutPadding: [0, 0, 0, 0] as [number, number, number, number],
+                                                padding: [0, 0, 0, 0] as [number, number, number, number],
+                                                pannable: false,
+                                                scrollbarColor: '#0097f7',
+                                                trackStyle: { color: '', cornerRadius: [0, 0, 0, 0] as [number, number, number, number], extendSize: 0 },
+                                                scrollbarGap: 0,
+                                                scrollbarWidth: 5,
+                                                scrollbarWidthAbsolute: false,
+                                                scrollbarInteractiveSize: 6,
+                                                autoHideScrollbar: false,
+                                                scrollSpeed: 1,
+                                              }
+                                            : type === 'split-box'
+                                              ? {
+                                                  regionEmptyBackground: 'rgba(43,156,242,0.2)',
+                                                  layoutVertical: false,
+                                                  layoutPositionType: 'percentage' as const,
+                                                  layoutPosition: 0.5,
+                                                  attachMinWidth: [0, 0],
+                                                  attachMinHeight: [0, 0],
+                                                  layoutSplitterVisible: true,
+                                                  splitterResizable: true,
+                                                  layoutSplitterSize: 8,
+                                                  splitterColor: 'rgb(43,156,242)',
+                                                  icon: 'drawing.triangleTransparent',
+                                                  iconVisible: true,
+                                                  iconWidth: 8,
+                                                  iconHeight: 8,
+                                                  iconGap: 40,
+                                                }
+                                              : type === 'border-box'
+                                                ? {
+                                                    regionEmptyBackground: 'rgba(43,156,242,0.2)',
+                                                    layoutLeftWidth: 150,
+                                                    layoutLeftVisible: true,
+                                                    layoutRightWidth: 150,
+                                                    layoutRightVisible: true,
+                                                    layoutTopHeight: 150,
+                                                    layoutTopVisible: true,
+                                                    layoutBottomHeight: 150,
+                                                    layoutBottomVisible: true,
+                                                    layoutSplitterVisible: [true, true, true, true],
+                                                    splitterResizable: [true, true, true, true],
+                                                    layoutSplitterSize: [8, 8, 8, 8],
+                                                    splitterColor: [
+                                                      'rgb(43,156,242)',
+                                                      'rgb(43,156,242)',
+                                                      'rgb(43,156,242)',
+                                                      'rgb(43,156,242)',
+                                                    ],
+                                                    icon: 'drawing.triangleTransparent',
+                                                    iconVisible: [true, true, true, true],
+                                                    iconWidth: [8, 8, 8, 8],
+                                                    iconHeight: [8, 8, 8, 8],
+                                                  }
+                                                : type === 'text-box'
+                                                  ? {
+                                                      textOverflow: 'ellipsis' as const,
+                                                      fillContent: false,
+                                                      wordBreak: false,
+                                                      showToolTipWhenEllipsis: true,
+                                                      inlineVAlign: 'middle' as const,
+                                                      lineHeight: 20,
+                                                      textVGap: 0,
+                                                      letterGap: 0,
+                                                      justify: false,
+                                                      textDecoration: 'none' as const,
+                                                      textStrokeWidth: 0,
+                                                      textStrokeColor: '#000000',
+                                                      padding: [0, 0, 0, 0] as [number, number, number, number],
+                                                      inputPadding: 0,
+                                                      rich: [],
+                                                      textBoxBorderStyle: {
+                                                        color: '#ffffff',
+                                                        width: 0,
+                                                        pattern: [] as number[],
+                                                        dashOffset: 0,
+                                                        cap: 'butt',
+                                                        join: 'round',
+                                                        cornerRadius: 0,
+                                                      },
+                                                      textBoxScrollbarStyle: {
+                                                        scrollbarColor: '#0097f7',
+                                                        scrollbarGap: 0,
+                                                        scrollbarWidth: 4,
+                                                        scrollbarWidthAbsolute: false,
+                                                        scrollbarInteractiveSize: 6,
+                                                        scrollSpeed: 1,
+                                                        padding: [0, 0, 0, 0],
+                                                        trackStyle: { color: '', cornerRadius: 0, extendSize: 0 },
+                                                        hoverStyle: { color: '' },
+                                                        activeStyle: { color: '' },
+                                                        autoScrollStyle: {
+                                                          direction: '',
+                                                          step: 1,
+                                                          pauseWhenHover: true,
+                                                          animationType: 'loop',
+                                                          walkDistance: 20,
+                                                          pauseDuration: 1000,
+                                                        },
+                                                        scrollable: true,
+                                                        pannable: true,
+                                                        autoHideScrollbar: false,
+                                                        momentumScroll: true,
+                                                        stopPropagation: false,
+                                                        resetWhenClear: false,
+                                                      },
+                                                    }
+                                                                                                    : type === 'transfer-box'
+                                                    ? {
+                                                        panelWidth: 250,
+                                                        panelGap: 55,
+                                                        checkIcon: 'drawing.check',
+                                                        uncheckIcon: 'drawing.uncheck',
+                                                        halfcheckIcon: 'drawing.halfCheck',
+                                                        headHeight: 36,
+                                                        headBackground: '#1e293b',
+                                                        sourceTitle: 'Source',
+                                                        targetTitle: 'Target',
+                                                        headTitleFontSize: 14,
+                                                        headTitleColor: '#8797ad',
+                                                        headCheckIconWidth: 16,
+                                                        headCheckIconHeight: 16,
+                                                        headCheckIconLeftGap: 16,
+                                                        headCheckIconRightGap: 16,
+                                                        headSelectedNumColor: '#63a4ff',
+                                                        headTotalNumColor: '#63a4ff',
+                                                        inputVisible: true,
+                                                        inputHeight: 38,
+                                                        inputBackground: '#0f172a',
+                                                        inputPlaceholderColor: '#64748b',
+                                                        inputPadding: 8,
+                                                        bodyBackground: '#1e293b',
+                                                        bodyDisabledMaskColor: 'rgba(0,0,0,0.5)',
+                                                        rowHeight: 36,
+                                                        bodyFontSize: 14,
+                                                        bodyTextColor: '#cbd5e1',
+                                                        bodyCheckIconWidth: 14,
+                                                        bodyCheckIconHeight: 14,
+                                                        bodyCheckIconLeftGap: 8,
+                                                        bodyCheckIconRightGap: 8,
+                                                        transferButtonWidth: 40,
+                                                        transferButtonHeight: 35,
+                                                        transferButtonGap: 27,
+                                                        transferButtonCornerRadius: 2,
+                                                        transferButtonBorderWidth: 0,
+                                                        transferButtonColor: 'rgba(145,175,255,0.30)',
+                                                        hoverTransferButtonColor: '#63a4ff',
+                                                        disabledTransferButtonColor: '#e84646',
+                                                        transferHeadStyle: {
+                                                          height: 36,
+                                                          background: 'linear-gradient(180deg, rgba(91,181,249,0.4) 0%, rgba(78,156,240,0.3) 12%, rgba(66,136,235,0.2) 88%, rgba(72,149,238,0.3) 100%)',
+                                                          checkIconWidth: 14,
+                                                          checkIconHeight: 14,
+                                                          checkIconLeftGap: 8,
+                                                          checkIconRightGap: 8,
+                                                          sourceTitle: 'Source',
+                                                          targetTitle: 'Target',
+                                                          titleFont: '14px arial, sans-serif',
+                                                          titleColor: '#ffffff',
+                                                          selectedNumFont: '14px sans-serif, Arial',
+                                                          selectedNumColor: 'rgba(255,255,255,0.5)',
+                                                          totalNumFont: '14px sans-serif, Arial',
+                                                          totalNumColor: 'rgba(255,255,255,0.5)',
+                                                        },
+                                                        transferInputStyle: {
+                                                          visible: true,
+                                                          height: 32,
+                                                          background: 'rgba(39,100,179,0.15)',
+                                                          padding: [8, 8, 8, 8] as [number, number, number, number],
+                                                          placeholderLabelColor: 'rgba(163,215,255,0.6)',
+                                                        },
+                                                        transferBodyStyle: {
+                                                          rowIcon: '',
+                                                          background: 'linear-gradient(180deg, rgba(39,100,179,0.15) 0%, rgba(30,138,227,0.15) 100%)',
+                                                          disabledMaskColor: 'rgba(0,0,0,0.5)',
+                                                          font: '14px arial, sans-serif',
+                                                          color: 'rgb(135,151,173)',
+                                                          rowHeight: 36,
+                                                          rowBackgroundPattern: [] as string[],
+                                                          rowClipRadius: 0,
+                                                          checkIconWidth: 14,
+                                                          checkIconHeight: 14,
+                                                          checkIconLeftGap: 8,
+                                                          checkIconRightGap: 8,
+                                                        },
+                                                        transferEmptyStyle: {
+                                                          offsetX: 0,
+                                                          offsetY: 0,
+                                                          label: '',
+                                                          labelFont: '14px arial, sans-serif',
+                                                          labelColor: '#64748b',
+                                                          image: 'drawing.emptyList',
+                                                          width: 130,
+                                                          height: 135,
+                                                        },
+                                                        transferButtonStyle: {
+                                                          leftTransferButton: '',
+                                                          rightTransferButton: '',
+                                                          color: '#5bb5f9',
+                                                          gap: 27,
+                                                          width: 40,
+                                                          height: 35,
+                                                          cornerRadius: 2,
+                                                          borderWidth: 0,
+                                                        },
+                                                        transferHoverStyle: { cursor: 'pointer', transferButtonColor: '#7BC3FA' },
+                                                        transferDisabledStyle: { cursor: 'not-allowed', transferButtonColor: 'rgba(120,128,136,0.2)' },
+                                                        transferScrollbarStyle: {
+                                                          scrollable: true,
+                                                          pannable: true,
+                                                          scrollbarColor: '#0097f7',
+                                                          scrollbarGap: 0,
+                                                          scrollbarWidth: 4,
+                                                          scrollbarWidthAbsolute: false,
+                                                          scrollbarInteractiveSize: 6,
+                                                          scrollSpeed: 1,
+                                                          autoHideScrollbar: false,
+                                                          momentumScroll: true,
+                                                          stopPropagation: false,
+                                                          resetWhenClear: false,
+                                                          padding: [0, 0, 0, 0] as [number, number, number, number],
+                                                          trackStyle: { color: '', cornerRadius: 0, extendSize: 0 },
+                                                          hoverStyle: { color: '' },
+                                                          activeStyle: { color: '' },
+                                                          autoScrollStyle: {
+                                                            direction: '',
+                                                            step: 1,
+                                                            pauseWhenHover: true,
+                                                            animationType: 'loop',
+                                                            walkDistance: 20,
+                                                            pauseDuration: 1000,
+                                                          },
+                                                        },
+                                                        transferEventHandler: '',
+                                                      }
+                                                    : type === 'top-menu'
+                                                      ? {
+                                                          topMenuData: createDefaultTopMenuData(),
+                                                          items: topMenuDataToFlatLabels(createDefaultTopMenuData()),
+                                                        }
+                                                    : type === 'category-nav'
+                                                      ? {
+                                                          categoryData: createDefaultCategoryData(),
+                                                          categoryConfig: createDefaultCategoryConfig(),
+                                                          items: categoryDataToItems(createDefaultCategoryData()),
+                                                        }
+                                                      : type === 'side-menu'
+                                                        ? {
+                                                            sideMenuData: createDefaultSideMenuData(),
+                                                          sideMenuConfig: createDefaultSideMenuConfig(),
+                                                          items: sideMenuDataToItems(createDefaultSideMenuData()),
+                                                        }
+                                                      : type === 'carousel'
+                                                        ? {
+                                                          padding: 30,
+                                                          loop: false,
+                                                          freeMode: false,
+                                                          draggable: true,
+                                                          vertical: false,
+                                                          fadeOut: false,
+                                                          fadeOutMaskColor: 'rgba(255,255,255,0.5)',
+                                                          unLoopOverRange: 0,
+                                                          gap: 100,
+                                                          blurColor: '',
+                                                          effectType: 'slide' as const,
+                                                          effectScaleMin: 0.7,
+                                                          effectEqualScale: false,
+                                                          effectOffsetMax: 70,
+                                                          effectRotateMax: 90,
+                                                          carouselItemWidth: 400,
+                                                          carouselItemHeight: 300,
+                                                          carouselItemBackImage: '',
+                                                          carouselItemBackground: 'rgba(201,219,255,0.05)',
+                                                          carouselItemOpacity: 1,
+                                                          carouselItemDraw: '',
+                                                          labelVisible: true,
+                                                          carouselLabelOffsetX: 0,
+                                                          carouselLabelOffsetY: 0,
+                                                          carouselItemStyles: [],
+                                                          carouselItemLabelStyles: [],
+                                                          paginationVisible: false,
+                                                          paginationOffset: 15,
+                                                          paginationIsIcon: true,
+                                                          paginationIcon: '',
+                                                          paginationIconWidth: 8,
+                                                          paginationIconHeight: 8,
+                                                          paginationIconGap: 15,
+                                                          paginationIconCornerRadius: 6,
+                                                          paginationIconColor: 'rgba(184,203,255,0.22)',
+                                                          paginationCurrentFontSize: 20,
+                                                          paginationCurrentPageLabelFont: '20px sans-serif, Arial',
+                                                          paginationCurrentColor: 'rgb(0,186,255)',
+                                                          paginationTotalPageLabelFont: '20px sans-serif, Arial',
+                                                          paginationTotalColor: 'rgb(0,186,255)',
+                                                          paginationSplitLabelFont: '20px sans-serif, Arial',
+                                                          paginationSplitColor: 'rgb(0,186,255)',
+                                                          carouselSelectPagOpacity: 1,
+                                                          carouselSelectPagWidth: 12,
+                                                          carouselSelectPagHeight: 12,
+                                                          carouselSelectPagIcon: '',
+                                                          carouselSelectPagColor: 'rgb(64,159,255)',
+                                                          navigationVisible: true,
+                                                          navigationAutoHide: false,
+                                                          navigationIconBackground: '',
+                                                          navigationIconBackCornerRadius: 16,
+                                                          navigationIconWidth: 32,
+                                                          navigationIconHeight: 32,
+                                                          navigationIconOffset: 5,
+                                                          navigationDefaultIconWidth: 16,
+                                                          navigationDefaultIconHeight: 16,
+                                                          navigationDefaultIconColor: 'rgb(101,129,163)',
+                                                          navigationPreIcon: '',
+                                                          navigationNextIcon: '',
+                                                          carouselHoverCursor: 'pointer',
+                                                          carouselHoverNavBg:
+                                                            'linear-gradient(228deg, rgba(84,204,255,0.66) 0%, rgba(66,98,255,0.66) 100%)',
+                                                          carouselHoverNavPreIcon: '',
+                                                          carouselHoverNavNextIcon: '',
+                                                          carouselHoverNavColor: 'rgba(196,218,255,0.82)',
+                                                          carouselActiveNavBg:
+                                                            'linear-gradient(228deg, rgb(84,204,255) 0%, rgb(66,98,255) 100%)',
+                                                          carouselActiveNavPreIcon: '',
+                                                          carouselActiveNavNextIcon: '',
+                                                          carouselActiveNavColor: 'rgb(255,255,255)',
+                                                          carouselDisabledCursor: 'not-allowed',
+                                                          carouselDisabledNavBg: '',
+                                                          carouselDisabledNavPreIcon: '',
+                                                          carouselDisabledNavNextIcon: '',
+                                                          carouselDisabledNavColor: 'rgb(84,85,99)',
+                                                          autoSlide: false,
+                                                          autoSlideTimeGap: 2000,
+                                                          slideTime: 360,
+                                                          toolTipEnabled: false,
+                                                          toolTipFormatter: '',
+                                                          getToolTipFormatter: '',
+                                                          toolTipImage: '',
+                                                          getToolTipSize: '',
+                                                          getToolTipAttr: '',
+                                                          carouselEventHandler: '',
+                                                          items: ['page1', 'page2', 'page3'],
+                                                          frameImages: [],
+                                                        }
+                                                      : undefined,
           mediaUrl:
             type === 'html-box'
               ? `<!DOCTYPE html>
@@ -1749,14 +4480,14 @@ export const useStudioStore = create<StudioState>()(
               : type === 'hotspot'
                 ? '#f56c6c'
                 : type === 'fixed-area'
-                  ? '#94a3b8'
+                  ? '#e4e7ed'
                   : type === 'bus-line'
                     ? '#000000'
-                    : type === 'irregular'
-                      ? '#9c9c9c'
-                      : '#38bdf8',
+                  : type === 'line' || type === 'dash-line'
+                    ? '#38bdf8'
+                    : '#ffffff',
           cursor: type === 'hotspot' ? 'pointer' : undefined,
-          strokeWidth: type === 'bus-line' ? 4 : type === 'irregular' ? 1 : 2,
+          strokeWidth: type === 'bus-line' ? 4 : type === 'line' || type === 'dash-line' ? 2 : type === 'fixed-area' ? 1 : 0,
           closePath: type === 'irregular' ? true : undefined,
           clipPercentage: type === 'irregular' ? 1 : undefined,
           clipDirection: type === 'irregular' ? ('none' as const) : undefined,
@@ -1770,6 +4501,19 @@ export const useStudioStore = create<StudioState>()(
           checked: false,
           dashFlow: false,
           points: localPoints,
+          ...(type === 'fixed-area'
+            ? {
+                widgetConfig: {
+                  fillOpacity: 0,
+                  shapeRepeatStretch: 'fill' as const,
+                  shapeRepeatRotation: 0,
+                  shapeFillClipPercentage: 1,
+                  shapeFillClipDirection: 'top' as const,
+                  shapeBorderPattern: [3, 3],
+                  shapeDepth: 0,
+                },
+              }
+            : {}),
           ...(type === 'pipe2d'
             ? {
                 stroke: '#979797',
@@ -1915,7 +4659,7 @@ export const useStudioStore = create<StudioState>()(
           stroke: '#38bdf8',
           strokeWidth: 2,
           opacity: 1,
-          cornerRadius: 8,
+          cornerRadius: 0,
           text: label,
           fontSize: 11,
           sides: 6,
@@ -1957,7 +4701,7 @@ export const useStudioStore = create<StudioState>()(
           stroke: '#38bdf8',
           strokeWidth: 1,
           opacity: 1,
-          cornerRadius: 6,
+          cornerRadius: 0,
           text: name.trim() || '图片',
           fontSize: 12,
           sides: 6,
@@ -2080,8 +4824,8 @@ export const useStudioStore = create<StudioState>()(
           height: 150,
           rotation: 0,
           fill: '#0ea5e9',
-          stroke: '#e0f2fe',
-          strokeWidth: 2,
+          stroke: '#ffffff',
+          strokeWidth: 0,
           opacity: 0.9,
           cornerRadius: 0,
           fontSize: 14,

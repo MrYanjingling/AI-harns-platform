@@ -22,7 +22,7 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 
 import { saveBlobFile } from '@/store/blob-storage'
@@ -60,9 +60,10 @@ export interface TopToolbarProps {
   onSaveScene?: () => void | Promise<void>
   panels: { asset: boolean; outliner: boolean; inspector: boolean }
   onTogglePanel: (key: 'asset' | 'outliner' | 'inspector') => void
+  previewToolbar?: ReactNode
 }
 
-export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels, onTogglePanel }: TopToolbarProps) {
+export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels, onTogglePanel, previewToolbar }: TopToolbarProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
   const lastSaveAtRef = useRef(0)
@@ -146,6 +147,10 @@ export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels,
           </span>
         )}
       </div>
+
+      {studioMode === 'preview' && previewToolbar ? (
+        <div className="flex min-w-0 flex-1 items-center justify-center overflow-x-auto">{previewToolbar}</div>
+      ) : null}
 
       {studioMode === 'edit' && doc.mode === '3d' ? (
         <div className="flex shrink-0 items-center gap-1">

@@ -1,3 +1,4 @@
+import { FONT_OPTIONS } from '@/components/inspector/common'
 import type { ComponentStyleSection, FieldSpec } from '@twin-studio/engine-2d'
 import type { Node2D } from '@twin-studio/schema'
 
@@ -6,11 +7,13 @@ export type { ComponentStyleSection, FieldSpec }
 /**
  * 图标与 2D 设计器右侧属性面板配置表：覆盖 12 个功能组件、14 个动画组件、21 个数据组件的专属属性分区
  */
-export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[] | null {
+export function getWidgetInspectorSections(node: Node2D, locale: string = 'zh-CN'): ComponentStyleSection[] | null {
   const t = node.type
   const wc = node.widgetConfig ?? {}
+  const en = locale === 'en-US'
+  const L = (zh: string, enText: string) => (en ? enText : zh)
 
-  // 通用组件样式分组构造器（文本/边框/悬浮/选中/告警/禁用/气泡，供功能/动画/数据三大类复用）
+  // 通用组件样式分组构造器(文本/边框/悬浮/选中/告警/禁用/气泡，供功能/动画/数据三大类复用)
   const buildLabelSection = (idPrefix: string, maxFont = 36): ComponentStyleSection => ({
     id: `${idPrefix}-label`,
     title: '文本样式',
@@ -44,7 +47,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
     id: `${idPrefix}-border`,
     title: '边框样式',
     fields: [
-      { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#475569' },
+      { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
       { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 6, step: 0.5, suffix: 'px' },
       { kind: 'range', key: 'cornerRadius', label: '圆角半径', min: 0, max: 32, step: 1, suffix: 'px' },
       {
@@ -66,7 +69,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
       title: '悬浮样式',
       fields: [
         { kind: 'wColor', key: 'hoverBgColor', label: '悬浮背景色', fallback: '#1e293b' },
-        { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#38bdf8' },
+        { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#ffffff' },
         { kind: 'wColor', key: 'hoverTextColor', label: '悬浮文字色', fallback: '#f8fafc' },
       ],
     },
@@ -75,7 +78,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
       title: '选中样式',
       fields: [
         { kind: 'wColor', key: 'focusBgColor', label: '选中背景色', fallback: '#0284c7' },
-        { kind: 'wColor', key: 'focusBorderColor', label: '选中边框色', fallback: '#38bdf8' },
+        { kind: 'wColor', key: 'focusBorderColor', label: '选中边框色', fallback: '#ffffff' },
         { kind: 'wColor', key: 'focusTextColor', label: '选中文字色', fallback: '#f8fafc' },
       ],
     },
@@ -86,7 +89,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
             title: '告警样式',
             fields: [
               { kind: 'wColor' as const, key: 'warnBgColor' as const, label: '告警背景色', fallback: '#2a1215' },
-              { kind: 'wColor' as const, key: 'warnBorderColor' as const, label: '告警边框色', fallback: '#ef4444' },
+              { kind: 'wColor' as const, key: 'warnBorderColor' as const, label: '告警边框色', fallback: '#ffffff' },
               { kind: 'wColor' as const, key: 'warnTextColor' as const, label: '告警文字色', fallback: '#fca5a5' },
             ],
           },
@@ -97,7 +100,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
       title: '禁用样式',
       fields: [
         { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景色', fallback: '#1e293b' },
-        { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#334155' },
+        { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#ffffff' },
         { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色', fallback: '#64748b' },
       ],
     },
@@ -122,7 +125,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               },
               { kind: 'wColor' as const, key: 'popoverBgColor' as const, label: '气泡背景色', fallback: '#1e293b' },
               { kind: 'wColor' as const, key: 'popoverTextColor' as const, label: '气泡文字色', fallback: '#e2e8f0' },
-              { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#38bdf8' },
+              { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#ffffff' },
             ]
           : []),
       ],
@@ -132,35 +135,15 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
   // ════════════════════════════════════════════════════════════════
   // 一、功能组件 (12 项) — 专属属性与样式分组
   // ════════════════════════════════════════════════════════════════
-  if (t === 'frosted-glass') {
-    return [
-      {
-        id: 'feat-frosted-base',
-        title: '毛玻璃',
-        badge: '功能组件',
-        fields: [
-          { kind: 'wRange', key: 'blurAmount', label: '模糊度', min: 0, max: 40, step: 1, fallback: 10, suffix: 'px' },
-          { kind: 'wRange', key: 'backdropOpacity', label: '透明度', min: 0, max: 1, step: 0.05, fallback: 0.35 },
-          { kind: 'color', key: 'fill', label: '颜色', fallback: '#b5b5b5' },
-          { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 48, step: 1, suffix: 'px' },
-          { kind: 'wRange', key: 'glassSaturate', label: '饱和度', min: 0, max: 3, step: 0.1, fallback: 1 },
-          { kind: 'wRange', key: 'glassBrightness', label: '亮度', min: 0, max: 2, step: 0.05, fallback: 1 },
-        ],
-      },
-      buildBorderSection('feat-frosted'),
-    ]
-  }
-
   if (t === 'button') {
     return [
       {
         id: 'feat-button-base',
-        title: '按钮配置',
-        badge: '功能组件',
+        title: '按钮',
         fields: [
-          { kind: 'text', key: 'text', label: '文本', placeholder: '确认执行' },
-          { kind: 'wText', key: 'prefixText', label: '图标', placeholder: '如 ▶ / + / ⚙' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0284c7' },
+          { kind: 'text', key: 'text', label: '文本 (label)', placeholder: '按钮' },
+          { kind: 'wImageUpload', key: 'icon', label: '图标' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#ffffff' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
           { kind: 'wRange', key: 'inputPadding', label: '内边距', min: 0, max: 24, step: 1, fallback: 10, suffix: 'px' },
           {
@@ -210,7 +193,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               { value: 'circle', label: '圆形' },
             ],
           },
-          { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#38bdf8' },
+          { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
           { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 6, step: 0.5, suffix: 'px' },
           { kind: 'range', key: 'cornerRadius', label: '圆角半径', min: 0, max: 32, step: 1, suffix: 'px' },
           {
@@ -240,7 +223,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '悬浮样式',
         fields: [
           { kind: 'wColor', key: 'hoverBgColor', label: '悬浮背景色', fallback: '#0369a1' },
-          { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#7dd3fc' },
+          { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'hoverTextColor', label: '悬浮文字色', fallback: '#ffffff' },
         ],
       },
@@ -249,7 +232,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '按下样式',
         fields: [
           { kind: 'wColor', key: 'focusBgColor', label: '按下背景色', fallback: '#075985' },
-          { kind: 'wColor', key: 'focusBorderColor', label: '按下边框色', fallback: '#38bdf8' },
+          { kind: 'wColor', key: 'focusBorderColor', label: '按下边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'focusTextColor', label: '按下文字色', fallback: '#e0f2fe' },
         ],
       },
@@ -258,7 +241,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '禁用样式',
         fields: [
           { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景色', fallback: '#1e293b' },
-          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#334155' },
+          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色', fallback: '#64748b' },
         ],
       },
@@ -283,7 +266,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
                 },
                 { kind: 'wColor' as const, key: 'popoverBgColor' as const, label: '气泡背景色', fallback: '#1e293b' },
                 { kind: 'wColor' as const, key: 'popoverTextColor' as const, label: '气泡文字色', fallback: '#e2e8f0' },
-                { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#38bdf8' },
+                { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#ffffff' },
               ]
             : []),
         ],
@@ -295,19 +278,36 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
     return [
       {
         id: 'feat-legend-base',
-        title: '图例配置',
-        badge: '功能组件',
+        title: '图例',
         fields: [
-          { kind: 'wTags', key: 'items', label: '图例项（逗号分隔）', placeholder: '运行中,待机,故障,离线' },
+          { kind: 'wTags', key: 'items', label: '图例项(逗号分隔)', placeholder: '运行中,待机,故障,离线' },
           {
             kind: 'wSelect',
             key: 'legendLayout',
             label: '排列方向',
             options: [
-              { value: 'horizontal', label: '水平排列' },
-              { value: 'vertical', label: '垂直排列' },
+              { value: 'horizontal', label: '水平' },
+              { value: 'vertical', label: '垂直' },
             ],
           },
+          {
+            kind: 'wSelect',
+            key: 'legendBoxDirection',
+            label: '内容方向',
+            options: [
+              { value: 'left-top', label: '左上' },
+              { value: 'left-bottom', label: '左下' },
+              { value: 'right-top', label: '右上' },
+              { value: 'right-bottom', label: '右下' },
+              { value: 'top-left', label: '上左' },
+              { value: 'top-right', label: '上右' },
+              { value: 'bottom-left', label: '下左' },
+              { value: 'bottom-right', label: '下右' },
+            ],
+          },
+          { kind: 'wBoolean', key: 'legendAutoSize', label: '自适应尺寸', fallback: false },
+          { kind: 'wNumber', key: 'legendSize', label: '尺寸', min: 8, max: 120, step: 1, fallback: 24 },
+          { kind: 'wBoolean', key: 'visibleToggleEnabled', label: '允许点击切换显隐', fallback: true },
           {
             kind: 'select',
             key: 'textAlign',
@@ -328,8 +328,94 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               { value: 'bottom', label: '底对齐' },
             ],
           },
-          { kind: 'wRange', key: 'gap', label: '横间距', min: 0, max: 48, step: 1, fallback: 14, suffix: 'px' },
-          { kind: 'wRange', key: 'vGap', label: '纵间距', min: 0, max: 48, step: 1, fallback: 8, suffix: 'px' },
+          { kind: 'wRange', key: 'gap', label: '横间距', min: 0, max: 48, step: 1, fallback: 20, suffix: 'px' },
+          { kind: 'wRange', key: 'vGap', label: '纵间距', min: 0, max: 48, step: 1, fallback: 5, suffix: 'px' },
+          { kind: 'wNumber', key: 'legendPaddingTop', label: '上内边距', min: 0, max: 64, step: 1, fallback: 2 },
+          { kind: 'wNumber', key: 'legendPaddingRight', label: '右内边距', min: 0, max: 64, step: 1, fallback: 2 },
+          { kind: 'wNumber', key: 'legendPaddingBottom', label: '下内边距', min: 0, max: 64, step: 1, fallback: 2 },
+          { kind: 'wNumber', key: 'legendPaddingLeft', label: '左内边距', min: 0, max: 64, step: 1, fallback: 2 },
+          { kind: 'wBoolean', key: 'toolTipEnabled', label: '提示', fallback: false },
+          { kind: 'wText', key: 'legendToolTipImage', label: '提示图片', placeholder: '图片 URL / 图标' },
+          { kind: 'wText', key: 'legendThemeClass', label: '主题类名' },
+        ],
+      },
+      {
+        id: 'feat-legend-label-style',
+        title: '文本样式',
+        fields: [
+          { kind: 'color', key: 'textColor', label: '文字颜色', fallback: '#cbd5e1' },
+          {
+            kind: 'select',
+            key: 'fontFamily',
+            label: '字体',
+            options: FONT_OPTIONS,
+          },
+          { kind: 'range', key: 'fontSize', label: '字号', min: 8, max: 48, step: 1, suffix: 'px' },
+          {
+            kind: 'select',
+            key: 'fontWeight',
+            label: '字重',
+            options: [
+              { value: 'normal', label: '常规' },
+              { value: 'bold', label: '加粗' },
+            ],
+          },
+          {
+            kind: 'select',
+            key: 'fontStyle',
+            label: '字形',
+            options: [
+              { value: 'normal', label: '常规' },
+              { value: 'italic', label: '倾斜' },
+            ],
+          },
+          { kind: 'wNumber', key: 'legendLabelLineHeight', label: '文本行高', min: 0, max: 120, step: 1, fallback: 0 },
+          { kind: 'wText', key: 'legendLabelFormatter', label: '文本格式', placeholder: '{a} / {name}' },
+          {
+            kind: 'wSelect',
+            key: 'legendLabelOverflow',
+            label: '文本溢出',
+            options: [
+              { value: 'clip', label: '裁剪' },
+              { value: 'ellipsis', label: '省略号' },
+              { value: 'break', label: '换行' },
+              { value: 'breakWord', label: '单词换行' },
+            ],
+          },
+          { kind: 'wText', key: 'legendLabelEllipsis', label: '溢出省略符', placeholder: '...' },
+          { kind: 'wNumber', key: 'legendLabelPadding', label: '文本内边距', min: 0, max: 48, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'legendLabelWidth', label: '文本宽度', min: 0, max: 600, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'legendLabelHeight', label: '文本高度', min: 0, max: 200, step: 1, fallback: 0 },
+          { kind: 'wColor', key: 'legendLabelBackground', label: '文本背景', fallback: '#0f172a' },
+          { kind: 'wColor', key: 'legendLabelBorderColor', label: '文本边框颜色', fallback: '#ffffff' },
+          { kind: 'wNumber', key: 'legendLabelBorderWidth', label: '文本边框宽度', min: 0, max: 12, step: 1, fallback: 0 },
+          {
+            kind: 'wSelect',
+            key: 'legendLabelBorderPattern',
+            label: '文本边框样式',
+            options: [
+              { value: 'solid', label: '实线' },
+              { value: 'dashed', label: '虚线' },
+              { value: 'dotted', label: '点线' },
+            ],
+          },
+          { kind: 'wNumber', key: 'legendLabelBorderDashOffset', label: '文本虚线偏移', step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'legendLabelCornerRadius', label: '文本圆角', min: 0, max: 48, step: 1, fallback: 0 },
+        ],
+      },
+      {
+        id: 'feat-legend-item-style',
+        title: '图例项样式',
+        fields: [
+          { kind: 'wNumber', key: 'legendItemPadding', label: '项内边距', min: 0, max: 48, step: 1, fallback: 0 },
+          { kind: 'wColor', key: 'legendItemBackground', label: '项背景', fallback: '#0f172a' },
+          { kind: 'wText', key: 'legendItemBackgroundImage', label: '项背景图片', placeholder: '图片 URL' },
+        ],
+      },
+      {
+        id: 'feat-legend-icon-style',
+        title: '图标样式',
+        fields: [
           {
             kind: 'wSelect',
             key: 'legendIconShape',
@@ -341,42 +427,131 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               { value: 'line', label: '线条' },
             ],
           },
-          { kind: 'wRange', key: 'iconSize', label: '图标尺寸', min: 6, max: 24, step: 1, fallback: 10, suffix: 'px' },
-          { kind: 'wRange', key: 'iconLabelGap', label: '图标文字间距', min: 2, max: 20, step: 1, fallback: 6, suffix: 'px' },
-          { kind: 'wColor', key: 'inactiveTextColor', label: '隐藏项置灰色', fallback: '#475569' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
+          {
+            kind: 'wSelect',
+            key: 'legendIconPosition',
+            label: '图标位置',
+            options: [
+              { value: 'left', label: '左侧' },
+              { value: 'right', label: '右侧' },
+              { value: 'top', label: '上方' },
+              { value: 'bottom', label: '下方' },
+            ],
+          },
+          { kind: 'wRange', key: 'iconLabelGap', label: '图标文字间距', min: 0, max: 32, step: 1, fallback: 6, suffix: 'px' },
+          { kind: 'wNumber', key: 'legendIconWidth', label: '图标宽度', min: 4, max: 64, step: 1, fallback: 12 },
+          { kind: 'wNumber', key: 'legendIconHeight', label: '图标高度', min: 4, max: 64, step: 1, fallback: 12 },
+          { kind: 'wNumber', key: 'legendIconOffsetX', label: '图标偏移 X', step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'legendIconOffsetY', label: '图标偏移 Y', step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'legendIconCornerRadius', label: '图标圆角', min: 0, max: 32, step: 1, fallback: 0 },
+          { kind: 'wBoolean', key: 'legendIconBlend', label: '图标混合', fallback: true },
         ],
       },
       {
-        id: 'feat-legend-control',
-        title: '组件控制',
+        id: 'feat-legend-hover-style',
+        title: '悬浮样式',
         fields: [
-          { kind: 'wBoolean', key: 'visibleToggleEnabled', label: '允许点击切换显隐', fallback: true },
-          { kind: 'wBoolean', key: 'nowrap', label: '禁止换行', fallback: false },
-          { kind: 'boolean', key: 'disabled', label: '禁用' },
+          { kind: 'wColor', key: 'legendHoverTextColor', label: '悬浮文字颜色', fallback: '#ffffff' },
+          { kind: 'wColor', key: 'legendHoverBackground', label: '悬浮背景色', fallback: '#1e293b' },
+          { kind: 'wColor', key: 'legendHoverBorderColor', label: '悬浮边框颜色', fallback: '#ffffff' },
         ],
       },
-      buildLabelSection('feat-legend', 24),
-      buildBorderSection('feat-legend'),
+      {
+        id: 'feat-legend-invisible-style',
+        title: '不可见样式',
+        fields: [
+          { kind: 'wColor', key: 'legendInvisibleTextColor', label: '文字颜色', fallback: '#475569' },
+          { kind: 'wColor', key: 'legendInvisibleIconColor', label: '图标颜色', fallback: '#475569' },
+        ],
+      },
+      {
+        id: 'feat-legend-functions',
+        title: '组件函数',
+        fields: [
+          { kind: 'wCode', key: 'legendItemSizeCode', label: '获取项尺寸函数', placeholder: 'function(item, index) { ... }' },
+          { kind: 'wCode', key: 'legendHandleCode', label: '点击事件函数', placeholder: 'function(item, index, event) { ... }' },
+        ],
+      },
     ]
   }
 
   if (t === 'datetime-clock') {
+    const formatOptions = [
+      { value: 'YYYY-MM-DD', label: L('年-月-日', 'YYYY-MM-DD') },
+      { value: 'YYYY/MM/DD', label: L('年/月/日', 'YYYY/MM/DD') },
+      { value: 'MM/DD/YYYY', label: L('月/日/年', 'MM/DD/YYYY') },
+      { value: 'DD/MM/YYYY', label: L('日/月/年', 'DD/MM/YYYY') },
+      { value: 'DD-MM-YYYY', label: L('日-月-年', 'DD-MM-YYYY') },
+      { value: 'YYYY年MM月DD日', label: L('中文年月日', 'YYYY年MM月DD日') },
+      { value: 'YYYY-MM-DD HH:mm:ss', label: L('年-月-日 时:分:秒', 'YYYY-MM-DD HH:mm:ss') },
+      { value: 'YYYY-MM-DD HH:mm', label: L('年-月-日 时:分', 'YYYY-MM-DD HH:mm') },
+      { value: 'YYYY/MM/DD HH:mm:ss', label: L('年/月/日 时:分:秒', 'YYYY/MM/DD HH:mm:ss') },
+      { value: 'MM-DD HH:mm', label: L('月-日 时:分', 'MM-DD HH:mm') },
+      { value: 'HH:mm:ss', label: L('时:分:秒', 'HH:mm:ss') },
+      { value: 'HH:mm', label: L('时:分', 'HH:mm') },
+      { value: 'YYYY-MM-DD HH:mm:ss.SSS', label: L('年-月-日 时:分:秒.毫秒', 'YYYY-MM-DD HH:mm:ss.SSS') },
+      { value: 'dddd YYYY-MM-DD HH:mm:ss', label: L('星期 年-月-日 时:分:秒', 'Weekday YYYY-MM-DD HH:mm:ss') },
+    ]
+    const currentFormat = wc.dateFormat ?? 'YYYY-MM-DD HH:mm:ss'
+    if (!formatOptions.some((o) => o.value === currentFormat)) {
+      formatOptions.push({ value: currentFormat, label: L(`自定义 (${currentFormat})`, `Custom (${currentFormat})`) })
+    }
+    const showCustomWeek = wc.timeLanguage === 'custom'
     return [
       {
         id: 'feat-datetime-base',
-        title: '日期时间',
-        badge: '功能组件',
+        title: L('组件', 'Component'),
         fields: [
-          { kind: 'wText', key: 'dateFormat', label: '时间格式', placeholder: 'YYYY-MM-DD HH:mm:ss' },
-          { kind: 'wBoolean', key: 'showSeconds', label: '显示秒数', fallback: true },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
+          { kind: 'wSelect', key: 'dateFormat', label: L('时间格式', 'Time Format'), options: formatOptions },
+          { kind: 'wCode', key: 'clockFormatterCode', label: L('转换函数', 'Transform Function'), placeholder: 'function(info, data, view) { return ...; }' },
+          { kind: 'wBoolean', key: 'showSeconds', label: L('显示秒数', 'Show Seconds'), fallback: true },
+          {
+            kind: 'wSelect',
+            key: 'timeLanguage',
+            label: L('语言', 'Language'),
+            options: [
+              { value: 'zh', label: L('中文', 'Chinese') },
+              { value: 'en', label: L('英文', 'English') },
+              { value: 'custom', label: L('自定义', 'Custom') },
+            ],
+          },
+          ...(showCustomWeek
+            ? [
+                { kind: 'wText' as const, key: 'clockSunday' as const, label: L('星期日', 'Sunday'), placeholder: L('周日', 'Sun') },
+                { kind: 'wText' as const, key: 'clockMonday' as const, label: L('星期一', 'Monday'), placeholder: L('周一', 'Mon') },
+                { kind: 'wText' as const, key: 'clockTuesday' as const, label: L('星期二', 'Tuesday'), placeholder: L('周二', 'Tue') },
+                { kind: 'wText' as const, key: 'clockWednesday' as const, label: L('星期三', 'Wednesday'), placeholder: L('周三', 'Wed') },
+                { kind: 'wText' as const, key: 'clockThursday' as const, label: L('星期四', 'Thursday'), placeholder: L('周四', 'Thu') },
+                { kind: 'wText' as const, key: 'clockFriday' as const, label: L('星期五', 'Friday'), placeholder: L('周五', 'Fri') },
+                { kind: 'wText' as const, key: 'clockSaturday' as const, label: L('星期六', 'Saturday'), placeholder: L('周六', 'Sat') },
+              ]
+            : []),
+          { kind: 'color', key: 'fill', label: L('背景', 'Background'), fallback: '#ffffff' },
         ],
       },
-      buildLabelSection('feat-datetime', 64),
-      buildBorderSection('feat-datetime'),
+      {
+        id: 'feat-datetime-label',
+        title: L('组件(样式)', 'Component (Style)'),
+        fields: [
+          { kind: 'color', key: 'textColor', label: L('文字颜色', 'Text Color'), fallback: '#38bdf8' },
+          { kind: 'fontFamilyToggle', key: 'fontFamily', label: L('字体', 'Font'), options: FONT_OPTIONS.map((o) => ({ ...o, label: o.value === '' ? L('默认字体', 'Default Font') : o.label })) },
+          { kind: 'range', key: 'fontSize', label: L('字号', 'Font Size'), min: 8, max: 64, step: 1, suffix: 'px' },
+          { kind: 'select', key: 'textAlign', label: L('水平对齐', 'Horizontal Align'), options: [{ value: 'left', label: L('左对齐', 'Left') }, { value: 'center', label: L('居中', 'Center') }, { value: 'right', label: L('右对齐', 'Right') }] },
+          { kind: 'select', key: 'verticalAlign', label: L('垂直对齐', 'Vertical Align'), options: [{ value: 'top', label: L('顶部', 'Top') }, { value: 'middle', label: L('居中', 'Middle') }, { value: 'bottom', label: L('底部', 'Bottom') }] },
+          { kind: 'wRange', key: 'inputPadding', label: L('内边距', 'Padding'), min: 0, max: 24, step: 1, fallback: 8, suffix: 'px' },
+          { kind: 'wNumber', key: 'clockLineHeight', label: L('文本行高', 'Line Height'), min: 0, max: 120, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'clockOffsetX', label: L('横偏移', 'Offset X'), min: -200, max: 200, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'clockOffsetY', label: L('纵偏移', 'Offset Y'), min: -200, max: 200, step: 1, fallback: 0 },
+          { kind: 'wColor', key: 'textShadowColor', label: L('文本阴影颜色', 'Text Shadow Color'), fallback: '#000000' },
+          { kind: 'wNumber', key: 'textShadowBlur', label: L('文本阴影模糊', 'Shadow Blur'), min: 0, max: 24, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'textShadowOffsetX', label: L('文本阴影 X', 'Shadow Offset X'), min: -16, max: 16, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'textShadowOffsetY', label: L('文本阴影 Y', 'Shadow Offset Y'), min: -16, max: 16, step: 1, fallback: 0 },
+          { kind: 'color', key: 'stroke', label: L('边框颜色', 'Border Color'), fallback: '#ffffff' },
+          { kind: 'range', key: 'strokeWidth', label: L('边框宽度', 'Border Width'), min: 0, max: 6, step: 0.5, suffix: 'px' },
+          { kind: 'range', key: 'cornerRadius', label: L('圆角半径', 'Corner Radius'), min: 0, max: 32, step: 1, suffix: 'px' },
+          { kind: 'wSelect', key: 'borderType', label: L('边框线型', 'Border Style'), options: [{ value: 'solid', label: L('实线', 'Solid') }, { value: 'dashed', label: L('虚线', 'Dashed') }, { value: 'dotted', label: L('点线', 'Dotted') }] },
+        ],
+      },
     ]
   }
 
@@ -384,37 +559,115 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
     return [
       {
         id: 'feat-count-base',
-        title: '数字牌配置',
-        badge: '功能组件',
+        title: '数字牌',
         fields: [
-          { kind: 'number', key: 'value', label: '当前数值', step: 1 },
-          {
-            kind: 'wSelect',
-            key: 'countMode',
-            label: '变化模式',
-            options: [
-              { value: 'scroll', label: '平滑滚动' },
-              { value: 'direct', label: '直接切换' },
-            ],
-          },
-          { kind: 'wText', key: 'prefixText', label: '前缀', placeholder: '¥ / +' },
-          { kind: 'wText', key: 'suffixText', label: '单位后缀', placeholder: 'kW / %' },
-          { kind: 'wRange', key: 'decimals', label: '小数位数', min: 0, max: 6, step: 1, fallback: 0 },
-          { kind: 'wRange', key: 'minIntBit', label: '最小整数位数', min: 1, max: 12, step: 1, fallback: 1 },
-          { kind: 'wText', key: 'zeroText', label: '零值替换文案', placeholder: '如 -- 或 0' },
-          { kind: 'wBoolean', key: 'useThousandSep', label: '千分位分隔符', fallback: true },
-          { kind: 'wRange', key: 'valueUnitGap', label: '数值与单位间距', min: 0, max: 32, step: 1, fallback: 4, suffix: 'px' },
-          { kind: 'color', key: 'fill', label: '底板颜色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
+          { kind: 'number', key: 'value', label: '数值 (value)', step: 1 },
+          { kind: 'wBoolean', key: 'countMode', label: '计数模式 (countMode)', fallback: false },
+          { kind: 'wText', key: 'suffixText', label: '单位 (unit)', placeholder: 'kW / %' },
+          { kind: 'wRange', key: 'valueUnitGap', label: '数值与单位间距 (valueUnitGap)', min: 0, max: 32, step: 1, fallback: 4, suffix: 'px' },
+          { kind: 'wRange', key: 'decimals', label: '精度 (decimal)', min: 0, max: 6, step: 1, fallback: 0 },
+          { kind: 'wRange', key: 'minIntBit', label: '最小整数位数 (minIntBit)', min: 1, max: 12, step: 1, fallback: 1 },
+          { kind: 'wText', key: 'zeroText', label: '零值文案 (zeroText)', placeholder: '如 -- 或 0' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#ffffff' },
+          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片 (backgroundImage)' },
         ],
       },
-      buildLabelSection('feat-count', 64),
+      {
+        id: 'feat-count-label',
+        title: '文本样式 (labelStyle)',
+        fields: [
+          { kind: 'color', key: 'textColor', label: '文字颜色', fallback: '#38bdf8' },
+          { kind: 'select', key: 'fontFamily', label: '字体 (font)', options: FONT_OPTIONS },
+          { kind: 'range', key: 'fontSize', label: '字号', min: 8, max: 64, step: 1, suffix: 'px' },
+          {
+            kind: 'select',
+            key: 'fontWeight',
+            label: '字重',
+            options: [
+              { value: 'normal', label: '常规' },
+              { value: 'bold', label: '加粗' },
+            ],
+          },
+          {
+            kind: 'select',
+            key: 'textAlign',
+            label: '水平对齐 (align)',
+            options: [
+              { value: 'left', label: '左对齐' },
+              { value: 'center', label: '居中' },
+              { value: 'right', label: '右对齐' },
+            ],
+          },
+          {
+            kind: 'wSelect',
+            key: 'vAlign',
+            label: '垂直对齐 (vAlign)',
+            options: [
+              { value: 'top', label: '顶部' },
+              { value: 'middle', label: '居中' },
+              { value: 'bottom', label: '底部' },
+            ],
+          },
+          { kind: 'wNumber', key: 'countLabelWidth', label: '字符宽度 (width)', min: 0, max: 400, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'countLabelLineHeight', label: '行高 (lineHeight)', min: 0, max: 200, step: 1, fallback: 0 },
+          { kind: 'wColor', key: 'textShadowColor', label: '文本阴影颜色', fallback: '#000000' },
+          { kind: 'wNumber', key: 'textShadowBlur', label: '文本阴影模糊', min: 0, max: 24, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'textShadowOffsetX', label: '文本阴影 X', min: -16, max: 16, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'textShadowOffsetY', label: '文本阴影 Y', min: -16, max: 16, step: 1, fallback: 0 },
+        ],
+      },
       {
         id: 'feat-count-unit',
-        title: '单位样式',
+        title: '单位文本 (unitLabelStyle)',
         fields: [
           { kind: 'wColor', key: 'unitColor', label: '单位颜色', fallback: '#94a3b8' },
-          { kind: 'wRange', key: 'unitFontSize', label: '单位字体大小', min: 8, max: 64, step: 1, fallback: 14, suffix: 'px' },
+          { kind: 'wRange', key: 'unitFontSize', label: '单位字号', min: 8, max: 64, step: 1, fallback: 14, suffix: 'px' },
+          { kind: 'wSelect', key: 'unitFontFamily', label: '单位字体', options: FONT_OPTIONS },
+          {
+            kind: 'wSelect',
+            key: 'unitFontWeight',
+            label: '单位字重',
+            options: [
+              { value: 'normal', label: '常规' },
+              { value: 'bold', label: '加粗' },
+            ],
+          },
+          { kind: 'wNumber', key: 'unitLabelWidth', label: '单位宽度 (width)', min: 0, max: 400, step: 1, fallback: 0 },
+          {
+            kind: 'wSelect',
+            key: 'unitAlign',
+            label: '单位水平对齐 (align)',
+            options: [
+              { value: 'left', label: '左对齐' },
+              { value: 'center', label: '居中' },
+              { value: 'right', label: '右对齐' },
+            ],
+          },
+          {
+            kind: 'wSelect',
+            key: 'unitVAlign',
+            label: '单位垂直对齐 (vAlign)',
+            options: [
+              { value: 'top', label: '顶部' },
+              { value: 'middle', label: '居中' },
+              { value: 'bottom', label: '底部' },
+            ],
+          },
+          { kind: 'wNumber', key: 'unitOffsetX', label: '单位偏移 X', min: -200, max: 200, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'unitOffsetY', label: '单位偏移 Y', min: -200, max: 200, step: 1, fallback: 0 },
+          { kind: 'wColor', key: 'unitShadowColor', label: '单位阴影颜色', fallback: '#000000' },
+          { kind: 'wNumber', key: 'unitShadowBlur', label: '单位阴影模糊', min: 0, max: 24, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'unitShadowOffsetX', label: '单位阴影 X', min: -16, max: 16, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'unitShadowOffsetY', label: '单位阴影 Y', min: -16, max: 16, step: 1, fallback: 0 },
+        ],
+      },
+      {
+        id: 'feat-count-separator',
+        title: '分隔符样式 (separatorStyle)',
+        fields: [
+          { kind: 'wBoolean', key: 'useThousandSep', label: '显示分隔符 (visible)', fallback: true },
+          { kind: 'wText', key: 'separatorChar', label: '分隔符 (separator)', placeholder: ',' },
+          { kind: 'wRange', key: 'separatorGap', label: '分隔间隔 (gap)', min: 1, max: 8, step: 1, fallback: 3 },
         ],
       },
       buildBorderSection('feat-count'),
@@ -425,17 +678,17 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
     return [
       {
         id: 'feat-switch-base',
-        title: '开关配置',
-        badge: '功能组件',
+        title: '开关按钮',
         fields: [
-          { kind: 'text', key: 'text', label: '外部标签文案', placeholder: '可选，如 启停控制' },
-          { kind: 'wRange', key: 'iconLabelGap', label: '标签与开关间距', min: 0, max: 32, step: 1, fallback: 8, suffix: 'px' },
-          { kind: 'boolean', key: 'checked', label: '激活状态' },
+          { kind: 'text', key: 'text', label: '外部标签 (label)', placeholder: '可选，如 启停控制' },
+          { kind: 'wRange', key: 'iconLabelGap', label: '标签与开关间距 (labelButtonGap)', min: 0, max: 32, step: 1, fallback: 8, suffix: 'px' },
+          { kind: 'boolean', key: 'checked', label: '激活状态 (active)' },
           { kind: 'boolean', key: 'disabled', label: '禁用' },
+          { kind: 'wImageUpload', key: 'icon', label: '滑块图标' },
           {
             kind: 'select',
             key: 'textAlign',
-            label: '水平对齐',
+            label: '水平对齐 (align)',
             options: [
               { value: 'left', label: '左对齐' },
               { value: 'center', label: '居中' },
@@ -448,23 +701,31 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         id: 'feat-switch-back',
         title: '背景块样式',
         fields: [
-          { kind: 'wColor', key: 'activeColor', label: '激活背景色', fallback: '#10b981' },
-          { kind: 'wColor', key: 'inactiveColor', label: '未激活背景色', fallback: '#475569' },
+          { kind: 'wColor', key: 'activeColor', label: '激活背景色 (activeColor)', fallback: '#10b981' },
+          { kind: 'wColor', key: 'inactiveColor', label: '未激活背景色 (inActiveColor)', fallback: '#475569' },
           { kind: 'wText', key: 'checkedText', label: '激活内置文案', placeholder: 'ON' },
           { kind: 'wText', key: 'uncheckedText', label: '未激活内置文案', placeholder: 'OFF' },
-          { kind: 'color', key: 'stroke', label: '轨道边框色', fallback: '#475569' },
-          { kind: 'range', key: 'strokeWidth', label: '轨道边框宽', min: 0, max: 6, step: 0.5, suffix: 'px' },
-          { kind: 'range', key: 'cornerRadius', label: '轨道圆角', min: 0, max: 32, step: 1, suffix: 'px' },
+          { kind: 'color', key: 'stroke', label: '轨道边框色', fallback: '#ffffff' },
+          { kind: 'range', key: 'strokeWidth', label: '轨道边框宽 (borderWidth)', min: 0, max: 6, step: 0.5, suffix: 'px' },
+          { kind: 'range', key: 'cornerRadius', label: '轨道圆角 (cornerRadius)', min: 0, max: 32, step: 1, suffix: 'px' },
+          { kind: 'wRange', key: 'trackShadowBlur', label: '轨道阴影模糊', min: 0, max: 32, step: 1, fallback: 6, suffix: 'px' },
+          { kind: 'wNumber', key: 'trackShadowOffsetX', label: '轨道阴影 X', min: -16, max: 16, step: 1, fallback: 3 },
+          { kind: 'wNumber', key: 'trackShadowOffsetY', label: '轨道阴影 Y', min: -16, max: 16, step: 1, fallback: 3 },
         ],
       },
       {
         id: 'feat-switch-slide',
-        title: '滑块样式',
+        title: '滑动块样式',
         fields: [
-          { kind: 'wColor', key: 'thumbColor', label: '滑块激活色', fallback: '#ffffff' },
-          { kind: 'wColor', key: 'thumbInactiveColor', label: '滑块未激活色', fallback: '#e2e8f0' },
-          { kind: 'wRange', key: 'slidePadding', label: '滑块内边距', min: 1, max: 12, step: 1, fallback: 3, suffix: 'px' },
-          { kind: 'wRange', key: 'slideRadius', label: '滑块圆角', min: 0, max: 32, step: 1, fallback: 16, suffix: 'px' },
+          { kind: 'wColor', key: 'thumbColor', label: '滑块激活色 (activeColor)', fallback: '#ffffff' },
+          { kind: 'wColor', key: 'thumbInactiveColor', label: '滑块未激活色 (inActiveColor)', fallback: '#e2e8f0' },
+          { kind: 'wRange', key: 'slidePadding', label: '滑块内边距 (padding)', min: 1, max: 12, step: 1, fallback: 3, suffix: 'px' },
+          { kind: 'wRange', key: 'slideRadius', label: '滑块圆角 (cornerRadius)', min: 0, max: 32, step: 1, fallback: 16, suffix: 'px' },
+          { kind: 'wColor', key: 'thumbBorderColor', label: '滑块边框色', fallback: '#ffffff' },
+          { kind: 'wRange', key: 'thumbBorderWidth', label: '滑块边框宽 (borderWidth)', min: 0, max: 6, step: 0.5, fallback: 0, suffix: 'px' },
+          { kind: 'wRange', key: 'thumbShadowBlur', label: '滑块阴影模糊', min: 0, max: 40, step: 1, fallback: 4, suffix: 'px' },
+          { kind: 'wNumber', key: 'thumbShadowOffsetX', label: '滑块阴影 X', min: -16, max: 16, step: 1, fallback: 0 },
+          { kind: 'wNumber', key: 'thumbShadowOffsetY', label: '滑块阴影 Y', min: -16, max: 16, step: 1, fallback: 2 },
         ],
       },
       buildLabelSection('feat-switch', 22),
@@ -472,9 +733,10 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         id: 'feat-switch-disabled',
         title: '禁用样式',
         fields: [
-          { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景色', fallback: '#1e293b' },
-          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#334155' },
-          { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色', fallback: '#64748b' },
+          { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景块色 (backBlockColor)', fallback: '#1e293b' },
+          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#ffffff' },
+          { kind: 'wColor', key: 'disabledThumbColor', label: '禁用滑块色 (slideBlockColor)', fallback: '#94a3b8' },
+          { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色 (labelColor)', fallback: '#64748b' },
         ],
       },
     ]
@@ -485,15 +747,24 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
       {
         id: 'feat-toggle-base',
         title: '切换按钮',
-        badge: '功能组件',
         fields: [
-          { kind: 'text', key: 'text', label: '未选中文本', placeholder: '自动模式' },
-          { kind: 'wText', key: 'checkedText', label: '选中文本', placeholder: '留空则同未选中文本' },
-          { kind: 'wText', key: 'prefixText', label: '图标', placeholder: '如 ▶ / ⚡' },
-          { kind: 'boolean', key: 'checked', label: '选中状态' },
+          { kind: 'text', key: 'text', label: '未选中文本 (label)', placeholder: 'OFF' },
+          { kind: 'wText', key: 'checkedText', label: '选中文本 (selectedLabel)', placeholder: 'ON' },
+          { kind: 'wImageUpload', key: 'icon', label: '图标' },
+          { kind: 'boolean', key: 'checked', label: '选中状态 (selected)' },
           { kind: 'boolean', key: 'disabled', label: '禁用' },
+          {
+            kind: 'select',
+            key: 'textAlign',
+            label: '水平对齐 (align)',
+            options: [
+              { value: 'left', label: '左对齐' },
+              { value: 'center', label: '居中' },
+              { value: 'right', label: '右对齐' },
+            ],
+          },
           { kind: 'wColor', key: 'inactiveColor', label: '未选中背景色', fallback: '#1e293b' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
+          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片 (backgroundImage)' },
         ],
       },
       buildLabelSection('feat-toggle', 28),
@@ -530,7 +801,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               { value: 'circle', label: '圆形' },
             ],
           },
-          { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#475569' },
+          { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
           { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 6, step: 0.5, suffix: 'px' },
           { kind: 'range', key: 'cornerRadius', label: '圆角半径', min: 0, max: 32, step: 1, suffix: 'px' },
           {
@@ -550,7 +821,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '选中样式',
         fields: [
           { kind: 'wColor', key: 'activeColor', label: '选中背景色', fallback: '#0284c7' },
-          { kind: 'wColor', key: 'focusBorderColor', label: '选中边框色', fallback: '#38bdf8' },
+          { kind: 'wColor', key: 'focusBorderColor', label: '选中边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'focusTextColor', label: '选中文字色', fallback: '#ffffff' },
         ],
       },
@@ -559,7 +830,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '悬浮样式',
         fields: [
           { kind: 'wColor', key: 'hoverBgColor', label: '悬浮背景色', fallback: '#334155' },
-          { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#38bdf8' },
+          { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'hoverTextColor', label: '悬浮文字色', fallback: '#f8fafc' },
         ],
       },
@@ -568,208 +839,10 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '禁用样式',
         fields: [
           { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景色', fallback: '#1e293b' },
-          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#334155' },
+          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色', fallback: '#64748b' },
         ],
       },
-    ]
-  }
-
-  if (t === 'collapse-panel') {
-    return [
-      {
-        id: 'feat-collapse-base',
-        title: '折叠面板',
-        badge: '功能组件',
-        fields: [
-          { kind: 'wTags', key: 'items', label: '折叠面板分组（逗号分隔）', placeholder: '设备运行参数,能耗统计指标,告警联动规则' },
-          { kind: 'wBoolean', key: 'vertical', label: '纵向折叠布局', fallback: true },
-          { kind: 'wRange', key: 'gap', label: '面板间距', min: 0, max: 32, step: 1, fallback: 6, suffix: 'px' },
-          { kind: 'wRange', key: 'iconLabelGap', label: '图标与文字间距', min: 0, max: 24, step: 1, fallback: 6, suffix: 'px' },
-          { kind: 'color', key: 'fill', label: '容器背景色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
-        ],
-      },
-      {
-        id: 'feat-collapse-control',
-        title: '组件控制',
-        fields: [
-          { kind: 'boolean', key: 'disabled', label: '禁用' },
-          { kind: 'wBoolean', key: 'collapsed', label: '默认全部收起', fallback: false },
-          { kind: 'wBoolean', key: 'accordion', label: '手风琴互斥展开', fallback: true },
-          { kind: 'wBoolean', key: 'expandByIconOnly', label: '仅点击图标展开', fallback: false },
-          { kind: 'wBoolean', key: 'paletteMode', label: '面板库网格模式', fallback: false },
-          { kind: 'wRange', key: 'expandAnimTime', label: '展开动画时长', min: 0, max: 1200, step: 50, fallback: 250, suffix: 'ms' },
-          { kind: 'wBoolean', key: 'toolTipEnabled', label: '文本溢出气泡提示', fallback: false },
-        ],
-      },
-      {
-        id: 'feat-collapse-head',
-        title: '标题栏样式',
-        fields: [
-          { kind: 'wRange', key: 'headRowHeight', label: '标题栏高度', min: 22, max: 56, step: 2, fallback: 32, suffix: 'px' },
-          { kind: 'color', key: 'tableHeaderColor', label: '标题栏背景色', fallback: '#1e293b' },
-          { kind: 'wColor', key: 'activeColor', label: '展开态标题栏色', fallback: '#0f2942' },
-          { kind: 'wColor', key: 'headTextColor', label: '标题栏文字色', fallback: '#e2e8f0' },
-          { kind: 'wRange', key: 'headFontSize', label: '标题栏字号', min: 10, max: 24, step: 1, fallback: 12, suffix: 'px' },
-        ],
-      },
-      {
-        id: 'feat-collapse-expand-icon',
-        title: '展开图标样式',
-        fields: [
-          { kind: 'wColor', key: 'expandIconColor', label: '展开图标颜色', fallback: '#38bdf8' },
-          { kind: 'wRange', key: 'expandIconSize', label: '展开图标尺寸', min: 8, max: 20, step: 1, fallback: 12, suffix: 'px' },
-        ],
-      },
-      {
-        id: 'feat-collapse-body',
-        title: '内容区样式',
-        fields: [
-          { kind: 'wColor', key: 'bodyBgColor', label: '内容区背景色', fallback: '#0b1220' },
-          { kind: 'wRange', key: 'cellPadding', label: '内容区内边距', min: 0, max: 24, step: 1, fallback: 10, suffix: 'px' },
-        ],
-      },
-      buildLabelSection('feat-collapse', 24),
-      buildBorderSection('feat-collapse'),
-      ...buildInteractiveStateSections('feat-collapse'),
-    ]
-  }
-
-  if (t === 'text-box') {
-    return [
-      {
-        id: 'feat-textbox-base',
-        title: '文本盒配置',
-        badge: '功能组件',
-        fields: [
-          { kind: 'text', key: 'text', label: '显示文本', placeholder: '请输入说明文本' },
-          {
-            kind: 'wSelect',
-            key: 'textOverflow',
-            label: '溢出处理',
-            options: [
-              { value: 'breakWord', label: '单词换行' },
-              { value: 'break', label: '字符换行' },
-              { value: 'ellipsis', label: '省略号' },
-              { value: 'clip', label: '裁剪' },
-              { value: 'scroll', label: '滚动' },
-            ],
-          },
-          { kind: 'wRange', key: 'lineHeight', label: '行高倍率', min: 1, max: 2.8, step: 0.1, fallback: 1.4 },
-          { kind: 'color', key: 'fill', label: '盒体背景', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
-        ],
-      },
-      buildLabelSection('feat-textbox', 48),
-      buildBorderSection('feat-textbox'),
-    ]
-  }
-
-  if (t === 'flop') {
-    return [
-      {
-        id: 'feat-flop-base',
-        title: '翻牌器配置',
-        badge: '功能组件',
-        fields: [
-          { kind: 'number', key: 'value', label: '翻牌数值', step: 1 },
-          { kind: 'wBoolean', key: 'timeMode', label: '时间翻牌模式', fallback: false },
-          ...(wc.timeMode
-            ? [{ kind: 'wText' as const, key: 'dateFormat' as const, label: '时间格式', placeholder: 'HH:mm:ss' }]
-            : []),
-          { kind: 'wRange', key: 'flopDigits', label: '最小显示位数', min: 1, max: 12, step: 1, fallback: 6 },
-          { kind: 'text', key: 'unit', label: '单位', placeholder: 'kWh' },
-          { kind: 'wRange', key: 'unitFontSize', label: '单位字体大小', min: 8, max: 64, step: 1, fallback: 14, suffix: 'px' },
-          { kind: 'wBoolean', key: 'useThousandSep', label: '千分位分隔符', fallback: true },
-          { kind: 'wRange', key: 'gap', label: '卡片间距', min: 2, max: 24, step: 1, fallback: 6, suffix: 'px' },
-          { kind: 'wRange', key: 'itemWidth', label: '单卡宽度', min: 18, max: 64, step: 2, fallback: 32, suffix: 'px' },
-          { kind: 'wRange', key: 'itemHeight', label: '单卡高度', min: 24, max: 48, step: 2, fallback: 44, suffix: 'px' },
-          { kind: 'wColor', key: 'flopBgColor', label: '翻牌卡片底色', fallback: '#0f172a' },
-          { kind: 'wColor', key: 'splitLineColor', label: '中间分割线色', fallback: '#334155' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '卡片背景图' },
-        ],
-      },
-      buildLabelSection('feat-flop', 64),
-      buildBorderSection('feat-flop'),
-    ]
-  }
-
-  if (t === 'dynamic-panel') {
-    return [
-      {
-        id: 'feat-dynamic-base',
-        title: '动态面板',
-        badge: '功能组件',
-        fields: [
-          { kind: 'wText', key: 'activeState', label: '当前激活状态', placeholder: '默认态' },
-          { kind: 'wTags', key: 'states', label: '状态列表（逗号分隔）', placeholder: '默认态,运行态,告警态' },
-          { kind: 'wRange', key: 'iconColumns', label: '内容网格列数', min: 1, max: 6, step: 1, fallback: 2 },
-          { kind: 'wRange', key: 'rowHeight', label: '卡片行高', min: 24, max: 120, step: 4, fallback: 44, suffix: 'px' },
-          { kind: 'wRange', key: 'gap', label: '列间距', min: 0, max: 32, step: 2, fallback: 8, suffix: 'px' },
-          { kind: 'wRange', key: 'vGap', label: '行间距', min: 0, max: 32, step: 2, fallback: 8, suffix: 'px' },
-          { kind: 'wColor', key: 'activeColor', label: '激活态高亮色', fallback: '#38bdf8' },
-          { kind: 'wRange', key: 'expandAnimTime', label: '切换过渡时长', min: 0, max: 1500, step: 50, fallback: 300, suffix: 'ms' },
-          { kind: 'color', key: 'fill', label: '面板背景色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
-        ],
-      },
-      {
-        id: 'feat-dynamic-control',
-        title: '组件控制',
-        fields: [
-          { kind: 'wBoolean', key: 'autoSlide', label: '自动轮播状态', fallback: false },
-          ...(wc.autoSlide
-            ? [{ kind: 'wRange' as const, key: 'autoSlideGap' as const, label: '轮播间隔', min: 1000, max: 15000, step: 500, fallback: 3000, suffix: 'ms' }]
-            : []),
-          { kind: 'boolean', key: 'disabled', label: '禁用' },
-        ],
-      },
-      buildLabelSection('feat-dynamic', 28),
-      buildBorderSection('feat-dynamic'),
-    ]
-  }
-
-  if (t === 'timeline-box') {
-    return [
-      {
-        id: 'feat-timeline-base',
-        title: '时间轴配置',
-        badge: '功能组件',
-        fields: [
-          {
-            kind: 'wSelect',
-            key: 'timelineMode',
-            label: '排列方向',
-            options: [
-              { value: 'vertical', label: '纵向时间轴' },
-              { value: 'horizontal', label: '横向时间轴' },
-            ],
-          },
-          { kind: 'wTags', key: 'items', label: '时间节点（逗号分隔）', placeholder: '08:00 机组启动,11:30 负载达峰,14:15 巡检完成' },
-          { kind: 'wRange', key: 'gap', label: '节点间距', min: 6, max: 48, step: 2, fallback: 16, suffix: 'px' },
-          { kind: 'wColor', key: 'activeColor', label: '节点高亮色', fallback: '#38bdf8' },
-          { kind: 'wColor', key: 'connectLineColor', label: '连接线颜色', fallback: '#334155' },
-          { kind: 'wColor', key: 'timeLabelColor', label: '时间标签颜色', fallback: '#94a3b8' },
-          { kind: 'color', key: 'fill', label: '底板色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
-        ],
-      },
-      {
-        id: 'feat-timeline-control',
-        title: '组件控制',
-        fields: [
-          { kind: 'wBoolean', key: 'autoSlide', label: '自动滚动轮播', fallback: false },
-          ...(wc.autoSlide
-            ? [{ kind: 'wRange' as const, key: 'autoSlideGap' as const, label: '轮播间隔', min: 1000, max: 15000, step: 500, fallback: 3000, suffix: 'ms' }]
-            : []),
-          { kind: 'wBoolean', key: 'toolTipEnabled', label: '节点溢出气泡提示', fallback: false },
-          { kind: 'boolean', key: 'disabled', label: '禁用' },
-        ],
-      },
-      buildLabelSection('feat-timeline', 24),
-      buildBorderSection('feat-timeline'),
-      ...buildInteractiveStateSections('feat-timeline'),
     ]
   }
 
@@ -831,7 +904,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               { value: 'fill', label: '拉伸填满容器' },
             ],
           },
-          { kind: 'text', key: 'mediaUrl', label: '地址模板（未上传时）', placeholder: 'assets/frames/{i}.png' },
+          { kind: 'text', key: 'mediaUrl', label: '地址模板(未上传时)', placeholder: 'assets/frames/{i}.png' },
           { kind: 'wRange', key: 'frameCount', label: '总帧数', min: 2, max: 120, step: 1, fallback: 12 },
           { kind: 'wRange', key: 'frameInterval', label: '帧间隔', min: 16, max: 1000, step: 10, fallback: 100, suffix: 'ms' },
           { kind: 'range', key: 'animSpeed', label: '播放速率', min: 0.2, max: 4, step: 0.2, suffix: 'x' },
@@ -1077,7 +1150,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           ...(wc.marqueeConnect !== false
             ? [{ kind: 'wRange' as const, key: 'marqueeConnectGap' as const, label: '衔接间距', min: 0, max: 200, step: 4, fallback: 40, suffix: 'px' }]
             : []),
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -1277,7 +1350,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
             : []),
           { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: isPwd ? '请输入密码…' : isNum ? '请输入数字…' : '请输入内容…' },
           { kind: 'wColor', key: 'placeholderColor', label: '占位文字色', fallback: '#64748b' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -1327,7 +1400,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         id: 'data-input-border',
         title: '边框样式',
         fields: [
-          { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#475569' },
+          { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
           { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 6, step: 0.5, suffix: 'px' },
           { kind: 'range', key: 'cornerRadius', label: '圆角半径', min: 0, max: 24, step: 1, suffix: 'px' },
           {
@@ -1375,7 +1448,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '悬浮样式',
         fields: [
           { kind: 'wColor', key: 'hoverBgColor', label: '悬浮背景色', fallback: '#1e293b' },
-          { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#38bdf8' },
+          { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'hoverTextColor', label: '悬浮文字色', fallback: '#f8fafc' },
           {
             kind: 'wSelect',
@@ -1394,7 +1467,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '选中 / 聚焦样式',
         fields: [
           { kind: 'wColor', key: 'focusBgColor', label: '聚焦背景色', fallback: '#0f172a' },
-          { kind: 'wColor', key: 'focusBorderColor', label: '聚焦边框色', fallback: '#38bdf8' },
+          { kind: 'wColor', key: 'focusBorderColor', label: '聚焦边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'focusTextColor', label: '聚焦文字色', fallback: '#f8fafc' },
         ],
       },
@@ -1403,7 +1476,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '告警样式',
         fields: [
           { kind: 'wColor', key: 'warnBgColor', label: '告警背景色', fallback: '#2a1215' },
-          { kind: 'wColor', key: 'warnBorderColor', label: '告警边框色', fallback: '#ef4444' },
+          { kind: 'wColor', key: 'warnBorderColor', label: '告警边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'warnTextColor', label: '告警文字色', fallback: '#fca5a5' },
         ],
       },
@@ -1412,7 +1485,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '禁用样式',
         fields: [
           { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景色', fallback: '#1e293b' },
-          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#334155' },
+          { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#ffffff' },
           { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色', fallback: '#64748b' },
         ],
       },
@@ -1437,7 +1510,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
                 },
                 { kind: 'wColor' as const, key: 'popoverBgColor' as const, label: '气泡背景色', fallback: '#1e293b' },
                 { kind: 'wColor' as const, key: 'popoverTextColor' as const, label: '气泡文字色', fallback: '#e2e8f0' },
-                { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#38bdf8' },
+                { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#ffffff' },
               ]
             : []),
         ],
@@ -1460,7 +1533,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           { kind: 'wRange', key: 'rows', label: '可见行数', min: 2, max: 12, step: 1, fallback: 4 },
           { kind: 'wNumber', key: 'maxLength', label: '最大长度', min: 10, max: 5000, step: 10, fallback: 500 },
           { kind: 'wRange', key: 'lineHeight', label: '行高倍率', min: 1, max: 2.5, step: 0.1, fallback: 1.4 },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -1484,51 +1557,33 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
     ]
   }
 
-  if (t === 'button-group') {
-    return [
-      {
-        id: 'data-button-group-base',
-        title: '按钮组配置',
-        badge: '数据组件',
-        fields: [
-          { kind: 'tags', key: 'options', label: '按钮项（逗号分隔）', placeholder: '自动,手动,停止' },
-          { kind: 'text', key: 'selectedOption', label: '当前选中值', placeholder: '自动' },
-          { kind: 'wBoolean', key: 'vertical', label: '垂直排列', fallback: false },
-          { kind: 'wRange', key: 'gap', label: '按钮间距', min: 0, max: 24, step: 1, fallback: 4, suffix: 'px' },
-          { kind: 'wColor', key: 'activeColor', label: '激活高亮色', fallback: '#0284c7' },
-          { kind: 'color', key: 'fill', label: '常态背景色', fallback: '#0f172a' },
-          { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
-        ],
-      },
-      {
-        id: 'data-button-group-control',
-        title: '组件控制',
-        fields: [
-          { kind: 'boolean', key: 'disabled', label: '禁用' },
-          { kind: 'wBoolean', key: 'checkMode', label: '复选模式', fallback: false },
-          { kind: 'wBoolean', key: 'multiple', label: '允许多选', fallback: false },
-          { kind: 'wBoolean', key: 'cancelableWhenSingle', label: '单选可取消', fallback: false },
-          { kind: 'wBoolean', key: 'toolTipEnabled', label: '开启提示', fallback: false },
-        ],
-      },
-      buildLabelSection('data-button-group'),
-      buildBorderSection('data-button-group'),
-      ...buildInteractiveStateSections('data-button-group'),
-    ]
-  }
-
-  if (t === 'select' || t === 'multi-select') {
+  if (t === 'multi-select') {
     const wc = node.widgetConfig ?? {}
-    const isMulti = t === 'multi-select'
+    const isMulti = true
     return [
       {
         id: `data-${t}-base`,
-        title: isMulti ? '基础' : '基础',
+        title: '基础',
         badge: '数据组件',
         fields: [
-          { kind: 'tags', key: 'options', label: '下拉选项（逗号分隔）', placeholder: 'A栋机房,B栋机房,冷站' },
+          { kind: 'tags', key: 'options', label: '下拉选项(逗号分隔)', placeholder: 'A栋机房,B栋机房,冷站' },
           ...(!isMulti
-            ? [{ kind: 'text' as const, key: 'selectedOption' as const, label: '当前选中值', placeholder: 'A栋机房' }]
+            ? (() => {
+                const rawOpts = node.options && node.options.length > 0 ? node.options : ['A 栋 · 研发中心', 'B 栋 · 数据中心', '冷站机房']
+                const current = node.selectedOption ?? ''
+                const values = current && !rawOpts.includes(current) ? [current, ...rawOpts] : rawOpts
+                return [
+                  {
+                    kind: 'select' as const,
+                    key: 'selectedOption' as const,
+                    label: '当前选中值',
+                    options: [
+                      { value: '', label: '未选择' },
+                      ...values.map((v) => ({ value: v, label: v })),
+                    ],
+                  },
+                ]
+              })()
             : [
                 { kind: 'wColor' as const, key: 'tagBgColor' as const, label: '已选标签底色', fallback: '#0284c7' },
                 { kind: 'wColor' as const, key: 'tagTextColor' as const, label: '已选标签字色', fallback: '#f8fafc' },
@@ -1536,7 +1591,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '请选择…' },
           { kind: 'wColor', key: 'placeholderColor', label: '占位文字色', fallback: '#64748b' },
           { kind: 'wText', key: 'prefixText', label: '前缀文本 / 图标', placeholder: '选填' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -1582,7 +1637,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           { kind: 'wText', key: 'dateFormat', label: '格式模板', placeholder: 'YYYY-MM-DD' },
           { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '选择日期' },
           { kind: 'wColor', key: 'placeholderColor', label: '占位文字色', fallback: '#64748b' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -1613,7 +1668,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           { kind: 'color', key: 'stroke', label: '当前色值', fallback: '#38bdf8' },
           { kind: 'wRange', key: 'colorIconSize', label: '色块尺寸', min: 12, max: 32, step: 2, fallback: 18, suffix: 'px' },
           { kind: 'wRange', key: 'iconLabelGap', label: '色块文字间距', min: 2, max: 20, step: 1, fallback: 8, suffix: 'px' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -1641,12 +1696,12 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '复选按钮组',
         badge: '数据组件',
         fields: [
-          { kind: 'tags', key: 'options', label: '选项列表（逗号分隔）', placeholder: '温度,湿度,能耗,压差' },
+          { kind: 'tags', key: 'options', label: '选项列表(逗号分隔)', placeholder: '温度,湿度,能耗,压差' },
           { kind: 'wBoolean', key: 'vertical', label: '垂直排列', fallback: false },
           { kind: 'wRange', key: 'gap', label: '选项间距', min: 2, max: 32, step: 2, fallback: 12, suffix: 'px' },
           { kind: 'wRange', key: 'rowHeight', label: '固定行高', min: 20, max: 60, step: 2, fallback: 28, suffix: 'px' },
           { kind: 'wColor', key: 'activeColor', label: '勾选高亮色', fallback: '#38bdf8' },
-          { kind: 'wColor', key: 'inactiveColor', label: '未选边框色', fallback: '#475569' },
+          { kind: 'wColor', key: 'inactiveColor', label: '未选边框色', fallback: '#ffffff' },
         ],
       },
       {
@@ -1744,12 +1799,12 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
             placeholder: isTable ? '实时监控数据' : isTree ? '智慧园区' : '设备运行清单',
           },
           ...(isTable
-            ? [{ kind: 'tags' as const, key: 'tableColumns' as const, label: '列标题（支持 分组/列名 复合表头）', placeholder: '设备名称,运行指标/温度,运行指标/功率,状态' }]
+            ? [{ kind: 'tags' as const, key: 'tableColumns' as const, label: '列标题(支持 分组/列名 复合表头)', placeholder: '设备名称,运行指标/温度,运行指标/功率,状态' }]
             : [
                 {
                   kind: 'wTags' as const,
                   key: 'items' as const,
-                  label: isTree ? '子节点（逗号分隔）' : '列表项（逗号分隔）',
+                  label: isTree ? '子节点(逗号分隔)' : '列表项(逗号分隔)',
                   placeholder: isTree ? 'A栋数据中心,B栋研发楼,中央冷站' : '1#冷机 正常,2#冷机 运行,3#水泵 待机',
                 },
               ]),
@@ -1927,7 +1982,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
               fields: [
                 { kind: 'wRange' as const, key: 'checkIconSize' as const, label: '勾选框尺寸', min: 10, max: 22, step: 1, fallback: 14, suffix: 'px' },
                 { kind: 'wColor' as const, key: 'activeColor' as const, label: '勾选激活色', fallback: '#0284c7' },
-                { kind: 'wColor' as const, key: 'checkBorderColor' as const, label: '未勾选边框色', fallback: '#64748b' },
+                { kind: 'wColor' as const, key: 'checkBorderColor' as const, label: '未勾选边框色', fallback: '#ffffff' },
               ],
             },
           ]
@@ -1991,12 +2046,12 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '图标组配置',
         badge: '数据组件',
         fields: [
-          { kind: 'wTags', key: 'items', label: '图标项（逗号分隔）', placeholder: '制冷,供电,安防,消防' },
+          { kind: 'wTags', key: 'items', label: '图标项(逗号分隔)', placeholder: '制冷,供电,安防,消防' },
           { kind: 'wRange', key: 'iconColumns', label: '每行列数', min: 1, max: 8, step: 1, fallback: 4 },
           { kind: 'wRange', key: 'iconGap', label: '水平间距', min: 2, max: 32, step: 2, fallback: 8, suffix: 'px' },
           { kind: 'wRange', key: 'vGap', label: '垂直间距', min: 2, max: 32, step: 2, fallback: 8, suffix: 'px' },
           { kind: 'wColor', key: 'activeColor', label: '图标高亮色', fallback: '#38bdf8' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -2026,8 +2081,8 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         badge: t === 'cascader' || t === 'list-select' ? '表单组件' : '数据组件',
         fields: [
           { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '请选择…' },
-          { kind: 'tags', key: 'options', label: '候选项（逗号分隔）', placeholder: '选项一,选项二,选项三' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'tags', key: 'options', label: '候选项(逗号分隔)', placeholder: '选项一,选项二,选项三' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -2054,11 +2109,11 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
         title: '选项配置',
         badge: t === 'switch-group' ? '表单组件' : '数据组件',
         fields: [
-          { kind: 'tags', key: 'options', label: '选项列表（逗号分隔）', placeholder: '自动,手动,停止' },
+          { kind: 'tags', key: 'options', label: '选项列表(逗号分隔)', placeholder: '自动,手动,停止' },
           { kind: 'wBoolean', key: 'vertical', label: '垂直排列', fallback: false },
           { kind: 'wRange', key: 'gap', label: '选项间距', min: 2, max: 32, step: 2, fallback: 12, suffix: 'px' },
           { kind: 'wColor', key: 'activeColor', label: '选中高亮色', fallback: '#38bdf8' },
-          { kind: 'wColor', key: 'inactiveColor', label: '未选边框色', fallback: '#475569' },
+          { kind: 'wColor', key: 'inactiveColor', label: '未选边框色', fallback: '#ffffff' },
         ],
       },
       {
@@ -2087,7 +2142,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           { kind: 'text', key: 'text', label: '容器标题', placeholder: '输入标题…' },
           { kind: 'wRange', key: 'vGap', label: '内边距', min: 0, max: 48, step: 2, fallback: 10, suffix: 'px' },
           { kind: 'wRange', key: 'gap', label: '子项间距', min: 0, max: 40, step: 2, fallback: 8, suffix: 'px' },
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'imageUpload', key: 'imageUrl', label: '背景图片' },
         ],
       },
@@ -2117,23 +2172,19 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
                 { kind: 'wBoolean' as const, key: 'loop' as const, label: '循环播放', fallback: true },
               ]
             : []),
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0b1220' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0b1220' },
         ],
       },
       buildBorderSection(`media-${t}`),
     ]
   }
 
+  if (t === 'roam-panel') return []
+
   if (
     t === 'search-box' ||
     t === 'compass' ||
-    t === 'roam-panel' ||
-    t === 'image-card' ||
-    t === 'zone-area' ||
-    t === 'hotspot' ||
-    t === 'fixed-area' ||
-    t === 'heatmap2d' ||
-    t === 'weather-ctrl'
+    t === 'image-card'
   ) {
     const hasItems = false
     return [
@@ -2147,10 +2198,10 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
             ? [{ kind: 'text' as const, key: 'placeholder' as const, label: '搜索占位符', placeholder: '搜索设备 / 测点…' }]
             : []),
           ...(hasItems
-            ? [{ kind: 'wTags' as const, key: 'items' as const, label: '条目列表（逗号分隔）', placeholder: '首页,监控,告警,报表' }]
+            ? [{ kind: 'wTags' as const, key: 'items' as const, label: '条目列表(逗号分隔)', placeholder: '首页,监控,告警,报表' }]
             : []),
           ...(t === 'image-card' ? [{ kind: 'imageUpload' as const, key: 'imageUrl' as const, label: '卡片图片' }] : []),
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'wColor', key: 'activeColor', label: '强调色', fallback: '#38bdf8' },
         ],
       },
@@ -2192,7 +2243,7 @@ export function getWidgetInspectorSections(node: Node2D): ComponentStyleSection[
           ...(t === 'file-upload' || t === 'drop-upload'
             ? [{ kind: 'text' as const, key: 'mediaUrl' as const, label: '上传接口地址', placeholder: '/api/v1/files/upload' }]
             : []),
-          { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
+          { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
           { kind: 'wColor', key: 'activeColor', label: '高亮色', fallback: '#38bdf8' },
         ],
       },

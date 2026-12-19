@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import type { BindingSlot, CustomProperty } from '@twin-studio/schema'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { Database, Link2, Unlink } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
@@ -188,10 +190,10 @@ export function AssetBindingsInspector({
                       </label>
                     ) : prop.type === 'color' ? (
                       <div className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={typeof prop.value === 'string' && prop.value.startsWith('#') ? prop.value : '#38bdf8'}
-                          onChange={(e) => updatePropValue(prop, e.target.value)}
+                        <GradientColorPicker
+                          value={typeof prop.value === 'string' ? prop.value : '#38bdf8'}
+                          fallback="#38bdf8"
+                          onChange={(next) => updatePropValue(prop, next)}
                           className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
                         />
                         <input
@@ -217,8 +219,7 @@ export function AssetBindingsInspector({
                       prop.type === 'percentage' ||
                       prop.type === 'opacity' ||
                       prop.type === 'angle' ? (
-                      <input
-                        type="number"
+                      <NumberInput
                         step={prop.type === 'opacity' ? 0.05 : prop.type === 'int' ? 1 : 'any'}
                         value={Number(prop.value ?? 0)}
                         onChange={(e) => updatePropValue(prop, Number(e.target.value))}

@@ -30,15 +30,70 @@ import type {
   NodeAnimation,
   NodeEventTrigger,
   ResourceAsset,
+  SceneDocument,
   SceneLayer,
 } from '@twin-studio/schema'
 
 import { resolveNodes2DBindings } from './binding-eval'
 import { buildEChartsOption } from './charts2d'
+import { GradientColorPicker } from './GradientColorPicker'
 import { getCachedHtmlImage, renderExtendedWidget2D } from './ExtendedWidgets2D'
+import { SearchBoxPreview } from './SearchBoxPreview'
+import { AreaSelectPreview } from './AreaSelectPreview'
+import { ButtonPreview } from './ButtonPreview'
+import { resolveButtonVisual } from './buttonStyle'
+import { parsePaint } from './GradientColorPicker'
+import { CollapsePanelPreview } from './CollapsePanelPreview'
+import { Video2DPreview } from './Video2DPreview'
+import { VideoWall2DPreview } from './VideoWall2DPreview'
+import { Input2DPreview } from './Input2DPreview'
+import { MultiSelect2DPreview } from './MultiSelect2DPreview'
+import { TemplateSelect2DPreview } from './TemplateSelect2DPreview'
+import { Select2DPreview } from './Select2DPreview'
+import { Textarea2DPreview } from './Textarea2DPreview'
+import { resolveSwitchVisual } from './switchStyle'
 import { drawPie3DCanvas } from './pie3d-canvas'
 import { VECTOR_ICON_CATALOG } from './vector-icons'
+import { FlopCanvas } from './widgets/function/flop'
 import { renderWidgetCanvas } from './widgets/registry'
+import { resolveBorderDash } from './widgets/helpers'
+import { resolveLegendData, type LegendDataNode } from './legendData'
+
+const LIVE_HTML_PREVIEW_TYPES = new Set([
+  'collapse-panel',
+  'input',
+  'input-number',
+  'input-password',
+  'textarea',
+  'search-box',
+  'area-select',
+  'switch-group',
+  'checkbox-group',
+  'radio-group',
+  'select',
+  'multi-select',
+  'tpl-select',
+  'date-picker',
+  'color-picker',
+  'switch',
+  'toggle-button',
+  'button',
+  'roam-panel',
+  'slider',
+  'iframe2d',
+  'html-box',
+  'video2d',
+  'video-wall2d',
+  'audio2d',
+])
+
+function isLiveHtmlPreviewNode(node: Node2D): boolean {
+  return (
+    LIVE_HTML_PREVIEW_TYPES.has(node.type) ||
+    (node.type === 'anim-gif' && Boolean(node.imageUrl || node.mediaUrl)) ||
+    (node.type === 'anim-marquee' && Boolean(node.widgetConfig?.toolTipEnabled))
+  )
+}
 
 export type Align2DType =
   | 'left'
@@ -51,6 +106,13 @@ export type Align2DType =
   | 'distributeV'
 
 export type Layout2DType = 'grid' | 'circle' | 'force'
+
+export interface ViewportCaptureOptions {
+  width?: number
+  height?: number
+}
+
+export type ViewportCaptureFn = (options?: ViewportCaptureOptions) => string
 
 export interface Viewport2DProps {
   nodes: Node2D[]
@@ -70,6 +132,8 @@ export interface Viewport2DProps {
   iconCanvas?: IconCanvasSpec
   /** 2D 场景/数据大屏画布完整配置（背景模式、全屏自适应、交互开关、流动等） */
   canvas2d?: Partial<Canvas2DConfig>
+  /** 可嵌入的其它场景文档（嵌入视图组件按 id 解析） */
+  embeddedScenes?: Record<string, SceneDocument>
   /** 图标画布逻辑尺寸（宽 × 高） */
   artboardSize?: { width: number; height: number }
   /** 当前预览状态（非空时仅显示未绑定状态或匹配该状态的图元） */
@@ -94,7 +158,7 @@ export interface Viewport2DProps {
   /** 从素材面板拖拽资产放置到 2D 画布时的回调（坐标已换算为画布世界坐标） */
   onDropAsset?: (payload: string, canvasPos: { x: number; y: number }) => void
   /** 注册 2D 画布缩略图 PNG 导出函数（供保存图标/截图使用） */
-  onCaptureReady?: (capture: () => string) => void
+  onCaptureReady?: (capture: ViewportCaptureFn) => void
   /** 当前处于交互式逐点绘制的 2D 组件类型（如母线 bus-line / 跨越线 cross-line） */
   drawing2DType?: Node2D['type'] | null
   /** 完成交互式逐点绘制回调（返回世界坐标折点数组） */
@@ -1039,6 +1103,360 @@ function GuidesLayer({
   )
 }
 
+const COUNT_EASINGS: Record<string, (x: number) => number> = {
+  '': (x) => x,
+  easeIn: (x) => x * x,
+  easeOut: (x) => (2 - x) * x,
+  easeBoth: (x) => {
+    let e = x * 2
+    return e < 1 ? 0.5 * e * e : 0.5 * (1 - --e * (e - 2))
+  },
+  easeInStrong: (x) => x * x * x * x,
+  easeOutStrong: (x) => {
+    let e = x
+    return 1 - --e * e * e * e
+  },
+  easeBothStrong: (x) => {
+    let e = x * 2
+    return e < 1 ? 0.5 * e * e * e * e : 0.5 * (2 - (e -= 2) * e * e * e)
+  },
+  elasticIn: (x) => {
+    if (x === 0 || x === 1) return x
+    const e = x - 1
+    return -Math.pow(2, 10 * e) * Math.sin((e - 0.075) * (2 * Math.PI) / 0.3)
+  },
+  elasticOut: (x) => {
+    if (x === 0 || x === 1) return x
+    return Math.pow(2, -10 * x) * Math.sin((x - 0.075) * (2 * Math.PI) / 0.3) + 1
+  },
+  elasticBoth: (x) => {
+    if (x === 0 || x === 1) return x
+    const p = 0.45 / (2 * Math.PI) * Math.asin(1)
+    if (x < 0.5) {
+      const e = 2 * x
+      return -0.5 * Math.pow(2, 10 * (e - 1)) * Math.sin((e - 1 - p) * (2 * Math.PI) / 0.45)
+    }
+    const e = 1 - 2 * (x - 0.5)
+    return 0.5 * Math.pow(2, -10 * (e - 1)) * Math.sin((e - 1 - p) * (2 * Math.PI) / 0.45) + 1
+  },
+  backIn: (x) => x * x * (2.70158 * x - 1.70158),
+  backOut: (x) => --x * x * (2.70158 * x + 1.70158) + 1,
+  backBoth: (x) => {
+    let e = x * 2
+    const s = 1.70158 * 1.525
+    return e < 1 ? 0.5 * e * e * ((s + 1) * e - s) : 0.5 * ((e -= 2) * e * ((s + 1) * e + s) + 2)
+  },
+  bounceOut: (x) => {
+    if (x < 1 / 2.75) return 7.5625 * x * x
+    if (x < 2 / 2.75) return 7.5625 * (x -= 1.5 / 2.75) * x + 0.75
+    if (x < 2.5 / 2.75) return 7.5625 * (x -= 2.25 / 2.75) * x + 0.9375
+    return 7.5625 * (x -= 2.625 / 2.75) * x + 0.984375
+  },
+  bounceIn: (x) => 1 - (COUNT_EASINGS.bounceOut ?? ((y: number) => y))(1 - x),
+  bounceBoth: (x) =>
+    x < 0.5
+      ? 0.5 * (COUNT_EASINGS.bounceIn ?? ((y: number) => y))(2 * x)
+      : 0.5 * (COUNT_EASINGS.bounceOut ?? ((y: number) => y))(2 * x - 1) + 0.5,
+}
+
+function getCountTransition(wc: NonNullable<Node2D['widgetConfig']>) {
+  const enabled = wc.countTransitionEnabled !== false
+  const duration = Math.max(0, Math.min(60000, wc.countTransitionDuration ?? 500))
+  const frames = Math.max(0, Math.min(60000, wc.countTransitionFrames ?? 0))
+  const ms = enabled ? (frames > 0 ? frames * 16 : duration > 0 ? duration : 500) : 0
+  const easing: (x: number) => number =
+    COUNT_EASINGS[wc.countTransitionEasing ?? 'easeOut'] ??
+    COUNT_EASINGS.easeOut ??
+    ((x: number) => x)
+  return { ms, easing }
+}
+
+function formatCountValue(value: number, wc: NonNullable<Node2D['widgetConfig']>): string {
+  const numeric = Number.isFinite(Number(value)) ? Number(value) : 0
+  if (numeric === 0 && wc.zeroText) return wc.zeroText
+  const decimalRaw = wc.decimal ?? wc.decimals
+  const decimal =
+    typeof decimalRaw === 'number' && Number.isFinite(decimalRaw)
+      ? Math.max(0, Math.min(20, Math.floor(decimalRaw)))
+      : null
+  let fixed = decimal !== null ? numeric.toFixed(decimal) : String(numeric)
+  const negative = fixed.startsWith('-')
+  if (negative) fixed = fixed.slice(1)
+  const [rawInt = '0', frac] = fixed.split('.')
+  const minInt = Math.max(0, Math.min(32, Math.round(wc.minIntBit ?? 0)))
+  const paddedInt = rawInt.length < minInt ? `${'0'.repeat(minInt - rawInt.length)}${rawInt}` : rawInt
+  const separatorVisible = (wc.separatorVisible ?? wc.useThousandSep) !== false
+  const separator = wc.separator ?? wc.separatorChar ?? ','
+  const gap = Math.max(0, Math.min(64, Math.round(wc.separatorGap ?? 0)))
+  let intText = paddedInt
+  if (separatorVisible && separator && gap > 0) {
+    let out = ''
+    for (let i = 0; i < paddedInt.length; i++) {
+      if (i > 0 && (paddedInt.length - i) % gap === 0) out += separator
+      out += paddedInt[i]
+    }
+    intText = out
+  }
+  return `${negative ? '-' : ''}${intText}${frac !== undefined ? `.${frac}` : ''}`
+}
+
+function CountCardContent({
+  node,
+  w,
+  h,
+  effectiveTextColor,
+}: {
+  node: Node2D
+  w: number
+  h: number
+  effectiveTextColor: string
+}) {
+  const wc = node.widgetConfig ?? {}
+  const target = Number.isFinite(Number(node.value)) ? Number(node.value) : 0
+  const modeRaw = wc.countMode
+  const mode: 'counting' | 'odometer' | 'direct' =
+    typeof modeRaw === 'boolean' ? (modeRaw ? 'counting' : 'odometer') : modeRaw === 'scroll' ? 'counting' : 'direct'
+  const transition = getCountTransition(wc)
+  const formatKey = [
+    target,
+    wc.decimal ?? wc.decimals ?? 'auto',
+    wc.minIntBit ?? 0,
+    wc.zeroText ?? '',
+    (wc.separatorVisible ?? wc.useThousandSep) !== false ? '1' : '0',
+    wc.separatorGap ?? 0,
+    wc.separator ?? wc.separatorChar ?? ',',
+  ].join('|')
+  const targetText = formatCountValue(target, wc)
+  const [displayValue, setDisplayValue] = useState(target)
+  const [odometer, setOdometer] = useState<{ from: string; to: string; progress: number } | null>(null)
+  const displayValueRef = useRef(target)
+  const prevTextRef = useRef(targetText)
+  const rafRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
+    if (mode === 'direct' || transition.ms <= 0) {
+      displayValueRef.current = target
+      setDisplayValue(target)
+      setOdometer(null)
+      prevTextRef.current = targetText
+      return
+    }
+    if (mode === 'counting') {
+      setOdometer(null)
+      const from = displayValueRef.current
+      prevTextRef.current = targetText
+      if (from === target) {
+        setDisplayValue(target)
+        return
+      }
+      const start = performance.now()
+      const step = (now: number) => {
+        const raw = Math.min(1, (now - start) / transition.ms)
+        const t = transition.easing(raw)
+        const next = from + (target - from) * t
+        displayValueRef.current = next
+        setDisplayValue(next)
+        if (raw < 1) {
+          rafRef.current = requestAnimationFrame(step)
+        } else {
+          displayValueRef.current = target
+          setDisplayValue(target)
+          rafRef.current = null
+        }
+      }
+      rafRef.current = requestAnimationFrame(step)
+      return
+    }
+    displayValueRef.current = target
+    setDisplayValue(target)
+    const from = prevTextRef.current
+    prevTextRef.current = targetText
+    if (from === targetText) {
+      setOdometer(null)
+      return
+    }
+    const start = performance.now()
+    const step = (now: number) => {
+      const raw = Math.min(1, (now - start) / transition.ms)
+      setOdometer({ from, to: targetText, progress: transition.easing(raw) })
+      if (raw < 1) {
+        rafRef.current = requestAnimationFrame(step)
+      } else {
+        setOdometer(null)
+        rafRef.current = null
+      }
+    }
+    rafRef.current = requestAnimationFrame(step)
+  }, [formatKey, mode, transition.ms, wc.countTransitionEasing, target, targetText])
+
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    },
+    [],
+  )
+
+  const fontSize = Math.max(8, node.fontSize ?? 14)
+  const fontWeight = node.fontWeight === 'bold' ? 'bold' : 'normal'
+  const fontStyle = node.fontStyle === 'italic' ? 'italic' : 'normal'
+  const fontFamily = node.fontFamily || 'Arial'
+  const konvaFontStyle = [fontStyle === 'italic' ? 'italic' : '', fontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ') || 'normal'
+  const labelColor = effectiveTextColor || node.textColor || '#63a4ff'
+  const charW = Math.max(1, wc.countLabelWidth && wc.countLabelWidth > 0 ? wc.countLabelWidth : fontSize * 0.62)
+  const lineH = Math.max(1, wc.countLabelLineHeight && wc.countLabelLineHeight > 0 ? wc.countLabelLineHeight : fontSize * 1.2)
+  const labelAlign = node.textAlign ?? 'right'
+  const labelVAlign = wc.vAlign ?? node.verticalAlign ?? 'middle'
+  const displayLabel = mode === 'counting' ? formatCountValue(displayValue, wc) : targetText
+  const animating = mode === 'odometer' && odometer && odometer.progress < 1 ? odometer : null
+  const cellCount = animating ? Math.max(animating.from.length, animating.to.length, 1) : Math.max(displayLabel.length, 1)
+  const blockW = charW * cellCount
+  const unitStr = node.unit ?? wc.suffixText ?? ''
+  const unitFontSize = Math.max(6, wc.unitFontSize ?? fontSize)
+  const unitFontFamily = wc.unitFontFamily || fontFamily
+  const unitFontWeight = wc.unitFontWeight ?? fontWeight
+  const unitFontStyle = wc.unitFontStyle ?? fontStyle
+  const unitKonvaFontStyle = [unitFontStyle === 'italic' ? 'italic' : '', unitFontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ') || 'normal'
+  const unitColor = wc.unitColor || labelColor
+  const unitW = unitStr ? (wc.unitLabelWidth && wc.unitLabelWidth > 0 ? wc.unitLabelWidth : Math.max(1, unitStr.length * unitFontSize * 0.62)) : 0
+  const unitH = unitFontSize * 1.2
+  const unitGap = Math.max(0, wc.valueUnitGap ?? 0)
+  const unitPartW = unitStr ? unitW + unitGap : 0
+  const unitAlign = wc.unitAlign ?? 'right'
+  const unitVAlign = wc.unitVAlign ?? 'middle'
+  const labelX =
+    labelAlign === 'left'
+      ? 0
+      : labelAlign === 'center'
+        ? (w - blockW - (unitAlign === 'center' ? unitPartW : 0)) / 2
+        : w - blockW - unitPartW
+  const labelY = labelVAlign === 'top' ? 0 : labelVAlign === 'bottom' ? h - lineH : (h - lineH) / 2
+  let unitX = wc.unitOffsetX ?? 0
+  if (unitStr) {
+    if (unitAlign === 'left') {
+      unitX += labelX + blockW + unitGap
+    } else if (unitAlign === 'center') {
+      const remaining = w - (labelX + blockW) + unitGap
+      unitX += labelX + blockW + (labelAlign === 'center' ? unitGap : (remaining - unitW) / 2)
+    } else {
+      unitX += w - unitW
+    }
+  }
+  const unitY = (wc.unitOffsetY ?? 0) + (unitVAlign === 'top' ? 0 : unitVAlign === 'bottom' ? h - unitH : (h - unitH) / 2)
+  const labelShadowProps = wc.textShadowColor
+    ? {
+        shadowColor: wc.textShadowColor,
+        shadowBlur: wc.textShadowBlur ?? 6,
+        shadowOffsetX: wc.textShadowOffsetX ?? 3,
+        shadowOffsetY: wc.textShadowOffsetY ?? 3,
+      }
+    : {}
+  const unitShadowProps = wc.unitShadowColor
+    ? {
+        shadowColor: wc.unitShadowColor,
+        shadowBlur: wc.unitShadowBlur ?? 6,
+        shadowOffsetX: wc.unitShadowOffsetX ?? 3,
+        shadowOffsetY: wc.unitShadowOffsetY ?? 3,
+      }
+    : {}
+  const separatorChar = wc.separator ?? wc.separatorChar ?? ','
+  const symbols = ['', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '.', separatorChar]
+  const cellTextProps = {
+    width: charW,
+    height: lineH,
+    align: 'center' as const,
+    verticalAlign: 'middle' as const,
+    fontSize,
+    fontFamily,
+    fontStyle: konvaFontStyle,
+    fill: labelColor,
+    listening: false,
+    ...labelShadowProps,
+  }
+
+  return (
+    <Group>
+      {Array.from({ length: cellCount }, (_, i) => {
+        const x = labelX + blockW - charW * (i + 1)
+        const fromChar = animating ? animating.from[animating.from.length - 1 - i] : undefined
+        const toChar = animating
+          ? animating.to[animating.to.length - 1 - i]
+          : displayLabel[displayLabel.length - 1 - i]
+        if (!animating) {
+          return toChar ? <Text key={`cc-${i}`} x={x} y={labelY} text={toChar} {...cellTextProps} /> : null
+        }
+        const progress = animating.progress
+        if ((fromChar ?? '') === (toChar ?? '')) {
+          return toChar ? <Text key={`cc-${i}`} x={x} y={labelY} text={toChar} {...cellTextProps} /> : null
+        }
+        const fromIndex = symbols.indexOf(fromChar ?? '')
+        const toIndex = symbols.indexOf(toChar ?? '')
+        if (fromIndex >= 0 && toIndex >= 0) {
+          const index = fromIndex + (toIndex - fromIndex) * progress
+          return (
+            <Group key={`cc-${i}`} clipX={x} clipY={labelY} clipWidth={charW} clipHeight={lineH} listening={false}>
+              {symbols.map((symbol, k) =>
+                symbol ? (
+                  <Text
+                    key={`cs-${i}-${k}`}
+                    x={x}
+                    y={labelY + k * lineH - index * lineH}
+                    text={symbol}
+                    {...cellTextProps}
+                  />
+                ) : null,
+              )}
+            </Group>
+          )
+        }
+        return (
+          <Group key={`cc-${i}`} clipX={x} clipY={labelY} clipWidth={charW} clipHeight={lineH} listening={false}>
+            {fromChar ? (
+              <Text
+                x={x}
+                y={labelY + progress * lineH}
+                text={fromChar}
+                opacity={1 - progress}
+                {...cellTextProps}
+              />
+            ) : null}
+            {toChar ? (
+              <Text
+                x={x}
+                y={labelY - (1 - progress) * lineH}
+                text={toChar}
+                opacity={progress}
+                {...cellTextProps}
+              />
+            ) : null}
+          </Group>
+        )
+      })}
+      {unitStr ? (
+        <Text
+          x={unitX}
+          y={unitY}
+          width={unitW}
+          height={unitH}
+          align="left"
+          verticalAlign="middle"
+          wrap="none"
+          text={unitStr}
+          fill={unitColor}
+          fontSize={unitFontSize}
+          fontFamily={unitFontFamily}
+          fontStyle={unitKonvaFontStyle}
+          listening={false}
+          {...unitShadowProps}
+        />
+      ) : null}
+    </Group>
+  )
+}
+
 function WidgetShape({
   node,
   dashOffset,
@@ -1049,6 +1467,7 @@ function WidgetShape({
   onDragEnd,
   onTransformEnd,
   onToggleSwitch,
+  onPatchNode,
   onNodeEvent,
   onContextMenu,
   mode,
@@ -1058,6 +1477,8 @@ function WidgetShape({
   datasetData = {},
   canvasScale = 1,
   listening = true,
+  embeddedScenes = {},
+  embedDepth = 0,
 }: {
   node: Node2D
   dashOffset: number
@@ -1073,12 +1494,15 @@ function WidgetShape({
   onDragEnd: (x: number, y: number) => void
   onTransformEnd: (patch: Partial<Node2D>) => void
   onToggleSwitch: () => void
+  onPatchNode?: (patch: Partial<Node2D>) => void
   onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
   onContextMenu?: (clientX: number, clientY: number) => void
   registerRef: (id: string, ref: Konva.Node | null) => void
   selected?: boolean
   datasetData?: Record<string, unknown>
   canvasScale?: number
+  embeddedScenes?: Record<string, SceneDocument>
+  embedDepth?: number
 }) {
   const isGray = Boolean(node.gray)
   const inputBgImg = useHtmlImage(
@@ -1272,6 +1696,25 @@ function WidgetShape({
     },
   }
 
+  if (node.type === 'embed-view') {
+    return (
+      <Group {...commonProps}>
+        <EmbeddedViewContent
+          node={node}
+          w={w}
+          h={h}
+          fill={effectiveFill}
+          embeddedScenes={embeddedScenes}
+          embedDepth={embedDepth}
+          customSymbols={customSymbols}
+          resourceAssets={resourceAssets}
+          datasetData={datasetData}
+          canvasScale={canvasScale}
+        />
+      </Group>
+    )
+  }
+
   // 优先从统一组件注册表 (widgets/<category>/<type>.tsx) 渲染画布组件，实现素材与画布单一数据源复用
   const registeredCanvasNode = renderWidgetCanvas({
     node,
@@ -1302,6 +1745,7 @@ function WidgetShape({
     baseScaleY,
     selected,
     canvasScale,
+    updateNode: onPatchNode,
     renderInsetShadow: () => null,
   })
   if (registeredCanvasNode) return registeredCanvasNode
@@ -1400,6 +1844,9 @@ function WidgetShape({
                 onTransformEnd={() => {}}
                 onToggleSwitch={() => {}}
                 registerRef={() => {}}
+                listening={false}
+                embeddedScenes={embeddedScenes}
+                embedDepth={embedDepth}
               />
             ))}
           </Group>
@@ -1504,74 +1951,17 @@ function WidgetShape({
   }
 
   if (node.type === 'flop') {
-    const wc = node.widgetConfig ?? {}
-    const digitCount = Math.max(1, Math.min(12, wc.flopDigits ?? 6))
-    const tileBg = wc.flopBgColor ?? '#020617'
-    const splitCol = wc.splitLineColor ?? '#334155'
-    const gap = wc.gap ?? 6
-    const pad = wc.inputPadding ?? 10
-    const radius = node.cornerRadius ?? 10
-    const sw = node.strokeWidth ?? 1.5
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const formatted = wc.timeMode
-      ? (() => {
-          const now = new Date()
-          const hh = String(now.getHours()).padStart(2, '0')
-          const mm = String(now.getMinutes()).padStart(2, '0')
-          const ss = String(now.getSeconds()).padStart(2, '0')
-          return (wc.dateFormat || 'HH:mm:ss').replace('HH', hh).replace('mm', mm).replace('ss', ss)
-        })()
-      : (() => {
-          const numStr = String(Math.max(0, Math.round(node.value))).padStart(digitCount, '0')
-          return wc.useThousandSep !== false ? numStr.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : numStr
-        })()
-    const digits = formatted.split('')
-    const hasTitle = Boolean(node.text || node.unit)
-    const topY = hasTitle ? 26 : pad
-    const tileH = Math.max(22, h - topY - pad)
-    const tileW = Math.max(14, (w - pad * 2 - (digits.length - 1) * gap) / Math.max(1, digits.length))
     return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={sw} dash={borderDash} />
-        {hasTitle ? (
-          <Text
-            x={pad}
-            y={7}
-            width={Math.max(12, w - pad * 2)}
-            align={node.textAlign ?? 'left'}
-            text={`${node.text ?? ''}${node.unit ? ` (${node.unit})` : ''}`}
-            fill="#94a3b8"
-            fontSize={node.unit && wc.unitFontSize ? wc.unitFontSize : 11}
-            ellipsis
-          />
-        ) : null}
-        {digits.map((d, i) => {
-          const isSep = d === ',' || d === ':' || d === '-' || d === ' '
-          return (
-            <Group key={i} x={pad + i * (tileW + gap)} y={topY}>
-              <Rect
-                width={tileW}
-                height={tileH}
-                cornerRadius={Math.min(6, radius)}
-                fill={isSep ? 'transparent' : tileBg}
-                stroke={isSep ? 'transparent' : (node.stroke || '#38bdf8')}
-                strokeWidth={1.2}
-              />
-              {!isSep ? <Line points={[0, tileH / 2, tileW, tileH / 2]} stroke={splitCol} strokeWidth={1} /> : null}
-              <Text
-                width={tileW}
-                height={tileH}
-                align="center"
-                verticalAlign="middle"
-                text={d}
-                fill={node.textColor ?? node.stroke ?? '#38bdf8'}
-                fontSize={Math.max(12, node.fontSize || 22)}
-                fontStyle={node.fontWeight === 'normal' ? 'normal' : 'bold'}
-              />
-            </Group>
-          )
-        })}
-      </Group>
+      <FlopCanvas
+        node={node}
+        w={w}
+        h={h}
+        commonProps={commonProps}
+        effectiveFill={effectiveFill}
+        effectiveStroke={effectiveStroke}
+        effectiveStrokeWidth={effectiveStrokeWidth}
+        shapeShadowProps={shapeShadowProps}
+      />
     )
   }
 
@@ -1829,83 +2219,27 @@ function WidgetShape({
   }
 
   if (node.type === 'count-card') {
-    const wc = node.widgetConfig ?? {}
-    const dec = wc.decimals ?? 0
-    const minInt = wc.minIntBit ?? 1
-    const pad = wc.inputPadding ?? 12
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.5
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const isZero = Number(node.value) === 0 && Boolean(wc.zeroText)
-    let formattedVal = wc.zeroText || '0'
-    if (!isZero) {
-      const fixed = Number(node.value).toFixed(dec)
-      const [intPart = '0', decPart] = fixed.split('.')
-      const neg = intPart.startsWith('-')
-      const digits = (neg ? intPart.slice(1) : intPart).padStart(minInt, '0')
-      const sepInt = wc.useThousandSep !== false ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : digits
-      formattedVal = `${neg ? '-' : ''}${sepInt}${decPart !== undefined ? `.${decPart}` : ''}`
-    }
-    const mainText = `${wc.prefixText ?? ''}${formattedVal}`
-    const unitStr = wc.suffixText || node.unit || ''
-    const mainFontSize = Math.max(12, node.fontSize || 24)
-    const unitFontSize = wc.unitFontSize ?? Math.max(10, Math.round(mainFontSize * 0.55))
-    const unitGap = wc.valueUnitGap ?? 4
-    const hasTitle = Boolean(node.text)
-    const valueY = hasTitle ? 26 : 0
-    const valueH = hasTitle ? Math.max(20, h - 26 - pad * 0.4) : h
-    const estMainW = mainText.length * mainFontSize * 0.62
-
-    const unitW = unitStr ? Math.max(14, unitStr.length * unitFontSize * 0.72) : 0
-    const isRightAlign = node.textAlign === 'right'
-    const unitX = isRightAlign
-      ? Math.max(pad, w - pad - unitW)
-      : Math.min(w - pad - unitW, pad + estMainW + unitGap)
-
+    const radius = node.cornerRadius ?? 0
+    const sw = node.strokeWidth ?? 0
+    const { dash: borderDash, dashOffset: borderDashOffset } = resolveBorderDash(node)
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={sw > 0 ? (node.stroke || '#334155') : undefined} strokeWidth={sw} dash={borderDash} />
-        {hasTitle ? (
-          <Text
-            x={pad}
-            y={8}
-            width={Math.max(12, w - pad * 2)}
-            align={node.textAlign ?? 'left'}
-            text={node.text!}
-            fill="#94a3b8"
-            fontSize={11}
-            ellipsis
-          />
-        ) : null}
-        <Text
-          x={pad}
-          y={valueY}
-          width={Math.max(16, w - pad * 2 - (unitStr ? unitW + unitGap : 0))}
-          height={valueH}
-          align={node.textAlign ?? 'left'}
-          verticalAlign="middle"
-          text={mainText}
-          fill={node.textColor ?? node.stroke ?? '#38bdf8'}
-          fontSize={mainFontSize}
-          fontStyle={node.fontWeight === 'normal' ? 'normal' : 'bold'}
-          ellipsis
-          wrap="none"
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill={node.fill || 'transparent'}
+          stroke={sw > 0 ? (node.stroke || '#ffffff') : undefined}
+          strokeWidth={sw}
+          dash={borderDash}
+          dashOffset={borderDashOffset}
         />
-        {unitStr ? (
-          <Text
-            x={unitX}
-            y={valueY}
-            width={Math.max(unitW, isRightAlign ? unitW : w - pad - unitX)}
-            height={valueH}
-            align={isRightAlign ? 'right' : 'left'}
-            verticalAlign="middle"
-            text={unitStr}
-            fill={wc.unitColor ?? '#94a3b8'}
-            fontSize={unitFontSize}
-            ellipsis
-            wrap="none"
-          />
-        ) : null}
+        <CountCardContent
+          node={node}
+          w={w}
+          h={h}
+          effectiveTextColor={node.textColor ? effectiveTextColor : '#63a4ff'}
+        />
       </Group>
     )
   }
@@ -1917,156 +2251,506 @@ function WidgetShape({
       node.chartConfig?.colors && node.chartConfig.colors.length > 0
         ? node.chartConfig.colors
         : ['#22c55e', '#f59e0b', '#ef4444', '#38bdf8', '#a78bfa', '#f472b6']
-    const labels = wc.items && wc.items.length > 0 ? wc.items : ['正常', '预警', '告警', '离线']
+    const legendData = resolveLegendData(wc)
     const isVert = wc.legendLayout === 'vertical'
-    const pad = wc.inputPadding ?? 10
-    const hGap = wc.gap ?? 14
-    const vGap = wc.vGap ?? 8
-    const iconSize = wc.iconSize ?? 10
+    const padTop = Math.max(0, wc.legendPaddingTop ?? wc.inputPadding ?? 2)
+    const padRight = Math.max(0, wc.legendPaddingRight ?? wc.inputPadding ?? 2)
+    const padBottom = Math.max(0, wc.legendPaddingBottom ?? wc.inputPadding ?? 2)
+    const padLeft = Math.max(0, wc.legendPaddingLeft ?? wc.inputPadding ?? 2)
+    const hGap = Math.max(0, wc.gap ?? 20)
+    const vGap = Math.max(0, wc.vGap ?? 5)
     const iconShape = wc.legendIconShape ?? 'circle'
-    const iconGap = wc.iconLabelGap ?? 6
-    const hAlign = node.textAlign ?? 'left'
+    const direction = wc.legendBoxDirection ?? ''
+    const iconPos =
+      wc.legendIconPosition ??
+      (direction.startsWith('right')
+        ? 'right'
+        : direction.startsWith('top')
+          ? 'top'
+          : direction.startsWith('bottom')
+            ? 'bottom'
+            : 'left')
+    const iconGap = Math.max(0, wc.iconLabelGap ?? 6)
+    const iconW = Math.max(4, wc.legendIconWidth ?? wc.iconSize ?? 12)
+    const iconH = Math.max(4, wc.legendIconHeight ?? wc.iconSize ?? 12)
+    const iconOffX = wc.legendIconOffsetX ?? 0
+    const iconOffY = wc.legendIconOffsetY ?? 0
+    const iconRadius = Math.max(0, wc.legendIconCornerRadius ?? (iconShape === 'roundRect' ? Math.max(2, iconW * 0.25) : 0))
+    const iconBlend = wc.legendIconBlend !== false
+    const textAlign = node.textAlign ?? 'left'
     const vAlign = wc.vAlign ?? 'middle'
-    const nowrap = Boolean(wc.nowrap)
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.2
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const fontSize = Math.max(10, node.fontSize || 11)
-    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
-    const txtCol = isDisabled ? (wc.inactiveTextColor ?? '#475569') : (node.textColor ?? '#cbd5e1')
-    const itemH = Math.max(iconSize, fontSize + 4)
-    const measureItemW = (lbl: string) => {
-      let textW = 0
-      for (const ch of lbl) textW += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
-      return iconSize + iconGap + Math.ceil(textW) + 2
+    const fontSize = Math.max(8, node.fontSize || 11)
+    const fontFamily = node.fontFamily || undefined
+    const fontWeight = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const fontStyle = node.fontStyle === 'italic' ? 'italic' : 'normal'
+    const fontStyleValue =
+      [fontStyle === 'italic' ? 'italic' : '', fontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ') || 'normal'
+    const { dash: legendBorderDash, dashOffset: legendBorderDashOffset } = resolveBorderDash(node)
+    const lineHeightRaw = wc.legendLabelLineHeight ?? 0
+    const lineHeight = lineHeightRaw > 0 ? Math.max(0.6, lineHeightRaw / fontSize) : 1.2
+    const textH = Math.max(fontSize, fontSize * lineHeight)
+    const labelPad = Math.max(0, wc.legendLabelPadding ?? 0)
+    const labelBg = wc.legendLabelBackground
+    const labelBorderColor = wc.legendLabelBorderColor ?? '#475569'
+    const labelBorderWidth = Math.max(0, wc.legendLabelBorderWidth ?? 0)
+    const labelBorderPattern = wc.legendLabelBorderPattern ?? 'solid'
+    const labelBorderDash =
+      labelBorderPattern === 'dashed' ? [5, 3] : labelBorderPattern === 'dotted' ? [2, 2] : undefined
+    const labelBorderDashOffset = wc.legendLabelBorderDashOffset ?? 0
+    const labelCornerRadius = Math.max(0, wc.legendLabelCornerRadius ?? 0)
+    const labelWidth = Math.max(0, wc.legendLabelWidth ?? 0)
+    const labelHeight = Math.max(0, wc.legendLabelHeight ?? 0)
+    const overflow = wc.legendLabelOverflow ?? 'ellipsis'
+    const itemPadding = Math.max(0, wc.legendItemPadding ?? 0)
+    const itemBackground = wc.legendItemBackground
+    const itemBackgroundImage = wc.legendItemBackgroundImage ? getCachedHtmlImage(wc.legendItemBackgroundImage) : null
+    const hoverTextColor = wc.legendHoverTextColor ?? '#ffffff'
+    const hoverBackground = wc.legendHoverBackground ?? '#1e293b'
+    const hoverBorderColor = wc.legendHoverBorderColor ?? '#38bdf8'
+    const txtCol = isDisabled
+      ? (wc.legendInvisibleTextColor ?? wc.inactiveTextColor ?? '#475569')
+      : (node.textColor ?? '#cbd5e1')
+    const iconDisabledColor = wc.legendInvisibleIconColor ?? wc.inactiveTextColor ?? '#475569'
+    const baseItemSize = Math.max(iconH, textH + labelPad * 2, wc.legendSize ?? 24)
+    const tooltipEnabled = Boolean(wc.toolTipEnabled)
+    const tooltipImage = wc.legendToolTipImage ? getCachedHtmlImage(wc.legendToolTipImage) : null
+    const legendIconImage = wc.legendIcon ? getCachedHtmlImage(wc.legendIcon) : null
+    const legendScrollable = wc.legendScrollable !== false
+    const legendAutoHideScrollbar = Boolean(wc.legendAutoHideScrollbar)
+    const scrollbarColor = wc.legendScrollbarColor ?? '#0097f7'
+    const scrollbarGap = Math.max(0, wc.legendScrollbarGap ?? 0)
+    const scrollbarWidth = Math.max(1, wc.legendScrollbarWidth ?? 5)
+    const scrollbarWidthAbsolute = Boolean(wc.legendScrollbarWidthAbsolute)
+    const scrollPadding = Math.max(0, wc.legendScrollPadding ?? 0)
+    const scrollTrackColor = wc.legendScrollTrackColor
+    const scrollTrackRadius = Math.max(0, wc.legendScrollTrackCornerRadius ?? 0)
+    const scrollTrackExtend = Math.max(0, wc.legendScrollTrackExtendSize ?? 0)
+
+    const formatLabel = (lbl: string, idx: number): string => {
+      const getterCode = (wc.legendLabelGetFormatterCode ?? '').trim()
+      if (getterCode) {
+        try {
+          const fn = new Function('item', 'index', getterCode)
+          const res = fn({ name: lbl, label: lbl, index: idx }, idx)
+          if (res !== undefined && res !== null) return String(res)
+        } catch (error) {
+          console.warn('[legend] getFormatter function failed:', error)
+        }
+      }
+      const fmt = (wc.legendLabelFormatter ?? '').trim()
+      if (!fmt) return lbl
+      if (fmt.includes('function') || fmt.includes('=>')) {
+        try {
+          const fn = new Function('item', 'index', `return (${fmt})(item, index)`)
+          const res = fn({ name: lbl, label: lbl, index: idx }, idx)
+          if (res !== undefined && res !== null) return String(res)
+        } catch {
+          return lbl
+        }
+      }
+      return fmt.replace(/\{a\}|\{name\}/g, lbl)
+    }
+    const measureTextW = (text: string): number => {
+      if (labelWidth > 0) return labelWidth
+      let width = 0
+      for (const ch of text) width += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
+      return Math.ceil(width) + 2
+    }
+    const resolveItemSize = (lbl: string, idx: number): number | null => {
+      const code = (wc.legendItemSizeCode ?? '').trim()
+      if (!code) return null
+      try {
+        const fn = new Function('item', 'index', code)
+        const res = fn({ name: lbl, label: lbl, index: idx }, idx)
+        if (typeof res === 'number' && res > 0) return res
+      } catch {
+        return null
+      }
+      return null
+    }
+    const runLegendHandle = (lbl: string, idx: number) => {
+      const code = (wc.legendHandleCode ?? '').trim()
+      if (!code) return
+      try {
+        const fn = new Function('item', 'index', 'event', code)
+        fn({ name: lbl, label: lbl, index: idx }, idx, { type: 'click', index: idx, name: lbl })
+      } catch (error) {
+        console.warn('[legend] handle function failed:', error)
+      }
     }
 
-    // 计算行/列排布（支持水平自动换行、水平对齐、垂直对齐、横间距与纵间距）
-    const availW = Math.max(24, w - pad * 2)
-    const rows: Array<Array<{ lbl: string; idx: number; itemW: number }>> = []
+    type LegendItemLayout = {
+      lbl: string
+      display: string
+      idx: number
+      itemW: number
+      itemH: number
+      textW: number
+      textH: number
+      icon?: string
+    }
+    const buildItem = (entry: LegendDataNode, idx: number): LegendItemLayout => {
+      const lbl = entry.displayName
+      const display = formatLabel(lbl, idx)
+      const textW = measureTextW(display)
+      const tH = labelHeight > 0 ? labelHeight : textH
+      const resolvedSize = resolveItemSize(lbl, idx)
+      const rawH =
+        iconPos === 'top' || iconPos === 'bottom'
+          ? iconH + iconGap + tH + labelPad * 2
+          : Math.max(iconH, tH + labelPad * 2)
+      const itemH = Math.max(rawH, resolvedSize ?? (wc.legendAutoSize ? 0 : baseItemSize)) + itemPadding * 2
+      const rawW =
+        iconPos === 'top' || iconPos === 'bottom'
+          ? Math.max(iconW, textW + labelPad * 2)
+          : iconW + iconGap + textW + labelPad * 2
+      const itemW = rawW + itemPadding * 2
+      return { lbl, display, idx, itemW, itemH, textW, textH: tH + labelPad * 2, icon: entry.icon }
+    }
+
+    const rows: LegendItemLayout[][] = []
     if (isVert) {
-      labels.forEach((lbl, idx) => rows.push([{ lbl, idx, itemW: Math.min(availW, measureItemW(lbl)) }]))
+      legendData.forEach((entry, idx) => rows.push([buildItem(entry, idx)]))
     } else {
-      let curRow: Array<{ lbl: string; idx: number; itemW: number }> = []
+      const availW = Math.max(24, w - padLeft - padRight)
+      let curRow: LegendItemLayout[] = []
       let curW = 0
-      labels.forEach((lbl, idx) => {
-        const iw = Math.min(availW, measureItemW(lbl))
-        if (!nowrap && curRow.length > 0 && curW + hGap + iw > availW) {
+      legendData.forEach((entry, idx) => {
+        const item = buildItem(entry, idx)
+        const clippedW = Math.min(availW, item.itemW)
+        if (curRow.length > 0 && curW + hGap + clippedW > availW) {
           rows.push(curRow)
-          curRow = [{ lbl, idx, itemW: iw }]
-          curW = iw
+          curRow = [{ ...item, itemW: clippedW }]
+          curW = clippedW
         } else {
-          curW = curRow.length === 0 ? iw : curW + hGap + iw
-          curRow.push({ lbl, idx, itemW: iw })
+          curW = curRow.length === 0 ? clippedW : curW + hGap + clippedW
+          curRow.push({ ...item, itemW: clippedW })
         }
       })
       if (curRow.length > 0) rows.push(curRow)
     }
 
-    const totalH = rows.length * itemH + Math.max(0, rows.length - 1) * vGap
+    const totalH = rows.reduce((sum, row) => sum + Math.max(...row.map((it) => it.itemH)), 0) + Math.max(0, rows.length - 1) * vGap
     const startY =
       vAlign === 'top'
-        ? pad
+        ? padTop
         : vAlign === 'bottom'
-          ? Math.max(pad, h - pad - totalH)
-          : Math.max(pad, (h - totalH) / 2)
+          ? Math.max(padTop, h - padBottom - totalH)
+          : Math.max(padTop, padTop + (h - padTop - padBottom - totalH) / 2)
 
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={sw} dash={borderDash} />
-        {rows.map((row, ri) => {
-          const rowW = row.reduce((s, it) => s + it.itemW, 0) + Math.max(0, row.length - 1) * hGap
-          let cursorX =
-            hAlign === 'center'
-              ? Math.max(pad, (w - rowW) / 2)
-              : hAlign === 'right'
-                ? Math.max(pad, w - pad - rowW)
-                : pad
-          const ry = startY + ri * (itemH + vGap)
-          return row.map((it) => {
-            const ix = cursorX
-            cursorX += it.itemW + hGap
-            const col = isDisabled ? (wc.inactiveTextColor ?? '#475569') : palette[it.idx % palette.length]!
-            return (
-              <Group key={`${it.lbl}-${it.idx}`} x={ix} y={ry}>
-                {iconShape === 'circle' ? (
-                  <Circle x={iconSize / 2} y={itemH / 2} radius={iconSize / 2} fill={col} />
-                ) : iconShape === 'line' ? (
-                  <Line points={[0, itemH / 2, iconSize, itemH / 2]} stroke={col} strokeWidth={Math.max(2, iconSize * 0.28)} lineCap="round" />
-                ) : (
-                  <Rect
-                    x={0}
-                    y={(itemH - iconSize) / 2}
-                    width={iconSize}
-                    height={iconSize}
-                    cornerRadius={iconShape === 'roundRect' ? Math.max(2, iconSize * 0.25) : 0}
-                    fill={col}
-                  />
-                )}
-                <Text
-                  x={iconSize + iconGap}
-                  y={0}
-                  width={Math.max(10, it.itemW - iconSize - iconGap)}
-                  height={itemH}
-                  verticalAlign="middle"
-                  text={it.lbl}
-                  fill={txtCol}
-                  fontSize={fontSize}
-                  fontStyle={fontStyle}
-                  ellipsis
-                  wrap="none"
-                />
-              </Group>
-            )
-          })
-        })}
-      </Group>
-    )
-  }
+    const availableH = Math.max(0, h - padTop - padBottom - scrollPadding * 2)
+    const contentOverflow = totalH > availableH + 0.5
+    const showScrollbar =
+      contentOverflow && legendScrollable && !(legendAutoHideScrollbar && !contentOverflow)
+    const scrollbarRight = padRight + scrollbarGap
+    const scrollbarX = w - scrollbarRight - scrollbarWidth
+    const scrollbarTrackH = Math.max(0, availableH - scrollTrackExtend * 2)
+    const scrollbarThumbH = Math.max(16, scrollbarTrackH * (availableH / totalH))
+    const scrollbarTrackX = scrollbarX - Math.max(0, (scrollbarWidth - (scrollbarWidthAbsolute ? scrollbarWidth : scrollbarWidth)) / 2)
 
-  if (node.type === 'frosted-glass') {
-    const wc = node.widgetConfig ?? {}
-    const blur = wc.blurAmount ?? 10
-    const alpha = wc.backdropOpacity ?? 0.35
-    const brightness = wc.glassBrightness ?? 1
-    const radius = node.cornerRadius ?? 0
-    const sw = node.strokeWidth ?? 1
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const glassFill = node.fill && node.fill !== '#1e293b' ? node.fill : '#b5b5b5'
-    const sheenOpacity = Math.min(0.32, 0.06 + (blur / 40) * 0.14 + Math.max(0, brightness - 1) * 0.12)
+    const renderIcon = (col: string, keyPrefix: string, itemIcon?: string) => {
+      const fill = isDisabled ? iconDisabledColor : col
+      const opacity = iconBlend ? 1 : 0.6
+      const iconImage = itemIcon ? getCachedHtmlImage(itemIcon) : legendIconImage
+      if (iconImage) {
+        return (
+          <KonvaImage
+            key={`${keyPrefix}-image`}
+            image={iconImage}
+            width={iconW}
+            height={iconH}
+            opacity={opacity}
+          />
+        )
+      }
+      if (iconShape === 'circle') {
+        const r = Math.min(iconW, iconH) / 2
+        return (
+          <Circle
+            key={`${keyPrefix}-circle`}
+            x={iconW / 2}
+            y={iconH / 2}
+            radius={r}
+            fill={fill}
+            opacity={opacity}
+          />
+        )
+      }
+      if (iconShape === 'line') {
+        return (
+          <Line
+            key={`${keyPrefix}-line`}
+            points={[0, iconH / 2, iconW, iconH / 2]}
+            stroke={fill}
+            strokeWidth={Math.max(1.5, iconH * 0.28)}
+            lineCap="round"
+            opacity={opacity}
+          />
+        )
+      }
+      return (
+        <Rect
+          key={`${keyPrefix}-rect`}
+          x={0}
+          y={0}
+          width={iconW}
+          height={iconH}
+          cornerRadius={iconShape === 'roundRect' ? iconRadius : 0}
+          fill={fill}
+          opacity={opacity}
+        />
+      )
+    }
+
     return (
       <Group {...commonProps}>
         <Rect
           width={w}
           height={h}
-          cornerRadius={radius}
-          fill={glassFill}
-          opacity={alpha}
-          stroke={node.stroke || 'rgba(255,255,255,0.28)'}
-          strokeWidth={sw}
-          dash={borderDash}
-          shadowColor="rgba(255,255,255,0.18)"
-          shadowBlur={Math.min(24, blur * 0.6)}
+          cornerRadius={Math.max(0, node.cornerRadius ?? 0)}
+          fill={node.fill || '#ffffff'}
+          stroke={node.stroke || '#ffffff'}
+          strokeWidth={Math.max(0, node.strokeWidth ?? 0)}
+          dash={legendBorderDash}
+          dashOffset={legendBorderDashOffset}
         />
-        {/* 玻璃表面光泽折射层 */}
-        <Rect
-          x={1}
-          y={1}
-          width={Math.max(2, w - 2)}
-          height={Math.max(2, h - 2)}
-          cornerRadius={Math.max(0, radius - 1)}
-          fillLinearGradientStartPoint={{ x: 0, y: 0 }}
-          fillLinearGradientEndPoint={{ x: w, y: h }}
-          fillLinearGradientColorStops={[
-            0,
-            `rgba(255,255,255,${sheenOpacity.toFixed(2)})`,
-            0.45,
-            'rgba(255,255,255,0.02)',
-            1,
-            `rgba(255,255,255,${(sheenOpacity * 0.5).toFixed(2)})`,
-          ]}
-          listening={false}
-        />
+        {rows.map((row, ri) => {
+          const rowW = row.reduce((sum, it) => sum + it.itemW, 0) + Math.max(0, row.length - 1) * hGap
+          const rowH = Math.max(...row.map((it) => it.itemH))
+          let cursorX =
+            textAlign === 'center'
+              ? Math.max(padLeft, (w - rowW) / 2)
+              : textAlign === 'right'
+                ? Math.max(padLeft, w - padRight - rowW)
+                : padLeft
+          const rowY = startY + rows.slice(0, ri).reduce((sum, r) => sum + Math.max(...r.map((it) => it.itemH)) + vGap, 0)
+          return row.map((it) => {
+            const ix = cursorX
+            cursorX += it.itemW + hGap
+            const itemY = rowY + (rowH - it.itemH) / 2
+            const col = palette[it.idx % palette.length]!
+            const labelBoxX =
+              iconPos === 'right'
+                ? itemPadding
+                : iconPos === 'top' || iconPos === 'bottom'
+                  ? itemPadding + (Math.max(iconW, it.textW) - it.textW) / 2
+                  : itemPadding + iconW + iconGap
+            const labelBoxY =
+              iconPos === 'top'
+                ? itemPadding + iconH + iconGap
+                : iconPos === 'bottom'
+                  ? itemPadding
+                  : itemPadding + (it.itemH - itemPadding * 2 - it.textH) / 2
+            const iconX =
+              iconPos === 'right'
+                ? it.itemW - itemPadding - iconW + iconOffX
+                : iconPos === 'top' || iconPos === 'bottom'
+                  ? itemPadding + (Math.max(iconW, it.textW) - iconW) / 2 + iconOffX
+                  : itemPadding + iconOffX
+            const iconY =
+              iconPos === 'bottom'
+                ? it.itemH - itemPadding - iconH + iconOffY
+                : iconPos === 'top'
+                  ? itemPadding + iconOffY
+                  : itemPadding + (it.itemH - itemPadding * 2 - iconH) / 2 + iconOffY
+            const tooltipCode = (wc.legendToolTipFormatterCode ?? '').trim()
+            let tooltipText = (wc.legendToolTipFormatter ?? it.display).replace(/\{a\}|\{name\}/g, it.lbl)
+            if (tooltipCode) {
+              try {
+                const fn = new Function('item', 'index', tooltipCode)
+                const res = fn({ name: it.lbl, label: it.lbl, index: it.idx }, it.idx)
+                if (res !== undefined && res !== null) tooltipText = String(res)
+              } catch (error) {
+                console.warn('[legend] tooltip formatter failed:', error)
+              }
+            }
+            let tooltipSize: { width: number; height: number } | null = null
+            const tooltipSizeCode = (wc.legendToolTipSizeCode ?? '').trim()
+            if (tooltipSizeCode) {
+              try {
+                const fn = new Function('item', 'index', tooltipSizeCode)
+                const res = fn({ name: it.lbl, label: it.lbl, index: it.idx }, it.idx)
+                if (typeof res === 'number' && res > 0) tooltipSize = { width: res, height: res }
+                else if (res && typeof res === 'object') {
+                  const width = Number((res as Record<string, unknown>).width)
+                  const height = Number((res as Record<string, unknown>).height)
+                  if (Number.isFinite(width) && Number.isFinite(height)) tooltipSize = { width, height }
+                }
+              } catch (error) {
+                console.warn('[legend] tooltip size function failed:', error)
+              }
+            }
+            let tooltipBackground = '#0f172a'
+            let tooltipTextColor = '#f8fafc'
+            let tooltipBorderColor = '#38bdf8'
+            const tooltipAttrCode = (wc.legendToolTipAttrCode ?? '').trim()
+            if (tooltipAttrCode) {
+              try {
+                const fn = new Function('item', 'index', tooltipAttrCode)
+                const res = fn({ name: it.lbl, label: it.lbl, index: it.idx }, it.idx)
+                if (res && typeof res === 'object') {
+                  const attrs = res as Record<string, unknown>
+                  if (typeof attrs.background === 'string') tooltipBackground = attrs.background
+                  if (typeof attrs.borderColor === 'string') tooltipBorderColor = attrs.borderColor
+                  if (typeof attrs.color === 'string') tooltipTextColor = attrs.color
+                }
+              } catch (error) {
+                console.warn('[legend] tooltip attr function failed:', error)
+              }
+            }
+            const tooltipBgWidth = tooltipSize?.width ?? Math.max(36, tooltipText.length * fontSize * 0.62 + 12)
+            const tooltipBgHeight = tooltipSize?.height ?? Math.max(20, fontSize + 8)
+            const itemTextWrap =
+              overflow === 'break' || overflow === 'breakWord' ? (overflow === 'break' ? 'char' : 'word') : 'none'
+            return (
+              <Group
+                key={`${it.lbl}-${it.idx}`}
+                x={ix}
+                y={itemY}
+                onMouseEnter={(e) => {
+                  const group = e.currentTarget as Konva.Group
+                  const bg = group.findOne('.legend-item-bg') as Konva.Rect | undefined
+                  if (bg) {
+                    bg.setAttr('fill', hoverBackground)
+                    if (hoverBorderColor) bg.setAttr('stroke', hoverBorderColor)
+                  }
+                  const label = group.findOne('.legend-label') as Konva.Text | undefined
+                  if (label) label.setAttr('fill', hoverTextColor)
+                  if (tooltipEnabled) {
+                    const tip = group.findOne('.legend-tooltip') as Konva.Group | undefined
+                    if (tip) {
+                      tip.visible(true)
+                      const tipBg = tip.findOne('.legend-tooltip-bg') as Konva.Rect | undefined
+                      if (tipBg) tipBg.width(Math.min(w - ix - 8, Math.max(36, tooltipText.length * fontSize * 0.62 + 12)))
+                    }
+                  }
+                  e.currentTarget.getLayer()?.batchDraw()
+                }}
+                onMouseLeave={(e) => {
+                  const group = e.currentTarget as Konva.Group
+                  const bg = group.findOne('.legend-item-bg') as Konva.Rect | undefined
+                  if (bg) {
+                    bg.setAttr('fill', itemBackground ?? 'transparent')
+                    bg.setAttr('stroke', labelBorderWidth > 0 ? labelBorderColor : 'transparent')
+                  }
+                  const label = group.findOne('.legend-label') as Konva.Text | undefined
+                  if (label) label.setAttr('fill', txtCol)
+                  if (tooltipEnabled) {
+                    const tip = group.findOne('.legend-tooltip') as Konva.Group | undefined
+                    if (tip) tip.visible(false)
+                  }
+                  e.currentTarget.getLayer()?.batchDraw()
+                }}
+                onClick={(e) => {
+                  if (mode === 'preview') {
+                    e.cancelBubble = true
+                    runLegendHandle(it.lbl, it.idx)
+                  }
+                }}
+              >
+                <Rect
+                  name="legend-item-bg"
+                  width={it.itemW}
+                  height={it.itemH}
+                  fill={itemBackground ?? 'transparent'}
+                  {...(itemBackgroundImage
+                    ? { fillPatternImage: itemBackgroundImage, fillPriority: 'pattern' as const }
+                    : {})}
+                  stroke={labelBorderWidth > 0 ? labelBorderColor : 'transparent'}
+                  strokeWidth={labelBorderWidth > 0 ? labelBorderWidth : 0}
+                  listening
+                />
+                <Group x={iconX} y={iconY} listening={false}>
+                  {renderIcon(col, `icon-${it.idx}`, it.icon)}
+                </Group>
+                {labelBg || labelBorderWidth > 0 ? (
+                  <Rect
+                    x={labelBoxX}
+                    y={labelBoxY}
+                    width={it.textW + labelPad * 2}
+                    height={it.textH + labelPad * 2}
+                    cornerRadius={labelCornerRadius}
+                    fill={labelBg || 'transparent'}
+                    stroke={labelBorderWidth > 0 ? labelBorderColor : undefined}
+                    strokeWidth={labelBorderWidth}
+                    dash={labelBorderDash}
+                    dashOffset={labelBorderDashOffset}
+                    listening={false}
+                  />
+                ) : null}
+                <Text
+                  name="legend-label"
+                  x={labelBoxX + labelPad}
+                  y={labelBoxY + labelPad}
+                  width={Math.max(4, it.textW + labelPad * 2 - labelPad * 2)}
+                  height={it.textH}
+                  verticalAlign="middle"
+                  text={it.display}
+                  fill={txtCol}
+                  fontSize={fontSize}
+                  fontFamily={fontFamily}
+                  fontStyle={fontStyleValue}
+                  lineHeight={lineHeight}
+                  ellipsis={overflow === 'ellipsis'}
+                  wrap={itemTextWrap}
+                  listening={false}
+                />
+                {tooltipEnabled ? (
+                  <Group name="legend-tooltip" x={it.itemW - 2} y={-28} visible={false} listening={false}>
+                    {tooltipImage ? (
+                      <KonvaImage image={tooltipImage} x={0} y={-14} width={20} height={20} />
+                    ) : null}
+                    <Rect
+                      name="legend-tooltip-bg"
+                      x={tooltipImage ? 24 : 0}
+                      y={-2}
+                      width={tooltipBgWidth}
+                      height={tooltipBgHeight}
+                      cornerRadius={4}
+                      fill={tooltipBackground}
+                      stroke={tooltipBorderColor}
+                      strokeWidth={1}
+                    />
+                    <Text
+                      x={(tooltipImage ? 24 : 0) + 6}
+                      y={2}
+                      width={Math.max(24, tooltipText.length * fontSize * 0.62)}
+                      height={Math.max(16, fontSize + 4)}
+                      text={tooltipText}
+                      fill={tooltipTextColor}
+                      fontSize={Math.max(9, fontSize - 1)}
+                      ellipsis
+                      wrap="none"
+                      listening={false}
+                    />
+                  </Group>
+                ) : null}
+              </Group>
+            )
+          })
+        })}
+        {showScrollbar ? (
+          <Group listening={false}>
+            {scrollTrackColor ? (
+              <Rect
+                x={scrollbarTrackX}
+                y={padTop - scrollTrackExtend}
+                width={scrollbarWidth}
+                height={availableH + scrollTrackExtend * 2}
+                cornerRadius={scrollTrackRadius}
+                fill={scrollTrackColor}
+              />
+            ) : null}
+            <Rect
+              x={scrollbarTrackX}
+              y={padTop - scrollTrackExtend}
+              width={scrollbarWidth}
+              height={scrollbarThumbH}
+              cornerRadius={scrollTrackRadius}
+              fill={scrollbarColor}
+            />
+          </Group>
+        ) : null}
       </Group>
     )
   }
@@ -2993,79 +3677,181 @@ function WidgetShape({
   }
 
   if (node.type === 'switch') {
+    const sv = resolveSwitchVisual(node, w, h)
     const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const isOn = Boolean(node.checked)
-    const onCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (wc.activeColor ?? '#10b981')
-    const offCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (wc.inactiveColor ?? '#475569')
-    const thumbCol = isDisabled ? '#94a3b8' : isOn ? (wc.thumbColor ?? '#ffffff') : (wc.thumbInactiveColor ?? wc.thumbColor ?? '#e2e8f0')
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569')
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff')
-    const onText = wc.checkedText ?? ''
-    const offText = wc.uncheckedText ?? ''
-    const outerLabel = node.text?.trim() ?? ''
-    const labelGap = wc.iconLabelGap ?? 8
-    const fontSize = node.fontSize ?? 12
-    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
-    const trackW = outerLabel ? Math.max(44, Math.min(w * 0.52, h * 2.1)) : w
-    const trackX = outerLabel ? w - trackW : 0
-    const trackR = Math.min(h / 2, node.cornerRadius ?? h / 2)
-    const slidePad = Math.max(1, Math.min(h * 0.3, wc.slidePadding ?? 3))
-    const slideSize = Math.max(8, h - slidePad * 2)
-    const slideR = Math.min(slideSize / 2, wc.slideRadius ?? slideSize / 2)
-    const slideX = isOn ? trackX + trackW - slidePad - slideSize : trackX + slidePad
+    const labelFontStyle = [sv.labelFontWeight === 'bold' ? 'bold' : '', sv.labelFontStyle === 'italic' ? 'italic' : '']
+      .filter(Boolean)
+      .join(' ') || 'normal'
+    const renderSwitchIcon = (raw: string, x: number, y: number, width: number, height: number, fallbackColor: string) => {
+      const trimmed = raw.trim()
+      if (!trimmed) return null
+      const isUrl = /^(https?:|data:|blob:)/i.test(trimmed)
+      const size = Math.max(4, Math.min(width, height) * 0.65)
+      const ix = x + (width - size) / 2
+      const iy = y + (height - size) / 2
+      if (isUrl) {
+        const img = getCachedHtmlImage(trimmed)
+        return img ? (
+          <KonvaImage image={img} x={ix} y={iy} width={size} height={size} listening={false} />
+        ) : null
+      }
+      return (
+        <Text
+          x={ix}
+          y={iy}
+          width={size}
+          height={size}
+          align="center"
+          verticalAlign="middle"
+          text={trimmed}
+          fill={fallbackColor}
+          fontSize={Math.max(8, size * 0.78)}
+          listening={false}
+        />
+      )
+    }
+    const lightBack = /#fff|#ffffff|white|rgb\(255,\s*255,\s*255/i.test(sv.backFill)
+    const lightSlide = /#fff|#ffffff|white|rgb\(255,\s*255,\s*255/i.test(sv.slideFill)
+    const slideIconColor = lightSlide ? '#334155' : '#ffffff'
+    const baseOnClick = commonProps.onClick as ((evt: unknown) => void) | undefined
 
     return (
       <Group
         {...commonProps}
-        onDblClick={(e) => {
-          e.cancelBubble = true
-          if (!isDisabled) onToggleSwitch()
+        onClick={(e) => {
+          if (mode === 'edit') {
+            baseOnClick?.(e)
+            return
+          }
+          if (sv.disabled && !wc.switchDisabledTriggerEvent) {
+            e.cancelBubble = true
+            return
+          }
+          baseOnClick?.(e)
+          if (sv.disabled) return
+          onToggleSwitch()
         }}
       >
-        {outerLabel ? (
-          <Text
-            x={0}
-            y={0}
-            width={Math.max(12, w - trackW - labelGap)}
-            height={h}
-            align={node.textAlign ?? 'left'}
-            verticalAlign="middle"
-            text={outerLabel}
-            fill={txtCol}
-            fontSize={fontSize}
-            fontStyle={fontStyle}
-            ellipsis
-            wrap="none"
-          />
-        ) : null}
         <Rect
-          x={trackX}
+          x={0}
           y={0}
-          width={trackW}
+          width={w}
           height={h}
-          cornerRadius={trackR}
-          fill={isOn ? onCol : offCol}
-          stroke={borderCol}
-          strokeWidth={node.strokeWidth ?? 1}
+          fill="rgba(0,0,0,0)"
+          cornerRadius={Math.max(0, node.cornerRadius ?? 0)}
+          stroke={(node.strokeWidth ?? 0) > 0 ? (node.stroke || '#ffffff') : undefined}
+          strokeWidth={Math.max(0, node.strokeWidth ?? 0)}
+          dash={resolveBorderDash(node).dash}
+          dashOffset={resolveBorderDash(node).dashOffset}
         />
-        {(isOn ? onText : offText) ? (
+        {sv.labelText ? (
           <Text
-            x={isOn ? trackX + slidePad + 4 : trackX + slidePad + slideSize + 2}
-            y={0}
-            width={Math.max(10, trackW - slideSize - slidePad * 2 - 6)}
-            height={h}
+            x={sv.labelX}
+            y={sv.labelY}
+            width={sv.labelWidth}
+            height={Math.max(1, sv.labelHeight)}
             align="center"
             verticalAlign="middle"
-            text={isOn ? onText : offText}
-            fill={txtCol}
-            fontSize={Math.max(9, fontSize - 1)}
-            fontStyle="bold"
-            ellipsis
+            text={sv.labelText}
+            fill={sv.labelColor}
+            fontFamily={sv.labelFontFamily}
+            fontSize={sv.labelFontSize}
+            fontStyle={labelFontStyle}
+            textDecoration={sv.labelDecoration}
+            stroke={sv.labelStrokeWidth > 0 ? sv.labelStrokeColor : undefined}
+            strokeWidth={sv.labelStrokeWidth}
+            shadowEnabled={sv.labelShadowBlur > 0}
+            shadowColor={sv.labelShadowColor}
+            shadowBlur={sv.labelShadowBlur}
+            shadowOffsetX={sv.labelShadowOffsetX}
+            shadowOffsetY={sv.labelShadowOffsetY}
+            ellipsis={false}
             wrap="none"
           />
         ) : null}
-        <Rect x={slideX} y={slidePad} width={slideSize} height={slideSize} cornerRadius={slideR} fill={thumbCol} />
+        <Group x={sv.backX} y={sv.backY}>
+          <Rect
+            width={sv.backWidth}
+            height={sv.backHeight}
+            cornerRadius={sv.backRadius}
+            fill={sv.backFill}
+            stroke={sv.backBorderColor}
+            strokeWidth={sv.backBorderWidth}
+            shadowEnabled={sv.backShadowBlur > 0}
+            shadowColor={sv.backShadowColor}
+            shadowBlur={sv.backShadowBlur}
+            shadowOffsetX={sv.backShadowOffsetX}
+            shadowOffsetY={sv.backShadowOffsetY}
+          />
+          {renderSwitchIcon(sv.backIcon, 0, 0, sv.backWidth, sv.backHeight, lightBack ? '#334155' : '#ffffff')}
+          <Group x={sv.slideX - sv.backX} y={sv.slideY - sv.backY}>
+            <Rect
+              width={sv.slideWidth}
+              height={sv.slideHeight}
+              cornerRadius={sv.slideRadius}
+              fill={sv.slideFill}
+              stroke={sv.slideBorderColor}
+              strokeWidth={sv.slideBorderWidth}
+              shadowEnabled={sv.slideShadowBlur > 0}
+              shadowColor={sv.slideShadowColor}
+              shadowBlur={sv.slideShadowBlur}
+              shadowOffsetX={sv.slideShadowOffsetX}
+              shadowOffsetY={sv.slideShadowOffsetY}
+            />
+            {(() => {
+              const hasSlideIcon = Boolean(sv.slideIcon.trim())
+              const hasSlideText = Boolean(sv.slideText)
+              const slideTextFontStyle = [sv.slideTextBold ? 'bold' : '', sv.slideTextItalic ? 'italic' : '']
+                .filter(Boolean)
+                .join(' ') || 'normal'
+              if (hasSlideText && hasSlideIcon) {
+                const iconBoxW = sv.slideWidth * 0.42
+                return (
+                  <>
+                    {renderSwitchIcon(sv.slideIcon, 0, 0, iconBoxW, sv.slideHeight, slideIconColor)}
+                    <Text
+                      x={iconBoxW}
+                      y={0}
+                      width={Math.max(4, sv.slideWidth - iconBoxW)}
+                      height={sv.slideHeight}
+                      align="center"
+                      verticalAlign="middle"
+                      text={sv.slideText}
+                      fill={sv.slideTextColor}
+                      fontFamily={sv.slideTextFontFamily}
+                      fontSize={sv.slideTextFontSize}
+                      fontStyle={slideTextFontStyle}
+                      wrap="none"
+                      ellipsis={false}
+                      listening={false}
+                    />
+                  </>
+                )
+              }
+              if (hasSlideText) {
+                return (
+                  <Text
+                    x={0}
+                    y={0}
+                    width={sv.slideWidth}
+                    height={sv.slideHeight}
+                    align="center"
+                    verticalAlign="middle"
+                    text={sv.slideText}
+                    fill={sv.slideTextColor}
+                    fontFamily={sv.slideTextFontFamily}
+                    fontSize={sv.slideTextFontSize}
+                    fontStyle={slideTextFontStyle}
+                    wrap="none"
+                    ellipsis={false}
+                    listening={false}
+                  />
+                )
+              }
+              return renderSwitchIcon(sv.slideIcon, 0, 0, sv.slideWidth, sv.slideHeight, slideIconColor)
+            })()}
+          </Group>
+        </Group>
       </Group>
     )
   }
@@ -3772,42 +4558,236 @@ function WidgetShape({
     )
   }
 
-  const extendedNode = renderExtendedWidget2D({ node, w, h, dashOffset, commonProps, onToggleSwitch })
+  const extendedNode = renderExtendedWidget2D({
+    node,
+    w,
+    h,
+    dashOffset,
+    commonProps,
+    onToggleSwitch,
+    mode,
+    effectiveFill,
+    effectiveStroke,
+    effectiveStrokeWidth,
+    shapeShadowProps,
+    updateNode: onPatchNode,
+  })
   if (extendedNode) return extendedNode
 
   if (node.type === 'button') {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const isCircle = wc.buttonShape === 'circle'
-    const pad = wc.inputPadding ?? 10
-    const sw = node.strokeWidth ?? 1.5
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0284c7')
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#38bdf8')
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff')
-    const iconCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.iconColor || txtCol)
-    const labelText = node.text ?? '按钮'
-    const iconText = wc.prefixText ?? ''
-    const iconPos = wc.iconPosition ?? 'left'
-    const iconSize = wc.iconSize ?? 14
-    const iconGap = wc.iconLabelGap ?? 6
-    const fontSize = node.fontSize ?? 13
-    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
-    const showDrop = Boolean(wc.showDropdownIcon)
-    const dropW = showDrop ? 18 : 0
+    const visual = resolveButtonVisual(node, node.disabled ? 'disabled' : 'normal')
+    const isCircle = visual.circleShape
     const dia = Math.min(w, h)
     const boxX = isCircle ? (w - dia) / 2 : 0
     const boxY = isCircle ? (h - dia) / 2 : 0
     const boxW = isCircle ? dia : w
     const boxH = isCircle ? dia : h
-    const radius = isCircle ? dia / 2 : (node.cornerRadius ?? 6)
-    const contentW = Math.max(10, boxW - pad * 2 - dropW)
-    const combinedText =
-      iconText && (iconPos === 'left' || iconPos === 'right')
-        ? iconPos === 'left'
-          ? `${iconText}${' '.repeat(Math.max(1, Math.round(iconGap / 4)))}${labelText}`
-          : `${labelText}${' '.repeat(Math.max(1, Math.round(iconGap / 4)))}${iconText}`
-        : labelText
+    const radius = isCircle ? dia / 2 : visual.borderRadius
+    const sw = visual.borderWidth
+    const dash = visual.dashPattern
+    const bgCol = visual.background
+    const bgPaint = parsePaint(visual.background, '#0284c7')
+    const gradientStops = bgPaint.type !== 'color'
+      ? [...bgPaint.stops]
+          .sort((a, b) => a.position - b.position)
+          .flatMap((stop) => [Math.max(0, Math.min(1, stop.position / 100)), stop.color.trim() || '#38bdf8'])
+      : undefined
+    const linearGradientProps = (() => {
+      if (bgPaint.type !== 'linear') return {}
+      const rad = (bgPaint.angle * Math.PI) / 180
+      const dx = Math.sin(rad)
+      const dy = -Math.cos(rad)
+      const cx = boxX + boxW / 2
+      const cy = boxY + boxH / 2
+      const half = Math.abs(dx) * (boxW / 2) + Math.abs(dy) * (boxH / 2)
+      return {
+        fillLinearGradientStartPoint: { x: cx - dx * half, y: cy - dy * half },
+        fillLinearGradientEndPoint: { x: cx + dx * half, y: cy + dy * half },
+        fillLinearGradientColorStops: gradientStops,
+      }
+    })()
+    const radialGradientProps = (() => {
+      if (bgPaint.type !== 'radial') return {}
+      const cx = boxX + (boxW * bgPaint.cx) / 100
+      const cy = boxY + (boxH * bgPaint.cy) / 100
+      const radius = Math.hypot(Math.max(cx - boxX, boxX + boxW - cx), Math.max(cy - boxY, boxY + boxH - cy))
+      return {
+        fillRadialGradientStartPoint: { x: cx, y: cy },
+        fillRadialGradientEndPoint: { x: cx, y: cy },
+        fillRadialGradientStartRadius: 0,
+        fillRadialGradientEndRadius: Math.max(1, radius),
+        fillRadialGradientColorStops: gradientStops,
+      }
+    })()
+    const gradientFillProps = bgPaint.type === 'color' ? {} : { fill: undefined, ...linearGradientProps, ...radialGradientProps }
+    const borderCol = visual.borderColor
+    const labelText = visual.labelText || '按钮'
+    const labelVisible = visual.labelVisible
+    const rawIcon = visual.iconRaw
+    const iconUrl = visual.iconUrl
+    const iconImg = iconUrl ? getCachedHtmlImage(iconUrl) : null
+    const iconText = rawIcon && !iconUrl ? rawIcon : ''
+    const iconPos = visual.iconPosition
+    const iconW = visual.iconWidth
+    const iconH = visual.iconHeight
+    const iconGap = visual.iconGap
+    const iconOffX = visual.iconOffsetX
+    const iconOffY = visual.iconOffsetY
+    const fontSize = visual.fontSize
+    const fontStyle =
+      visual.fontWeight === 'bold'
+        ? visual.fontStyle === 'italic' ? 'italic bold' : 'bold'
+        : visual.fontStyle === 'italic' ? 'italic' : 'normal'
+    const padT = visual.paddingTop
+    const padR = visual.paddingRight
+    const padB = visual.paddingBottom
+    const padL = visual.paddingLeft
+    const align = visual.align
+    const labelOffX = visual.labelOffsetX
+    const labelOffY = visual.labelOffsetY
+    const labelVGap = visual.labelVGap
+    const labelShadowEnabled =
+      visual.labelShadowBlur > 0 || visual.labelShadowOffsetX !== 0 || visual.labelShadowOffsetY !== 0
+    const bgImg = visual.backgroundImage ? getCachedHtmlImage(visual.backgroundImage) : null
+    const contentX = boxX + padL
+    const contentY = boxY + padT
+    const contentW = Math.max(0, boxW - padL - padR)
+    const contentH = Math.max(0, boxH - padT - padB)
+
+    const renderButtonIcon = (x: number, y: number) =>
+      iconImg ? (
+        <KonvaImage image={iconImg} x={x + iconOffX} y={y + iconOffY} width={iconW} height={iconH} listening={false} />
+      ) : iconText ? (
+        <Text
+          x={x + iconOffX}
+          y={y + iconOffY}
+          width={iconW}
+          height={iconH}
+          align="center"
+          verticalAlign="middle"
+          text={iconText}
+          fill={visual.iconColor}
+          fontSize={Math.max(8, Math.min(iconW, iconH))}
+          fontStyle={fontStyle}
+          listening={false}
+        />
+      ) : null
+
+    const renderLabel = (
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      text: string,
+      options?: { align?: 'left' | 'center' | 'right'; measureWidth?: boolean },
+    ) => {
+      if (!labelVisible) return null
+      const alignText = options?.align ?? align
+      const labelNode = (
+        <Text
+          x={x + labelOffX}
+          y={y + labelOffY}
+          width={width}
+          height={height}
+          align={alignText}
+          verticalAlign="middle"
+          text={text}
+          fill={visual.labelColor}
+          fontFamily={visual.fontFamily}
+          fontSize={fontSize}
+          fontStyle={fontStyle}
+          letterSpacing={visual.labelLetterSpacing}
+          ellipsis
+          wrap="none"
+          stroke={visual.labelStrokeWidth > 0 ? visual.labelStrokeColor : undefined}
+          strokeWidth={visual.labelStrokeWidth}
+          fillAfterStrokeEnabled
+          shadowEnabled={labelShadowEnabled}
+          shadowColor={visual.labelShadowColor}
+          shadowBlur={visual.labelShadowBlur}
+          shadowOffsetX={visual.labelShadowOffsetX}
+          shadowOffsetY={visual.labelShadowOffsetY}
+          listening={false}
+        />
+      )
+      if (visual.labelDecoration === 'none') return labelNode
+      const w = options?.measureWidth ? Math.min(width, Math.ceil(text.length * fontSize * 0.62)) : width
+      const lineX = x + labelOffX
+      const lineY =
+        visual.labelDecoration === 'underline'
+          ? y + height - 2
+          : visual.labelDecoration === 'overline'
+            ? y + 2
+            : y + height / 2
+      return (
+        <>
+          {labelNode}
+          <Line
+            points={[lineX, lineY, lineX + w, lineY]}
+            stroke={visual.labelColor}
+            strokeWidth={Math.max(1, fontSize * 0.06)}
+            listening={false}
+          />
+        </>
+      )
+    }
+
+    const hasIcon = Boolean(iconImg || iconText)
+    const dropW = 0
+    const contentRight = boxX + boxW - padR - dropW
+
+    let contentNode: React.ReactNode = null
+    if (labelVisible || hasIcon) {
+      if ((iconPos === 'top' || iconPos === 'bottom') && hasIcon) {
+        const totalH = iconH + (labelVisible ? iconGap + labelVGap + fontSize * 1.25 : 0)
+        const startY = contentY + Math.max(0, (contentH - totalH) / 2)
+        const iconX =
+          align === 'left'
+            ? contentX
+            : align === 'right'
+              ? contentRight - iconW
+              : contentX + Math.max(0, (contentW - iconW) / 2)
+        const iconY = iconPos === 'top' ? startY : startY + totalH - iconH
+        const labelY = iconPos === 'top' ? startY + iconH + iconGap + labelVGap : startY
+        contentNode = (
+          <>
+            {renderButtonIcon(iconX, iconY)}
+            {labelVisible
+              ? renderLabel(contentX, labelY, contentW, fontSize * 1.25, labelText, { align })
+              : null}
+          </>
+        )
+      } else if (hasIcon && (iconPos === 'left' || iconPos === 'right')) {
+        let labelW = 0
+        for (const ch of labelText) labelW += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
+        labelW = Math.min(contentW, Math.ceil(labelW) + 2)
+        const totalW = labelVisible
+          ? Math.min(contentW, iconW + iconGap + labelW)
+          : Math.min(contentW, iconW)
+        const startX =
+          align === 'left'
+            ? contentX
+            : align === 'right'
+              ? contentRight - totalW
+              : contentX + Math.max(0, (contentW - totalW) / 2)
+        const iconX = iconPos === 'right' ? startX + Math.max(0, totalW - iconW) : startX
+        const labelX = iconPos === 'right' ? startX : startX + iconW + iconGap
+        const labelWidth = labelVisible ? Math.max(8, totalW - iconW - iconGap) : 0
+        const iconY = contentY + Math.max(0, (contentH - iconH) / 2)
+        contentNode = (
+          <>
+            {renderButtonIcon(iconX, iconY)}
+            {labelVisible
+              ? renderLabel(labelX, contentY, labelWidth, contentH, labelText, { align: 'left' })
+              : null}
+          </>
+        )
+      } else {
+        contentNode = labelVisible
+          ? renderLabel(contentX, contentY, Math.max(0, contentW - dropW), contentH, labelText, { align })
+          : null
+      }
+    }
 
     return (
       <Group {...commonProps}>
@@ -3818,103 +4798,43 @@ function WidgetShape({
           height={boxH}
           cornerRadius={radius}
           fill={bgCol}
+          {...gradientFillProps}
           stroke={borderCol}
           strokeWidth={sw}
-          dash={borderDash}
+          dash={dash}
+          dashOffset={visual.borderDashOffset}
+          lineCap={visual.borderCap}
+          lineJoin={visual.borderJoin}
           shadowEnabled={Boolean(node.shadowEnabled)}
           shadowColor={node.shadowColor || '#020617'}
           shadowBlur={node.shadowBlur ?? 10}
           shadowOffsetX={node.shadowOffsetX ?? 0}
           shadowOffsetY={node.shadowOffsetY ?? 4}
         />
-        {node.shadowEnabled && !isDisabled ? (
-          <>
-            <Rect
-              x={boxX + 1}
-              y={boxY + 1}
-              width={Math.max(2, boxW - 2)}
-              height={Math.max(2, boxH * 0.52)}
-              cornerRadius={[Math.max(0, radius - 1), Math.max(0, radius - 1), 0, 0]}
-              fillLinearGradientStartPoint={{ x: 0, y: 0 }}
-              fillLinearGradientEndPoint={{ x: 0, y: Math.max(2, boxH * 0.52) }}
-              fillLinearGradientColorStops={[0, 'rgba(255,255,255,0.24)', 1, 'rgba(255,255,255,0)']}
-              listening={false}
-            />
-            <Rect
-              x={boxX + 1}
-              y={boxY + boxH * 0.65}
-              width={Math.max(2, boxW - 2)}
-              height={Math.max(2, boxH * 0.35 - 1)}
-              cornerRadius={[0, 0, Math.max(0, radius - 1), Math.max(0, radius - 1)]}
-              fillLinearGradientStartPoint={{ x: 0, y: 0 }}
-              fillLinearGradientEndPoint={{ x: 0, y: Math.max(2, boxH * 0.35 - 1) }}
-              fillLinearGradientColorStops={[0, 'rgba(2,6,23,0)', 1, 'rgba(2,6,23,0.32)']}
-              listening={false}
-            />
-            <InsetShadowOverlay node={node} width={boxW} height={boxH} cornerRadius={radius} isGray={isGray} />
-          </>
-        ) : null}
-        {iconText && (iconPos === 'top' || iconPos === 'bottom') ? (
-          <>
-            <Text
-              x={boxX + pad}
-              y={iconPos === 'top' ? boxY + boxH / 2 - iconSize - iconGap / 2 : boxY + boxH / 2 + iconGap / 2}
-              width={contentW}
-              height={iconSize + 2}
-              align={node.textAlign ?? 'center'}
-              verticalAlign="middle"
-              text={iconText}
-              fill={iconCol}
-              fontSize={iconSize}
-              listening={false}
-            />
-            <Text
-              x={boxX + pad}
-              y={iconPos === 'top' ? boxY + boxH / 2 + iconGap / 2 : boxY + boxH / 2 - fontSize - iconGap / 2}
-              width={contentW}
-              height={fontSize + 4}
-              align={node.textAlign ?? 'center'}
-              verticalAlign="middle"
-              text={labelText}
-              fill={txtCol}
-              fontSize={fontSize}
-              fontStyle={fontStyle}
-              ellipsis
-              wrap="none"
-              listening={false}
-            />
-          </>
-        ) : (
-          <Text
-            x={boxX + pad}
-            y={boxY}
-            width={contentW}
-            height={boxH}
-            align={node.textAlign ?? 'center'}
-            verticalAlign="middle"
-            text={combinedText}
-            fill={txtCol}
-            fontSize={fontSize}
-            fontStyle={fontStyle}
-            ellipsis
-            wrap="none"
+        {bgImg ? (
+          <Group
+            clipFunc={(ctx) => {
+              if (isCircle) {
+                ctx.beginPath()
+                ctx.arc(boxX + boxW / 2, boxY + boxH / 2, Math.min(boxW, boxH) / 2, 0, Math.PI * 2)
+                ctx.closePath()
+                return
+              }
+              const rr = Math.min(radius, boxW / 2, boxH / 2)
+              ctx.beginPath()
+              ctx.moveTo(boxX + rr, boxY)
+              ctx.arcTo(boxX + boxW, boxY, boxX + boxW, boxY + boxH, rr)
+              ctx.arcTo(boxX + boxW, boxY + boxH, boxX, boxY + boxH, rr)
+              ctx.arcTo(boxX, boxY + boxH, boxX, boxY, rr)
+              ctx.arcTo(boxX, boxY, boxX + boxW, boxY, rr)
+              ctx.closePath()
+            }}
             listening={false}
-          />
-        )}
-        {showDrop ? (
-          <Text
-            x={boxX + boxW - dropW - 2}
-            y={boxY}
-            width={dropW}
-            height={boxH}
-            align="center"
-            verticalAlign="middle"
-            text="▾"
-            fill={isDisabled ? '#475569' : (wc.dropdownIconColor ?? '#e2e8f0')}
-            fontSize={Math.max(10, Math.min(16, fontSize * 0.9))}
-            listening={false}
-          />
+          >
+            <KonvaImage image={bgImg} x={boxX} y={boxY} width={boxW} height={boxH} />
+          </Group>
         ) : null}
+        {contentNode}
       </Group>
     )
   }
@@ -4104,6 +5024,273 @@ function WidgetShape({
         <Text width={w} height={h} align="center" verticalAlign="middle" text={node.text} fill={effectiveTextColor} fontSize={node.fontSize} />
       ) : null}
       <InsetShadowOverlay node={node} width={w} height={h} cornerRadius={node.cornerRadius} isGray={isGray} />
+    </Group>
+  )
+}
+
+function Embedded2DSceneContent({
+  scene,
+  width,
+  height,
+  embedDepth,
+  customSymbols,
+  resourceAssets,
+  datasetData,
+  canvasScale,
+  embeddedScenes,
+}: {
+  scene: SceneDocument
+  width: number
+  height: number
+  embedDepth: number
+  customSymbols: CustomSymbolSpec[]
+  resourceAssets: ResourceAsset[]
+  datasetData: Record<string, unknown>
+  canvasScale: number
+  embeddedScenes: Record<string, SceneDocument>
+}) {
+  const sceneW = Math.max(1, scene.canvas2d?.width ?? 1920)
+  const sceneH = Math.max(1, scene.canvas2d?.height ?? 1080)
+  const scale = Math.min(width / sceneW, height / sceneH)
+  const offsetX = (width - sceneW * scale) / 2
+  const offsetY = (height - sceneH * scale) / 2
+  const hiddenLayerIds = new Set(
+    (scene.layers ?? []).filter((layer) => !layer.visible).map((layer) => layer.id),
+  )
+  const nodes = applyNodeLayouts(scene.nodes2d ?? []).filter(
+    (child) =>
+      child.visible !== false &&
+      (!child.layerId || !hiddenLayerIds.has(child.layerId)) &&
+      !(child.type === 'embed-view' && (child.widgetConfig?.embedSceneId ?? '') === scene.id),
+  )
+  return (
+    <Group x={offsetX} y={offsetY} scaleX={scale} scaleY={scale} listening={false}>
+      {nodes.map((child) => (
+        <WidgetShape
+          key={`embed-${scene.id}-${child.id}`}
+          node={child}
+          dashOffset={0}
+          customSymbols={scene.customSymbols ?? customSymbols}
+          resourceAssets={resourceAssets}
+          datasetData={datasetData}
+          canvasScale={canvasScale}
+          mode="preview"
+          draggable={false}
+          listening={false}
+          onSelect={() => {}}
+          onDragEnd={() => {}}
+          onTransformEnd={() => {}}
+          onToggleSwitch={() => {}}
+          registerRef={() => {}}
+          embeddedScenes={embeddedScenes}
+          embedDepth={embedDepth + 1}
+        />
+      ))}
+    </Group>
+  )
+}
+
+function Embedded3DSceneContent({
+  scene,
+  width,
+  height,
+}: {
+  scene: SceneDocument
+  width: number
+  height: number
+}) {
+  const thumb = useHtmlImage(scene.thumbnailUrl)
+  if (thumb && thumb.naturalWidth > 0 && thumb.naturalHeight > 0) {
+    const scale = Math.min(width / thumb.naturalWidth, height / thumb.naturalHeight)
+    const dw = thumb.naturalWidth * scale
+    const dh = thumb.naturalHeight * scale
+    return (
+      <KonvaImage
+        image={thumb}
+        x={(width - dw) / 2}
+        y={(height - dh) / 2}
+        width={dw}
+        height={dh}
+        listening={false}
+      />
+    )
+  }
+  const bg = scene.environment3d?.backgroundColor || '#0b1220'
+  const grid = scene.environment3d?.gridSize ?? 40
+  const lines: number[][] = []
+  const count = 8
+  for (let i = -count; i <= count; i += 1) {
+    const t = i / count
+    lines.push([width * 0.5 + t * width * 0.75, height * 0.5, width * 0.5, height * 0.5 + 12 + t * height * 0.55])
+    lines.push([width * 0.5 + t * width * 0.75, height * 0.5, width * 0.5, height * 0.5 - 12 + t * height * 0.55])
+  }
+  return (
+    <Group listening={false}>
+      <Rect width={width} height={height} fill={bg} />
+      {lines.map((pts, idx) => (
+        <Line
+          key={`embed-3d-grid-${idx}`}
+          points={pts}
+          stroke="rgba(56,189,248,0.16)"
+          strokeWidth={Math.max(0.5, grid / 160)}
+          listening={false}
+        />
+      ))}
+      {(scene.nodes3d ?? []).slice(0, 24).map((child, idx) => {
+        const transform = 'transform' in child ? child.transform : undefined
+        const pos = transform && Array.isArray(transform.position) ? transform.position : undefined
+        if (!pos) return null
+        const px = width * 0.5 + (Number(pos[0]) - Number(scene.camera3d?.target?.[0] ?? 0)) * 10
+        const py = height * 0.55 - (Number(pos[2]) - Number(scene.camera3d?.target?.[2] ?? 0)) * 6
+        return (
+          <Rect
+            key={`embed-3d-node-${child.id ?? idx}`}
+            x={Math.max(4, Math.min(width - 16, px))}
+            y={Math.max(4, Math.min(height - 16, py))}
+            width={10}
+            height={10}
+            cornerRadius={2}
+            fill="rgba(124,58,237,0.7)"
+            stroke="rgba(196,181,253,0.75)"
+            strokeWidth={0.8}
+            listening={false}
+          />
+        )
+      })}
+    </Group>
+  )
+}
+
+function EmbeddedViewContent({
+  node,
+  w,
+  h,
+  fill,
+  embeddedScenes,
+  embedDepth,
+  customSymbols,
+  resourceAssets,
+  datasetData,
+  canvasScale,
+}: {
+  node: Node2D
+  w: number
+  h: number
+  fill: string
+  embeddedScenes: Record<string, SceneDocument>
+  embedDepth: number
+  customSymbols: CustomSymbolSpec[]
+  resourceAssets: ResourceAsset[]
+  datasetData: Record<string, unknown>
+  canvasScale: number
+}) {
+  const wc = node.widgetConfig ?? {}
+  const sceneId = wc.embedSceneId ?? ''
+  const scene = sceneId ? embeddedScenes[sceneId] : undefined
+  const loadingEnabled = wc.viewLoading !== false
+  const contentRef = useRef<Konva.Group>(null)
+
+  useEffect(() => {
+    const group = contentRef.current
+    if (!group) return
+    if (!loadingEnabled || !scene) {
+      group.opacity(1)
+      return
+    }
+    group.opacity(0)
+    const tween = new Konva.Tween({
+      node: group,
+      opacity: 1,
+      duration: 0.28,
+      easing: Konva.Easings.EaseInOut,
+    })
+    tween.play()
+    return () => {
+      tween.destroy()
+    }
+  }, [sceneId, scene?.id, loadingEnabled])
+
+  useEffect(() => {
+    if (!sceneId || !scene) return
+    const code = (wc.viewLoadedCode ?? '').trim()
+    if (!code) return
+    try {
+      const runner = new Function('view', 'data', 'event', code)
+      runner(
+        {
+          id: scene.id,
+          name: scene.name,
+          mode: scene.mode,
+          width: scene.canvas2d?.width ?? 1920,
+          height: scene.canvas2d?.height ?? 1080,
+          scene,
+        },
+        datasetData,
+        { type: 'loaded', sceneId },
+      )
+    } catch (error) {
+      console.warn('[embed-view] viewLoaded callback failed:', error)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sceneId, scene?.id, wc.viewLoadedCode])
+
+  const radius = Math.max(0, Math.min(node.cornerRadius ?? 0, w / 2, h / 2))
+  const canRenderScene = Boolean(scene) && embedDepth < 2
+  const { dash: embedBorderDash, dashOffset: embedBorderDashOffset } = resolveBorderDash(node)
+
+  return (
+    <Group>
+      <Group
+        clipFunc={(ctx) => {
+          if (radius <= 0) {
+            ctx.rect(0, 0, w, h)
+            return
+          }
+          ctx.beginPath()
+          ctx.moveTo(radius, 0)
+          ctx.arcTo(w, 0, w, h, radius)
+          ctx.arcTo(w, h, 0, h, radius)
+          ctx.arcTo(0, h, 0, 0, radius)
+          ctx.arcTo(0, 0, w, 0, radius)
+          ctx.closePath()
+        }}
+      >
+        <Rect width={w} height={h} fill={fill || '#0b1220'} listening />
+        {scene ? (
+          <Group ref={contentRef} listening={false}>
+            {canRenderScene ? (
+              scene.mode === '3d' ? (
+                <Embedded3DSceneContent scene={scene} width={w} height={h} />
+              ) : (
+                <Embedded2DSceneContent
+                  scene={scene}
+                  width={w}
+                  height={h}
+                  embedDepth={embedDepth}
+                  customSymbols={customSymbols}
+                  resourceAssets={resourceAssets}
+                  datasetData={datasetData}
+                  canvasScale={canvasScale}
+                  embeddedScenes={embeddedScenes}
+                />
+              )
+            ) : null}
+          </Group>
+        ) : null}
+      </Group>
+      {(node.strokeWidth ?? 0) > 0 ? (
+        <Rect
+          width={w}
+          height={h}
+          cornerRadius={radius}
+          fill="transparent"
+          stroke={node.stroke || '#ffffff'}
+          strokeWidth={node.strokeWidth ?? 0}
+          dash={embedBorderDash}
+          dashOffset={embedBorderDashOffset}
+          listening={false}
+        />
+      ) : null}
     </Group>
   )
 }
@@ -4353,6 +5540,7 @@ export function Viewport2D({
   gridSize = 28,
   iconCanvas,
   canvas2d,
+  embeddedScenes = {},
   artboardSize,
   activeState,
   activeAnimations = [],
@@ -4387,6 +5575,19 @@ export function Viewport2D({
       (!n.layerId || !hiddenLayerIds.has(n.layerId)) &&
       (!activeState || !n.state || n.state === activeState),
   )
+  const orderedRenderNodes = useMemo(() => {
+    const rank = (n: Node2D) => {
+      if (n.type !== 'embed-view') return 1
+      const wc = n.widgetConfig ?? {}
+      if (wc.antiOcclusion) return 2
+      if (wc.beforeCanvas) return 0
+      return 1
+    }
+    return visibleNodes
+      .map((n, index) => ({ n, index, rank: rank(n) }))
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .map((item) => item.n)
+  }, [visibleNodes])
   const rawBg = iconCanvas?.backgroundColor ?? backgroundColor
   const isDefaultDarkBg = !rawBg || ['#0b1220', '#020617', '#0f172a'].includes(rawBg.trim().toLowerCase())
   const effectiveBg = theme === 'light' && isDefaultDarkBg ? '#f1f5f9' : rawBg
@@ -4719,7 +5920,7 @@ export function Viewport2D({
 
   useEffect(() => {
     if (!onCaptureReady) return
-    onCaptureReady(() => {
+    onCaptureReady((options) => {
       const layer = contentLayerRef.current
       if (!layer) return ''
       const tr = trRef.current
@@ -4728,6 +5929,25 @@ export function Viewport2D({
         if (tr && prevTrVisible) {
           tr.visible(false)
           layer.draw()
+        }
+        if (mode === 'preview') {
+          const stageW = Math.max(1, Math.floor(size.width))
+          const stageH = Math.max(1, Math.floor(size.height))
+          const targetW = Number(options?.width ?? 0)
+          const targetH = Number(options?.height ?? 0)
+          const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+          const pixelRatio =
+            targetW > 0 && targetH > 0
+              ? Math.max(0.1, Math.min(4, Math.min(targetW / stageW, targetH / stageH)))
+              : Math.min(3, Math.max(1.5, dpr))
+          return layer.toDataURL({
+            x: 0,
+            y: 0,
+            width: stageW,
+            height: stageH,
+            pixelRatio,
+            mimeType: 'image/png',
+          })
         }
         let worldX = 0
         let worldY = 0
@@ -4776,7 +5996,7 @@ export function Viewport2D({
         }
       }
     })
-  }, [onCaptureReady, artboardSize, visibleNodes, stagePos.x, stagePos.y, scale, size.width, size.height])
+  }, [onCaptureReady, artboardSize, visibleNodes, stagePos.x, stagePos.y, scale, size.width, size.height, mode])
 
   const flowEnabled = canvas2d?.flow !== false
   useEffect(() => {
@@ -4953,7 +6173,7 @@ export function Viewport2D({
       className={`absolute inset-0 h-full w-full overflow-hidden bg-slate-950 select-none ${
         isDragOver ? 'ring-2 ring-inset ring-sky-400/80' : ''
       }`}
-      style={outerBg ? { backgroundColor: outerBg } : undefined}
+      style={outerBg ? { background: outerBg } : undefined}
       onDragOver={(e) => {
         if (mode !== 'edit' || !onDropAsset) return
         if (e.dataTransfer.types.includes('application/x-harns-twin-asset')) {
@@ -5376,8 +6596,15 @@ export function Viewport2D({
                 />
               )
             })}
-          {visibleNodes
-            .filter((n) => n.type !== 'edge2d' && !(mode === 'preview' && n.type === 'anim-common' && n.widgetConfig?.animMode === 'target'))
+          {orderedRenderNodes
+            .filter(
+              (n) =>
+                n.type !== 'edge2d' &&
+                !(
+                  mode === 'preview' &&
+                  (isLiveHtmlPreviewNode(n) || (n.type === 'anim-common' && n.widgetConfig?.animMode === 'target'))
+                ),
+            )
             .map((rawNode) => {
             const animNode = activeAnimations.length > 0 ? applyAnimationsToNode(rawNode, activeAnimations, animElapsedMs) : rawNode
             const animatedNode = commonAnimDrivers.length > 0 ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs) : animNode
@@ -5453,6 +6680,7 @@ export function Viewport2D({
                 }}
                 onTransformEnd={(patch) => onUpdateNode?.(node.id, patch)}
                 onToggleSwitch={() => onUpdateNode?.(node.id, { checked: !node.checked })}
+                onPatchNode={(patch) => onUpdateNode?.(node.id, patch)}
                 onNodeEvent={onNodeEvent}
                 onContextMenu={(cx, cy) => {
                   const topGroup = findTopGroup(node.id)
@@ -5461,6 +6689,7 @@ export function Viewport2D({
                 registerRef={registerRef}
                 datasetData={datasetData}
                 canvasScale={scale}
+                embeddedScenes={embeddedScenes}
                 selected={selectedId === node.id || selectedIds.includes(node.id)}
               />
               <NodeCommonOverlay node={node} />
@@ -5616,22 +6845,18 @@ export function Viewport2D({
         </Layer>
       </Stage>
 
-      {/* 运行态真实可交互 HTML 控件覆盖层（精准同步 2D 画布缩放与平移） */}
-      {mode === 'preview' && canvasVisible ? (
+      {/* 运行态真实可交互 HTML 控件覆盖层（精准同步 2D 画布缩放与平移）；编辑态仅呈现嵌入网页/HTML 内容 */}
+      {(mode === 'preview' || mode === 'edit') && canvasVisible ? (
         <div
-          className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
           style={{ opacity: canvasOpacity }}
         >
-          {visibleNodes
-            .filter(
-              (n) =>
-                n.visible &&
-                (
-                  ['frosted-glass', 'collapse-panel', 'input', 'input-number', 'input-password', 'textarea', 'search-box', 'area-select', 'button-group', 'switch-group', 'checkbox-group', 'radio-group', 'select', 'date-picker', 'color-picker', 'switch', 'toggle-button', 'button', 'slider', 'iframe2d', 'html-box', 'video2d', 'audio2d'].includes(n.type) ||
-                  (n.type === 'anim-gif' && Boolean(n.imageUrl || n.mediaUrl)) ||
-                  (n.type === 'anim-marquee' && Boolean(n.widgetConfig?.toolTipEnabled))
-                ),
-            )
+          {orderedRenderNodes
+            .filter((n) => {
+              if (!n.visible) return false
+              if (mode === 'edit') return n.type === 'iframe2d' || n.type === 'html-box' || n.type === 'audio2d'
+              return isLiveHtmlPreviewNode(n)
+            })
             .map((rawNode) => {
               const animNode = activeAnimations.length > 0 ? applyAnimationsToNode(rawNode, activeAnimations, animElapsedMs) : rawNode
               const node = commonAnimDrivers.length > 0 ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs) : animNode
@@ -5685,7 +6910,25 @@ export function Viewport2D({
                       node.anchorX !== undefined || node.anchorY !== undefined
                         ? `${(node.anchorX ?? 0) * 100}% ${(node.anchorY ?? 0) * 100}%`
                         : '0 0',
-                    pointerEvents: node.interactive === false ? 'none' : 'auto',
+                    pointerEvents:
+                      mode === 'edit' || node.interactive === false ? 'none' : 'auto',
+                    zIndex:
+                      node.type === 'iframe2d' || node.type === 'html-box'
+                        ? node.widgetConfig?.antiOcclusion
+                          ? 30
+                          : node.widgetConfig?.beforeCanvas
+                            ? -1
+                            : 10
+                        : undefined,
+                    ...(mode === 'edit' &&
+                    (node.type === 'iframe2d' || node.type === 'html-box') &&
+                    (selectedId === node.id || selectedIds.includes(node.id))
+                      ? {
+                          outline: `${node.selectWidth ?? 2}px solid ${node.selectColor || '#38bdf8'}`,
+                          outlineOffset: `${node.selectPadding ?? 2}px`,
+                          boxSizing: 'border-box' as const,
+                        }
+                      : {}),
                   }}
                   className="flex items-center"
                 >
@@ -5697,7 +6940,7 @@ export function Viewport2D({
                         className="h-full w-full overflow-hidden"
                         style={{
                           borderRadius: node.cornerRadius ?? 8,
-                          backgroundColor: node.fill || '#0f172a',
+                          background: node.fill || '#0f172a',
                           borderColor: node.stroke || '#334155',
                           borderWidth: node.strokeWidth ?? 1.5,
                           borderStyle: wc.borderType ?? 'solid',
@@ -5718,323 +6961,180 @@ export function Viewport2D({
                       className="h-full w-full"
                       title={node.text || '系统运行正常 · 实时监控中'}
                     />
-                  ) : node.type === 'frosted-glass' ? (() => {
-                    const wc = node.widgetConfig ?? {}
-                    const blur = wc.blurAmount ?? 10
-                    const alpha = wc.backdropOpacity ?? 0.35
-                    const saturate = wc.glassSaturate ?? 1
-                    const brightness = wc.glassBrightness ?? 1
-                    const glassColor = node.fill && node.fill !== '#1e293b' ? node.fill : '#b5b5b5'
-                    const filterStr = `blur(${blur}px) saturate(${saturate}) brightness(${brightness})`
-                    return (
-                      <div
-                        className="pointer-events-none h-full w-full"
-                        style={{
-                          borderRadius: node.cornerRadius ?? 0,
-                          borderColor: node.stroke || 'rgba(255,255,255,0.28)',
-                          borderWidth: node.strokeWidth ?? 1,
-                          borderStyle: wc.borderType ?? 'solid',
-                          backdropFilter: filterStr,
-                          WebkitBackdropFilter: filterStr,
-                          backgroundColor: `color-mix(in srgb, ${glassColor} ${Math.round(alpha * 100)}%, transparent)`,
-                        }}
-                      />
-                    )
-                  })() : node.type === 'collapse-panel' ? (() => {
-                    const wc = node.widgetConfig ?? {}
-                    const isDisabled = Boolean(node.disabled)
-                    const rawPanels =
-                      wc.items && wc.items.length > 0
-                        ? wc.items
-                        : ['设备运行参数|进水温度 12.4℃，出水压力 0.42 MPa', '能耗统计指标|当日用电 1,280 kWh', '告警联动规则|暂无活动告警']
-                    const panels = rawPanels.map((raw) => {
-                      const sep = raw.indexOf('|')
-                      return sep >= 0 ? { title: raw.slice(0, sep), body: raw.slice(sep + 1) } : { title: raw, body: `${raw} · 展开内容区` }
-                    })
-                    const activeKey = wc.collapsed ? '' : (node.selectedOption ?? panels[0]?.title ?? '')
-                    return (
-                      <div
-                        className="flex h-full w-full flex-col overflow-y-auto"
-                        style={{
-                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a'),
-                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155'),
-                          borderWidth: node.strokeWidth ?? 1.2,
-                          borderStyle: wc.borderType ?? 'solid',
-                          borderRadius: node.cornerRadius ?? 8,
-                          padding: wc.inputPadding ?? 6,
-                          gap: wc.gap ?? 6,
-                        }}
-                      >
-                        {panels.map((panel, idx) => {
-                          const isExp = panel.title === activeKey
-                          return (
-                            <div
-                              key={`${panel.title}-${idx}`}
-                              className="overflow-hidden rounded border"
-                              style={{
-                                borderColor: isExp ? (wc.expandIconColor ?? '#38bdf8') : (node.stroke || '#334155'),
-                                backgroundColor: wc.bodyBgColor ?? '#0b1220',
-                              }}
-                            >
-                              <button
-                                type="button"
-                                disabled={isDisabled}
-                                onClick={() =>
-                                  !isDisabled &&
-                                  onUpdateNode?.(node.id, {
-                                    selectedOption: isExp ? '' : panel.title,
-                                    widgetConfig: { ...(node.widgetConfig ?? {}), collapsed: isExp },
-                                  })
-                                }
-                                className="flex w-full items-center text-left transition"
-                                style={{
-                                  height: wc.headRowHeight ?? 32,
-                                  paddingInline: 8,
-                                  gap: wc.iconLabelGap ?? 6,
-                                  backgroundColor: isExp ? (wc.activeColor ?? '#0f2942') : (node.tableHeaderColor ?? '#1e293b'),
-                                  color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.headTextColor ?? node.textColor ?? '#e2e8f0'),
-                                  fontSize: wc.headFontSize ?? (node.fontSize ?? 12),
-                                  fontWeight: node.fontWeight === 'bold' ? 700 : 400,
-                                  cursor: isDisabled ? 'not-allowed' : 'pointer',
-                                }}
-                              >
-                                <span style={{ color: wc.expandIconColor ?? '#38bdf8', fontSize: wc.expandIconSize ?? 12 }}>
-                                  {isExp ? '▾' : '▸'}
-                                </span>
-                                <span className="truncate">{panel.title}</span>
-                              </button>
-                              {isExp ? (
-                                <div
-                                  style={{
-                                    padding: wc.cellPadding ?? 10,
-                                    color: node.textColor ?? '#94a3b8',
-                                    fontSize: node.fontSize ?? 11,
-                                  }}
-                                >
-                                  {wc.paletteMode ? (
-                                    <div className="grid grid-cols-3 gap-1.5">
-                                      {[1, 2, 3].map((k) => (
-                                        <div key={k} className="rounded border border-slate-700 bg-slate-800/70 py-1.5 text-center text-[10px]">
-                                          项 {k}
-                                        </div>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <span>{panel.body}</span>
-                                  )}
-                                </div>
-                              ) : null}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )
-                  })() : node.type === 'iframe2d' || node.type === 'html-box' ? (() => {
+                  ) : node.type === 'collapse-panel' ? (
+                    <CollapsePanelPreview
+                      node={node}
+                      onUpdateNode={onUpdateNode}
+                      onEvent={(trigger) => onNodeEvent?.(node.id, trigger)}
+                    />
+                  ) : node.type === 'iframe2d' || node.type === 'html-box' ? (() => {
                     const attrList = node.widgetConfig?.iframeAttrs ?? []
                     const attrMap = new Map(
                       attrList
                         .filter((a) => a.key.trim().length > 0)
                         .map((a) => [a.key.trim().toLowerCase(), a.value]),
                     )
-                    const sandboxAttr = attrMap.get('sandbox') ?? (node.type === 'html-box' ? 'allow-scripts' : undefined)
+                    const sandboxAttr =
+                      attrMap.get('sandbox') ?? (node.type === 'html-box' ? 'allow-scripts' : undefined)
                     const allowAttr = attrMap.get('allow')
                     const referrerAttr = attrMap.get('referrerpolicy') as
                       | React.HTMLAttributeReferrerPolicy
                       | undefined
-                    const defaultHtml = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<style>
-  html, body { margin: 0; padding: 12px; width: 100%; height: 100%; box-sizing: border-box; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
-  h3 { margin: 0 0 6px; font-size: 14px; color: #38bdf8; }
-  p { margin: 0; font-size: 12px; color: #94a3b8; }
-</style>
-</head>
-<body>
-  <h3>HTML 容器</h3>
-  <p>在右侧「内容」中编写自定义 HTML / CSS / JS。</p>
-</body>
-</html>`
+                    const extraAttrs: Record<string, unknown> = {}
+                    for (const item of attrList) {
+                      const key = item.key.trim()
+                      if (!key) continue
+                      const lower = key.toLowerCase()
+                      if (
+                        ['sandbox', 'allow', 'referrerpolicy', 'src', 'srcdoc', 'title'].includes(lower) ||
+                        lower.startsWith('on')
+                      ) {
+                        continue
+                      }
+                      if (lower === 'class') extraAttrs.className = item.value
+                      else if (lower === 'allowfullscreen') extraAttrs.allowFullScreen = true
+                      else if (lower === 'referrerpolicy') extraAttrs.referrerPolicy = item.value
+                      else extraAttrs[key] = item.value
+                    }
+                    const runLoadedCallback = (iframeEl: HTMLIFrameElement) => {
+                      const code = (node.widgetConfig?.iframeLoadedCode ?? '').trim()
+                      if (!code) return
+                      try {
+                        const runner = new Function('iframe', 'data', 'event', code)
+                        runner(iframeEl, datasetData, { type: 'load', sceneId: node.id })
+                      } catch (error) {
+                        console.warn('[iframe] iframeLoaded callback failed:', error)
+                      }
+                    }
                     return (
                       <iframe
+                        {...extraAttrs}
                         src={node.type === 'iframe2d' ? (node.mediaUrl || 'about:blank') : undefined}
-                        srcDoc={node.type === 'html-box' ? (node.mediaUrl || defaultHtml) : undefined}
-                        title={node.name}
+                        srcDoc={node.type === 'html-box' ? (node.mediaUrl || '') : undefined}
+                        title={node.text || node.name}
                         sandbox={sandboxAttr}
                         allow={allowAttr}
                         referrerPolicy={referrerAttr}
+                        onLoad={(e) => runLoadedCallback(e.currentTarget)}
                         style={{
-                          backgroundColor: node.fill && node.fill !== 'transparent' ? node.fill : '#ffffff',
-                          borderRadius: node.cornerRadius ?? 8,
+                          display: 'block',
+                          width: '100%',
+                          height: '100%',
+                          border:
+                            (node.strokeWidth ?? 0) > 0
+                              ? `${node.strokeWidth}px ${node.widgetConfig?.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
+                              : 'none',
+                          boxSizing: 'border-box',
+                          background:
+                            node.fill && node.fill !== 'transparent' ? node.fill : '#ffffff',
+                          borderRadius: Math.max(0, node.cornerRadius ?? 0),
                         }}
-                        className="h-full w-full border border-sky-500/70"
                       />
                     )
-                  })() : node.type === 'video2d' ? (
-                    <video
-                      src={node.mediaUrl || undefined}
-                      controls
-                      autoPlay
-                      muted
-                      loop
-                      className="h-full w-full rounded-lg border border-sky-500/70 bg-black object-cover"
-                    />
-                  ) : node.type === 'audio2d' ? (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateNode?.(node.id, { checked: !node.checked })}
-                      className="h-full w-full rounded-lg border border-emerald-500/60 bg-slate-900/95 text-xs font-semibold text-emerald-300"
-                    >
-                      {node.checked ? `🔊 ${node.text ?? '播报中'}` : '🔇 已静音'}
-                    </button>
-                  ) : node.type === 'textarea' ? (
-                    <textarea
-                      value={node.text ?? ''}
-                      onChange={(e) => onUpdateNode?.(node.id, { text: e.target.value })}
-                      className="h-full w-full resize-none rounded-md border border-slate-600 bg-slate-950/95 p-2 text-xs text-slate-100 outline-none focus:border-sky-400"
-                    />
-                  ) : node.type === 'input' || node.type === 'input-number' || node.type === 'input-password' || node.type === 'search-box' ? (() => {
+                  })() : node.type === 'roam-panel' ? (() => {
                     const wc = node.widgetConfig ?? {}
-                    const isNum = node.type === 'input-number'
-                    const isPwd = node.type === 'input-password'
-                    const isDisabled = Boolean(node.disabled)
-                    const isWarn = Boolean(wc.warning) && !isDisabled
-                    const bgCol = isDisabled
-                      ? (wc.disabledBgColor ?? '#1e293b')
-                      : isWarn
-                        ? (wc.warnBgColor ?? '#2a1215')
-                        : (node.fill || '#0f172a')
-                    const borderCol = isDisabled
-                      ? (wc.disabledBorderColor ?? '#334155')
-                      : isWarn
-                        ? (wc.warnBorderColor ?? '#ef4444')
-                        : (node.stroke || '#475569')
-                    const txtCol = isDisabled
-                      ? (wc.disabledTextColor ?? '#64748b')
-                      : isWarn
-                        ? (wc.warnTextColor ?? '#fca5a5')
-                        : (node.textColor || '#e2e8f0')
-                    const step = wc.step ?? 1
-                    const dec = wc.decimals ?? 0
-                    const clampNum = (v: number) => {
-                      let out = v
-                      if (node.minValue !== undefined) out = Math.max(node.minValue, out)
-                      if (node.maxValue !== undefined) out = Math.min(node.maxValue, out)
-                      return Number(out.toFixed(dec))
-                    }
+                    const state = wc.roamState ?? 'pause'
+                    const buttons = [
+                      { key: 'play', label: '▶ 漫游' },
+                      { key: 'pause', label: '⏸ 暂停' },
+                      { key: 'stop', label: '↺ 复位' },
+                    ]
+                    const activeColor = wc.activeColor ?? '#0284c7'
+                    const textColor = node.textColor || '#334155'
+                    const fill = node.fill || '#ffffff'
+                    const stroke = node.stroke || '#ffffff'
                     return (
                       <div
-                        title={wc.popoverEnabled ? wc.popoverText : undefined}
+                        className="flex h-full w-full flex-col p-2"
                         style={{
-                          backgroundColor: bgCol,
-                          backgroundImage: node.imageUrl ? `url(${node.imageUrl})` : undefined,
-                          backgroundSize: 'cover',
-                          borderColor: borderCol,
-                          borderWidth: node.strokeWidth ?? 1.5,
-                          borderStyle: wc.borderType ?? 'solid',
-                          borderRadius: node.cornerRadius ?? 6,
-                          paddingLeft: wc.inputPadding ?? 10,
-                          paddingRight: wc.inputPadding ?? 6,
+                          background: fill,
+                          border:
+                            (node.strokeWidth ?? 0) > 0
+                              ? `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${stroke}`
+                              : 'none',
+                          borderRadius: Math.max(0, node.cornerRadius ?? 0),
+                          boxShadow:
+                            node.shadowBlur
+                              ? `${node.shadowOffsetX ?? 0}px ${node.shadowOffsetY ?? 4}px ${node.shadowBlur}px ${node.shadowColor || 'rgba(2, 6, 23, 0.35)'}`
+                              : undefined,
                         }}
-                        className="flex h-full w-full items-center gap-1 overflow-hidden"
                       >
-                        {wc.prefixText ? (
-                          <span style={{ color: wc.prefixColor ?? '#94a3b8', fontSize: wc.prefixFontSize ?? 12 }} className="shrink-0">
-                            {wc.prefixText}
-                          </span>
-                        ) : null}
-                        <input
-                          type={isNum ? 'number' : isPwd && !wc.passwordVisible ? 'password' : 'text'}
-                          disabled={isDisabled}
-                          readOnly={Boolean(wc.readonly)}
-                          maxLength={!isNum ? wc.maxLength : undefined}
-                          min={isNum ? node.minValue : undefined}
-                          max={isNum ? node.maxValue : undefined}
-                          step={isNum ? step : undefined}
-                          value={isNum ? node.value : (node.text ?? '')}
-                          placeholder={node.placeholder || (isPwd ? '请输入密码…' : isNum ? '请输入数字…' : '请输入…')}
-                          onFocus={(e) => {
-                            if (wc.selectTextOnFocus) e.currentTarget.select()
-                          }}
-                          onChange={(e) => {
-                            if (isNum) {
-                              const parsed = Number(e.target.value)
-                              if (!Number.isNaN(parsed)) onUpdateNode?.(node.id, { value: clampNum(parsed) })
-                            } else {
-                              onUpdateNode?.(node.id, { text: e.target.value })
-                            }
-                          }}
-                          style={{
-                            color: txtCol,
-                            fontSize: node.fontSize || 12,
-                            fontWeight: node.fontWeight === 'bold' ? 700 : 400,
-                            textAlign: node.textAlign ?? 'left',
-                          }}
-                          className="h-full min-w-0 flex-1 bg-transparent outline-none"
-                        />
-                        {wc.clearable && !isDisabled && !wc.readonly ? (
-                          <button
-                            type="button"
-                            onClick={() => onUpdateNode?.(node.id, isNum ? { value: node.minValue ?? 0 } : { text: '' })}
-                            style={{ color: wc.clearBtnColor ?? '#94a3b8', fontSize: wc.clearBtnSize ?? 13 }}
-                            className="shrink-0 px-0.5 leading-none hover:opacity-80"
-                          >
-                            ×
-                          </button>
-                        ) : null}
-                        {isPwd && wc.showPasswordToggle !== false ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateNode?.(node.id, {
-                                widgetConfig: { ...(node.widgetConfig ?? {}), passwordVisible: !wc.passwordVisible },
-                              })
-                            }
-                            style={{ color: wc.passwordToggleColor ?? '#94a3b8' }}
-                            className="flex shrink-0 items-center justify-center px-0.5 leading-none"
-                          >
-                            <svg
-                              width={wc.passwordToggleSize ?? 14}
-                              height={wc.passwordToggleSize ?? 14}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-                              <circle cx="12" cy="12" r="3" />
-                              {!wc.passwordVisible ? <line x1="3" y1="3" x2="21" y2="21" /> : null}
-                            </svg>
-                          </button>
-                        ) : null}
-                        {isNum && wc.showStepper !== false ? (
-                          <div className="flex h-full shrink-0 flex-col border-l border-slate-700/60 pl-1">
-                            <button
-                              type="button"
-                              disabled={isDisabled}
-                              onClick={() => onUpdateNode?.(node.id, { value: clampNum((node.value ?? 0) + step) })}
-                              style={{ color: wc.stepperColor ?? '#94a3b8' }}
-                              className="flex-1 text-[8px] leading-none hover:text-sky-300 disabled:opacity-40"
-                            >
-                              ▲
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isDisabled}
-                              onClick={() => onUpdateNode?.(node.id, { value: clampNum((node.value ?? 0) - step) })}
-                              style={{ color: wc.stepperColor ?? '#94a3b8' }}
-                              className="flex-1 text-[8px] leading-none hover:text-sky-300 disabled:opacity-40"
-                            >
-                              ▼
-                            </button>
-                          </div>
-                        ) : null}
+                        <div className="flex min-h-0 flex-1 gap-1">
+                          {buttons.map((btn) => {
+                            const active = state === btn.key
+                            return (
+                              <button
+                                key={btn.key}
+                                type="button"
+                                onClick={() =>
+                                  onUpdateNode?.(node.id, {
+                                    widgetConfig: { ...(node.widgetConfig ?? {}), roamState: btn.key as 'play' | 'pause' | 'stop' },
+                                  })
+                                }
+                                className="min-w-0 flex-1 truncate rounded px-1 text-[11px] transition"
+                                style={{
+                                  backgroundColor: active ? activeColor : '#f1f5f9',
+                                  color: active ? '#ffffff' : textColor,
+                                  border: `1px solid ${active ? activeColor : stroke}`,
+                                  fontWeight: node.fontWeight === 'bold' ? 700 : 400,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {btn.label}
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
                     )
-                  })() : node.type === 'button-group' || node.type === 'switch-group' ? (() => {
+                  })() : node.type === 'video2d' ? (
+                    <Video2DPreview node={node} mode={mode} />
+                  ) : node.type === 'video-wall2d' ? (
+                    <VideoWall2DPreview node={node} mode={mode} scale={scale} />
+                  ) : node.type === 'audio2d' ? (() => {
+                    const wc = node.widgetConfig ?? {}
+                    const muted = wc.muted !== undefined ? Boolean(wc.muted) : node.checked === false
+                    const rawVol = wc.volume ?? 1
+                    const volume = Math.max(0, Math.min(1, rawVol > 1 ? rawVol / 100 : rawVol))
+                    const vol = muted ? 0 : volume
+                    const rate = Math.max(0.5, Math.min(2, wc.playbackRate ?? 1))
+                    return (
+                      <audio
+                        src={node.mediaUrl || undefined}
+                        title={node.text?.trim() || undefined}
+                        controls={wc.showControls !== false}
+                        autoPlay={mode === 'preview' && wc.autoPlay !== false}
+                        loop={Boolean(wc.loop)}
+                        muted={muted}
+                        preload={wc.preload ?? 'auto'}
+                        ref={(el) => {
+                          if (el) {
+                            el.volume = vol
+                            el.playbackRate = rate
+                          }
+                        }}
+                        onLoadedMetadata={(e) => {
+                          e.currentTarget.volume = vol
+                          e.currentTarget.playbackRate = rate
+                        }}
+                        className="h-full w-full"
+                        style={{
+                          background: node.fill || '#ffffff',
+                          border:
+                            (node.strokeWidth ?? 0) > 0
+                              ? `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
+                              : 'none',
+                          borderRadius: node.cornerRadius ?? 0,
+                        }}
+                      />
+                    )
+                  })() : node.type === 'textarea' ? (
+                    <Textarea2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
+                  ) : node.type === 'search-box' ? (
+                    <SearchBoxPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
+                  ) : node.type === 'input' || node.type === 'input-number' || node.type === 'input-password' ? (
+                    <Input2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
+                  ) : node.type === 'button-group' || node.type === 'switch-group' ? (() => {
                     const wc = node.widgetConfig ?? {}
                     const items =
                       node.options && node.options.length > 0
@@ -6117,7 +7217,7 @@ export function Viewport2D({
                               onClick={() => handleToggle(opt)}
                               className="flex-1 truncate transition"
                               style={{
-                                backgroundColor: bg,
+                                background: bg,
                                 borderColor: bd,
                                 borderWidth: sw,
                                 borderStyle,
@@ -6167,7 +7267,7 @@ export function Viewport2D({
                       <div
                         className={`flex h-full w-full ${isVertical ? 'flex-col justify-center' : 'flex-row items-center'}`}
                         style={{
-                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || 'transparent'),
+                          background: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || 'transparent'),
                           borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155'),
                           borderWidth: node.strokeWidth ?? 1,
                           borderStyle: wc.borderType ?? 'solid',
@@ -6207,53 +7307,15 @@ export function Viewport2D({
                         })}
                       </div>
                     )
-                  })() : node.type === 'select' || node.type === 'area-select' ? (() => {
-                    const wc = node.widgetConfig ?? {}
-                    const isDisabled = Boolean(node.disabled)
-                    const isWarn = Boolean(wc.warning)
-                    return (
-                      <select
-                        disabled={isDisabled}
-                        value={node.selectedOption ?? node.options?.[0] ?? ''}
-                        onChange={(e) => onUpdateNode?.(node.id, { selectedOption: e.target.value })}
-                        className="h-full w-full outline-none"
-                        style={{
-                          backgroundColor: isDisabled
-                            ? (wc.disabledBgColor ?? '#1e293b')
-                            : isWarn
-                              ? (wc.warnBgColor ?? '#2a1215')
-                              : (node.fill || '#020617'),
-                          borderColor: isDisabled
-                            ? (wc.disabledBorderColor ?? '#334155')
-                            : isWarn
-                              ? (wc.warnBorderColor ?? '#ef4444')
-                              : (node.stroke || '#475569'),
-                          borderWidth: node.strokeWidth ?? 1.5,
-                          borderStyle: wc.borderType ?? 'solid',
-                          borderRadius: node.cornerRadius ?? 6,
-                          color: isDisabled
-                            ? (wc.disabledTextColor ?? '#64748b')
-                            : isWarn
-                              ? (wc.warnTextColor ?? '#fca5a5')
-                              : (node.textColor || '#e2e8f0'),
-                          fontSize: node.fontSize ?? 13,
-                          fontWeight: node.fontWeight === 'bold' ? 700 : 400,
-                          textAlign: node.textAlign ?? 'left',
-                          paddingInline: wc.inputPadding ?? 10,
-                          cursor: isDisabled ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        {(node.options && node.options.length > 0
-                          ? node.options
-                          : ['A 栋 · 研发中心', 'B 栋 · 数据中心', '冷站机房']
-                        ).map((opt) => (
-                          <option key={opt} value={opt} style={{ backgroundColor: '#0f172a', color: '#e2e8f0' }}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    )
-                  })() : node.type === 'date-picker' ? (() => {
+                  })() : node.type === 'area-select' ? (
+                    <AreaSelectPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={(trigger) => onNodeEvent?.(node.id, trigger)} />
+                  ) : node.type === 'multi-select' ? (
+                    <MultiSelect2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
+                  ) : node.type === 'tpl-select' ? (
+                    <TemplateSelect2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
+                  ) : node.type === 'select' ? (
+                    <Select2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={(trigger) => onNodeEvent?.(node.id, trigger)} />
+                  ) : node.type === 'date-picker' ? (() => {
                     const wc = node.widgetConfig ?? {}
                     const isDisabled = Boolean(node.disabled)
                     return (
@@ -6264,7 +7326,7 @@ export function Viewport2D({
                         onChange={(e) => onUpdateNode?.(node.id, { text: e.target.value })}
                         className="h-full w-full outline-none"
                         style={{
-                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#020617'),
+                          background: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#020617'),
                           borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569'),
                           borderWidth: node.strokeWidth ?? 1.5,
                           borderStyle: wc.borderType ?? 'solid',
@@ -6283,7 +7345,7 @@ export function Viewport2D({
                       <label
                         className="flex h-full w-full cursor-pointer items-center"
                         style={{
-                          backgroundColor: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#020617'),
+                          background: isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#020617'),
                           borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569'),
                           borderWidth: node.strokeWidth ?? 1.5,
                           borderStyle: wc.borderType ?? 'solid',
@@ -6295,53 +7357,318 @@ export function Viewport2D({
                           gap: wc.iconLabelGap ?? 8,
                         }}
                       >
-                        <input
-                          type="color"
+                        <GradientColorPicker
                           disabled={isDisabled}
                           value={node.stroke}
-                          onChange={(e) => onUpdateNode?.(node.id, { stroke: e.target.value })}
-                          className="h-5 w-7 bg-transparent"
+                          onChange={(next) => onUpdateNode?.(node.id, { stroke: next })}
+                          className="h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                         />
-                        <span>{node.stroke}</span>
+                        <span className="truncate">{node.stroke}</span>
                       </label>
                     )
                   })() : node.type === 'switch' ? (() => {
+                    const sv = resolveSwitchVisual(node, node.width, node.height)
                     const wc = node.widgetConfig ?? {}
-                    const isDisabled = Boolean(node.disabled)
+                    const S = scale
+                    const px = (v: number) => v * S
+                    const backLight = /#fff|#ffffff|white|rgb\(255,\s*255,\s*255/i.test(sv.backFill)
+                    const slideLight = /#fff|#ffffff|white|rgb\(255,\s*255,\s*255/i.test(sv.slideFill)
+                    const renderDomIcon = (raw: string, wpx: number, hpx: number, color: string, factor = 0.65) => {
+                      const trimmed = raw.trim()
+                      if (!trimmed) return null
+                      const size = Math.max(4, Math.min(wpx, hpx) * factor)
+                      const isUrl = /^(https?:|data:|blob:)/i.test(trimmed)
+                      if (isUrl) {
+                        return <img src={trimmed} alt="" style={{ width: size, height: size, objectFit: 'contain', pointerEvents: 'none' }} />
+                      }
+                      return (
+                        <span style={{ color, fontSize: Math.max(8, size * 0.88), lineHeight: 1, pointerEvents: 'none' }}>
+                          {trimmed}
+                        </span>
+                      )
+                    }
+                    const labelShadow =
+                      sv.labelShadowBlur > 0 || sv.labelShadowOffsetX !== 0 || sv.labelShadowOffsetY !== 0
+                        ? `${px(sv.labelShadowOffsetX)}px ${px(sv.labelShadowOffsetY)}px ${px(sv.labelShadowBlur)}px ${sv.labelShadowColor}`
+                        : undefined
+                    const backShadow =
+                      sv.backShadowBlur > 0 || sv.backShadowOffsetX !== 0 || sv.backShadowOffsetY !== 0
+                        ? `${px(sv.backShadowOffsetX)}px ${px(sv.backShadowOffsetY)}px ${px(sv.backShadowBlur)}px ${sv.backShadowColor}`
+                        : undefined
+                    const slideShadow =
+                      sv.slideShadowBlur > 0 || sv.slideShadowOffsetX !== 0 || sv.slideShadowOffsetY !== 0
+                        ? `${px(sv.slideShadowOffsetX)}px ${px(sv.slideShadowOffsetY)}px ${px(sv.slideShadowBlur)}px ${sv.slideShadowColor}`
+                        : undefined
                     return (
                       <button
                         type="button"
-                        disabled={isDisabled}
-                        onClick={() => !isDisabled && onUpdateNode?.(node.id, { checked: !node.checked })}
-                        className="relative flex h-full w-full items-center transition"
+                        aria-disabled={sv.disabled}
+                        onClick={(e) => {
+                          if (sv.disabled) {
+                            if (!wc.switchDisabledTriggerEvent) e.stopPropagation()
+                            return
+                          }
+                          onUpdateNode?.(node.id, { checked: !node.checked })
+                        }}
+                        className="relative h-full w-full"
                         style={{
-                          backgroundColor: isDisabled
-                            ? (wc.disabledBgColor ?? '#1e293b')
-                            : node.checked
-                              ? (wc.activeColor ?? '#10b981')
-                              : (wc.inactiveColor ?? '#475569'),
-                          borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#475569'),
-                          borderWidth: node.strokeWidth ?? 1.5,
-                          borderStyle: wc.borderType ?? 'solid',
-                          borderRadius: '9999px',
-                          color: isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#ffffff'),
-                          fontSize: node.fontSize ?? 12,
-                          fontWeight: node.fontWeight === 'normal' ? 400 : 700,
-                          justifyContent: node.checked ? 'flex-start' : 'flex-end',
-                          paddingInline: 12,
-                          cursor: isDisabled ? 'not-allowed' : 'pointer',
+                          background: 'transparent',
+                          border:
+                            (node.strokeWidth ?? 0) > 0
+                              ? `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
+                              : 'none',
+                          borderRadius: node.cornerRadius ?? 0,
+                          padding: 0,
+                          cursor: sv.cursor,
+                          pointerEvents: 'auto',
                         }}
                       >
-                        <span>{node.checked ? (wc.checkedText ?? 'ON') : (wc.uncheckedText ?? 'OFF')}</span>
+                        {sv.labelText ? (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              left: px(sv.labelX),
+                              top: px(sv.labelY),
+                              width: px(sv.labelWidth),
+                              height: px(sv.labelHeight),
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: sv.labelColor,
+                              fontFamily: sv.labelFontFamily,
+                              fontSize: px(sv.labelFontSize),
+                              fontWeight: sv.labelFontWeight === 'bold' ? 700 : 400,
+                              fontStyle: sv.labelFontStyle,
+                              textDecoration: sv.labelDecoration === 'none' ? undefined : sv.labelDecoration,
+                              WebkitTextStroke: sv.labelStrokeWidth > 0 ? `${px(sv.labelStrokeWidth)}px ${sv.labelStrokeColor}` : undefined,
+                              textShadow: labelShadow,
+                              whiteSpace: 'nowrap',
+                              overflow: 'visible',
+                              pointerEvents: 'none',
+                            }}
+                          >
+                            {sv.labelText}
+                          </span>
+                        ) : null}
+                        <span
+                          style={{
+                            position: 'absolute',
+                            left: px(sv.backX),
+                            top: px(sv.backY),
+                            width: px(sv.backWidth),
+                            height: px(sv.backHeight),
+                            backgroundColor: sv.backFill,
+                            border: sv.backBorderWidth > 0 ? `${px(sv.backBorderWidth)}px solid ${sv.backBorderColor}` : 'none',
+                            borderRadius: px(sv.backRadius),
+                            boxSizing: 'border-box',
+                            boxShadow: backShadow,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'visible',
+                            pointerEvents: 'none',
+                          }}
+                        >
+                          {renderDomIcon(sv.backIcon, px(sv.backWidth), px(sv.backHeight), backLight ? '#334155' : '#ffffff')}
+                        </span>
+                        <span
+                          style={{
+                            position: 'absolute',
+                            left: px(sv.slideX),
+                            top: px(sv.slideY),
+                            width: px(sv.slideWidth),
+                            height: px(sv.slideHeight),
+                            backgroundColor: sv.slideFill,
+                            border: sv.slideBorderWidth > 0 ? `${px(sv.slideBorderWidth)}px solid ${sv.slideBorderColor}` : 'none',
+                            borderRadius: px(sv.slideRadius),
+                            boxSizing: 'border-box',
+                            boxShadow: slideShadow,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: px(2),
+                            overflow: 'hidden',
+                            pointerEvents: 'none',
+                          }}
+                        >
+                          {(() => {
+                            const hasIcon = Boolean(sv.slideIcon.trim())
+                            const hasText = Boolean(sv.slideText)
+                            return (
+                              <>
+                                {hasIcon
+                                  ? renderDomIcon(
+                                      sv.slideIcon,
+                                      px(sv.slideWidth),
+                                      px(sv.slideHeight),
+                                      slideLight ? '#334155' : '#ffffff',
+                                      hasText ? 0.36 : 0.65,
+                                    )
+                                  : null}
+                                {hasText ? (
+                                  <span
+                                    style={{
+                                      color: sv.slideTextColor,
+                                      fontFamily: sv.slideTextFontFamily,
+                                      fontSize: px(sv.slideTextFontSize),
+                                      fontWeight: sv.slideTextBold ? 700 : 400,
+                                      fontStyle: sv.slideTextItalic ? 'italic' : 'normal',
+                                      lineHeight: 1,
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      pointerEvents: 'none',
+                                    }}
+                                  >
+                                    {sv.slideText}
+                                  </span>
+                                ) : null}
+                              </>
+                            )
+                          })()}
+                        </span>
                       </button>
                     )
                   })() : node.type === 'toggle-button' ? (() => {
                     const wc = node.widgetConfig ?? {}
                     const isDisabled = Boolean(node.disabled)
                     const isCircle = wc.buttonShape === 'circle'
-                    const iconText = wc.prefixText ?? ''
+                    const selected = Boolean(node.checked)
+                    const defaultIconRaw = (wc.icon ?? '').trim()
+                    const getStateIcon = (state: 'default' | 'hover' | 'active' | 'select' | 'selectHover' | 'selectActive' | 'disabled') => {
+                      const map = {
+                        default: defaultIconRaw,
+                        hover: (wc.hoverIconImage ?? '').trim() || defaultIconRaw,
+                        active: (wc.activeIconImage ?? '').trim() || defaultIconRaw,
+                        select: (wc.selectIconImage ?? '').trim() || defaultIconRaw,
+                        selectHover: (wc.selectHoverIconImage ?? '').trim() || defaultIconRaw,
+                        selectActive: (wc.selectActiveIconImage ?? '').trim() || defaultIconRaw,
+                        disabled: (wc.disabledIconImage ?? '').trim() || defaultIconRaw,
+                      }
+                      return map[state]
+                    }
+                    const rawIcon = getStateIcon(isDisabled ? 'disabled' : selected ? 'select' : 'default')
+                    const iconUrl = /^(https?:|data:|blob:)/i.test(rawIcon) ? rawIcon : ''
+                    const iconText = rawIcon && !iconUrl ? rawIcon : (wc.prefixText ?? '')
                     const iconPos = wc.iconPosition ?? 'left'
-                    const labelText = node.checked && wc.checkedText ? wc.checkedText : (node.text ?? '切换按钮')
+                    const labelText = selected ? (wc.checkedText ?? 'ON') : (node.text ?? 'OFF')
+                    const labelVisible = wc.toggleLabelVisible !== false
+                    const selectedBg = wc.activeColor ?? wc.focusBgColor ?? '#0284c7'
+                    const selectedBorder = wc.selectBorderColor ?? wc.focusBorderColor ?? '#38bdf8'
+                    const selectedText = wc.selectTextColor ?? wc.focusTextColor ?? '#ffffff'
+                    const selectedIcon = wc.selectIconColor ?? wc.iconColor ?? selectedText
+                    const unselBg = wc.inactiveColor ?? '#1e293b'
+                    const unselBorder = node.stroke || '#475569'
+                    const unselText = node.textColor || '#cbd5e1'
+                    const unselIcon = wc.iconColor || unselText
+                    const baseBg = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : selected ? selectedBg : unselBg
+                    const baseBorder = isDisabled ? (wc.disabledBorderColor ?? '#334155') : selected ? selectedBorder : unselBorder
+                    const baseText = isDisabled ? (wc.disabledTextColor ?? '#64748b') : selected ? selectedText : unselText
+                    const baseIcon = isDisabled
+                      ? (wc.disabledIconColor ?? wc.disabledTextColor ?? '#64748b')
+                      : selected
+                        ? selectedIcon
+                        : unselIcon
+                    const hoverBg = selected ? (wc.selectHoverBgColor ?? wc.hoverBgColor ?? baseBg) : wc.hoverBgColor
+                    const hoverBorder = selected ? (wc.selectHoverBorderColor ?? wc.hoverBorderColor ?? baseBorder) : wc.hoverBorderColor
+                    const hoverText = selected ? (wc.selectHoverTextColor ?? wc.hoverTextColor ?? baseText) : wc.hoverTextColor
+                    const hoverIcon = selected ? (wc.selectHoverIconColor ?? wc.hoverIconColor ?? baseIcon) : wc.hoverIconColor
+                    const activeBg = selected
+                      ? (wc.selectActiveBgColor ?? wc.focusBgColor ?? baseBg)
+                      : (wc.focusBgColor ?? baseBg)
+                    const activeBorder = selected
+                      ? (wc.selectActiveBorderColor ?? wc.focusBorderColor ?? baseBorder)
+                      : (wc.focusBorderColor ?? baseBorder)
+                    const activeText = selected
+                      ? (wc.selectActiveTextColor ?? wc.focusTextColor ?? baseText)
+                      : (wc.focusTextColor ?? baseText)
+                    const activeIcon = selected
+                      ? (wc.selectActiveIconColor ?? wc.focusIconColor ?? baseIcon)
+                      : (wc.focusIconColor ?? baseIcon)
+                    const tooltipText = wc.toolTipEnabled || wc.popoverEnabled
+                      ? (wc.toolTip?.trim() || wc.popoverText?.trim() || undefined)
+                      : undefined
+                    const baseLabelFontSize = node.fontSize ?? 12
+                    const baseLabelDecoration = wc.toggleLabelDecoration ?? 'none'
+                    const selectedFontSize = wc.selectFontSize ?? baseLabelFontSize
+                    const selectedDecoration = wc.selectLabelDecoration ?? baseLabelDecoration
+                    const selectedScale = wc.selectScale ?? 1
+                    const disabledFontSize = wc.disabledFontSize ?? baseLabelFontSize
+                    const disabledDecoration = wc.disabledLabelDecoration ?? baseLabelDecoration
+                    const disabledScale = wc.disabledScale ?? 1
+                    const labelFontSize = isDisabled ? disabledFontSize : selected ? selectedFontSize : baseLabelFontSize
+                    const labelOffsetX = wc.toggleLabelOffsetX ?? 0
+                    const labelOffsetY = wc.toggleLabelOffsetY ?? 0
+                    const labelLineHeight = wc.toggleLabelLineHeight && wc.toggleLabelLineHeight > 0
+                      ? Math.max(0.6, wc.toggleLabelLineHeight / labelFontSize)
+                      : 1.2
+                    const labelVGap = wc.toggleLabelVGap ?? 0
+                    const labelDecoration = isDisabled
+                      ? disabledDecoration
+                      : selected
+                        ? selectedDecoration
+                        : baseLabelDecoration
+                    const baseScale = isDisabled ? disabledScale : selected ? selectedScale : 1
+                    const hoverExtra = {
+                      fontSize: selected
+                        ? (wc.selectHoverFontSize ?? wc.hoverFontSize ?? labelFontSize)
+                        : (wc.hoverFontSize ?? labelFontSize),
+                      decoration: selected
+                        ? (wc.selectHoverLabelDecoration ?? wc.hoverLabelDecoration ?? labelDecoration)
+                        : (wc.hoverLabelDecoration ?? labelDecoration),
+                      scale: selected
+                        ? (wc.selectHoverScale ?? wc.hoverScale ?? baseScale)
+                        : (wc.hoverScale ?? baseScale),
+                    }
+                    const activeExtra = {
+                      fontSize: selected
+                        ? (wc.selectActiveFontSize ?? wc.activeFontSize ?? labelFontSize)
+                        : (wc.activeFontSize ?? labelFontSize),
+                      decoration: selected
+                        ? (wc.selectActiveLabelDecoration ?? wc.activeLabelDecoration ?? labelDecoration)
+                        : (wc.activeLabelDecoration ?? labelDecoration),
+                      scale: selected
+                        ? (wc.selectActiveScale ?? wc.activeScale ?? baseScale)
+                        : (wc.activeScale ?? baseScale),
+                    }
+                    const applyStateVisuals = (
+                      el: HTMLButtonElement,
+                      next: { fontSize: number; decoration: string; scale: number },
+                    ) => {
+                      const labelEl = el.querySelector<HTMLElement>('[data-toggle-label]')
+                      if (labelEl) {
+                        labelEl.style.fontSize = `${next.fontSize}px`
+                        labelEl.style.textDecoration = next.decoration === 'none' ? 'none' : next.decoration
+                        labelEl.style.paddingTop = next.decoration === 'overline' ? '0.2em' : '0px'
+                        labelEl.style.marginTop = next.decoration === 'overline' ? '-0.2em' : '0px'
+                        labelEl.style.lineHeight =
+                          wc.toggleLabelLineHeight && wc.toggleLabelLineHeight > 0
+                            ? `${Math.max(0.6, wc.toggleLabelLineHeight / next.fontSize)}`
+                            : '1.2'
+                      }
+                      el.style.transform = `scale(${next.scale})`
+                    }
+                    const labelLetterSpacing = wc.toggleLabelLetterSpacing ?? 0
+                    const labelStrokeWidth = Math.max(0, wc.toggleLabelStrokeWidth ?? 0)
+                    const labelStrokeColor = wc.toggleLabelStrokeColor ?? '#000000'
+                    const labelShadowBlur = Math.max(0, wc.toggleLabelShadowBlur ?? 0)
+                    const labelShadowColor = wc.toggleLabelShadowColor ?? '#000000'
+                    const labelShadowOffsetX = wc.toggleLabelShadowOffsetX ?? 0
+                    const labelShadowOffsetY = wc.toggleLabelShadowOffsetY ?? 0
+                    const labelStyle: React.CSSProperties = {
+                      transform: `translate(${labelOffsetX}px, ${labelOffsetY}px)`,
+                      fontFamily: node.fontFamily,
+                      fontStyle: node.fontStyle === 'italic' ? 'italic' : 'normal',
+                      fontSize: labelFontSize,
+                      lineHeight: labelLineHeight,
+                      textDecoration: labelDecoration === 'none' ? undefined : labelDecoration,
+                      paddingTop: labelDecoration === 'overline' ? '0.2em' : undefined,
+                      marginTop: labelDecoration === 'overline' ? '-0.2em' : undefined,
+                      letterSpacing: `${labelLetterSpacing}px`,
+                      WebkitTextStroke: labelStrokeWidth > 0 ? `${labelStrokeWidth}px ${labelStrokeColor}` : undefined,
+                      textShadow: labelShadowBlur > 0
+                        ? `${labelShadowOffsetX}px ${labelShadowOffsetY}px ${labelShadowBlur}px ${labelShadowColor}`
+                        : undefined,
+                    }
                     const flexDir =
                       iconPos === 'top'
                         ? 'flex-col'
@@ -6350,44 +7677,124 @@ export function Viewport2D({
                           : iconPos === 'right'
                             ? 'flex-row-reverse'
                             : 'flex-row'
+                    const runToggleClick = () => {
+                      const code = (wc.toggleClickCode ?? '').trim()
+                      if (code) {
+                        try {
+                          const fn = new Function('event', 'data', 'view', code)
+                          fn(
+                            { type: 'click', kind: 'click', nodeId: node.id, data: node },
+                            node,
+                            { width: node.width, height: node.height, id: node.id, name: node.name, type: node.type },
+                          )
+                        } catch (error) {
+                          console.warn('[toggle-button] click function failed:', error)
+                        }
+                      }
+                    }
                     return (
                       <button
                         type="button"
+                        title={tooltipText}
                         disabled={isDisabled}
-                        onClick={() => !isDisabled && onUpdateNode?.(node.id, { checked: !node.checked })}
+                        onClick={() => {
+                          if (isDisabled) return
+                          runToggleClick()
+                          onUpdateNode?.(node.id, { checked: !node.checked })
+                        }}
+                        onMouseEnter={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          if (hoverBg) el.style.backgroundColor = hoverBg
+                          if (hoverBorder) el.style.borderColor = hoverBorder
+                          if (hoverText) el.style.color = hoverText
+                          if (hoverIcon) el.style.setProperty('--toggle-icon-color', hoverIcon)
+                          applyStateVisuals(el, hoverExtra)
+                          const img = el.querySelector('img')
+                          const stateIcon = getStateIcon(selected ? 'selectHover' : 'hover')
+                          if (img && /^(https?:|data:|blob:)/i.test(stateIcon)) img.src = stateIcon
+                        }}
+                        onMouseLeave={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          el.style.backgroundColor = baseBg
+                          el.style.borderColor = baseBorder
+                          el.style.color = baseText
+                          el.style.setProperty('--toggle-icon-color', baseIcon)
+                          applyStateVisuals(el, { fontSize: labelFontSize, decoration: labelDecoration, scale: baseScale })
+                          const img = el.querySelector('img')
+                          if (img && iconUrl) img.src = iconUrl
+                        }}
+                        onMouseDown={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          el.style.backgroundColor = activeBg
+                          el.style.borderColor = activeBorder
+                          el.style.color = activeText
+                          el.style.setProperty('--toggle-icon-color', activeIcon)
+                          applyStateVisuals(el, activeExtra)
+                          const img = el.querySelector('img')
+                          const stateIcon = getStateIcon(selected ? 'selectActive' : 'active')
+                          if (img && /^(https?:|data:|blob:)/i.test(stateIcon)) img.src = stateIcon
+                        }}
+                        onMouseUp={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          el.style.backgroundColor = hoverBg ?? baseBg
+                          el.style.borderColor = hoverBorder ?? baseBorder
+                          el.style.color = hoverText ?? baseText
+                          applyStateVisuals(el, hoverExtra)
+                        }}
                         className={`flex h-full w-full items-center justify-center transition ${flexDir}`}
                         style={{
-                          backgroundColor: isDisabled
-                            ? (wc.disabledBgColor ?? '#1e293b')
-                            : node.checked
-                              ? (wc.activeColor ?? wc.focusBgColor ?? '#0284c7')
-                              : (wc.inactiveColor ?? '#1e293b'),
-                          borderColor: isDisabled
-                            ? (wc.disabledBorderColor ?? '#334155')
-                            : node.checked
-                              ? (wc.focusBorderColor ?? '#38bdf8')
-                              : (node.stroke || '#475569'),
+                          backgroundColor: baseBg,
+                          borderColor: baseBorder,
                           borderWidth: node.strokeWidth ?? 1.5,
                           borderStyle: wc.borderType ?? 'solid',
                           borderRadius: isCircle ? '9999px' : (node.cornerRadius ?? 6),
-                          color: isDisabled
-                            ? (wc.disabledTextColor ?? '#64748b')
-                            : node.checked
-                              ? (wc.focusTextColor ?? '#ffffff')
-                              : (node.textColor || '#cbd5e1'),
+                          backgroundImage: (selected ? (wc.selectBgImage ?? node.imageUrl) : node.imageUrl) ? `url(${selected ? (wc.selectBgImage ?? node.imageUrl) : node.imageUrl})` : undefined,
+                          transform: `scale(${baseScale})`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                          color: baseText,
                           fontSize: node.fontSize ?? 12,
                           fontWeight: node.fontWeight === 'bold' ? 700 : 400,
                           paddingInline: wc.inputPadding ?? 10,
-                          gap: wc.iconLabelGap ?? 6,
+                          gap: (wc.iconLabelGap ?? 6) + (iconPos === 'top' || iconPos === 'bottom' ? labelVGap : 0),
+                          justifyContent:
+                            node.textAlign === 'left'
+                              ? (iconPos === 'right' ? 'flex-end' : 'flex-start')
+                              : node.textAlign === 'right'
+                                ? (iconPos === 'right' ? 'flex-start' : 'flex-end')
+                                : 'center',
                           cursor: isDisabled ? 'not-allowed' : 'pointer',
                         }}
                       >
-                        {iconText ? (
-                          <span style={{ color: isDisabled ? undefined : (wc.iconColor || undefined), fontSize: wc.iconSize ?? 14 }}>
+                        {iconUrl ? (
+                          <img
+                            src={iconUrl}
+                            alt=""
+                            style={{
+                              width: wc.iconSize ?? 14,
+                              height: wc.iconSize ?? 14,
+                              objectFit: 'contain',
+                              color: baseIcon,
+                              marginLeft: wc.iconOffsetX ?? 0,
+                              marginTop: wc.iconOffsetY ?? 0,
+                              opacity: isDisabled ? 0.55 : 1,
+                            }}
+                            className="shrink-0"
+                          />
+                        ) : iconText ? (
+                          <span style={{ color: baseIcon, fontSize: wc.iconSize ?? 14, marginLeft: wc.iconOffsetX ?? 0, marginTop: wc.iconOffsetY ?? 0 }}>
                             {iconText}
                           </span>
                         ) : null}
-                        <span className="truncate">{labelText}</span>
+                        {labelVisible ? (
+                          <span data-toggle-label className="truncate" style={labelStyle}>
+                            {labelText}
+                          </span>
+                        ) : null}
                       </button>
                     )
                   })() : node.type === 'slider' ? (
@@ -6405,11 +7812,15 @@ export function Viewport2D({
                         className="w-full accent-sky-500"
                       />
                     </div>
+                  ) : node.type === 'button' ? (
+                    <ButtonPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
                   ) : (() => {
                     const wc = node.widgetConfig ?? {}
                     const isDisabled = Boolean(node.disabled)
                     const isCircle = wc.buttonShape === 'circle'
-                    const iconText = wc.prefixText ?? ''
+                    const rawIcon = (wc.icon ?? '').trim()
+                    const iconUrl = /^(https?:|data:|blob:)/i.test(rawIcon) ? rawIcon : ''
+                    const iconText = rawIcon && !iconUrl ? rawIcon : (wc.prefixText ?? '')
                     const iconPos = wc.iconPosition ?? 'left'
                     const flexDir =
                       iconPos === 'top'
@@ -6433,12 +7844,43 @@ export function Viewport2D({
                         type="button"
                         disabled={isDisabled}
                         onClick={() => onUpdateNode?.(node.id, { text: node.text ?? '按钮' })}
+                        onMouseEnter={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          if (wc.hoverBgColor) el.style.backgroundColor = wc.hoverBgColor
+                          if (wc.hoverBorderColor) el.style.borderColor = wc.hoverBorderColor
+                          if (wc.hoverTextColor) el.style.color = wc.hoverTextColor
+                        }}
+                        onMouseLeave={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          el.style.backgroundColor = node.fill || '#0284c7'
+                          el.style.borderColor = node.stroke || '#38bdf8'
+                          el.style.color = node.textColor || '#ffffff'
+                        }}
+                        onMouseDown={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          if (wc.focusBgColor) el.style.backgroundColor = wc.focusBgColor
+                          if (wc.focusBorderColor) el.style.borderColor = wc.focusBorderColor
+                          if (wc.focusTextColor) el.style.color = wc.focusTextColor
+                        }}
+                        onMouseUp={(e) => {
+                          if (isDisabled) return
+                          const el = e.currentTarget
+                          if (wc.hoverBgColor) el.style.backgroundColor = wc.hoverBgColor
+                          else el.style.backgroundColor = node.fill || '#0284c7'
+                        }}
                         className={`flex h-full w-full items-center justify-center transition active:scale-[0.98] ${flexDir}`}
                         style={{
                           backgroundColor: baseBg,
-                          backgroundImage: has3dBevel
-                            ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(2, 6, 23, 0.08) 52%, rgba(2, 6, 23, 0.26) 100%)'
-                            : undefined,
+                          backgroundImage: node.imageUrl
+                            ? `url(${node.imageUrl})`
+                            : has3dBevel
+                              ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(2, 6, 23, 0.08) 52%, rgba(2, 6, 23, 0.26) 100%)'
+                              : undefined,
+                          backgroundSize: node.imageUrl ? 'cover' : undefined,
+                          backgroundPosition: node.imageUrl ? 'center' : undefined,
                           borderColor: isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#38bdf8'),
                           borderWidth: node.strokeWidth ?? 1.5,
                           borderStyle: wc.borderType ?? 'solid',
@@ -6452,7 +7894,19 @@ export function Viewport2D({
                           cursor: isDisabled ? 'not-allowed' : 'pointer',
                         }}
                       >
-                        {iconText ? (
+                        {iconUrl ? (
+                          <img
+                            src={iconUrl}
+                            alt=""
+                            style={{
+                              width: wc.iconSize ?? 14,
+                              height: wc.iconSize ?? 14,
+                              objectFit: 'contain',
+                              opacity: isDisabled ? 0.5 : 1,
+                            }}
+                            className="shrink-0"
+                          />
+                        ) : iconText ? (
                           <span style={{ color: isDisabled ? undefined : (wc.iconColor || node.textColor || '#ffffff'), fontSize: wc.iconSize ?? 14 }}>
                             {iconText}
                           </span>

@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import type { CustomProperty, CustomPropertyType } from '@twin-studio/schema'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { Check, Link2, Plus, Search, Trash2, X, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -536,14 +538,10 @@ export function PropertyBindingDialog({
                   </label>
                 ) : propDraft.type === 'color' ? (
                   <div className="flex items-center gap-2 rounded border border-slate-700 bg-slate-950 px-2.5 py-1">
-                    <input
-                      type="color"
-                      value={
-                        typeof propDraft.value === 'string' && propDraft.value.startsWith('#')
-                          ? propDraft.value
-                          : '#38bdf8'
-                      }
-                      onChange={(e) => setPropDraft({ ...propDraft, value: e.target.value })}
+                    <GradientColorPicker
+                      value={typeof propDraft.value === 'string' ? propDraft.value : '#38bdf8'}
+                      fallback="#38bdf8"
+                      onChange={(next) => setPropDraft({ ...propDraft, value: next })}
                       className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent"
                     />
                     <span className="font-mono text-slate-300">{String(propDraft.value)}</span>
@@ -565,8 +563,7 @@ export function PropertyBindingDialog({
                   propDraft.type === 'percentage' ||
                   propDraft.type === 'opacity' ||
                   propDraft.type === 'angle' ? (
-                  <input
-                    type="number"
+                  <NumberInput
                     step={propDraft.type === 'opacity' ? 0.05 : propDraft.type === 'int' ? 1 : 0.1}
                     value={Number(propDraft.value) || 0}
                     onChange={(e) => setPropDraft({ ...propDraft, value: Number(e.target.value) })}

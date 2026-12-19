@@ -1,3 +1,4 @@
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import {
   DbCheckFields,
   getParamStr,
@@ -136,14 +137,10 @@ export const dataControlAction: EventActionDefinition = {
         ) : dataProperty === 'blendColor' ? (
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-slate-400">属性值（染色）</span>
-            <input
-              type="color"
-              value={
-                action.propertyValue?.startsWith('#') && action.propertyValue.length === 7
-                  ? action.propertyValue
-                  : '#38bdf8'
-              }
-              onChange={(e) => onUpdate({ propertyValue: e.target.value })}
+            <GradientColorPicker
+              value={action.propertyValue ?? '#38bdf8'}
+              fallback="#38bdf8"
+              onChange={(next) => onUpdate({ propertyValue: next })}
               className="h-7 w-9 cursor-pointer rounded border border-slate-700 bg-transparent"
             />
             <input

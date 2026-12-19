@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import { Database, Film, Play, Plus, RotateCcw, Trash2, X, Zap } from 'lucide-react'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { useState } from 'react'
 
 import type {
@@ -146,13 +148,13 @@ export function CustomPropertiesPanel({
                   {prop.value ? 'true' : 'false'}
                 </label>
               ) : prop.type === 'color' ? (
-                <input
-                  type="color"
+                <GradientColorPicker
                   value={String(prop.value || '#38bdf8')}
-                  onChange={(e) =>
-                    onChange(properties.map((p, i) => (i === idx ? { ...p, value: e.target.value } : p)))
+                  fallback="#38bdf8"
+                  onChange={(next) =>
+                    onChange(properties.map((p, i) => (i === idx ? { ...p, value: next } : p)))
                   }
-                  className="h-5 w-10 rounded border border-slate-700 bg-transparent"
+                  className="h-5 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
                 />
               ) : (
                 <input
@@ -871,8 +873,7 @@ export function NodeAnimationsPanel({
           <div className="grid grid-cols-2 gap-1">
             <label className="space-y-0.5">
               <span className="text-[10px] text-slate-500">时长 (ms)</span>
-              <input
-                type="number"
+              <NumberInput
                 min={100}
                 step={100}
                 value={anim.durationMs}
@@ -909,8 +910,7 @@ export function NodeAnimationsPanel({
                 </label>
                 <label className="space-y-0.5">
                   <span className="text-[10px] text-amber-300">扩散范围 (1~5)</span>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0.5}
                     max={5}
                     step={0.2}

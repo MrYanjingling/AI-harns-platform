@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import type { CustomProperty, Node2D, NodeAnimation, NodeAnimationType } from '@twin-studio/schema'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -281,8 +283,7 @@ export function Node2DAnimationPanel({
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>持续时间 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.durationMs}
@@ -294,8 +295,7 @@ export function Node2DAnimationPanel({
                         </label>
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>间隔 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.intervalMs ?? 0}
@@ -310,8 +310,7 @@ export function Node2DAnimationPanel({
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>持续时间 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.durationMs}
@@ -323,8 +322,7 @@ export function Node2DAnimationPanel({
                         </label>
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>间隔 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.intervalMs ?? 0}
@@ -336,14 +334,10 @@ export function Node2DAnimationPanel({
                         </label>
                         <div className="col-span-2 flex items-center gap-2">
                           <span className="text-[11px] text-slate-400">颜色</span>
-                          <input
-                            type="color"
-                            value={
-                              draft.blendColor?.startsWith('#') && draft.blendColor.length === 7
-                                ? draft.blendColor
-                                : '#ff0000'
-                            }
-                            onChange={(e) => updateDraft({ blendColor: e.target.value })}
+                          <GradientColorPicker
+                            value={draft.blendColor ?? '#ff0000'}
+                            fallback="#ff0000"
+                            onChange={(next) => updateDraft({ blendColor: next })}
                             className="h-7 w-9 cursor-pointer rounded border border-slate-700 bg-transparent"
                           />
                           <input
@@ -357,8 +351,7 @@ export function Node2DAnimationPanel({
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>持续时间 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.durationMs}
@@ -370,8 +363,7 @@ export function Node2DAnimationPanel({
                         </label>
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>间隔 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.intervalMs ?? 200}
@@ -394,8 +386,7 @@ export function Node2DAnimationPanel({
                         </label>
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>距离 (px)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             value={draft.distance ?? 20}
                             onChange={(e) => updateDraft({ distance: Number(e.target.value) || 0 })}
                             className={INPUT_CLS}
@@ -406,8 +397,7 @@ export function Node2DAnimationPanel({
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>持续时间 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.durationMs}
@@ -433,8 +423,7 @@ export function Node2DAnimationPanel({
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>流动速度</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             value={draft.flowSpeed ?? 100}
                             onChange={(e) =>
@@ -459,8 +448,7 @@ export function Node2DAnimationPanel({
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-1 text-[11px] text-slate-400">
                           <span>持续时间 (ms)</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             step={100}
                             value={draft.durationMs}
@@ -520,8 +508,7 @@ export function Node2DAnimationPanel({
                       <div className="space-y-2.5">
                         <label className="block space-y-1 text-[11px] text-slate-400">
                           <span>总帧数</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={1}
                             value={draft.totalFrames ?? 200}
                             onChange={(e) =>
@@ -533,8 +520,7 @@ export function Node2DAnimationPanel({
                         <div className="space-y-1.5">
                           {customFrames.map((fr, idx) => (
                             <div key={idx} className="grid grid-cols-[64px_1fr_84px_92px_28px] items-center gap-1.5">
-                              <input
-                                type="number"
+                              <NumberInput
                                 min={0}
                                 value={fr.frame}
                                 onChange={(e) =>
@@ -576,8 +562,7 @@ export function Node2DAnimationPanel({
                                   ))}
                                 </optgroup>
                               </select>
-                              <input
-                                type="number"
+                              <NumberInput
                                 value={fr.value}
                                 onChange={(e) =>
                                   updateDraft({

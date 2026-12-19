@@ -1,6 +1,8 @@
 import { Group, Rect } from 'react-konva'
 
-import { buildBorderSection } from '../helpers'
+import { isGradientPaint } from '../../GradientColorPicker'
+import { paintToKonvaProps } from '../../weatherStyle'
+import { buildBorderSection, resolveBorderDash } from '../helpers'
 import type { WidgetDefinition } from '../types'
 
 export const boxLayoutWidget: WidgetDefinition = {
@@ -44,89 +46,44 @@ export const boxLayoutWidget: WidgetDefinition = {
       />
     </svg>
   ),
-  /** 参照 CDP ht.drawing.box 属性配置（无重复「基础」分组、无背景图片、无数据绑定） */
-  getInspectorSections: () => [
-    {
-      id: 'box-layout-cdp',
-      title: '盒布局',
-      badge: 'CDP',
-      fields: [
-        {
-          kind: 'wSelect',
-          key: 'boxAlign',
-          label: '水平对齐',
-          options: [
-            { value: 'space-between', label: '拉伸铺满' },
-            { value: 'left', label: '左对齐' },
-            { value: 'center', label: '水平居中' },
-            { value: 'right', label: '右对齐' },
-          ],
-        },
-        {
-          kind: 'wSelect',
-          key: 'boxVAlign',
-          label: '垂直对齐',
-          options: [
-            { value: 'stretch', label: '拉伸铺满' },
-            { value: 'top', label: '顶部对齐' },
-            { value: 'middle', label: '垂直居中' },
-            { value: 'bottom', label: '底部对齐' },
-          ],
-        },
-        { kind: 'wRange', key: 'gridPadding', label: '内边距', min: 0, max: 48, step: 2, fallback: 12, suffix: 'px' },
-        { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
-      ],
-    },
-    buildBorderSection('box-layout'),
-  ],
+  /** 参照 CDP ht.drawing.box 组件属性（容器(配置)：background）+ 边框独有属性 */
+  getInspectorSections: (_node, locale = 'zh-CN') => {
+    const en = locale === 'en-US'
+    const L = (zh: string, enText: string) => (en ? enText : zh)
+    return [
+      {
+        id: 'box-layout-config',
+        title: L('容器(配置)', 'Container (Config)'),
+        fields: [
+          {
+            kind: 'color',
+            key: 'fill',
+            label: L('背景', 'Background'),
+            fallback: '#ffffff',
+          },
+        ],
+      },
+      buildBorderSection('box-layout', locale),
+    ]
+  },
   renderCanvas: ({ node, w, h, commonProps, effectiveFill, effectiveStroke, effectiveStrokeWidth, shapeShadowProps }) => {
-    const wc = node.widgetConfig ?? {}
-    const pad = wc.gridPadding ?? 12
-    const align = wc.boxAlign ?? 'space-between'
-    const vAlign = wc.boxVAlign ?? 'stretch'
-    const cr = node.cornerRadius ?? 8
-    const borderType = wc.borderType ?? 'dashed'
-    const dash = borderType === 'dashed' ? [5, 3] : borderType === 'dotted' ? [2, 3] : undefined
-
-    const innerW = Math.max(16, w - pad * 2)
-    const innerH = Math.max(16, h - pad * 2)
-    const contentW = align === 'space-between' ? innerW : Math.max(24, innerW * 0.56)
-    const contentH = vAlign === 'stretch' ? innerH : Math.max(20, innerH * 0.56)
-    const contentX =
-      align === 'right'
-        ? pad + innerW - contentW
-        : align === 'center'
-          ? pad + (innerW - contentW) / 2
-          : pad
-    const contentY =
-      vAlign === 'bottom'
-        ? pad + innerH - contentH
-        : vAlign === 'middle'
-          ? pad + (innerH - contentH) / 2
-          : pad
-
+    const backgroundSource = isGradientPaint(node.fill)
+      ? node.fill
+      : effectiveFill || node.fill || 'rgba(181,208,255,0.15)'
+    const backgroundProps = paintToKonvaProps(backgroundSource, 0, 0, w, h, '#ffffff')
+    const { dash, dashOffset } = resolveBorderDash(node)
     return (
       <Group {...commonProps}>
         <Rect
           width={w}
           height={h}
-          cornerRadius={cr}
-          fill={effectiveFill === '#1e293b' ? 'rgba(15,23,42,0.45)' : effectiveFill || '#0f172a'}
-          stroke={effectiveStroke || '#38bdf8'}
-          strokeWidth={Math.max(1, effectiveStrokeWidth)}
+          cornerRadius={Math.max(0, node.cornerRadius ?? 0)}
+          {...backgroundProps}
+          stroke={effectiveStroke}
+          strokeWidth={Math.max(0, effectiveStrokeWidth)}
           dash={dash}
+          dashOffset={dashOffset}
           {...shapeShadowProps}
-        />
-        <Rect
-          x={contentX}
-          y={contentY}
-          width={contentW}
-          height={contentH}
-          cornerRadius={Math.max(2, Math.min(6, cr - 2))}
-          fill="rgba(56,189,248,0.09)"
-          stroke="rgba(56,189,248,0.38)"
-          strokeWidth={1}
-          listening={false}
         />
       </Group>
     )

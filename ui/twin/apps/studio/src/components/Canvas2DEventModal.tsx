@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import type {
   Canvas2DEventAction,
   Canvas2DMultiScreenEvent,
@@ -927,8 +928,7 @@ export function Canvas2DEventModal({
                       </label>
                       <label className="space-y-1 text-[11px] text-slate-400">
                         <span>延时(ms)</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={0}
                           step={100}
                           value={activeTimer.delayMs}
@@ -946,8 +946,7 @@ export function Canvas2DEventModal({
                       </label>
                       <label className="space-y-1 text-[11px] text-slate-400">
                         <span>间隔(ms)</span>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={100}
                           step={100}
                           value={activeTimer.intervalMs}

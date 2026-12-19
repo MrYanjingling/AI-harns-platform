@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import {
   DbCheckFields,
   getParamBool,
@@ -111,8 +112,7 @@ export const issuingControlAction: EventActionDefinition = {
               {controlType ? (
                 <label className="space-y-1 text-[11px] text-slate-400">
                   <span>触发间隔 (ms)</span>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     step={100}
                     value={getParamNum(action, 'interval', 1000)}

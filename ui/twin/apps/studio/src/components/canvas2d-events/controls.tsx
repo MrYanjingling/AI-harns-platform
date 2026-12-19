@@ -1,4 +1,5 @@
 import type { Canvas2DEventAction } from '@twin-studio/schema'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { Code2, Plus, Trash2 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode } from 'react'
 
@@ -376,10 +377,10 @@ export function BackgroundStyleBlock({
       ) : (
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-slate-400">颜色</span>
-          <input
-            type="color"
-            value={color.startsWith('#') && color.length === 7 ? color : '#0f172a'}
-            onChange={(e) => onChangeColor(e.target.value)}
+          <GradientColorPicker
+            value={color}
+            fallback="#0f172a"
+            onChange={onChangeColor}
             className="h-7 w-9 cursor-pointer rounded border border-slate-700 bg-transparent"
           />
           <input

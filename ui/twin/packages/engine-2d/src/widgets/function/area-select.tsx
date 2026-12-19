@@ -1,14 +1,27 @@
-import { Group, Rect, Text } from 'react-konva'
+import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
-import { buildBorderSection, buildInteractiveStateSections, buildLabelSection } from '../helpers'
+import { getCachedHtmlImage } from '../../ExtendedWidgets2D'
+import { getAreaOptions, resolveAreaSelectVisual, type AreaOption } from '../../areaSelectStyle'
 import type { WidgetDefinition } from '../types'
+
+function measureText(text: string, fontSize: number, bold: boolean): number {
+  if (!text) return 0
+  let width = 0
+  const factor = bold ? 0.64 : 0.58
+  for (const ch of text) width += ch.charCodeAt(0) > 255 ? fontSize * 0.95 : fontSize * factor
+  return Math.max(fontSize, Math.ceil(width))
+}
+
+function isUrl(raw: string): boolean {
+  return /^(https?:|data:|blob:)/i.test(raw.trim())
+}
 
 export const areaSelectWidget: WidgetDefinition = {
   type: 'area-select',
   label: '分区下拉',
   category: 'function',
   inIconDesigner: false,
-  defaultSize: { width: 210, height: 38 },
+  defaultSize: { width: 240, height: 38 },
   dataEditorKind: 'options-list',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}>
@@ -19,107 +32,275 @@ export const areaSelectWidget: WidgetDefinition = {
       <line x1="6.5" y1="20.5" x2="14" y2="20.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeOpacity="0.65" />
     </svg>
   ),
-  getInspectorSections: (node) => [
-    {
-      id: 'area-select-config',
-      title: '分区下拉',
-      badge: '功能组件',
-      fields: [
-        { kind: 'text', key: 'text', label: '当前选中分区', placeholder: '全部园区' },
-        { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '请选择分区…' },
-        { kind: 'wColor', key: 'placeholderColor', label: '占位文字色', fallback: '#64748b' },
-        { kind: 'tags', key: 'options', label: '分区列表（逗号分隔）', placeholder: '全部园区,A栋厂房,B栋机房,C栋配电室' },
-        { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
-        { kind: 'wColor', key: 'activeColor', label: '箭头高亮色', fallback: '#38bdf8' },
-      ],
-    },
-    {
-      id: 'area-select-control',
-      title: '组件控制',
-      fields: [
-        { kind: 'boolean', key: 'disabled', label: '禁用' },
-        { kind: 'wBoolean', key: 'clearable', label: '可清空', fallback: true },
-        { kind: 'wBoolean', key: 'searchable', label: '可搜索', fallback: true },
-        { kind: 'wBoolean', key: 'multiple', label: '多选模式', fallback: false },
-      ],
-    },
-    buildLabelSection('area-select'),
-    buildBorderSection('area-select'),
-    ...buildInteractiveStateSections(node, 'area-select', true),
-  ],
-  renderCanvas: ({ node, w, h, commonProps, effectiveFill, effectiveStroke, effectiveStrokeWidth, effectiveTextColor, shapeShadowProps }) => {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const pad = wc.inputPadding ?? 10
-    const cr = node.cornerRadius ?? 6
-    const opts = node.options && node.options.length > 0 ? node.options : ['全部园区', 'A栋厂房', 'B栋机房']
-    const displayValue = node.text?.trim() || opts[0] || ''
-    const hasValue = displayValue.length > 0
-    const showClear = wc.clearable !== false && hasValue && !isDisabled
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : effectiveFill || '#0f172a'
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : effectiveStroke || '#475569'
-    const textCol = isDisabled
-      ? (wc.disabledTextColor ?? '#64748b')
-      : hasValue
-        ? effectiveTextColor
-        : (wc.placeholderColor ?? '#64748b')
-    const arrowCol = isDisabled ? '#475569' : (wc.activeColor ?? '#38bdf8')
-    const rightSpace = 24 + (showClear ? 18 : 0)
+  renderCanvas: ({ node, w, h, commonProps, shapeShadowProps }) => {
+    const options: AreaOption[] = getAreaOptions(node)
+    const sv = resolveAreaSelectVisual(node, options)
+    const fontStyle = [sv.fontWeight === 'bold' ? 'bold' : '', sv.fontStyle === 'italic' ? 'italic' : '']
+      .filter(Boolean)
+      .join(' ') || 'normal'
+    const prefixFontStyle = [sv.prefixFontWeight === 'bold' ? 'bold' : '', sv.prefixFontStyle === 'italic' ? 'italic' : '']
+      .filter(Boolean)
+      .join(' ') || 'normal'
+    const prefixIconRaw = sv.prefixIcon.trim()
+    const prefixIconIsUrl = isUrl(prefixIconRaw)
+    const prefixIconImg = prefixIconIsUrl ? getCachedHtmlImage(prefixIconRaw) : null
+    const hasPrefixIcon = Boolean(prefixIconRaw) && sv.prefixIconWidth > 0 && sv.prefixIconHeight > 0
+    const prefixText = sv.prefixText
+    const prefixTextWidth = measureText(prefixText, sv.prefixFontSize, sv.prefixFontWeight === 'bold')
+    const prefixTextBlockWidth = prefixText ? sv.prefixTextLeftGap + prefixTextWidth + sv.prefixTextRightGap : 0
+    const prefixIconBlockWidth = hasPrefixIcon ? sv.prefixIconLeftGap + sv.prefixIconWidth + sv.prefixIconRightGap : 0
+    const prefixTextX = sv.paddingLeft + sv.prefixTextLeftGap
+    const prefixIconX = prefixText
+      ? sv.paddingLeft + prefixTextBlockWidth + sv.prefixIconLeftGap
+      : sv.paddingLeft + sv.prefixIconLeftGap
+    let contentX = sv.paddingLeft + prefixTextBlockWidth + prefixIconBlockWidth
+    const selectedIconRaw = sv.selectedIcon.trim()
+    const selectedIconIsUrl = isUrl(selectedIconRaw)
+    const selectedIconImg = selectedIconIsUrl ? getCachedHtmlImage(selectedIconRaw) : null
+    const hasSelectedIcon = Boolean(selectedIconRaw) && sv.selectedIconWidth > 0 && sv.selectedIconHeight > 0
+    const selectedIconX = contentX + sv.selectedIconOffsetX
+    const selectedIconY = (h - sv.selectedIconHeight) / 2 + sv.selectedIconOffsetY
+    if (hasSelectedIcon) contentX += sv.selectedIconWidth + sv.iconLabelGap
+
+    const clearIconRaw = sv.clearIcon.trim()
+    const clearIconIsUrl = isUrl(clearIconRaw)
+    const clearIconImg = clearIconIsUrl ? getCachedHtmlImage(clearIconRaw) : null
+    const showClear = sv.clearable && Boolean(clearIconRaw) && !sv.showPlaceholder && !sv.disabled && !sv.readonly
+    const dropdownIconRaw = sv.dropdownIcon.trim()
+    const dropdownIconIsUrl = isUrl(dropdownIconRaw)
+    const dropdownIconImg = dropdownIconIsUrl ? getCachedHtmlImage(dropdownIconRaw) : null
+
+    let rightEdge = w - sv.paddingRight
+    const dropdownX = rightEdge - sv.dropdownIconRightGap - sv.dropdownIconWidth
+    rightEdge = dropdownX
+    let clearX = 0
+    if (showClear) {
+      clearX = rightEdge - sv.clearRightGap - sv.clearWidth
+      rightEdge = clearX - 2
+    }
+    const textX = contentX
+    const textW = Math.max(8, rightEdge - textX)
+
+    const bgImageRaw = sv.backgroundImage.trim()
+    const bgImg = isUrl(bgImageRaw) ? getCachedHtmlImage(bgImageRaw) : null
 
     return (
       <Group {...commonProps}>
-        <Rect
-          width={w}
-          height={h}
-          cornerRadius={cr}
-          fill={bgCol}
-          stroke={borderCol}
-          strokeWidth={Math.max(1, effectiveStrokeWidth)}
-          dash={wc.borderType === 'dashed' ? [6, 4] : wc.borderType === 'dotted' ? [2, 3] : undefined}
-          {...shapeShadowProps}
-        />
+        <Rect x={0} y={0} width={w} height={h} fill="rgba(0,0,0,0)" />
+        <Group
+          clipFunc={(ctx) => {
+            const r = Math.min(sv.cornerRadius, w / 2, h / 2)
+            ctx.beginPath()
+            if (ctx.roundRect) {
+              ctx.roundRect(0, 0, w, h, r)
+            } else {
+              ctx.rect(0, 0, w, h)
+            }
+          }}
+          listening={false}
+        >
+          <Rect width={w} height={h} fill={sv.background} cornerRadius={sv.cornerRadius} {...(shapeShadowProps ?? {})} />
+          {bgImg ? <KonvaImage image={bgImg} x={0} y={0} width={w} height={h} /> : null}
+        </Group>
+        {sv.borderWidth > 0 ? (
+          sv.borderSimpleMode ? (
+            <Line
+              points={[0, h, w, h]}
+              stroke={sv.borderColor}
+              strokeWidth={sv.borderWidth}
+              dash={sv.borderDash}
+              dashOffset={sv.borderDashOffset}
+              lineCap={sv.borderCap}
+              listening={false}
+            />
+          ) : (
+            <Rect
+              width={w}
+              height={h}
+              cornerRadius={sv.cornerRadius}
+              stroke={sv.borderColor}
+              strokeWidth={sv.borderWidth}
+              dash={sv.borderDash}
+              dashOffset={sv.borderDashOffset}
+              lineCap={sv.borderCap}
+              lineJoin={sv.borderJoin}
+              listening={false}
+            />
+          )
+        ) : null}
+        {prefixText ? (
+          <>
+            {sv.prefixTextBgColor && sv.prefixTextBgColor !== 'transparent' ? (
+              <Rect
+                x={sv.paddingLeft}
+                y={sv.paddingTop}
+                width={prefixTextBlockWidth}
+                height={Math.max(1, h - sv.paddingTop - sv.paddingBottom)}
+                fill={sv.prefixTextBgColor}
+                listening={false}
+              />
+            ) : null}
+            <Text
+              x={prefixTextX}
+              y={sv.paddingTop}
+              width={Math.max(4, prefixTextWidth)}
+              height={Math.max(1, h - sv.paddingTop - sv.paddingBottom)}
+              verticalAlign="middle"
+              align="left"
+              text={prefixText}
+              fill={sv.prefixColor}
+              fontFamily={sv.prefixFontFamily}
+              fontSize={sv.prefixFontSize}
+              fontStyle={prefixFontStyle}
+              ellipsis
+              wrap="none"
+              listening={false}
+            />
+          </>
+        ) : null}
+        {hasPrefixIcon ? (
+          prefixIconIsUrl ? (
+            prefixIconImg ? (
+              <KonvaImage
+                image={prefixIconImg}
+                x={prefixIconX}
+                y={(h - sv.prefixIconHeight) / 2}
+                width={sv.prefixIconWidth}
+                height={sv.prefixIconHeight}
+                listening={false}
+              />
+            ) : null
+          ) : (
+            <Text
+              x={prefixIconX}
+              y={(h - sv.prefixIconHeight) / 2}
+              width={sv.prefixIconWidth}
+              height={sv.prefixIconHeight}
+              align="center"
+              verticalAlign="middle"
+              text={prefixIconRaw}
+              fill={sv.prefixColor}
+              fontSize={Math.max(8, Math.min(sv.prefixIconWidth, sv.prefixIconHeight) * 0.82)}
+              listening={false}
+            />
+          )
+        ) : null}
+        {hasSelectedIcon ? (
+          selectedIconIsUrl ? (
+            selectedIconImg ? (
+              <KonvaImage
+                image={selectedIconImg}
+                x={selectedIconX}
+                y={selectedIconY}
+                width={sv.selectedIconWidth}
+                height={sv.selectedIconHeight}
+                listening={false}
+              />
+            ) : null
+          ) : (
+            <Text
+              x={selectedIconX}
+              y={selectedIconY}
+              width={sv.selectedIconWidth}
+              height={sv.selectedIconHeight}
+              align="center"
+              verticalAlign="middle"
+              text={selectedIconRaw}
+              fill={sv.textColor}
+              fontSize={Math.max(8, Math.min(sv.selectedIconWidth, sv.selectedIconHeight) * 0.82)}
+              listening={false}
+            />
+          )
+        ) : null}
         <Text
-          x={pad}
-          y={0}
-          width={Math.max(20, w - pad - rightSpace - 4)}
-          height={h}
+          x={textX}
+          y={sv.paddingTop}
+          width={textW}
+          height={Math.max(1, h - sv.paddingTop - sv.paddingBottom)}
           verticalAlign="middle"
-          align={node.textAlign ?? 'left'}
-          text={hasValue ? displayValue : (node.placeholder || '请选择分区…')}
-          fill={textCol}
-          fontSize={node.fontSize ?? 12}
-          fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
-          ellipsis
+          align={sv.textAlign}
+          text={sv.showPlaceholder ? sv.placeholder : sv.displayText}
+          fill={sv.showPlaceholder ? sv.placeholderColor : sv.textColor}
+          fontFamily={sv.fontFamily}
+          fontSize={sv.fontSize}
+          fontStyle={fontStyle}
+          ellipsis={sv.textOverflow === 'ellipsis'}
           wrap="none"
+          shadowEnabled={sv.textShadowBlur > 0}
+          shadowColor={sv.textShadowColor}
+          shadowBlur={sv.textShadowBlur}
+          shadowOffsetX={sv.textShadowOffsetX}
+          shadowOffsetY={sv.textShadowOffsetY}
           listening={false}
         />
         {showClear ? (
+          clearIconIsUrl ? (
+            clearIconImg ? (
+              <KonvaImage
+                image={clearIconImg}
+                x={clearX}
+                y={(h - sv.clearHeight) / 2}
+                width={sv.clearWidth}
+                height={sv.clearHeight}
+                listening={false}
+              />
+            ) : null
+          ) : (
+            <Text
+              x={clearX}
+              y={(h - sv.clearHeight) / 2}
+              width={sv.clearWidth}
+              height={sv.clearHeight}
+              align="center"
+              verticalAlign="middle"
+              text={clearIconRaw}
+              fill={sv.clearColor}
+              fontSize={Math.max(8, Math.min(sv.clearWidth, sv.clearHeight) * 0.88)}
+              fontStyle="bold"
+              listening={false}
+            />
+          )
+        ) : null}
+        {dropdownIconRaw ? (
+          dropdownIconIsUrl ? (
+            dropdownIconImg ? (
+              <KonvaImage
+                image={dropdownIconImg}
+                x={dropdownX}
+                y={(h - sv.dropdownIconHeight) / 2}
+                width={sv.dropdownIconWidth}
+                height={sv.dropdownIconHeight}
+                listening={false}
+              />
+            ) : null
+          ) : (
+            <Text
+              x={dropdownX}
+              y={(h - sv.dropdownIconHeight) / 2}
+              width={sv.dropdownIconWidth}
+              height={sv.dropdownIconHeight}
+              align="center"
+              verticalAlign="middle"
+              text={dropdownIconRaw}
+              fill={sv.dropdownIconColor}
+              fontSize={Math.max(8, Math.min(sv.dropdownIconWidth, sv.dropdownIconHeight) * 0.82)}
+              listening={false}
+            />
+          )
+        ) : (
           <Text
-            x={w - 40}
-            y={0}
-            width={16}
-            height={h}
+            x={dropdownX}
+            y={(h - sv.dropdownIconHeight) / 2}
+            width={sv.dropdownIconWidth}
+            height={sv.dropdownIconHeight}
             align="center"
             verticalAlign="middle"
-            text="×"
-            fill="#94a3b8"
-            fontSize={12}
-            fontStyle="bold"
+            text="▾"
+            fill={sv.dropdownIconColor}
+            fontSize={Math.max(8, Math.min(sv.dropdownIconWidth, sv.dropdownIconHeight))}
             listening={false}
           />
-        ) : null}
-        <Text
-          x={w - 24}
-          y={0}
-          width={18}
-          height={h}
-          align="center"
-          verticalAlign="middle"
-          text="▾"
-          fill={arrowCol}
-          fontSize={13}
-          listening={false}
-        />
+        )}
       </Group>
     )
   },

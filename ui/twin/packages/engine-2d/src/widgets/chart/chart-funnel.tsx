@@ -15,7 +15,7 @@ export const chartFunnelWidget: WidgetDefinition = {
       <polygon points="11.5,20 16.5,20 14,24" fill="#f59e0b" />
     </svg>
   ),
-  /** 参照 CDP Op.drawingFunnel 属性配置（数据在「数据」页签维护，无重复「基础」分组） */
+  /** 参照 CDP Op.drawingFunnel 属性配置(数据在「数据」页签维护，无重复「基础」分组) */
   getInspectorSections: () => [
     {
       id: 'chart-funnel-cdp',
@@ -28,8 +28,8 @@ export const chartFunnelWidget: WidgetDefinition = {
           key: 'funnelSort',
           label: '排序方式',
           options: [
-            { value: 'descending', label: '降序（上宽下窄）' },
-            { value: 'ascending', label: '升序（上窄下宽）' },
+            { value: 'descending', label: '降序(上宽下窄)' },
+            { value: 'ascending', label: '升序(上窄下宽)' },
             { value: 'none', label: '原始数据顺序' },
           ],
         },

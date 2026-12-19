@@ -16,7 +16,7 @@ export const chartTreemapWidget: WidgetDefinition = {
       <rect x="3.5" y="17.5" width="11.5" height="6.5" rx="1.2" fill="currentColor" fillOpacity="0.4" />
     </svg>
   ),
-  /** 参照 CDP Op.drawingTreeMap 属性配置（数据在「数据」页签维护，无重复「基础」分组） */
+  /** 参照 CDP Op.drawingTreeMap 属性配置(数据在「数据」页签维护，无重复「基础」分组) */
   getInspectorSections: () => [
     {
       id: 'chart-treemap-cdp',
@@ -24,7 +24,7 @@ export const chartTreemapWidget: WidgetDefinition = {
       badge: 'CDP',
       fields: [
         { kind: 'text', key: 'text', label: '图表标题', placeholder: '能耗分布矩形树图' },
-        { kind: 'cfgBoolean', key: 'treemapBreadcrumb', label: '层级下钻（面包屑）', fallback: true },
+        { kind: 'cfgBoolean', key: 'treemapBreadcrumb', label: '层级下钻(面包屑)', fallback: true },
         { kind: 'cfgRange', key: 'treemapGap', label: '区块间距', min: 0, max: 12, step: 1, fallback: 2, suffix: 'px' },
         { kind: 'cfgRange', key: 'barRadius', label: '区块圆角', min: 0, max: 16, step: 1, fallback: 4, suffix: 'px' },
         { kind: 'cfgBoolean', key: 'showLabel', label: '显示区块标签', fallback: true },

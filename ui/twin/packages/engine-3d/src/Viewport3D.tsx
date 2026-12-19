@@ -41,6 +41,13 @@ export interface PerfStats3D {
   triangles: number
 }
 
+export interface Viewport3DCaptureOptions {
+  width?: number
+  height?: number
+}
+
+export type Viewport3DCaptureFn = (options?: Viewport3DCaptureOptions) => string
+
 export interface Viewport3DProps {
   nodes: Node3D[]
   camera: Camera3DSpec
@@ -56,6 +63,7 @@ export interface Viewport3DProps {
   transformSpace: TransformSpace
   snapEnabled: boolean
   roamActive?: boolean
+  firstPerson?: boolean
   roamPath?: Vec3[]
   activeBookmark?: CameraBookmark | null
   measureActive?: boolean
@@ -64,7 +72,7 @@ export interface Viewport3DProps {
   onSelect: (id: string | null, multi?: boolean) => void
   onTransformChange: (id: string, transform: Transform3D) => void
   onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
-  onCaptureReady?: (capture: () => string) => void
+  onCaptureReady?: (capture: Viewport3DCaptureFn) => void
   onCameraQueryReady?: (query: () => { position: Vec3; target: Vec3 }) => void
   onExportGlbReady?: (exportGlb: () => Promise<Blob>) => void
   onPerfStats?: (stats: PerfStats3D) => void
@@ -92,7 +100,7 @@ function SnapshotBridge({
   onPerfStats,
   exportRootRef,
 }: {
-  onCaptureReady?: (fn: () => string) => void
+  onCaptureReady?: (fn: Viewport3DCaptureFn) => void
   onCameraQueryReady?: (fn: () => { position: Vec3; target: Vec3 }) => void
   onExportGlbReady?: (fn: () => Promise<Blob>) => void
   onPerfStats?: (stats: PerfStats3D) => void
@@ -121,9 +129,40 @@ function SnapshotBridge({
 
   useEffect(() => {
     if (onCaptureReady) {
-      onCaptureReady(() => {
-        gl.render(scene, camera)
-        return gl.domElement.toDataURL('image/png')
+      onCaptureReady((options) => {
+        const targetW = Math.max(0, Math.round(Number(options?.width ?? 0)))
+        const targetH = Math.max(0, Math.round(Number(options?.height ?? 0)))
+        if (targetW <= 0 || targetH <= 0) {
+          gl.render(scene, camera)
+          return gl.domElement.toDataURL('image/png')
+        }
+        const prevSize = new THREE.Vector2()
+        gl.getSize(prevSize)
+        const prevPixelRatio = gl.getPixelRatio()
+        const perspective = camera instanceof THREE.PerspectiveCamera ? camera : null
+        const prevAspect = perspective?.aspect
+        const prevStyleWidth = gl.domElement.style.width
+        const prevStyleHeight = gl.domElement.style.height
+        try {
+          gl.setPixelRatio(1)
+          gl.setSize(targetW, targetH, false)
+          if (perspective) {
+            perspective.aspect = targetW / targetH
+            perspective.updateProjectionMatrix()
+          }
+          gl.render(scene, camera)
+          return gl.domElement.toDataURL('image/png')
+        } finally {
+          if (perspective && prevAspect !== undefined) {
+            perspective.aspect = prevAspect
+            perspective.updateProjectionMatrix()
+          }
+          gl.setPixelRatio(prevPixelRatio)
+          gl.setSize(prevSize.x, prevSize.y, false)
+          gl.domElement.style.width = prevStyleWidth
+          gl.domElement.style.height = prevStyleHeight
+          gl.render(scene, camera)
+        }
       })
     }
     if (onCameraQueryReady) {
@@ -195,6 +234,98 @@ function AnimationRunner({
   return null
 }
 
+function FirstPersonController({ active }: { active: boolean }) {
+  const { camera, gl } = useThree()
+  const savedRef = useRef<{
+    position: THREE.Vector3
+    quaternion: THREE.Quaternion
+    rotationOrder: string
+  } | null>(null)
+  const keysRef = useRef<Set<string>>(new Set())
+  const yawRef = useRef(0)
+  const pitchRef = useRef(0)
+
+  useEffect(() => {
+    if (!active) return
+    const dom = gl.domElement
+    savedRef.current = {
+      position: camera.position.clone(),
+      quaternion: camera.quaternion.clone(),
+      rotationOrder: camera.rotation.order,
+    }
+    const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ')
+    yawRef.current = euler.y
+    pitchRef.current = euler.x
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(pitchRef.current, yawRef.current, 0, 'YXZ')
+    const movementKeys = new Set([
+      'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'KeyC',
+      'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight',
+    ])
+    const onKeyDown = (event: KeyboardEvent) => {
+      keysRef.current.add(event.code)
+      if (movementKeys.has(event.code)) event.preventDefault()
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      keysRef.current.delete(event.code)
+    }
+    const onMouseMove = (event: MouseEvent) => {
+      if (document.pointerLockElement !== dom) return
+      yawRef.current -= event.movementX * 0.0022
+      pitchRef.current = Math.max(
+        -Math.PI / 2 + 0.01,
+        Math.min(Math.PI / 2 - 0.01, pitchRef.current - event.movementY * 0.0022),
+      )
+      camera.rotation.set(pitchRef.current, yawRef.current, 0, 'YXZ')
+    }
+    const onClick = () => {
+      if (document.pointerLockElement !== dom) {
+        void dom.requestPointerLock?.()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    document.addEventListener('mousemove', onMouseMove)
+    dom.addEventListener('click', onClick)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      document.removeEventListener('mousemove', onMouseMove)
+      dom.removeEventListener('click', onClick)
+      if (document.pointerLockElement === dom) document.exitPointerLock?.()
+      keysRef.current.clear()
+      const saved = savedRef.current
+      if (saved) {
+        camera.position.copy(saved.position)
+        camera.quaternion.copy(saved.quaternion)
+        camera.rotation.order = saved.rotationOrder as THREE.EulerOrder
+      }
+    }
+  }, [active, camera, gl])
+
+  useFrame((_, delta) => {
+    if (!active) return
+    const keys = keysRef.current
+    const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 18 : 8) * Math.min(delta, 0.05)
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
+    const move = new THREE.Vector3()
+    if (keys.has('KeyW') || keys.has('ArrowUp')) move.add(forward)
+    if (keys.has('KeyS') || keys.has('ArrowDown')) move.sub(forward)
+    if (keys.has('KeyD') || keys.has('ArrowRight')) move.add(right)
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) move.sub(right)
+    if (keys.has('Space') || keys.has('KeyE')) move.y += 1
+    if (keys.has('KeyC') || keys.has('KeyQ')) move.y -= 1
+    if (move.lengthSq() > 0) {
+      move.normalize().multiplyScalar(speed)
+      camera.position.add(move)
+      camera.updateMatrixWorld()
+    }
+  })
+
+  return null
+}
+
 function SceneContents({
   nodes,
   camera,
@@ -210,6 +341,7 @@ function SceneContents({
   transformSpace,
   snapEnabled,
   roamActive = false,
+  firstPerson = false,
   roamPath = [],
   activeBookmark = null,
   measureActive = false,
@@ -287,6 +419,7 @@ function SceneContents({
       />
       <AnimationRunner tracks={animations} playing={animationPlaying} time={animationTime} refs={refs} />
       <CameraRoamController roamActive={roamActive} roamPath={roamPath} bookmark={activeBookmark} />
+      <FirstPersonController active={firstPerson} />
       <WeatherSystem weather={environment.weather} />
       <MeasureOverlay3D points={measurePoints} />
 
@@ -310,7 +443,7 @@ function SceneContents({
 
       <OrbitControls
         makeDefault
-        enabled={!roamActive}
+        enabled={!roamActive && !firstPerson}
         target={camera.target}
         enableDamping
         dampingFactor={0.08}

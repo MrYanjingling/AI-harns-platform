@@ -9,6 +9,8 @@ import '@xyflow/react/dist/style.css'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 
+import { GradientColorPicker } from '@twin-studio/engine-2d'
+
 import type { PbrMaterialSpec } from '@twin-studio/schema'
 
 export interface NodeMaterialModalProps {
@@ -96,7 +98,7 @@ export function NodeMaterialModal({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">Albedo 颜色</span>
-                <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-6 w-12 rounded border border-slate-700 bg-transparent" />
+                <GradientColorPicker value={color} onChange={setColor} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
               </div>
               <label className="block space-y-1">
                 <div className="flex justify-between text-slate-400"><span>金属度</span><span>{metalness.toFixed(2)}</span></div>
@@ -108,7 +110,7 @@ export function NodeMaterialModal({
               </label>
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">自发光颜色</span>
-                <input type="color" value={emissive} onChange={(e) => setEmissive(e.target.value)} className="h-6 w-12 rounded border border-slate-700 bg-transparent" />
+                <GradientColorPicker value={emissive} onChange={setEmissive} className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent" />
               </div>
               <label className="block space-y-1">
                 <div className="flex justify-between text-slate-400"><span>自发光强度</span><span>{emissiveIntensity.toFixed(1)}</span></div>

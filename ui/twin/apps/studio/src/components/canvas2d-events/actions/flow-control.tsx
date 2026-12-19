@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import {
   getParamBool,
   getParamNum,
@@ -82,8 +83,7 @@ export const flowControlAction: EventActionDefinition = {
         <div className="grid grid-cols-2 gap-2.5">
           <label className="space-y-1 text-[11px] text-slate-400">
             <span>延时 (ms)</span>
-            <input
-              type="number"
+            <NumberInput
               min={0}
               step={100}
               value={getParamNum(action, 'delay', 0)}

@@ -26,7 +26,7 @@ export const cascaderWidget: WidgetDefinition = {
       <rect x="19.5" y="9" width="5.5" height="10" rx="1.2" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.15" />
     </svg>
   ),
-  /** 参照 CDP WI("cascader") (vN Op.drawingCascader) 属性配置（选项在「数据」页签维护，无重复「基础」分组） */
+  /** 参照 CDP WI("cascader") (vN Op.drawingCascader) 属性配置(选项在「数据」页签维护，无重复「基础」分组) */
   getInspectorSections: (node) => {
     const rawOpts = node.options?.filter((s) => s.trim().length > 0)
     const opts = rawOpts && rawOpts.length > 0 ? rawOpts : DEFAULT_PATHS
@@ -51,7 +51,7 @@ export const cascaderWidget: WidgetDefinition = {
             kind: 'select',
             key: 'selectedOption',
             label: '当前选中路径',
-            options: [{ value: '', label: '未选中（显示占位）' }, ...opts.map((o) => ({ value: o, label: o }))],
+            options: [{ value: '', label: '未选中(显示占位)' }, ...opts.map((o) => ({ value: o, label: o }))],
           },
           { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '请选择级联项…' },
           { kind: 'wColor', key: 'placeholderColor', label: '占位文字色', fallback: '#64748b' },

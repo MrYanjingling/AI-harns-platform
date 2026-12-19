@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import { getParamBool, getParamNum, getParamStr, INPUT_CLS, RadioRow, ScriptableInput } from '../controls'
 import type { EventActionDefinition } from '../types'
 
@@ -58,8 +59,7 @@ export const showMessageAction: EventActionDefinition = {
           {closeKind === 'delay' ? (
             <label className="space-y-1 text-[11px] text-slate-400">
               <span>延时 (ms)</span>
-              <input
-                type="number"
+              <NumberInput
                 min={100}
                 step={100}
                 value={getParamNum(action, 'delay', 3000)}

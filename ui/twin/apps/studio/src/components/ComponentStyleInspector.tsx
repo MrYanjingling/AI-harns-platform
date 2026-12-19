@@ -1,5 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import { Bold, Code2, Italic, Link2, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 
 import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
@@ -7,9 +8,83 @@ import { buildPipePresetPatch, PIPE_PRESET_IDS, resolvePipePresetStyle } from '@
 import {
   CollapsibleInspectorGroup,
   FONT_OPTIONS,
+  FontFamilySelect,
   compactSelectClass,
-  normalizeHexColor,
 } from '@/components/inspector/common'
+import {
+  ComponentEventFunctionField,
+  SelectableFunctionField,
+  isComponentEventFunctionKey,
+  isSelectableFunctionKey,
+} from '@/components/inspector/ComponentFunctionFields'
+import { DIALOG_STYLE_PAGES, getDialogBoxSections, type DialogStylePageId } from '@/components/inspector/dialogBoxSections'
+import { getLegendSections, LEGEND_STYLE_PAGES, type LegendStylePageId } from '@/components/inspector/legendSections'
+import { getToggleButtonSections, getToggleStylePages, type ToggleStylePageId } from '@/components/inspector/toggleButtonSections'
+import { getSwitchButtonSections, getSwitchStylePages, type SwitchStylePageId } from '@/components/inspector/switchSections'
+import { getSearchBoxSections, getSearchStylePages, type SearchStylePageId } from '@/components/inspector/searchSections'
+import { getInputLabelShadowFields, getInputNumberSections, getInputNumberStyleTables, getInputPasswordSections, getInputPasswordStyleTables, getInputSections, getInputStyleTables, getInputTransitionFields } from '@/components/inspector/inputSections'
+import { getTextareaSections, getTextareaStyleTables } from '@/components/inspector/textareaSections'
+import { getTemplateSelectSections, getTemplateSelectStyleTables } from '@/components/inspector/templateSelectSections'
+import { TemplateSelectDropdownIconEditor, TemplateSelectDropdownPropertiesEditor } from '@/components/inspector/TemplateSelectStyleTables'
+import { getMultiSelectSections } from '@/components/inspector/multiSelectSections'
+import { MultiSelectStyleTables } from '@/components/inspector/MultiSelectStyleTables'
+import { MultiSelectTransitionFields } from '@/components/inspector/MultiSelectTransitionFields'
+import { MultiSelectValueField } from '@/components/inspector/MultiSelectValueField'
+import { ImagePickerField, ImageUploadControl } from '@/components/inspector/ImagePickerModal'
+import { AudioPickerField } from '@/components/inspector/AudioPickerModal'
+import { getAreaSelectSections, getAreaSelectStylePages, type AreaSelectStylePageId } from '@/components/inspector/areaSelectSections'
+import { getCountCardSections, getCountCardStyleTables, getCountCardTransitionFields } from '@/components/inspector/countCardSections'
+import { getVideoSections } from '@/components/inspector/videoSections'
+import { getButtonSections, getButtonStylePages, type ButtonStylePageId } from '@/components/inspector/buttonSections'
+import { getHeatmapSections } from '@/components/inspector/heatmapSections'
+import { HeatmapGradientEditor } from '@/components/inspector/HeatmapGradientEditor'
+import { WeatherItemsEditor } from '@/components/inspector/WeatherItemsEditor'
+import { getWeatherSections } from '@/components/inspector/weatherSections'
+import { getVBoxSections } from '@/components/inspector/vBoxSections'
+import { getCollapsePanelSections } from '@/components/inspector/collapsePanelSections'
+import { getTabBoxSections } from '@/components/inspector/tabBoxSections'
+import { getSplitBoxSections } from '@/components/inspector/splitBoxSections'
+import { getTextBoxSections } from '@/components/inspector/textBoxSections'
+import { TextBoxStyleTables } from '@/components/inspector/TextBoxStyleTables'
+import { getTransferBoxSections } from '@/components/inspector/transferBoxSections'
+import { getRotatePanelSections } from '@/components/inspector/rotatePanelSections'
+import { getTopMenuSections } from '@/components/inspector/topMenuSections'
+import { getCalendarBoxSections } from '@/components/inspector/calendarSections'
+import { getTimelineBoxSections } from '@/components/inspector/timelineSections'
+import { TimelineBaseTables } from '@/components/inspector/TimelineBaseTables'
+import { TimelineStyleTables } from '@/components/inspector/TimelineStyleTables'
+import { getFlopSections } from '@/components/inspector/flopSections'
+import { FlopBaseTables } from '@/components/inspector/FlopBaseTables'
+import { FlopStyleTables } from '@/components/inspector/FlopStyleTables'
+import { FlopControlTables } from '@/components/inspector/FlopControlTables'
+import { getPerspectiveBoxSections } from '@/components/inspector/perspectiveSections'
+import { PerspectiveBaseTables } from '@/components/inspector/PerspectiveBaseTables'
+import { CalendarBaseTables, CalendarStyleTables } from '@/components/inspector/CalendarTables'
+import { CalendarImageUpload } from '@/components/inspector/CalendarImageUpload'
+import { TopMenuStyleTables } from '@/components/inspector/TopMenuStyleTables'
+import { TopMenuImageUpload } from '@/components/inspector/TopMenuImageUpload'
+import { RotatePanelStyleTables } from '@/components/inspector/RotatePanelStyleTables'
+import { RotatePanelImageUpload } from '@/components/inspector/RotatePanelImageUpload'
+import { TransferStyleTables } from '@/components/inspector/TransferStyleTables'
+import { TransferIconUpload } from '@/components/inspector/TransferIconUpload'
+import { SplitBoxIconUpload } from '@/components/inspector/SplitBoxIconUpload'
+import { TabBoxStyleTables } from '@/components/inspector/TabBoxStyleTables'
+import { CollapseLoadingStyleEditor, CollapseSpacingField, CollapseStyleTables } from '@/components/inspector/CollapseStyleTables'
+import { getHBoxSections } from '@/components/inspector/hBoxSections'
+import { getFlowBoxSections } from '@/components/inspector/flowBoxSections'
+import { getCarouselEffectFields, getCarouselSections, getCarouselStyleTables } from '@/components/inspector/carouselSections'
+import { getSideMenuSections } from '@/components/inspector/sideMenuSections'
+import { getCategoryNavSections } from '@/components/inspector/categoryNavSections'
+import { CategoryNavComponentFields, CategoryNavFunctionFields, CategoryNavStyleTables, CategoryNavTooltipFields } from '@/components/inspector/CategoryNavStyleTables'
+import { getButtonGroupSections } from '@/components/inspector/buttonGroupSections'
+import { ButtonGroupComponentFields, ButtonGroupControlFields, ButtonGroupFunctionFields, ButtonGroupStyleTables, ButtonGroupTooltipFields } from '@/components/inspector/ButtonGroupStyleTables'
+import { getSelectSections } from '@/components/inspector/selectSections'
+import { SelectBaseFields, SelectControlFields, SelectFunctionFields, SelectStyleTables } from '@/components/inspector/SelectStyleTables'
+import { SideMenuComponentFields, SideMenuControlFields, SideMenuFunctionFields, SideMenuStyleTables, SideMenuTooltipFields } from '@/components/inspector/SideMenuStyleTables'
+import { FlowTrackStyleEditor } from '@/components/inspector/FlowTrackStyleEditor'
+import { VBoxAutoScrollEditor } from '@/components/inspector/VBoxAutoScrollEditor'
+import { HBoxScrollStateEditor } from '@/components/inspector/HBoxScrollStateEditor'
+import { VBoxSpacingField } from '@/components/inspector/VBoxSpacingField'
 import { NodeBasicSection, NodeCommonSections } from '@/components/inspector/nodeCommonSections'
 import {
   getWidgetInspectorSections,
@@ -23,7 +98,7 @@ import { useResourceStore } from '@/store/resource-store'
 import { saveBlobFile } from '@/store/blob-storage'
 import { useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
-import { getWidgetCustomInspectorSections, getWidgetDef } from '@twin-studio/engine-2d'
+import { GradientColorPicker, formatPaintDisplay, getWidgetCustomInspectorSections, getWidgetDef } from '@twin-studio/engine-2d'
 
 import { isDataBindingDisabledType, type BindingSlot, type CustomProperty, type Node2D, type Node2DType, type SceneLayer } from '@twin-studio/schema'
 
@@ -103,7 +178,7 @@ const SLIDER_TYPES = new Set<Node2DType>([
   'arc-range-slider',
   'rate',
 ])
-const TEXT_TYPES = new Set<Node2DType>(['text', 'text-box', 'count-card', 'flop', 'datetime-clock'])
+const TEXT_TYPES = new Set<Node2DType>(['text', 'text-box', 'count-card', 'flop'])
 const TABLE_TYPES = new Set<Node2DType>(['table', 'tree-table', 'data-list', 'data-tree'])
 const BUTTON_TYPES = new Set<Node2DType>(['button', 'toggle-button', 'button-group', 'switch', 'switch-group', 'hotspot'])
 const INPUT_TYPES = new Set<Node2DType>([
@@ -149,7 +224,7 @@ const MEDIA_TYPES = new Set<Node2DType>(['iframe2d', 'video2d', 'audio2d', 'vide
 /**
  * 声明式组件外观注册表：根据 2D 节点类型返回专属外观配置分区。
  */
-export function getComponentStyleSections(node: Node2D): ComponentStyleSection[] {
+export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'): ComponentStyleSection[] {
   const t = node.type
   const sections: ComponentStyleSection[] = []
   if (t === 'text') return sections
@@ -341,7 +416,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
           ...(t === 'chart-histogram'
             ? [{ kind: 'cfgRange' as const, key: 'histogramBins' as const, label: '分箱数量', min: 3, max: 15, step: 1, fallback: 5 }]
             : []),
-          { kind: 'cfgColor', key: 'barBorderColor', label: '边框颜色', fallback: 'transparent' },
+          { kind: 'cfgColor', key: 'barBorderColor', label: '边框颜色', fallback: '#ffffff' },
           { kind: 'cfgRange', key: 'barBorderWidth', label: '边框宽度', min: 0, max: 6, step: 1, fallback: 0, suffix: 'px' },
           ...(t !== 'chart-percent-hbar'
             ? [
@@ -407,7 +482,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
           { kind: 'cfgBoolean', key: 'ringRoundCap', label: '圆角端点', fallback: true },
           { kind: 'cfgBoolean', key: 'pieShowRing', label: '显示底环轨道', fallback: true },
           ...(showBgRing ? [{ kind: 'cfgColor' as const, key: 'pieRingBgColor' as const, label: '底环颜色', fallback: '#1e293b' }] : []),
-          { kind: 'cfgColor', key: 'pieBorderColor', label: '环边框色', fallback: 'transparent' },
+          { kind: 'cfgColor', key: 'pieBorderColor', label: '环边框色', fallback: '#ffffff' },
           { kind: 'cfgRange', key: 'pieBorderWidth', label: '环边框宽', min: 0, max: 6, step: 0.5, fallback: 0, suffix: 'px' },
         ],
       })
@@ -475,8 +550,8 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
         id: 'chart-pie-style',
         title: '扇区样式与底环',
         fields: [
-          { kind: 'cfgColor', key: 'pieBorderColor', label: '扇区边框色', fallback: '#0f172a' },
-          { kind: 'cfgRange', key: 'pieBorderWidth', label: '扇区边框宽', min: 0, max: 8, step: 0.5, fallback: 1.5, suffix: 'px' },
+          { kind: 'cfgColor', key: 'pieBorderColor', label: '扇区边框色', fallback: '#ffffff' },
+          { kind: 'cfgRange', key: 'pieBorderWidth', label: '扇区边框宽', min: 0, max: 8, step: 0.5, fallback: 0, suffix: 'px' },
           { kind: 'cfgRange', key: 'pieBorderRadius', label: '扇区圆角', min: 0, max: 16, step: 1, fallback: t === 'chart-rose' ? 5 : 2, suffix: 'px' },
           ...(t !== 'chart-pie3d'
             ? [
@@ -706,8 +781,8 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
           { kind: 'cfgBoolean', key: 'mapShowLines', label: '显示枢纽飞线', fallback: true },
           ...(showLines
             ? [
-                { kind: 'cfgColor' as const, key: 'mapBorderColor' as const, label: '飞线颜色', fallback: '#38bdf8' },
-                { kind: 'cfgRange' as const, key: 'mapBorderWidth' as const, label: '飞线线宽', min: 0.5, max: 5, step: 0.5, fallback: 2, suffix: 'px' },
+                { kind: 'cfgColor' as const, key: 'mapBorderColor' as const, label: '飞线颜色', fallback: '#ffffff' },
+                { kind: 'cfgRange' as const, key: 'mapBorderWidth' as const, label: '飞线线宽', min: 0, max: 5, step: 0.5, fallback: 0, suffix: 'px' },
               ]
             : []),
           { kind: 'cfgBoolean', key: 'showLabel', label: '显示区域名称', fallback: true },
@@ -754,8 +829,8 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
           { kind: 'cfgRange', key: 'bubbleMaxSize', label: '最大圆直径', min: 24, max: 80, step: 2, fallback: 58, suffix: 'px' },
           { kind: 'cfgRange', key: 'circlePackGap', label: '圆间距', min: 0, max: 20, step: 1, fallback: 4, suffix: 'px' },
           { kind: 'cfgBoolean', key: 'circlePackColorsByLevel', label: '按层级着色', fallback: false },
-          { kind: 'cfgColor', key: 'circlePackBorderColor', label: '描边颜色', fallback: '#38bdf8' },
-          { kind: 'cfgRange', key: 'circlePackBorderWidth', label: '描边宽度', min: 0, max: 6, step: 0.5, fallback: 1.5, suffix: 'px' },
+          { kind: 'cfgColor', key: 'circlePackBorderColor', label: '描边颜色', fallback: '#ffffff' },
+          { kind: 'cfgRange', key: 'circlePackBorderWidth', label: '描边宽度', min: 0, max: 6, step: 0.5, fallback: 0, suffix: 'px' },
           { kind: 'cfgBoolean', key: 'showLabel', label: '圆内显示标签', fallback: true },
           ...(showLbl
             ? [
@@ -770,9 +845,9 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
         id: 'chart-boxplot-cfg',
         title: '箱线图配置',
         fields: [
-          { kind: 'cfgColor', key: 'upColor', label: '箱体描边色', fallback: '#38bdf8' },
+          { kind: 'cfgColor', key: 'upColor', label: '箱体描边色', fallback: '#ffffff' },
           { kind: 'cfgColor', key: 'downColor', label: '填充主色', fallback: '#38bdf8' },
-          { kind: 'cfgRange', key: 'boxBorderWidth', label: '箱体线宽', min: 1, max: 5, step: 0.5, fallback: 2, suffix: 'px' },
+          { kind: 'cfgRange', key: 'boxBorderWidth', label: '箱体线宽', min: 0, max: 5, step: 0.5, fallback: 0, suffix: 'px' },
           { kind: 'cfgBoolean', key: 'boxShowOutliers', label: '显示异常离群点', fallback: false },
         ],
       })
@@ -809,7 +884,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
       })
     }
 
-    // 对所有直角坐标系图表补充「绘图区内边距」（多横轴 xAxisList / 多纵轴 yAxisList 在下方独立动态面板中配置）
+    // 对所有直角坐标系图表补充「绘图区内边距」(多横轴 xAxisList / 多纵轴 yAxisList 在下方独立动态面板中配置)
     const isCartesian =
       isLineLike ||
       isBarLike ||
@@ -834,13 +909,50 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 1.5 优先命中专属组件属性配置（12 功能 + 14 动画 + 21 数据）
-  const widgetSpecific = getWidgetCustomInspectorSections(node) ?? getWidgetInspectorSections(node)
+  // 1.5 优先命中专属组件属性配置(12 功能 + 14 动画 + 21 数据)
+  if (t === 'dialog-box') return getDialogBoxSections()
+  if (t === 'legend') return getLegendSections(locale)
+  if (t === 'toggle-button') return getToggleButtonSections(locale)
+  if (t === 'switch') return getSwitchButtonSections(locale)
+  if (t === 'search-box') return getSearchBoxSections(locale)
+  if (t === 'input') return getInputSections(locale)
+  if (t === 'input-number') return getInputNumberSections(locale)
+  if (t === 'input-password') return getInputPasswordSections(locale)
+  if (t === 'textarea') return getTextareaSections(locale)
+  if (t === 'multi-select') return getMultiSelectSections(locale)
+  if (t === 'tpl-select') return getTemplateSelectSections(node, locale)
+  if (t === 'area-select') return getAreaSelectSections(node, locale)
+  if (t === 'count-card') return getCountCardSections(node, locale)
+  if (t === 'video2d') return getVideoSections(node, locale)
+  if (t === 'button') return getButtonSections(locale)
+  if (t === 'heatmap2d') return getHeatmapSections(node, locale)
+  if (t === 'weather-ctrl') return getWeatherSections(node, locale)
+  if (t === 'v-box') return getVBoxSections(node, locale)
+  if (t === 'collapse-panel') return getCollapsePanelSections(node, locale)
+  if (t === 'tab-box') return getTabBoxSections(node, locale)
+  if (t === 'split-box') return getSplitBoxSections(node, locale)
+  if (t === 'carousel') return getCarouselSections(node, locale)
+  if (t === 'text-box') return getTextBoxSections(node, locale)
+  if (t === 'transfer-box') return getTransferBoxSections(node, locale)
+  if (t === 'rotate-panel') return getRotatePanelSections(node, locale)
+  if (t === 'top-menu') return getTopMenuSections(node, locale)
+  if (t === 'calendar-box') return getCalendarBoxSections(node, locale)
+  if (t === 'timeline-box') return getTimelineBoxSections(node, locale)
+  if (t === 'flop') return getFlopSections(node, locale)
+  if (t === 'perspective-box') return getPerspectiveBoxSections(node, locale)
+  if (t === 'side-menu') return getSideMenuSections(node, locale)
+  if (t === 'category-nav') return getCategoryNavSections(node, locale)
+  if (t === 'button-group') return getButtonGroupSections(node, locale)
+  if (t === 'select') return getSelectSections(node, locale)
+  if (t === 'h-box') return getHBoxSections(node, locale)
+  if (t === 'flow-box') return getFlowBoxSections(node, locale)
+
+  const widgetSpecific = getWidgetCustomInspectorSections(node, locale) ?? getWidgetInspectorSections(node, locale)
   if (widgetSpecific) {
     return widgetSpecific
   }
 
-  // 2. 连线与跨越线（CDP comp.base.edge / comp.base.edgeCross）
+  // 2. 连线与跨越线(CDP comp.base.edge / comp.base.edgeCross)
   if (t === 'edge' || t === 'cross-line') {
     sections.push({
       id: 'edge-line',
@@ -962,7 +1074,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 2.05 不规则图形（CDP comp.base.irregular / irregularInspector）
+  // 2.05 不规则图形(CDP comp.base.irregular / irregularInspector)
   if (t === 'irregular') {
     sections.push({
       id: 'irregular-style',
@@ -989,7 +1101,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
       title: '边框',
       fields: [
         { kind: 'boolean', key: 'closePath', label: '闭合' },
-        { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#9c9c9c' },
+        { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
         { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 20, step: 1, suffix: 'px' },
         { kind: 'dashPattern', key: 'borderDashPattern', label: '边框样式' },
         {
@@ -1022,7 +1134,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 2. 基础图形（CDP shapeBackgroundRepeate + border：样式 / 边框）
+  // 2. 基础图形(CDP shapeBackgroundRepeate + border：样式 / 边框)
   if (BASIC_SHAPE_TYPES.has(t)) {
     sections.push({
       id: 'shape-style',
@@ -1063,7 +1175,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
               { kind: 'boolean' as const, key: 'closePath' as const, label: '闭合' },
             ]
           : []),
-        { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
         { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 20, step: 1, suffix: 'px' },
         { kind: 'dashPattern', key: 'borderDashPattern', label: '边框样式' },
         ...(t === 'polygon' || t === 'n-star'
@@ -1100,7 +1212,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 2.1 母线（CDP comp.base.edgeBus：仅颜色设置）
+  // 2.1 母线(CDP comp.base.edgeBus：仅颜色设置)
   if (t === 'bus-line') {
     sections.push({
       id: 'bus-line-color',
@@ -1110,7 +1222,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 2.2 折线类基础组件（虚线连接 / 连线折线）
+  // 2.2 折线类基础组件(虚线连接 / 连线折线)
   if (SPECIAL_LINE_TYPES.has(t)) {
     sections.push({
       id: 'line-style',
@@ -1274,7 +1386,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 3. 进度条（统一支持线型 / 环形 / 仪表盘缺口，1:1 对标 CDP progress 完整属性）
+  // 3. 进度条(统一支持线型 / 环形 / 仪表盘缺口，1:1 对标 CDP progress 完整属性)
   if (t === 'progress' || t === 'ring-progress') {
     const effectiveType = node.chartConfig?.progressType ?? (t === 'ring-progress' ? 'dashboard' : 'line')
     const isLine = effectiveType === 'line'
@@ -1330,7 +1442,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
             key: 'progressEndShape',
             label: '末端形状',
             options: [
-              { value: 'default', label: '默认（圆角/平口）' },
+              { value: 'default', label: '默认(圆角/平口)' },
               { value: 'shear', label: '斜切' },
               { value: 'diamond', label: '菱形箭头' },
             ],
@@ -1432,7 +1544,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 3.4 水波图（1:1 对标 CDP liquid 完整 4 组属性）
+  // 3.4 水波图(1:1 对标 CDP liquid 完整 4 组属性)
   if (t === 'liquid') {
     sections.push({
       id: 'liquid-base',
@@ -1464,8 +1576,8 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
       title: '边框样式',
       fields: [
         { kind: 'cfgBoolean', key: 'showLiquidBorder', label: '显示边框', fallback: true },
-        { kind: 'cfgRange', key: 'liquidBorderWidth', label: '边框宽度', min: 1, max: 10, step: 1, fallback: 2, suffix: 'px' },
-        { kind: 'cfgColor', key: 'liquidBorderColor', label: '边框颜色', fallback: '#38bdf8' },
+        { kind: 'cfgRange', key: 'liquidBorderWidth', label: '边框宽度', min: 0, max: 10, step: 1, fallback: 0, suffix: 'px' },
+        { kind: 'cfgColor', key: 'liquidBorderColor', label: '边框颜色', fallback: '#ffffff' },
       ],
     })
     sections.push({
@@ -1474,7 +1586,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
       fields: [
         { kind: 'cfgBoolean', key: 'showValueLabel', label: '显示数值标签', fallback: true },
         { kind: 'cfgRange', key: 'liquidPrecision', label: '小数位数', min: 0, max: 4, step: 1, fallback: 0 },
-        { kind: 'cfgText', key: 'valueFormatter', label: '格式化模板', placeholder: '{b}%（{a}原值 {b}百分比）' },
+        { kind: 'cfgText', key: 'valueFormatter', label: '格式化模板', placeholder: '{b}%({a}原值 {b}百分比)' },
         { kind: 'cfgColor', key: 'labelColor', label: '文字颜色', fallback: '#f8fafc' },
         { kind: 'cfgRange', key: 'labelFontSize', label: '文字字号', min: 10, max: 36, step: 1, fallback: 18, suffix: 'px' },
       ],
@@ -1482,7 +1594,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     return sections
   }
 
-  // 3.5 仪表图（1:1 对标 CDP ht.drawing.gauge 完整属性集）
+  // 3.5 仪表图(1:1 对标 CDP ht.drawing.gauge 完整属性集)
   if (t === 'gauge') {
     const showReadout = node.chartConfig?.gaugeShowReadout !== false
     const showValLine = node.chartConfig?.gaugeValueLineVisible !== false
@@ -1573,15 +1685,9 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
       badge: '文本组件',
       fields: [
         { kind: 'text', key: 'text', label: '显示内容', placeholder: '输入文案或数值' },
-        ...(t === 'count-card' || t === 'flop'
-          ? [
-              { kind: 'text' as const, key: 'unit' as const, label: '数值单位', placeholder: 'kWh / 台 / %' },
-              { kind: 'wRange' as const, key: 'unitFontSize' as const, label: '单位字体大小', min: 8, max: 64, step: 1, fallback: 14, suffix: 'px' },
-            ]
-          : []),
         { kind: 'range', key: 'fontSize', label: '字号大小', min: 10, max: 64, step: 1, suffix: 'px' },
         {
-          kind: 'select',
+          kind: 'fontFamilyToggle',
           key: 'fontFamily',
           label: '字体',
           options: [
@@ -1595,24 +1701,6 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
             { value: 'Arial', label: 'Arial' },
             { value: 'Times New Roman', label: 'Times New Roman' },
             { value: 'Courier New', label: 'Courier New' },
-          ],
-        },
-        {
-          kind: 'select',
-          key: 'fontWeight',
-          label: '字重',
-          options: [
-            { value: 'normal', label: '常规' },
-            { value: 'bold', label: '加粗' },
-          ],
-        },
-        {
-          kind: 'select',
-          key: 'fontStyle',
-          label: '字形',
-          options: [
-            { value: 'normal', label: '常规' },
-            { value: 'italic', label: '倾斜' },
           ],
         },
         {
@@ -1636,8 +1724,8 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
           ],
         },
         { kind: 'color', key: 'textColor', label: '文字颜色', fallback: '#e2e8f0' },
-        { kind: 'color', key: 'fill', label: '背景色', fallback: '#0f172a' },
-        { kind: 'color', key: 'stroke', label: '边框色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
+        { kind: 'color', key: 'stroke', label: '边框色', fallback: '#ffffff' },
         { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 24, step: 1, suffix: 'px' },
       ],
     })
@@ -1654,12 +1742,12 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
         { kind: 'text', key: 'text', label: '标题', placeholder: '实时告警明细' },
         ...(t === 'table' || t === 'tree-table'
           ? [
-              { kind: 'tags' as const, key: 'tableColumns' as const, label: '列标题（逗号分隔）', placeholder: '设备,状态,温度,负载' },
+              { kind: 'tags' as const, key: 'tableColumns' as const, label: '列标题(逗号分隔)', placeholder: '设备,状态,温度,负载' },
               { kind: 'color' as const, key: 'tableHeaderColor' as const, label: '表头背景色', fallback: '#1e293b' },
             ]
           : []),
         { kind: 'color', key: 'fill', label: '表体背景色', fallback: '#0f172a' },
-        { kind: 'color', key: 'stroke', label: '边框 / 强调色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'stroke', label: '边框 / 强调色', fallback: '#ffffff' },
         { kind: 'range', key: 'fontSize', label: '字号', min: 10, max: 24, step: 1, suffix: 'px' },
         { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 20, step: 1, suffix: 'px' },
       ],
@@ -1676,16 +1764,13 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
       fields: [
         { kind: 'text', key: 'text', label: '按钮文案', placeholder: '点击执行' },
         { kind: 'color', key: 'fill', label: '常态背景色', fallback: '#0284c7' },
-        { kind: 'color', key: 'stroke', label: '边框 / 图标色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'stroke', label: '边框 / 图标色', fallback: '#ffffff' },
         { kind: 'color', key: 'hoverColor', label: '悬浮态高亮色', fallback: '#38bdf8' },
         { kind: 'range', key: 'fontSize', label: '字号', min: 10, max: 28, step: 1, suffix: 'px' },
         { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 28, step: 1, suffix: 'px' },
-        ...(t === 'switch' || t === 'toggle-button'
-          ? [{ kind: 'boolean' as const, key: 'checked' as const, label: '默认开启 / 激活' }]
-          : []),
         { kind: 'boolean', key: 'disabled', label: '禁用态' },
         ...(OPTION_INPUT_TYPES.has(t)
-          ? [{ kind: 'tags' as const, key: 'options' as const, label: '按钮项（逗号分隔）', placeholder: '自动,手动,停止' }]
+          ? [{ kind: 'tags' as const, key: 'options' as const, label: '按钮项(逗号分隔)', placeholder: '自动,手动,停止' }]
           : []),
       ],
     })
@@ -1721,10 +1806,10 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
         { kind: 'text', key: 'text', label: '标签 / 默认值', placeholder: '字段标题或默认内容' },
         { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '请输入…' },
         ...(OPTION_INPUT_TYPES.has(t)
-          ? [{ kind: 'tags' as const, key: 'options' as const, label: '可选项（逗号分隔）', placeholder: '选项A,选项B,选项C' }]
+          ? [{ kind: 'tags' as const, key: 'options' as const, label: '可选项(逗号分隔)', placeholder: '选项A,选项B,选项C' }]
           : []),
         { kind: 'color', key: 'fill', label: '输入框背景', fallback: '#0f172a' },
-        { kind: 'color', key: 'stroke', label: '边框 / 聚焦色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'stroke', label: '边框 / 聚焦色', fallback: '#ffffff' },
         { kind: 'range', key: 'fontSize', label: '字号', min: 10, max: 24, step: 1, suffix: 'px' },
         { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 20, step: 1, suffix: 'px' },
         { kind: 'boolean', key: 'disabled', label: '禁用态' },
@@ -1748,14 +1833,14 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
           placeholder: 'https://...',
         },
         { kind: 'color', key: 'fill', label: '底板色', fallback: '#0f172a' },
-        { kind: 'color', key: 'stroke', label: '边框色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'stroke', label: '边框色', fallback: '#ffffff' },
         { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 20, step: 1, suffix: 'px' },
       ],
     })
     return sections
   }
 
-  // 10. 图片与图标组件（对标 CDP：图片与图标不含圆角设置）
+  // 10. 图片与图标组件(对标 CDP：图片与图标不含圆角设置)
   if (t === 'image' || t === 'image-card' || t === 'symbol' || t === 'icon-svg') {
     sections.push({
       id: 'media-icon-style',
@@ -1765,7 +1850,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
         ...(t === 'symbol' ? [{ kind: 'select' as const, key: 'symbolId' as const, label: '图标类型', options: SYMBOL_OPTIONS }] : []),
         ...(t === 'image' || t === 'image-card' ? [{ kind: 'imageUpload' as const, key: 'imageUrl' as const, label: '图片地址 / 上传' }] : []),
         { kind: 'text', key: 'text', label: '底部标注', placeholder: '可选文字标签' },
-        { kind: 'color', key: 'stroke', label: '主色 / 描边色', fallback: '#38bdf8' },
+        { kind: 'color', key: 'stroke', label: '主色 / 描边色', fallback: '#ffffff' },
         { kind: 'color', key: 'fill', label: '填充 / 底板色', fallback: '#0f172a' },
       ],
     })
@@ -1797,7 +1882,7 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
     fields: [
       { kind: 'text', key: 'text', label: '显示文本 / 标题', placeholder: '输入显示文本' },
       { kind: 'color', key: 'fill', label: '填充色', fallback: '#1e293b' },
-      { kind: 'color', key: 'stroke', label: '描边 / 主色', fallback: '#38bdf8' },
+      { kind: 'color', key: 'stroke', label: '描边 / 主色', fallback: '#ffffff' },
       { kind: 'range', key: 'strokeWidth', label: '描边宽度', min: 0, max: 12, step: 1, suffix: 'px' },
       { kind: 'range', key: 'cornerRadius', label: '圆角半径', min: 0, max: 32, step: 1, suffix: 'px' },
       ...(POLYGON_TYPES.has(t) ? [{ kind: 'range' as const, key: 'sides' as const, label: '边数 / 角数', min: 3, max: 12, step: 1 }] : []),
@@ -1807,15 +1892,62 @@ export function getComponentStyleSections(node: Node2D): ComponentStyleSection[]
   return sections
 }
 
+function parseWidgetFont(raw: string | undefined, fallback = '20px sans-serif, Arial') {
+  const value = (raw ?? '').trim() || fallback
+  const tokens = value.split(/\s+/)
+  let fontSize = 20
+  let fontWeight: 'normal' | 'bold' = 'normal'
+  let fontStyle: 'normal' | 'italic' = 'normal'
+  let familyStart = -1
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i] ?? ''
+    const sizeMatch = /^(\d+(?:\.\d+)?)px(?:\/.*)?$/i.exec(token)
+    if (sizeMatch) {
+      fontSize = Number(sizeMatch[1]) || 20
+      familyStart = i + 1
+      break
+    }
+    if (token.toLowerCase() === 'italic' || token.toLowerCase() === 'oblique') fontStyle = 'italic'
+    else if (/^(bold|normal|[1-9]00)$/i.test(token)) {
+      const w = token.toLowerCase()
+      if (w === 'bold' || Number(w) >= 600) fontWeight = 'bold'
+    }
+  }
+  const fontFamily = familyStart >= 0 && familyStart < tokens.length ? tokens.slice(familyStart).join(' ') : 'sans-serif, Arial'
+  return { fontSize, fontWeight, fontStyle, fontFamily }
+}
+
+function serializeWidgetFont(parts: ReturnType<typeof parseWidgetFont>) {
+  const prefix = [parts.fontStyle === 'italic' ? 'italic' : '', parts.fontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ')
+  return `${prefix ? `${prefix} ` : ''}${Math.round(parts.fontSize)}px ${parts.fontFamily.trim() || 'sans-serif, Arial'}`
+}
+
 function DashPatternControl({
   label,
   value,
   onChange,
+  borderType,
+  locale = 'zh-CN',
 }: {
   label: string
   value?: number[]
   onChange: (next?: number[]) => void
+  borderType?: string
+  locale?: string
 }) {
+  const en = locale === 'en-US'
+  const solidAllowed = borderType === undefined || borderType === 'solid'
+  const emptyLabel = solidAllowed
+    ? en
+      ? 'Solid'
+      : '实线'
+    : borderType === 'dotted'
+      ? en
+        ? 'Default Dot'
+        : '默认点线'
+      : en
+        ? 'Default Dash'
+        : '默认虚线'
   const presets = ['', '16,16', '32,32', '3,3']
   const [draft, setDraft] = useState<string | null>(null)
   const joined = (value ?? []).join(',')
@@ -1846,11 +1978,11 @@ function DashPatternControl({
           }}
           className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
         >
-          <option value="">实线</option>
+          <option value="">{emptyLabel}</option>
           <option value="16,16">16,16</option>
           <option value="32,32">32,32</option>
           <option value="3,3">3,3</option>
-          <option value="custom">自定义</option>
+          <option value="custom">{en ? 'Custom' : '自定义'}</option>
         </select>
         {selected === 'custom' ? (
           <input
@@ -1864,6 +1996,191 @@ function DashPatternControl({
         ) : null}
       </div>
     </label>
+  )
+}
+
+function ColorSchemeField({
+  node,
+  onChange,
+}: {
+  node: Node2D
+  onChange: (patch: Partial<Node2D>) => void
+}) {
+  const DEFAULT_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee']
+  const PRESETS: Array<{ label: string; colors: string[] }> = [
+    { label: '科技蓝绿', colors: ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee'] },
+    { label: '暖阳活力', colors: ['#f97316', '#facc15', '#fb7185', '#38bdf8', '#34d399', '#c084fc'] },
+    { label: '霓虹青紫', colors: ['#22d3ee', '#818cf8', '#e879f9', '#34d399', '#f472b6', '#60a5fa'] },
+    { label: '工业告警', colors: ['#22c55e', '#38bdf8', '#f59e0b', '#ef4444', '#a855f7', '#64748b'] },
+  ]
+  const colors = node.chartConfig?.colors && node.chartConfig.colors.length > 0 ? node.chartConfig.colors : DEFAULT_COLORS
+  const setColors = (next: string[]) =>
+    onChange({ chartConfig: { ...(node.chartConfig ?? {}), colors: next } })
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1">
+        {PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => setColors(p.colors)}
+            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-sky-500 hover:text-sky-300"
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {colors.map((c, idx) => (
+          <div key={idx} className="flex items-center gap-0.5 rounded border border-slate-800 bg-slate-950 p-0.5">
+            <GradientColorPicker
+              title={`第 ${idx + 1} 项颜色`}
+              value={c}
+              fallback="#38bdf8"
+              onChange={(next) => setColors(colors.map((item, i) => (i === idx ? next : item)))}
+              className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+            />
+            {colors.length > 1 ? (
+              <button
+                type="button"
+                title="删除颜色"
+                onClick={() => setColors(colors.filter((_, i) => i !== idx))}
+                className="px-0.5 text-[10px] text-slate-500 hover:text-rose-400"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => setColors([...colors, DEFAULT_COLORS[colors.length % DEFAULT_COLORS.length]!])}
+          className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
+        >
+          + 加色
+        </button>
+      </div>
+      <p className="text-[10px] text-slate-500">按数据项/系列顺序自动循环取色，外部绑定数据无需返回颜色字段。</p>
+    </div>
+  )
+}
+
+function WidgetImageDropField({
+  label,
+  value,
+  onChange,
+  locale = 'zh-CN',
+}: {
+  label: string
+  value: string
+  onChange: (next: string) => void
+  locale?: string
+}) {
+  const en = locale === 'en-US'
+  const L = (zh: string, enText: string) => (en ? enText : zh)
+  const [dragOver, setDragOver] = useState(false)
+  const uploadFile = async (file: File | undefined) => {
+    if (!file) return
+    const blobKey = `widget-img-${Date.now().toString(36)}`
+    const url = await saveBlobFile(blobKey, file)
+    onChange(url)
+  }
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[10px] text-slate-400">{label}</div>
+      <label
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDragOver(true)
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragOver(false)
+          void uploadFile(e.dataTransfer.files?.[0])
+        }}
+        className={`flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded border border-dashed px-2 py-2 text-center transition-colors ${
+          dragOver
+            ? 'border-sky-400 bg-sky-500/10 text-sky-300'
+            : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-sky-500 hover:text-sky-300'
+        }`}
+      >
+        {value ? (
+          <img src={value} alt={label} className="h-14 max-w-full rounded object-contain" />
+        ) : (
+          <span className="text-[10px]">{L('拖拽图片到此处或点击上传', 'Drop image here or click to upload')}</span>
+        )}
+        <span className="text-[9px] text-slate-500">
+          {value
+            ? L('点击或拖拽替换图片', 'Click or drag to replace image')
+            : L('支持 PNG / JPG / SVG / GIF', 'Supports PNG / JPG / SVG / GIF')}
+        </span>
+        <input
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            void uploadFile(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+      </label>
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          className="rounded border border-slate-700/80 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-400 hover:border-rose-500/60 hover:text-rose-300"
+        >
+          {L('清除图片', 'Clear Image')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function JsonMultilineField({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: unknown
+  onChange: (value: unknown) => void
+  placeholder?: string
+}) {
+  const serialized = JSON.stringify(value, null, 2) ?? ''
+  const [text, setText] = useState(serialized)
+  useEffect(() => {
+    setText(serialized)
+  }, [serialized])
+  return (
+    <textarea
+      rows={4}
+      value={text}
+      onChange={(e) => {
+        const raw = e.target.value
+        setText(raw)
+        const trimmed = raw.trim()
+        if (!trimmed) return
+        try {
+          onChange(JSON.parse(trimmed))
+        } catch {
+        }
+      }}
+      placeholder={placeholder}
+      className="w-full resize-y rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[10px] text-slate-100 outline-none focus:border-sky-500"
+    />
+  )
+}
+
+function isFontFamilyKey(key: string): boolean {
+  if (/fontWeight|fontStyle|fontSize|lineHeight|alignment/i.test(key)) return false
+  return (
+    key === 'font' ||
+    key === 'fontFamily' ||
+    key === 'textFont' ||
+    key === 'unitFontFamily' ||
+    key === 'prefixFontFamily' ||
+    /(?:fontFamily|FontFamily|Font)$/.test(key)
   )
 }
 
@@ -1896,14 +2213,25 @@ export function ComponentStyleInspector({
     valueType: CustomProperty['type']
   } | null>(null)
   const [codeModal, setCodeModal] = useState<{
-    key: 'mediaUrl' | 'iframeLoadedCode' | 'viewLoadedCode'
+    key: string
     title: string
     mode: 'function' | 'html'
     functionArgs?: string
     sampleCode?: string
     value: string
+    storage?: 'widgetConfig' | 'eventHandlers'
   } | null>(null)
   const { locale } = useI18n()
+  const T = (zh: string, en: string) => (locale === 'en-US' ? en : zh)
+  const toggleStylePages = getToggleStylePages(locale)
+  const buttonStylePages = getButtonStylePages(locale)
+  const fontToggleOptions = FONT_OPTIONS.map((o) => ({
+    value: o.value,
+    label: locale === 'en-US' ? (o.value === '' ? 'Default Font' : o.label) : o.label,
+  }))
+  const switchStylePages = getSwitchStylePages(locale)
+  const searchStylePages = getSearchStylePages(locale)
+  const areaSelectStylePages = getAreaSelectStylePages(locale)
 
   const editingAssetId = useResourceStore((s) => s.editingAssetId)
   const isAssetDesignMode = Boolean(iconMode || editingAssetId)
@@ -1957,7 +2285,7 @@ export function ComponentStyleInspector({
     setBindModal(null)
   }
 
-  const sections = getComponentStyleSections(node)
+  const sections = getComponentStyleSections(node, locale)
   const isImageLike = node.type === 'image' || node.type === 'image-card'
   const isShapeLike =
     iconMode && sections.some((section) => section.id === 'general-style' || section.id === 'line-style')
@@ -1972,6 +2300,20 @@ export function ComponentStyleInspector({
   const renderFieldControl = (field: FieldSpec) => {
     if (field.kind === 'text') {
       const val = String((node[field.key] as string | undefined) ?? '')
+      if (node.type === 'text-box') {
+        return (
+          <label key={String(field.key)} className="block space-y-1">
+            <span className="text-[10px] text-slate-400">{field.label}</span>
+            <textarea
+              rows={4}
+              value={val}
+              onChange={(e) => onChange({ [field.key]: e.target.value } as Partial<Node2D>)}
+              placeholder={field.placeholder}
+              className="w-full resize-y rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+            />
+          </label>
+        )
+      }
       return (
         <label key={String(field.key)} className="block space-y-1">
           <span className="text-[10px] text-slate-400">{field.label}</span>
@@ -2029,16 +2371,16 @@ export function ComponentStyleInspector({
 
     if (field.kind === 'color') {
       const raw = String((node[field.key] as string | undefined) ?? field.fallback ?? '#38bdf8')
-      const hex = raw.startsWith('#') && raw.length >= 7 ? raw.slice(0, 7) : field.fallback ?? '#38bdf8'
+      const display = formatPaintDisplay(raw, field.fallback ?? '#38bdf8', locale)
       return (
         <div key={String(field.key)} className="flex items-center justify-between">
           <span className="text-slate-300">{field.label}</span>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[10px] text-slate-500">{hex}</span>
-            <input
-              type="color"
-              value={hex}
-              onChange={(e) => onChange({ [field.key]: e.target.value } as Partial<Node2D>)}
+            <span className="max-w-[96px] truncate font-mono text-[10px] text-slate-500" title={display}>{display}</span>
+            <GradientColorPicker
+              value={raw}
+              fallback={field.fallback ?? '#38bdf8'}
+              onChange={(next) => onChange({ [field.key]: next } as Partial<Node2D>)}
               className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
             />
           </div>
@@ -2062,6 +2404,46 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'select') {
+      const keyStr = String(field.key)
+      const isBoldKey = keyStr === 'fontWeight' || keyStr.endsWith('FontWeight')
+      const isItalicKey = keyStr === 'fontStyle' || keyStr.endsWith('FontStyle')
+      if (isBoldKey || isItalicKey) {
+        const val = String((node[field.key] as string | undefined) ?? field.options[0]?.value ?? 'normal')
+        const active = isBoldKey ? val === 'bold' : val === 'italic'
+        return (
+          <div key={keyStr} className="flex items-center gap-1.5">
+            <span className="text-[9px] text-slate-500">{field.label}</span>
+            <button
+              type="button"
+              title={isBoldKey ? T('加粗', 'Bold') : T('倾斜', 'Italic')}
+              aria-pressed={active}
+              onClick={() =>
+                onChange({ [field.key]: active ? 'normal' : isBoldKey ? 'bold' : 'italic' } as Partial<Node2D>)
+              }
+              className={`flex h-7 w-9 items-center justify-center rounded border transition-colors ${
+                active
+                  ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+              }`}
+            >
+              {isBoldKey ? <Bold className="size-3.5" /> : <Italic className="size-3.5" />}
+            </button>
+          </div>
+        )
+      }
+      if (isFontFamilyKey(keyStr)) {
+        return (
+          <label key={String(field.key)} className="block space-y-1">
+            <span className="text-[10px] text-slate-400">{field.label}</span>
+            <FontFamilySelect
+              value={node[field.key]}
+              onChange={(value) => onChange({ [field.key]: value } as Partial<Node2D>)}
+              locale={locale}
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
+            />
+          </label>
+        )
+      }
       const val = String((node[field.key] as string | undefined) ?? field.options[0]?.value ?? '')
       return (
         <label key={String(field.key)} className="block space-y-1">
@@ -2188,6 +2570,102 @@ export function ComponentStyleInspector({
       )
     }
 
+    if (field.kind === 'wVideoUrlList' || field.kind === 'wVideoDeviceList') {
+      const wc = node.widgetConfig ?? {}
+      const en = locale === 'en-US'
+      const defaultGrid = node.type === 'video-wall2d' ? 2 : 1
+      const rows = Math.max(1, Math.min(6, Math.round(wc.videoSpecsRow ?? wc.videoRows ?? defaultGrid)))
+      const cols = Math.max(1, Math.min(6, Math.round(wc.videoSpecsColumn ?? wc.videoCols ?? defaultGrid)))
+      const count = rows * cols
+      const legacy = wc.videoChannels ?? []
+      const rowLabel = (idx: number) => `${en ? 'Screen' : '画面'} ${idx + 1}`
+      const patchVideoWall = (patch: Partial<NonNullable<Node2D['widgetConfig']>>) =>
+        onChange({ widgetConfig: { ...wc, ...patch } })
+      if (field.kind === 'wVideoUrlList') {
+        const urls = Array.from({ length: count }, (_, i) =>
+          wc.videosURL?.[i] ?? legacy[i]?.url ?? (i === 0 ? node.mediaUrl ?? '' : ''),
+        )
+        const updateUrl = (idx: number, value: string) => {
+          const next = urls.map((url, i) => (i === idx ? value : url))
+          patchVideoWall({ videosURL: next })
+        }
+        return (
+          <div key={field.key} className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span title={field.label}>{field.label}</span>
+              <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-sky-300">
+                {rows}×{cols} = {count}
+              </span>
+            </div>
+            <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
+              {urls.map((url, idx) => (
+                <div key={idx} className="flex items-center gap-1.5 rounded border border-slate-800 bg-slate-950/70 p-1.5">
+                  <span className="w-12 shrink-0 text-[10px] text-sky-400">{rowLabel(idx)}</span>
+                  <input
+                    type="text"
+                    value={url}
+                    placeholder={en ? 'Video URL (HLS / RTSP / WebRTC / MP4)' : '视频地址 (HLS / RTSP / WebRTC / MP4)'}
+                    title={url || undefined}
+                    onChange={(e) => updateUrl(idx, e.target.value)}
+                    className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      }
+      const deviceIds = Array.from({ length: count }, (_, i) =>
+        wc.videosId?.[i] ?? legacy[i]?.deviceId ?? (i === 0 ? wc.videoDeviceId ?? '' : ''),
+      )
+      const channels = Array.from({ length: count }, (_, i) =>
+        wc.GBChannel?.[i] ?? legacy[i]?.channelId ?? (i === 0 ? wc.videoChannelId ?? '' : ''),
+      )
+      const updateDevice = (idx: number, value: string) => {
+        const nextIds = deviceIds.map((id, i) => (i === idx ? value : id))
+        patchVideoWall({ videosId: nextIds, GBChannel: channels })
+      }
+      const updateChannel = (idx: number, value: string) => {
+        const nextChannels = channels.map((channel, i) => (i === idx ? value : channel))
+        patchVideoWall({ videosId: deviceIds, GBChannel: nextChannels })
+      }
+      return (
+        <div key={field.key} className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+            <span title={field.label}>{field.label}</span>
+            <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-sky-300">
+              {rows}×{cols} = {count}
+            </span>
+          </div>
+          <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
+            {deviceIds.map((deviceId, idx) => (
+              <div key={idx} className="space-y-1 rounded border border-slate-800 bg-slate-950/70 p-1.5">
+                <div className="text-[10px] text-sky-400">{rowLabel(idx)}</div>
+                <div className="grid grid-cols-2 gap-1">
+                  <input
+                    type="text"
+                    value={deviceId}
+                    placeholder={en ? 'Device ID' : '设备 ID'}
+                    title={deviceId || undefined}
+                    onChange={(e) => updateDevice(idx, e.target.value)}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+                  />
+                  <input
+                    type="text"
+                    value={channels[idx] ?? ''}
+                    placeholder={en ? 'Channel ID' : '通道 ID'}
+                    title={channels[idx] || undefined}
+                    onChange={(e) => updateChannel(idx, e.target.value)}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
     if (field.kind === 'wKeyValue') {
       const wc = node.widgetConfig ?? {}
       const rows = wc.iframeAttrs ?? []
@@ -2252,18 +2730,188 @@ export function ComponentStyleInspector({
       )
     }
 
+    if (field.kind === 'wImageUpload') {
+      const wc = node.widgetConfig ?? {}
+      const carouselIconKeys = new Set([
+        'paginationIcon',
+        'carouselSelectPagIcon',
+        'navigationPreIcon',
+        'navigationNextIcon',
+        'carouselHoverNavPreIcon',
+        'carouselHoverNavNextIcon',
+        'carouselActiveNavPreIcon',
+        'carouselActiveNavNextIcon',
+        'carouselDisabledNavPreIcon',
+        'carouselDisabledNavNextIcon',
+      ])
+      const isIconUpload =
+        ((node.type === 'split-box' || node.type === 'border-box') && field.key === 'icon') ||
+        (node.type === 'carousel' && carouselIconKeys.has(String(field.key)))
+      if (isIconUpload) {
+        return (
+          <SplitBoxIconUpload
+            key={field.key}
+            value={String(wc[field.key] ?? '')}
+            locale={locale}
+            label={field.label}
+            onChange={(next) =>
+              onChange({
+                widgetConfig: { ...wc, [field.key]: next || undefined },
+              })
+            }
+          />
+        )
+      }
+      if (node.type === 'transfer-box' && (field.key === 'checkIcon' || field.key === 'uncheckIcon' || field.key === 'halfcheckIcon')) {
+        return (
+          <TransferIconUpload
+            key={field.key}
+            label={field.label}
+            value={String(wc[field.key] ?? '')}
+            locale={locale}
+            kind="icon"
+            onChange={(next) =>
+              onChange({
+                widgetConfig: { ...wc, [field.key]: next || undefined },
+              })
+            }
+          />
+        )
+      }
+      if (node.type === 'rotate-panel' && (field.key === 'backgroundImage' || field.key === 'toolTipImage')) {
+        return (
+          <RotatePanelImageUpload
+            key={field.key}
+            label={field.label}
+            value={String(wc[field.key] ?? '')}
+            locale={locale}
+            kind={field.key === 'backgroundImage' ? 'image' : 'icon'}
+            onChange={(next) =>
+              onChange({
+                widgetConfig: { ...wc, [field.key]: next || undefined },
+              })
+            }
+          />
+        )
+      }
+      if (node.type === 'calendar-box' && field.key === 'toolTipImage') {
+        return (
+          <CalendarImageUpload
+            key={field.key}
+            label={field.label}
+            value={String(wc[field.key] ?? '')}
+            locale={locale}
+            onChange={(next) =>
+              onChange({
+                widgetConfig: { ...wc, [field.key]: next || undefined },
+              })
+            }
+          />
+        )
+      }
+      if (node.type === 'top-menu' && field.key === 'toolTipImage') {
+        return (
+          <TopMenuImageUpload
+            key={field.key}
+            label={field.label}
+            value={String(wc[field.key] ?? '')}
+            locale={locale}
+            kind="icon"
+            onChange={(next) =>
+              onChange({
+                widgetConfig: { ...wc, [field.key]: next || undefined },
+              })
+            }
+          />
+        )
+      }
+      return (
+        <WidgetImageDropField
+          key={field.key}
+          label={field.label}
+          value={String(wc[field.key] ?? '')}
+          locale={locale}
+          onChange={(next) =>
+            onChange({
+              widgetConfig: { ...wc, [field.key]: next || undefined },
+            })
+          }
+        />
+      )
+    }
+
     if (field.kind === 'wCode') {
       const wc = node.widgetConfig ?? {}
+      const storesLegacyEventHandler =
+        field.key === 'areaSelectEventHandler' ||
+        field.key === 'vBoxEventHandler' ||
+        field.key === 'hBoxEventHandler' ||
+        field.key === 'collapseEventHandler' ||
+        field.key === 'flowBoxEventHandler'
+      if (isComponentEventFunctionKey(field.key)) {
+        const value = storesLegacyEventHandler
+          ? String(node.eventHandlers?.handleDrawingEvent ?? '')
+          : String((wc as Record<string, unknown>)[field.key] ?? '')
+        return (
+          <ComponentEventFunctionField
+            key={field.key}
+            label={field.label}
+            value={value}
+            locale={locale}
+            onChange={(next) => {
+              if (storesLegacyEventHandler) {
+                const handlers = { ...(node.eventHandlers ?? {}) }
+                if (next.trim()) handlers.handleDrawingEvent = next
+                else delete handlers.handleDrawingEvent
+                onChange({ eventHandlers: handlers })
+              } else {
+                onChange({ widgetConfig: { ...wc, [field.key]: next } })
+              }
+            }}
+          />
+        )
+      }
+      if (isSelectableFunctionKey(field.key)) {
+        return (
+          <SelectableFunctionField
+            key={field.key}
+            label={field.label}
+            value={String((wc as Record<string, unknown>)[field.key] ?? '')}
+            locale={locale}
+            onChange={(next) => onChange({ widgetConfig: { ...wc, [field.key]: next } })}
+          />
+        )
+      }
+      const isTopMenuVisibleFn = field.key === 'isVisible'
+      const isCalendarDateSelectableFn = field.key === 'dateSelectableFunc'
+      const isTimelineGetContent = field.key === 'getContent'
+      const isCarouselItemDraw = field.key === 'carouselItemDraw'
+      const isCollapseInfoFunction =
+        field.key === 'getToolTipFormatter' || field.key === 'getToolTipSize' || field.key === 'getToolTipAttr' || field.key === 'isDraggable'
+      const isTooltipFunction =
+        field.key === 'toolTipFormatterCode' || field.key === 'toolTipSizeCode' || field.key === 'toolTipAttrCode'
       const val =
         field.key === 'mediaUrl'
           ? (node.mediaUrl ?? '')
           : String((wc as Record<string, unknown>)[field.key] ?? '')
       const isHtml = field.key === 'mediaUrl'
       const hasContent = val.trim().length > 0
+      const isDialogFunction =
+        field.key === 'dialogOkCode' || field.key === 'dialogCancelCode' || field.key === 'dialogCloseCode'
+      const isLegendFunction = field.key.startsWith('legend') && field.key.endsWith('Code')
+      const isClockFunction = field.key === 'clockFormatterCode'
       const functionArgs =
-        field.key === 'viewLoadedCode'
-          ? 'view, data, event'
-          : 'iframe, data, event'
+        isTopMenuVisibleFn || isCalendarDateSelectableFn || isTimelineGetContent || isCollapseInfoFunction || isTooltipFunction || isClockFunction
+          ? 'info, data, view'
+          : isCarouselItemDraw
+            ? 'ctx, params, data, view, defaultDraw'
+            : field.key === 'viewLoadedCode'
+              ? 'view, data, event'
+              : isDialogFunction
+                ? 'dialog, event'
+                : isLegendFunction
+                  ? 'item, index, event'
+                  : 'iframe, data, event'
       const sampleCode = isHtml
         ? `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -2279,9 +2927,37 @@ export function ComponentStyleInspector({
   <p>可编写任意 HTML / CSS / JS。</p>
 </body>
 </html>`
-        : field.key === 'viewLoadedCode'
-          ? `  // 嵌入视图加载完成后触发\n  console.log('嵌入视图已加载:', view, data);`
-          : `  // IFRAME / HTML 文档加载完成后触发\n  console.log('文档已加载:', iframe, data);`
+        : isTimelineGetContent
+          ? `  // 返回时间节点内容文本\n  return info.data.displayName;`
+          : isCalendarDateSelectableFn
+            ? `  // 返回该日期是否可选，返回 false 表示禁用\n  return info?.date != null;`
+            : isTopMenuVisibleFn
+              ? `  // 返回当前菜单项是否可见\n  return info?.label !== '';`
+              : isCarouselItemDraw
+                ? `  // 自定义轮播项绘制\n  defaultDraw();`
+                : isCollapseInfoFunction
+                  ? field.key === 'getToolTipFormatter'
+                    ? `  // 返回提示文本\n  return info?.label ?? '';`
+                    : field.key === 'getToolTipSize'
+                      ? `  // 返回提示尺寸\n  return { width: 160, height: 40 };`
+                      : field.key === 'getToolTipAttr'
+                        ? `  // 返回提示框样式\n  return { background: '#0f172a', color: '#e2e8f0' };`
+                        : `  // 返回该面板是否可拖拽\n  return true;`
+                  : isTooltipFunction
+                    ? field.key === 'toolTipFormatterCode'
+                      ? `  // 返回提示文本\n  return info?.label ?? '';`
+                      : field.key === 'toolTipSizeCode'
+                        ? `  // 返回提示框尺寸\n  return { width: 120, height: 32 };`
+                        : `  // 返回提示框样式\n  return { background: '#0f172a', color: '#e2e8f0' };`
+                    : field.key === 'viewLoadedCode'
+                      ? `  // 嵌入视图加载完成后触发\n  console.log('嵌入视图已加载:', view, data);`
+                      : isDialogFunction
+                        ? `  // 弹框按钮点击时触发\n  console.log('弹框按钮事件:', dialog, event);`
+                        : isLegendFunction
+                          ? `  // 图例项尺寸/点击时触发\n  console.log('图例事件:', item, index, event);`
+                          : isClockFunction
+                            ? `  // 自定义时间格式化函数(info.date 为当前日期)\n  return info.date.toLocaleString();`
+                            : `  // IFRAME / HTML 文档加载完成后触发\n  console.log('文档已加载:', iframe, data);`
 
       return (
         <div key={field.key} className="flex items-center justify-between gap-2">
@@ -2297,6 +2973,7 @@ export function ComponentStyleInspector({
                   functionArgs,
                   sampleCode,
                   value: val,
+                  storage: 'widgetConfig',
                 })
               }
               className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${
@@ -2493,7 +3170,7 @@ export function ComponentStyleInspector({
             ) : null}
           </div>
           <label className="flex cursor-pointer items-center justify-center rounded border border-dashed border-sky-500/50 bg-slate-800/80 px-2 py-1.5 text-[11px] text-sky-300 transition hover:border-sky-400 hover:bg-slate-800">
-            + 批量上传帧图片（可多选）
+            + 批量上传帧图片(可多选)
             <input
               type="file"
               accept="image/*"
@@ -2563,50 +3240,197 @@ export function ComponentStyleInspector({
       )
     }
 
+    if (field.kind === 'videoUpload') {
+      const applyVideoFile = async (file: File | undefined) => {
+        if (!file || !file.type.startsWith('video/')) return
+        const blobKey = `video-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+        const url = await saveBlobFile(blobKey, file)
+        onChange({ mediaUrl: url })
+      }
+      return (
+        <div
+          key={field.key}
+          className="space-y-1.5 rounded border border-dashed border-slate-800 p-1.5"
+          onDragOver={(e) => {
+            e.preventDefault()
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            void applyVideoFile(e.dataTransfer.files?.[0])
+          }}
+        >
+          <div className="text-[10px] text-slate-400">{field.label}</div>
+          <div className="flex items-center gap-1.5">
+            <input
+              value={node.mediaUrl ?? ''}
+              onChange={(e) => onChange({ mediaUrl: e.target.value })}
+              placeholder={field.placeholder}
+              className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+            />
+            <label className="shrink-0 cursor-pointer rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-[10px] text-sky-300 hover:border-sky-500">
+              选择视频
+              <input
+                type="file"
+                accept="video/*"
+                className="hidden"
+                onChange={(e) => {
+                  void applyVideoFile(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </div>
+          <div className="rounded border border-dashed border-slate-800 bg-slate-950/50 px-1.5 py-1 text-[9px] text-slate-500">
+            可拖拽视频文件到此处上传
+          </div>
+        </div>
+      )
+    }
+
     if (field.kind === 'imageUpload') {
       return (
-        <div key={field.key} className="space-y-1.5">
-          <div className="text-[10px] text-slate-400">{field.label}</div>
-          <div className="flex items-center gap-2">
-            {node.imageUrl ? (
-              <img
-                src={node.imageUrl}
-                alt={node.name}
-                className="h-12 w-12 shrink-0 rounded border border-slate-700 bg-slate-950 object-contain"
+        <ImageUploadControl
+          key={String(field.key)}
+          label={field.label}
+          name={node.name}
+          imageUrl={node.imageUrl}
+          locale={locale}
+          onChange={(patch) => onChange(patch)}
+        />
+      )
+    }
+
+    if (field.kind === 'imagePicker') {
+      const value = String((node[field.key] as string | undefined) ?? '')
+      return (
+        <ImagePickerField
+          key={String(field.key)}
+          label={field.label}
+          value={value}
+          locale={locale}
+          onSelect={(res) =>
+            onChange({
+              imageUrl: res.imageUrl,
+              iconName: res.iconName,
+              ...(res.iconName?.startsWith('vector:') && !node.blendColor ? { blendColor: '#38bdf8' } : {}),
+            } as Partial<Node2D>)
+          }
+          onClear={() => onChange({ imageUrl: undefined, iconName: undefined })}
+        />
+      )
+    }
+
+    if (field.kind === 'audioPicker') {
+      const value = String((node[field.key] as string | undefined) ?? '')
+      return (
+        <AudioPickerField
+          key={String(field.key)}
+          label={field.label}
+          value={value}
+          locale={locale}
+          onChange={(next) => onChange({ mediaUrl: next || undefined } as Partial<Node2D>)}
+        />
+      )
+    }
+
+    if (field.kind === 'fontFamilyToggle') {
+      const family = String((node[field.key] as string | undefined) ?? '')
+      const isBold = node.fontWeight === 'bold'
+      const isItalic = node.fontStyle === 'italic'
+      return (
+        <div key={String(field.key)} className="flex items-end gap-1">
+          <label className="block min-w-0 flex-1 space-y-0.5">
+            <span className="block truncate text-[9px] leading-3 text-slate-500">{field.label}</span>
+            <FontFamilySelect
+              value={family}
+              onChange={(value) => onChange({ [field.key]: value } as Partial<Node2D>)}
+              locale={locale}
+            />
+          </label>
+          <button
+            type="button"
+            title={T('加粗', 'Bold')}
+            aria-pressed={isBold}
+            onClick={() => onChange({ fontWeight: isBold ? 'normal' : 'bold' })}
+            className={`flex h-7 w-8 shrink-0 items-center justify-center rounded border transition-colors ${
+              isBold
+                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+            }`}
+          >
+            <Bold className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            title={T('倾斜', 'Italic')}
+            aria-pressed={isItalic}
+            onClick={() => onChange({ fontStyle: isItalic ? 'normal' : 'italic' })}
+            className={`flex h-7 w-8 shrink-0 items-center justify-center rounded border transition-colors ${
+              isItalic
+                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+            }`}
+          >
+            <Italic className="size-3.5" />
+          </button>
+        </div>
+      )
+    }
+
+    if (field.kind === 'fontEditor') {
+      const family = String(node.fontFamily ?? '')
+      const size = Number(node.fontSize ?? 14)
+      const isBold = node.fontWeight === 'bold'
+      const isItalic = node.fontStyle === 'italic'
+      return (
+        <div key={String(field.key)} className="space-y-1.5">
+          <span className="block text-[10px] text-slate-400">{field.label}</span>
+          <div className="flex items-end gap-1.5">
+            <label className="block min-w-0 flex-1 space-y-0.5">
+              <FontFamilySelect
+                value={family}
+                onChange={(value) => onChange({ fontFamily: value })}
+                locale={locale}
               />
-            ) : (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-dashed border-slate-700 bg-slate-950 text-[9px] text-slate-500">
-                无图
-              </div>
-            )}
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <label className="flex cursor-pointer items-center justify-center rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-sky-300 hover:border-sky-500">
-                {node.imageUrl ? '更换图片' : '上传图片'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0]
-                    if (!file) return
-                    const blobKey = `icon-img-${Date.now().toString(36)}`
-                    const url = await saveBlobFile(blobKey, file)
-                    onChange({ imageUrl: url, iconName: `idb:${blobKey}` })
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-              {node.imageUrl ? (
-                <button
-                  type="button"
-                  onClick={() => onChange({ imageUrl: undefined, iconName: undefined })}
-                  className="rounded border border-slate-700/80 bg-slate-950 px-2 py-0.5 text-[10px] text-slate-400 hover:border-rose-500/60 hover:text-rose-300"
-                >
-                  清除图片
-                </button>
-              ) : null}
-            </div>
+            </label>
+            <button
+              type="button"
+              title={T('加粗', 'Bold')}
+              aria-label={T('加粗', 'Bold')}
+              aria-pressed={isBold}
+              onClick={() => onChange({ fontWeight: isBold ? 'normal' : 'bold' })}
+              className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                isBold ? 'border-sky-500 bg-sky-500/20 text-sky-300' : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+              }`}
+            >
+              <Bold className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              title={T('倾斜', 'Italic')}
+              aria-label={T('倾斜', 'Italic')}
+              aria-pressed={isItalic}
+              onClick={() => onChange({ fontStyle: isItalic ? 'normal' : 'italic' })}
+              className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                isItalic ? 'border-sky-500 bg-sky-500/20 text-sky-300' : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+              }`}
+            >
+              <Italic className="size-3.5" />
+            </button>
           </div>
+          <label className="flex items-center gap-2">
+            <span className="w-10 shrink-0 text-[10px] text-slate-400">{T('字号', 'Size')}</span>
+            <input
+              type="range"
+              min={6}
+              max={96}
+              step={1}
+              value={size}
+              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+              className="min-w-0 flex-1 accent-sky-500"
+            />
+            <span className="w-10 text-right text-[10px] tabular-nums text-sky-300">{size}px</span>
+          </label>
         </div>
       )
     }
@@ -2666,16 +3490,16 @@ export function ComponentStyleInspector({
 
     if (field.kind === 'cfgColor') {
       const raw = String((node.chartConfig?.[field.key] as string | undefined) ?? field.fallback)
-      const hex = raw.startsWith('#') && raw.length >= 7 ? raw.slice(0, 7) : field.fallback
+      const display = formatPaintDisplay(raw, field.fallback ?? '#38bdf8', locale)
       return (
         <div key={`cfg-${String(field.key)}`} className="flex items-center justify-between">
           <span className="text-slate-300">{field.label}</span>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[10px] text-slate-500">{hex}</span>
-            <input
-              type="color"
-              value={hex}
-              onChange={(e) => patchChartCfg({ [field.key]: e.target.value })}
+            <span className="max-w-[96px] truncate font-mono text-[10px] text-slate-500" title={display}>{display}</span>
+            <GradientColorPicker
+              value={raw}
+              fallback={field.fallback}
+              onChange={(next) => patchChartCfg({ [field.key]: next })}
               className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
             />
           </div>
@@ -2738,8 +3562,104 @@ export function ComponentStyleInspector({
       )
     }
 
+    if (field.kind === 'wMultiline') {
+      const rawValue = node.widgetConfig?.[field.key]
+      const isStructured = rawValue !== null && typeof rawValue === 'object'
+      return (
+        <label key={`w-${String(field.key)}`} className="block space-y-1">
+          <span className="text-[10px] text-slate-400">{field.label}</span>
+          {isStructured ? (
+            <JsonMultilineField
+              value={rawValue}
+              placeholder={field.placeholder}
+              onChange={(value) => patchWidgetCfg({ [field.key]: value as never })}
+            />
+          ) : (
+            <textarea
+              rows={3}
+              value={String(rawValue ?? '')}
+              onChange={(e) => patchWidgetCfg({ [field.key]: e.target.value })}
+              placeholder={field.placeholder}
+              className="w-full resize-y rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+            />
+          )}
+        </label>
+      )
+    }
+
+    if (field.kind === 'wFont') {
+      const raw = String((node.widgetConfig?.[field.key] as string | undefined) ?? field.fallback ?? '20px sans-serif, Arial')
+      const parts = parseWidgetFont(raw, field.fallback)
+      const update = (patch: Partial<typeof parts>) =>
+        patchWidgetCfg({ [field.key]: serializeWidgetFont({ ...parts, ...patch }) })
+      return (
+        <div key={`w-${String(field.key)}`} className="space-y-1.5">
+          <span className="block text-[10px] text-slate-400">{field.label}</span>
+          <div className="flex items-end gap-1.5">
+            <label className="block min-w-0 flex-1 space-y-0.5">
+              <FontFamilySelect
+                value={parts.fontFamily}
+                onChange={(value) => update({ fontFamily: value })}
+                locale={locale}
+              />
+            </label>
+            <button
+              type="button"
+              title={T('加粗', 'Bold')}
+              aria-label={T('加粗', 'Bold')}
+              aria-pressed={parts.fontWeight === 'bold'}
+              onClick={() => update({ fontWeight: parts.fontWeight === 'bold' ? 'normal' : 'bold' })}
+              className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                parts.fontWeight === 'bold'
+                  ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+              }`}
+            >
+              <Bold className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              title={T('倾斜', 'Italic')}
+              aria-label={T('倾斜', 'Italic')}
+              aria-pressed={parts.fontStyle === 'italic'}
+              onClick={() => update({ fontStyle: parts.fontStyle === 'italic' ? 'normal' : 'italic' })}
+              className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                parts.fontStyle === 'italic'
+                  ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+              }`}
+            >
+              <Italic className="size-3.5" />
+            </button>
+          </div>
+          <label className="flex items-center gap-2">
+            <span className="w-10 shrink-0 text-[10px] text-slate-400">{T('字号', 'Size')}</span>
+            <input
+              type="range"
+              min={6}
+              max={96}
+              step={1}
+              value={parts.fontSize}
+              onChange={(e) => update({ fontSize: Number(e.target.value) })}
+              className="min-w-0 flex-1 accent-sky-500"
+            />
+            <span className="w-10 text-right text-[10px] tabular-nums text-sky-300">{parts.fontSize}px</span>
+          </label>
+        </div>
+      )
+    }
+
     if (field.kind === 'wNumber') {
-      const val = Number((node.widgetConfig?.[field.key] as number | undefined) ?? field.fallback ?? 0)
+      const rawValue = node.widgetConfig?.[field.key]
+      const uniformArray =
+        node.type === 'border-box' &&
+        (field.key === 'layoutSplitterSize' || field.key === 'iconWidth' || field.key === 'iconHeight')
+      const rawNumber = uniformArray
+        ? Array.isArray(rawValue)
+          ? rawValue[0]
+          : rawValue
+        : rawValue
+      const val = Number((rawNumber as number | undefined) ?? field.fallback ?? 0)
       return (
         <label key={`w-${String(field.key)}`} className="block space-y-1">
           <span className="text-[10px] text-slate-400">{field.label}</span>
@@ -2748,7 +3668,11 @@ export function ComponentStyleInspector({
             min={field.min}
             max={field.max}
             step={field.step ?? 1}
-            onValueChange={(next) => patchWidgetCfg({ [field.key]: next })}
+            onValueChange={(next) =>
+              patchWidgetCfg({
+                [field.key]: uniformArray ? [next, next, next, next] : next,
+              })
+            }
             className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
           />
         </label>
@@ -2780,17 +3704,28 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'wColor') {
-      const raw = String((node.widgetConfig?.[field.key] as string | undefined) ?? field.fallback)
-      const hex = raw.startsWith('#') && raw.length >= 7 ? raw.slice(0, 7) : field.fallback
+      const rawValue = node.widgetConfig?.[field.key]
+      const uniformArray = node.type === 'border-box' && field.key === 'splitterColor'
+      const rawColor = uniformArray
+        ? Array.isArray(rawValue)
+          ? rawValue[0]
+          : rawValue
+        : rawValue
+      const raw = String((rawColor as string | undefined) ?? field.fallback)
+      const display = formatPaintDisplay(raw, field.fallback ?? '#38bdf8', locale)
       return (
         <div key={`w-${String(field.key)}`} className="flex items-center justify-between">
           <span className="text-slate-300">{field.label}</span>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[10px] text-slate-500">{hex}</span>
-            <input
-              type="color"
-              value={hex}
-              onChange={(e) => patchWidgetCfg({ [field.key]: e.target.value })}
+            <span className="max-w-[96px] truncate font-mono text-[10px] text-slate-500" title={display}>{display}</span>
+            <GradientColorPicker
+              value={raw}
+              fallback={field.fallback}
+              onChange={(next) =>
+                patchWidgetCfg({
+                  [field.key]: uniformArray ? [next, next, next, next] : next,
+                })
+              }
               className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
             />
           </div>
@@ -2799,14 +3734,28 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'wBoolean') {
-      const raw = node.widgetConfig?.[field.key] as boolean | undefined
-      const checked = raw !== undefined ? raw : Boolean(field.fallback)
+      const rawValue = node.widgetConfig?.[field.key]
+      const uniformArray =
+        node.type === 'border-box' &&
+        (field.key === 'layoutSplitterVisible' || field.key === 'splitterResizable' || field.key === 'iconVisible')
+      const rawBool = uniformArray
+        ? Array.isArray(rawValue)
+          ? rawValue[0]
+          : rawValue
+        : rawValue
+      const checked = rawBool !== undefined ? Boolean(rawBool) : Boolean(field.fallback)
       return (
         <label key={`w-${String(field.key)}`} className="flex items-center gap-1.5 text-slate-300">
           <input
             type="checkbox"
             checked={checked}
-            onChange={(e) => patchWidgetCfg({ [field.key]: e.target.checked })}
+            onChange={(e) =>
+              patchWidgetCfg({
+                [field.key]: uniformArray
+                  ? [e.target.checked, e.target.checked, e.target.checked, e.target.checked]
+                  : e.target.checked,
+              })
+            }
             className="accent-sky-500"
           />
           <span>{field.label}</span>
@@ -2814,7 +3763,96 @@ export function ComponentStyleInspector({
       )
     }
 
+    if (field.kind === 'wFontFamilyToggle') {
+      const wc = node.widgetConfig ?? {}
+      const family = String(wc[field.key] ?? '')
+      const weight = wc[field.weightKey] ?? 'normal'
+      const style = wc[field.styleKey] ?? 'normal'
+      const patch = (patchValue: Record<string, unknown>) =>
+        onChange({ widgetConfig: { ...(node.widgetConfig ?? {}), ...patchValue } })
+      return (
+        <div key={String(field.key)} className="flex items-end gap-1.5">
+          <label className="block min-w-0 flex-1 space-y-0.5">
+            <span className="block truncate text-[9px] leading-3 text-slate-500">{field.label}</span>
+            <FontFamilySelect
+              value={family}
+              onChange={(value) => patch({ [field.key]: value })}
+              locale={locale}
+            />
+          </label>
+          <button
+            type="button"
+            title={T('加粗', 'Bold')}
+            aria-label={T('加粗', 'Bold')}
+            aria-pressed={weight === 'bold'}
+            onClick={() => patch({ [field.weightKey]: weight === 'bold' ? 'normal' : 'bold' })}
+            className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+              weight === 'bold'
+                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+            }`}
+          >
+            <Bold className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            title={T('倾斜', 'Italic')}
+            aria-label={T('倾斜', 'Italic')}
+            aria-pressed={style === 'italic'}
+            onClick={() => patch({ [field.styleKey]: style === 'italic' ? 'normal' : 'italic' })}
+            className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+              style === 'italic'
+                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+            }`}
+          >
+            <Italic className="size-3.5" />
+          </button>
+        </div>
+      )
+    }
+
     if (field.kind === 'wSelect') {
+      const keyStr = String(field.key)
+      const isBoldKey = keyStr === 'fontWeight' || keyStr.endsWith('FontWeight')
+      const isItalicKey = keyStr === 'fontStyle' || keyStr.endsWith('FontStyle')
+      if (isBoldKey || isItalicKey) {
+        const val = String((node.widgetConfig?.[field.key] as string | undefined) ?? field.options[0]?.value ?? 'normal')
+        const active = isBoldKey ? val === 'bold' : val === 'italic'
+        return (
+          <div key={`w-${keyStr}`} className="flex items-center gap-1.5">
+            <span className="text-[9px] text-slate-500">{field.label}</span>
+            <button
+              type="button"
+              title={isBoldKey ? T('加粗', 'Bold') : T('倾斜', 'Italic')}
+              aria-pressed={active}
+              onClick={() =>
+                patchWidgetCfg({ [field.key]: active ? 'normal' : isBoldKey ? 'bold' : 'italic' })
+              }
+              className={`flex h-7 w-9 items-center justify-center rounded border transition-colors ${
+                active
+                  ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+              }`}
+            >
+              {isBoldKey ? <Bold className="size-3.5" /> : <Italic className="size-3.5" />}
+            </button>
+          </div>
+        )
+      }
+      if (isFontFamilyKey(keyStr)) {
+        return (
+          <label key={`w-${String(field.key)}`} className="block space-y-1">
+            <span className="text-[10px] text-slate-400">{field.label}</span>
+            <FontFamilySelect
+              value={node.widgetConfig?.[field.key]}
+              onChange={(value) => patchWidgetCfg({ [field.key]: value })}
+              locale={locale}
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
+            />
+          </label>
+        )
+      }
       const val = String((node.widgetConfig?.[field.key] as string | undefined) ?? field.options[0]?.value ?? '')
       return (
         <label key={`w-${String(field.key)}`} className="block space-y-1">
@@ -2831,6 +3869,161 @@ export function ComponentStyleInspector({
             ))}
           </select>
         </label>
+      )
+    }
+
+    if (field.kind === 'wNumberList') {
+      const list = (node.widgetConfig?.[field.key] as number[] | undefined) ?? []
+      return (
+        <label key={`w-${String(field.key)}`} className="block space-y-1">
+          <span className="text-[10px] text-slate-400">{field.label}</span>
+          <input
+            value={list.join(', ')}
+            onChange={(e) =>
+              patchWidgetCfg({
+                [field.key]: e.target.value
+                  .split(/[,，]/)
+                  .map((s) => Number(s.trim()))
+                  .filter((n) => Number.isFinite(n)),
+              })
+            }
+            placeholder={field.placeholder}
+            className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+          />
+        </label>
+      )
+    }
+
+    if (field.kind === 'wBooleanList') {
+      const list = (node.widgetConfig?.[field.key] as boolean[] | undefined) ?? []
+      return (
+        <label key={`w-${String(field.key)}`} className="block space-y-1">
+          <span className="text-[10px] text-slate-400">{field.label}</span>
+          <input
+            value={list.map((v) => (v ? 'true' : 'false')).join(', ')}
+            onChange={(e) =>
+              patchWidgetCfg({
+                [field.key]: e.target.value
+                  .split(/[,，]/)
+                  .map((s) => s.trim().toLowerCase())
+                  .filter((s) => s === 'true' || s === 'false')
+                  .map((s) => s === 'true'),
+              })
+            }
+            placeholder={field.placeholder}
+            className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+          />
+        </label>
+      )
+    }
+
+    if (field.kind === 'wColorList') {
+      const list = (node.widgetConfig?.[field.key] as string[] | undefined) ?? []
+      return (
+        <label key={`w-${String(field.key)}`} className="block space-y-1">
+          <span className="text-[10px] text-slate-400">{field.label}</span>
+          <input
+            value={list.join(', ')}
+            onChange={(e) =>
+              patchWidgetCfg({
+                [field.key]: e.target.value
+                  .split(/[,，]/)
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+            }
+            placeholder={field.placeholder}
+            className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+          />
+        </label>
+      )
+    }
+
+    if (field.kind === 'flowSpacing') {
+      const wc = node.widgetConfig ?? {}
+      const spacingLabels: [string, string, string, string] =
+        locale === 'en-US' ? ['Top', 'Right', 'Bottom', 'Left'] : ['上', '右', '下', '左']
+      return (
+        <VBoxSpacingField
+          key={field.key}
+          label={field.label}
+          value={wc[field.key]}
+          itemLabels={spacingLabels}
+          onChange={(next) =>
+            onChange({
+              widgetConfig: {
+                ...wc,
+                [field.key]: next,
+              },
+            })
+          }
+        />
+      )
+    }
+
+    if (field.kind === 'flowTrackStyle') {
+      return (
+        <FlowTrackStyleEditor
+          key={field.key}
+          node={node}
+          onChange={onChange}
+          locale={locale}
+        />
+      )
+    }
+
+    if (field.kind === 'collapseSpacing') {
+      const wc = node.widgetConfig ?? {}
+      return (
+        <CollapseSpacingField
+          key={field.key}
+          label={field.label}
+          value={wc[field.key]}
+          locale={locale}
+          onChange={(next) =>
+            onChange({
+              widgetConfig: {
+                ...wc,
+                [field.key]: next,
+              },
+            })
+          }
+        />
+      )
+    }
+
+    if (field.kind === 'vBoxSpacing') {
+      const wc = node.widgetConfig ?? {}
+      return (
+        <VBoxSpacingField
+          key={field.key}
+          label={field.label}
+          value={wc[field.key]}
+          itemLabels={field.itemLabels}
+          min={field.min}
+          max={field.max}
+          step={field.step}
+          onChange={(next) =>
+            onChange({
+              widgetConfig: {
+                ...wc,
+                [field.key]: next,
+              },
+            })
+          }
+        />
+      )
+    }
+
+    if (field.kind === 'vBoxAutoScroll') {
+      return (
+        <VBoxAutoScrollEditor
+          key={field.key}
+          node={node}
+          onChange={onChange}
+          locale={locale}
+          label={field.label}
+        />
       )
     }
 
@@ -2862,6 +4055,8 @@ export function ComponentStyleInspector({
           key={field.key}
           label={field.label}
           value={node.borderDashPattern}
+          borderType={typeof node.widgetConfig?.borderType === 'string' ? node.widgetConfig.borderType : undefined}
+          locale={locale}
           onChange={(next) => onChange({ borderDashPattern: next })}
         />
       )
@@ -2872,7 +4067,11 @@ export function ComponentStyleInspector({
 
   const resolveFieldBindMeta = (field: FieldSpec): { property: string; label: string; valueType: CustomProperty['type'] } => {
     const prefix =
-      field.kind.startsWith('cfg') ? 'chartConfig.' : field.kind.startsWith('w') ? 'widgetConfig.' : ''
+      field.kind.startsWith('cfg')
+        ? 'chartConfig.'
+        : field.kind.startsWith('w') || field.kind.startsWith('vBox')
+          ? 'widgetConfig.'
+          : ''
     const property = `${prefix}${String(field.key)}`
     const valueType: CustomProperty['type'] =
       field.kind === 'number' || field.kind === 'range' || field.kind === 'cfgRange' || field.kind === 'wNumber' || field.kind === 'wRange'
@@ -2886,9 +4085,11 @@ export function ComponentStyleInspector({
   }
 
   const renderField = (field: FieldSpec) => {
+    if (field.visibleWhen && !field.visibleWhen(node)) return null
     const control = renderFieldControl(field)
     if (!control) return null
-    if (!isAssetDesignMode) return control
+    const fieldBindable = field.kind === 'imagePicker' && field.bindable
+    if (!isAssetDesignMode && !fieldBindable) return control
     const meta = resolveFieldBindMeta(field)
     const bound = getBindingFor(meta.property)
     const boundKeys = parseBoundAttrs(bound)
@@ -2900,7 +4101,13 @@ export function ComponentStyleInspector({
           <div className="min-w-0 flex-1">{control}</div>
           <button
             type="button"
-            title={bound ? `已绑定 ${boundSummary || bound.sourceId}（点击编辑或解绑）` : `将「${meta.label}」绑定到资产属性 (attr@)`}
+            title={
+              bound
+                ? T(`已绑定 ${boundSummary || bound.sourceId}(点击编辑或解绑)`, `Bound to ${boundSummary || bound.sourceId} (click to edit or unbind)`)
+                : isAssetDesignMode
+                  ? T(`将「${meta.label}」绑定到资产属性 (attr@)`, `Bind "${meta.label}" to asset property (attr@)`)
+                  : T(`将「${meta.label}」绑定到数据源`, `Bind "${meta.label}" to data source`)
+            }
             onClick={() => openBindModal(meta.property, meta.label, meta.valueType)}
             className={`mt-0.5 shrink-0 rounded border p-1 transition ${
               bound
@@ -3027,12 +4234,1333 @@ export function ComponentStyleInspector({
   )
 
   const renderSections = (list: ComponentStyleSection[]) =>
-    list.map((section) => (
-      <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
-        {section.id === 'pipe2d-line' && node.type === 'pipe2d' ? renderPipePresets() : null}
-        <div className="space-y-2">{section.fields.map(renderField)}</div>
-      </CollapsibleInspectorGroup>
-    ))
+    list.map((section) => {
+      if (node.type === 'select') {
+        if (section.id === 'select-base') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SelectBaseFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'select-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SelectControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'select-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SelectStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'select-function') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SelectFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'button-group') {
+        if (section.id === 'button-group-base') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ButtonGroupComponentFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'button-group-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ButtonGroupControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'button-group-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ButtonGroupStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'button-group-tooltip') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ButtonGroupTooltipFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'button-group-function') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ButtonGroupFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'category-nav') {
+        if (section.id === 'category-nav-component') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CategoryNavComponentFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'category-nav-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CategoryNavStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'category-nav-tooltip') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CategoryNavTooltipFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'category-nav-function') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CategoryNavFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'side-menu') {
+        if (section.id === 'side-menu-component') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SideMenuComponentFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'side-menu-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SideMenuStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'side-menu-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SideMenuControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'side-menu-tooltip') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SideMenuTooltipFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'side-menu-function') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SideMenuFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'carousel') {
+        if (section.id === 'carousel-component') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <div className="space-y-2">
+                {section.fields.map(renderField)}
+                <CollapsibleInspectorGroup title={T('切换效果', 'Switch Effect')} defaultOpen={false}>
+                  <div className="space-y-2">{getCarouselEffectFields(locale).map(renderField)}</div>
+                </CollapsibleInspectorGroup>
+              </div>
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'carousel-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <div className="space-y-2">
+                {getCarouselStyleTables(locale).map((table) => (
+                  <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
+                    <div className="space-y-2">{table.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                ))}
+              </div>
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'count-card' && (section.id === 'count-card-styles' || section.id === 'count-card-control')) {
+        const styleTables = section.id === 'count-card-styles' ? getCountCardStyleTables(locale) : []
+        const transitionFields = section.id === 'count-card-control' ? getCountCardTransitionFields(locale) : []
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              {styleTables.map((table) => (
+                <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
+                  <div className="space-y-2">{table.fields.map(renderField)}</div>
+                </CollapsibleInspectorGroup>
+              ))}
+              {transitionFields.length > 0 ? (
+                <div className="overflow-hidden rounded border border-slate-800">
+                  <div className="border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">
+                    {locale === 'en-US' ? 'Transition' : '过渡'}
+                  </div>
+                  <div className="space-y-1.5 bg-slate-950/40 p-2">
+                    {transitionFields.map((field) => renderField(field))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'h-box' && section.id === 'h-box-scroll') {
+        const mainFields = section.fields.filter((field) => field.kind !== 'vBoxAutoScroll')
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {mainFields.map(renderField)}
+              <CollapsibleInspectorGroup title={T('悬浮样式', 'Hover Style')} defaultOpen={false}>
+                <HBoxScrollStateEditor node={node} onChange={onChange} locale={locale} styleKey="hoverStyle" />
+              </CollapsibleInspectorGroup>
+              <CollapsibleInspectorGroup title={T('按下样式', 'Pressed Style')} defaultOpen={false}>
+                <HBoxScrollStateEditor node={node} onChange={onChange} locale={locale} styleKey="activeStyle" />
+              </CollapsibleInspectorGroup>
+              <CollapsibleInspectorGroup title={T('自动滚动样式', 'Auto Scroll Style')} defaultOpen={false}>
+                <VBoxAutoScrollEditor
+                  node={node}
+                  onChange={onChange}
+                  locale={locale}
+                  label=""
+                  embedded
+                />
+              </CollapsibleInspectorGroup>
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'v-box' && section.id === 'v-box-scroll') {
+        const mainFields = section.fields.filter((field) => field.kind !== 'vBoxAutoScroll')
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {mainFields.map(renderField)}
+              <CollapsibleInspectorGroup title={T('悬浮样式', 'Hover Style')} defaultOpen={false}>
+                <HBoxScrollStateEditor node={node} onChange={onChange} locale={locale} styleKey="hoverStyle" />
+              </CollapsibleInspectorGroup>
+              <CollapsibleInspectorGroup title={T('按下样式', 'Pressed Style')} defaultOpen={false}>
+                <HBoxScrollStateEditor node={node} onChange={onChange} locale={locale} styleKey="activeStyle" />
+              </CollapsibleInspectorGroup>
+              <CollapsibleInspectorGroup title={T('自动滚动样式', 'Auto Scroll Style')} defaultOpen={false}>
+                <VBoxAutoScrollEditor
+                  node={node}
+                  onChange={onChange}
+                  locale={locale}
+                  label=""
+                  embedded
+                />
+              </CollapsibleInspectorGroup>
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'flow-box' && section.id === 'flow-box-scroll') {
+        const mainFields = section.fields.filter((field) => field.kind !== 'flowTrackStyle')
+        const styleFields = section.fields.filter((field) => field.kind === 'flowTrackStyle')
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {mainFields.map(renderField)}
+              {styleFields.map((field) => (
+                <CollapsibleInspectorGroup key={String(field.key)} title={field.label} defaultOpen={false}>
+                  <FlowTrackStyleEditor node={node} onChange={onChange} locale={locale} />
+                </CollapsibleInspectorGroup>
+              ))}
+              <CollapsibleInspectorGroup title={T('悬浮样式', 'Hover Style')} defaultOpen={false}>
+                <HBoxScrollStateEditor node={node} onChange={onChange} locale={locale} styleKey="hoverStyle" />
+              </CollapsibleInspectorGroup>
+              <CollapsibleInspectorGroup title={T('按下样式', 'Pressed Style')} defaultOpen={false}>
+                <HBoxScrollStateEditor node={node} onChange={onChange} locale={locale} styleKey="activeStyle" />
+              </CollapsibleInspectorGroup>
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'weather-ctrl' && section.id === 'weather-ctrl-cdp') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <WeatherItemsEditor node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'collapse-panel' && section.id === 'collapse-panel-component') {
+        const gapField = section.fields.find((field) => field.key === 'gap')
+        const iconGapField = section.fields.find((field) => field.key === 'iconLabelGap')
+        const otherFields = section.fields.filter((field) => field.key !== 'gap' && field.key !== 'iconLabelGap')
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {otherFields.slice(0, 1).map(renderField)}
+              <div className="grid grid-cols-2 gap-1.5">
+                {gapField ? renderField(gapField) : null}
+                {iconGapField ? renderField(iconGapField) : null}
+              </div>
+              {otherFields.slice(1).map(renderField)}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'collapse-panel' && section.id === 'collapse-panel-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <CollapseLoadingStyleEditor node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'collapse-panel' && section.id === 'collapse-panel-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <CollapseStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'tab-box' && section.id === 'tab-box-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <TabBoxStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'text-box' && section.id === 'text-box-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <TextBoxStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'transfer-box' && section.id === 'transfer-box-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <TransferStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'rotate-panel' && section.id === 'rotate-panel-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <RotatePanelStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'top-menu' && section.id === 'top-menu-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <TopMenuStyleTables node={node} onChange={onChange} locale={locale} part="control" />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'top-menu' && section.id === 'top-menu-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <TopMenuStyleTables node={node} onChange={onChange} locale={locale} part="style" />
+          </CollapsibleInspectorGroup>
+        )
+      }
+
+      if (node.type === 'calendar-box' && section.id === 'calendar-box-base') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <CalendarBaseTables node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'calendar-box' && section.id === 'calendar-box-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <CalendarStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'timeline-box' && section.id === 'timeline-box-base') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <TimelineBaseTables node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'timeline-box' && section.id === 'timeline-box-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <TimelineStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'timeline-box' && section.id === 'timeline-box-animation') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">{section.fields.map(renderField)}</div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'flop' && section.id === 'flop-base') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <FlopBaseTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'flop' && section.id === 'flop-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <FlopStyleTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'flop' && section.id === 'flop-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <FlopControlTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'perspective-box' && section.id === 'perspective-box-base') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <PerspectiveBaseTables node={node} onChange={onChange} locale={locale} />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'heatmap2d' && section.id === 'heatmap2d-cdp') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <HeatmapGradientEditor node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'button' && section.id === 'button-base') {
+        const renderButtonBaseTable = () => (
+          <div className="space-y-2">
+            <div className="overflow-hidden rounded border border-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">
+                <span>{T('内边距', 'Padding')}</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 bg-slate-950/40 p-2">
+                {renderField({ kind: 'wNumber', key: 'buttonPaddingTop', label: T('上', 'Top'), min: 0, max: 400, step: 1, fallback: 0 })}
+                {renderField({ kind: 'wNumber', key: 'buttonPaddingRight', label: T('右', 'Right'), min: 0, max: 400, step: 1, fallback: 10 })}
+                {renderField({ kind: 'wNumber', key: 'buttonPaddingBottom', label: T('下', 'Bottom'), min: 0, max: 400, step: 1, fallback: 0 })}
+                {renderField({ kind: 'wNumber', key: 'buttonPaddingLeft', label: T('左', 'Left'), min: 0, max: 400, step: 1, fallback: 10 })}
+              </div>
+            </div>
+            <div className="overflow-hidden rounded border border-slate-800">
+              <div className="border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">
+                {T('过渡动画', 'Transition')}
+              </div>
+              <div className="space-y-1.5 bg-slate-950/40 p-2">
+                {renderField({ kind: 'wBoolean', key: 'buttonTransitionEnabled', label: T('启用过渡', 'Enable Transition'), fallback: false })}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {renderField({ kind: 'wNumber', key: 'buttonTransitionDuration', label: T('持续时间', 'Duration'), min: 0, max: 60000, step: 50, fallback: 300 })}
+                  {renderField({ kind: 'wNumber', key: 'buttonTransitionFrames', label: T('帧数', 'Frames'), min: 0, max: 60000, step: 1, fallback: 0 })}
+                </div>
+                {renderField({
+                  kind: 'wSelect',
+                  key: 'buttonTransitionEasing',
+                  label: T('缓动函数', 'Easing'),
+                  options: [
+                    { value: '', label: T('无', 'None') },
+                    { value: 'easeIn', label: 'easeIn' },
+                    { value: 'easeOut', label: 'easeOut' },
+                    { value: 'easeBoth', label: 'easeBoth' },
+                    { value: 'easeInStrong', label: 'easeInStrong' },
+                    { value: 'easeOutStrong', label: 'easeOutStrong' },
+                    { value: 'easeBothStrong', label: 'easeBothStrong' },
+                    { value: 'elasticIn', label: 'elasticIn' },
+                    { value: 'elasticOut', label: 'elasticOut' },
+                    { value: 'elasticBoth', label: 'elasticBoth' },
+                    { value: 'backIn', label: 'backIn' },
+                    { value: 'backOut', label: 'backOut' },
+                    { value: 'backBoth', label: 'backBoth' },
+                    { value: 'bounceIn', label: 'bounceIn' },
+                    { value: 'bounceOut', label: 'bounceOut' },
+                    { value: 'bounceBoth', label: 'bounceBoth' },
+                  ],
+                })}
+              </div>
+            </div>
+          </div>
+        )
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              {renderButtonBaseTable()}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'button' && section.id === 'button-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(buttonStylePages) as ButtonStylePageId[]).map((pageId) => {
+                const page = buttonStylePages[pageId]
+                if (pageId === 'label') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <div className="space-y-2">
+                        {renderField({ kind: 'wBoolean', key: 'buttonLabelVisible', label: T('显示文本', 'Show Text'), fallback: true })}
+                        {renderField({ kind: 'color', key: 'textColor', label: T('颜色', 'Color'), fallback: '#ffffff' })}
+                        <div className="flex items-end gap-1.5">
+                          <label className="block min-w-0 flex-1 space-y-0.5">
+                            <span className="block truncate text-[9px] leading-3 text-slate-500">{T('字体', 'Font')}</span>
+                            <FontFamilySelect
+                              value={node.fontFamily}
+                              onChange={(value) => onChange({ fontFamily: value })}
+                              locale={locale}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            title={T('加粗', 'Bold')}
+                            aria-label={T('加粗', 'Bold')}
+                            aria-pressed={node.fontWeight === 'bold'}
+                            onClick={() => onChange({ fontWeight: node.fontWeight === 'bold' ? 'normal' : 'bold' })}
+                            className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                              node.fontWeight === 'bold'
+                                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                            }`}
+                          >
+                            <Bold className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title={T('倾斜', 'Italic')}
+                            aria-label={T('倾斜', 'Italic')}
+                            aria-pressed={node.fontStyle === 'italic'}
+                            onClick={() => onChange({ fontStyle: node.fontStyle === 'italic' ? 'normal' : 'italic' })}
+                            className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                              node.fontStyle === 'italic'
+                                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                            }`}
+                          >
+                            <Italic className="size-3.5" />
+                          </button>
+                        </div>
+                        {renderField({ kind: 'range', key: 'fontSize', label: T('字号', 'Font Size'), min: 8, max: 96, step: 1, suffix: 'px' })}
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelOffsetX', label: T('横偏移', 'Offset X'), step: 1, fallback: 0 })}
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelOffsetY', label: T('纵偏移', 'Offset Y'), step: 1, fallback: 0 })}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelLineHeight', label: T('文本行高', 'Line Height'), min: 0, max: 400, step: 1, fallback: 0 })}
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelVGap', label: T('纵间距', 'Vertical Gap'), step: 1, fallback: 0 })}
+                        </div>
+                        {renderField({
+                          kind: 'wSelect',
+                          key: 'buttonLabelDecoration',
+                          label: T('文本装饰', 'Text Decoration'),
+                          options: [
+                            { value: 'none', label: T('无', 'None') },
+                            { value: 'underline', label: T('下划线', 'Underline') },
+                            { value: 'overline', label: T('上划线', 'Overline') },
+                            { value: 'line-through', label: T('删除线', 'Line Through') },
+                          ],
+                        })}
+                        {renderField({ kind: 'wNumber', key: 'buttonLabelLetterSpacing', label: T('字间距', 'Letter Spacing'), min: -20, max: 64, step: 1, fallback: 0 })}
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelStrokeWidth', label: T('描边宽度', 'Stroke Width'), min: 0, max: 32, step: 0.5, fallback: 0 })}
+                          {renderField({ kind: 'wColor', key: 'buttonLabelStrokeColor', label: T('描边颜色', 'Stroke Color'), fallback: '#000000' })}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {renderField({ kind: 'wColor', key: 'buttonLabelShadowColor', label: T('阴影颜色', 'Shadow Color'), fallback: '#000000' })}
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelShadowBlur', label: T('阴影模糊', 'Shadow Blur'), min: 0, max: 64, step: 1, fallback: 0 })}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelShadowOffsetX', label: T('阴影 X', 'Shadow Offset X'), step: 1, fallback: 0 })}
+                          {renderField({ kind: 'wNumber', key: 'buttonLabelShadowOffsetY', label: T('阴影 Y', 'Shadow Offset Y'), step: 1, fallback: 0 })}
+                        </div>
+                      </div>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                if (pageId === 'hover' || pageId === 'active' || pageId === 'disabled') {
+                  const familyKey = `${pageId}FontFamily` as const
+                  const weightKey = `${pageId}FontWeight` as const
+                  const styleKey = `${pageId}FontStyle` as const
+                  const wc = node.widgetConfig ?? {}
+                  const fontFamilyVal = String(wc[familyKey] ?? '')
+                  const weightVal = wc[weightKey] ?? 'normal'
+                  const styleVal = wc[styleKey] ?? 'normal'
+                  const patchCfg = (patch: Record<string, unknown>) =>
+                    onChange({ widgetConfig: { ...(node.widgetConfig ?? {}), ...patch } })
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <div className="space-y-2">
+                        {page.fields.map((field) => {
+                          if (field.key === weightKey || field.key === styleKey) return null
+                          if (field.key === familyKey) {
+                            return (
+                              <div key={String(field.key)} className="flex items-end gap-1.5">
+                                <label className="block min-w-0 flex-1 space-y-0.5">
+                                  <span className="block truncate text-[9px] leading-3 text-slate-500">{field.label}</span>
+                                  <FontFamilySelect
+                                    value={fontFamilyVal}
+                                    onChange={(value) => patchCfg({ [familyKey]: value })}
+                                    locale={locale}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  title={T('加粗', 'Bold')}
+                                  aria-label={T('加粗', 'Bold')}
+                                  aria-pressed={weightVal === 'bold'}
+                                  onClick={() => patchCfg({ [weightKey]: weightVal === 'bold' ? 'normal' : 'bold' })}
+                                  className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                                    weightVal === 'bold'
+                                      ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                                  }`}
+                                >
+                                  <Bold className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={T('倾斜', 'Italic')}
+                                  aria-label={T('倾斜', 'Italic')}
+                                  aria-pressed={styleVal === 'italic'}
+                                  onClick={() => patchCfg({ [styleKey]: styleVal === 'italic' ? 'normal' : 'italic' })}
+                                  className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                                    styleVal === 'italic'
+                                      ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                                  }`}
+                                >
+                                  <Italic className="size-3.5" />
+                                </button>
+                              </div>
+                            )
+                          }
+                          return renderField(field)
+                        })}
+                      </div>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{page.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'video2d' && section.id === 'video-backend') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen={false}>
+            <div className="space-y-2">{section.fields.map(renderField)}</div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'area-select' && section.id === 'area-select-base') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">{section.fields.map(renderField)}</div>
+            <CollapsibleInspectorGroup title={T('过渡动画', 'Transition Animation')} defaultOpen={false}>
+              <div className="space-y-2">
+                {renderField({ kind: 'wBoolean', key: 'areaTransitionEnabled', label: T('启用过渡', 'Enable Transition'), fallback: false })}
+                {renderField({ kind: 'wNumber', key: 'areaTransitionDuration', label: T('持续时间', 'Duration'), min: 0, max: 10000, step: 50, fallback: 0 })}
+                {renderField({ kind: 'wNumber', key: 'areaTransitionFrames', label: T('帧数', 'Frames'), min: 0, max: 10000, step: 1, fallback: 0 })}
+                {renderField({
+                  kind: 'wSelect',
+                  key: 'areaTransitionEasing',
+                  label: T('缓动函数', 'Easing'),
+                  options: [
+                    { value: 'linear', label: T('线性', 'Linear') },
+                    { value: 'ease', label: T('缓动', 'Ease') },
+                    { value: 'easeIn', label: T('缓入', 'Ease In') },
+                    { value: 'easeOut', label: T('缓出', 'Ease Out') },
+                    { value: 'easeInOut', label: T('缓入缓出', 'Ease In Out') },
+                    { value: 'bounceOut', label: T('弹跳', 'Bounce') },
+                  ],
+                })}
+              </div>
+            </CollapsibleInspectorGroup>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'area-select' && section.id === 'area-select-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(areaSelectStylePages) as AreaSelectStylePageId[]).map((pageId) => {
+                const page = areaSelectStylePages[pageId]
+                if (pageId === 'label') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <CollapsibleInspectorGroup title={T('基础', 'Basic')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'color', key: 'textColor', label: T('文字颜色', 'Text Color'), fallback: '#606266' })}
+                          {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: T('字体', 'Font'), options: fontToggleOptions })}
+                          {renderField({ kind: 'range', key: 'fontSize', label: T('字号', 'Font Size'), min: 8, max: 48, step: 1, suffix: 'px' })}
+                          {renderField({
+                            kind: 'select',
+                            key: 'textAlign',
+                            label: T('水平对齐', 'Horizontal Alignment'),
+                            options: [
+                              { value: 'left', label: T('左对齐', 'Left') },
+                              { value: 'center', label: T('居中', 'Center') },
+                              { value: 'right', label: T('右对齐', 'Right') },
+                            ],
+                          })}
+                          {renderField({
+                            kind: 'wSelect',
+                            key: 'areaTextOverflow',
+                            label: T('文本溢出', 'Text Overflow'),
+                            options: [
+                              { value: 'clip', label: T('裁剪', 'Clip') },
+                              { value: 'ellipsis', label: T('省略号', 'Ellipsis') },
+                            ],
+                          })}
+                          {renderField({ kind: 'wText', key: 'areaFormatter', label: T('格式化文本', 'Formatter'), placeholder: '{a}' })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                      <CollapsibleInspectorGroup title={T('阴影', 'Shadow')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'wColor', key: 'textShadowColor', label: T('阴影颜色', 'Shadow Color'), fallback: '#000000' })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'textShadowBlur', label: T('阴影模糊', 'Shadow Blur'), min: 0, max: 64, step: 1, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'textShadowOffsetX', label: T('阴影 X', 'Shadow Offset X'), min: -32, max: 32, step: 1, fallback: 0 })}
+                          </div>
+                          {renderField({ kind: 'wNumber', key: 'textShadowOffsetY', label: T('阴影 Y', 'Shadow Offset Y'), min: -32, max: 32, step: 1, fallback: 0 })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                const borderType =
+                  pageId === 'border'
+                    ? (node.widgetConfig?.borderType ?? 'solid')
+                    : undefined
+                const pageFields =
+                  pageId === 'border' && borderType !== 'dashed'
+                    ? page.fields.filter((field) => field.key !== 'areaBorderPattern' && field.key !== 'borderDashOffset')
+                    : page.fields
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{pageFields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if ((node.type === 'input' || node.type === 'input-number' || node.type === 'input-password') && section.id === 'input-component') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <div className="overflow-hidden rounded border border-slate-800">
+                <div className="border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">
+                  {T('内边距', 'Padding')}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 bg-slate-950/40 p-2">
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingTop', label: T('上', 'Top'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingRight', label: T('右', 'Right'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingBottom', label: T('下', 'Bottom'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingLeft', label: T('左', 'Left'), min: 0, max: 64, step: 1, fallback: 8 })}
+                </div>
+              </div>
+              {node.type !== 'input-password' ? (
+                <CollapsibleInspectorGroup title={T('过渡', 'Transition')} defaultOpen={false}>
+                  <div className="space-y-2">{getInputTransitionFields(locale).map(renderField)}</div>
+                </CollapsibleInspectorGroup>
+              ) : null}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if ((node.type === 'input' || node.type === 'input-number' || node.type === 'input-password') && section.id === 'input-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(node.type === 'input-number' ? getInputNumberStyleTables(locale) : node.type === 'input-password' ? getInputPasswordStyleTables(locale) : getInputStyleTables(locale)).map((table) =>
+                table.id === 'input-label-style' ? (
+                  <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
+                    <CollapsibleInspectorGroup title={T('基础', 'Basic')} defaultOpen>
+                      <div className="space-y-2">{table.fields.map(renderField)}</div>
+                    </CollapsibleInspectorGroup>
+                    <CollapsibleInspectorGroup title={T('阴影', 'Shadow')} defaultOpen>
+                      <div className="space-y-2">{getInputLabelShadowFields(locale).map(renderField)}</div>
+                    </CollapsibleInspectorGroup>
+                  </CollapsibleInspectorGroup>
+                ) : (
+                  <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
+                    <div className="space-y-2">{table.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                ),
+              )}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'tpl-select' && section.id === 'tpl-select-component') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <div className="overflow-hidden rounded border border-slate-800">
+                <div className="border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">{T('内边距', 'Padding')}</div>
+                <div className="grid grid-cols-4 gap-1.5 bg-slate-950/40 p-2">
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingTop', label: T('上', 'Top'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingRight', label: T('右', 'Right'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingBottom', label: T('下', 'Bottom'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingLeft', label: T('左', 'Left'), min: 0, max: 64, step: 1, fallback: 8 })}
+                </div>
+              </div>
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'tpl-select' && section.id === 'tpl-select-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {getTemplateSelectStyleTables(locale).map((table) => (
+                <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
+                  {table.id === 'tpl-select-dropdown-icon-style' ? (
+                    <TemplateSelectDropdownIconEditor node={node} onChange={onChange} locale={locale} />
+                  ) : table.id === 'tpl-select-dropdown-properties' ? (
+                    <TemplateSelectDropdownPropertiesEditor node={node} onChange={onChange} locale={locale} />
+                  ) : (
+                    <div className="space-y-2">{table.fields.map(renderField)}</div>
+                  )}
+                </CollapsibleInspectorGroup>
+              ))}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'multi-select' && section.id === 'multi-select-component') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map((field) =>
+                String(field.key) === 'selectedOption' ? (
+                  <MultiSelectValueField
+                    key="multi-select-selected-option"
+                    node={node}
+                    locale={locale}
+                    onChange={(value) => onChange({ selectedOption: value })}
+                  />
+                ) : (
+                  renderField(field)
+                ),
+              )}
+              <div className="overflow-hidden rounded border border-slate-800">
+                <div className="border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">
+                  {T('内边距', 'Padding')}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 bg-slate-950/40 p-2">
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingTop', label: T('上', 'Top'), min: 0, max: 64, step: 1, fallback: 5 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingRight', label: T('右', 'Right'), min: 0, max: 64, step: 1, fallback: 0 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingBottom', label: T('下', 'Bottom'), min: 0, max: 64, step: 1, fallback: 5 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingLeft', label: T('左', 'Left'), min: 0, max: 64, step: 1, fallback: 8 })}
+                </div>
+              </div>
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'multi-select' && section.id === 'multi-select-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <MultiSelectStyleTables node={node} onChange={onChange} locale={locale} part="dropdown" />
+              <MultiSelectTransitionFields node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'multi-select' && section.id === 'multi-select-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <MultiSelectStyleTables node={node} onChange={onChange} locale={locale} part="style" />
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'textarea' && section.id === 'textarea-component') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <div className="overflow-hidden rounded border border-slate-800">
+                <div className="border-b border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400">
+                  {T('内边距', 'Padding')}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 bg-slate-950/40 p-2">
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingTop', label: T('上', 'Top'), min: 0, max: 64, step: 1, fallback: 8 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingRight', label: T('右', 'Right'), min: 0, max: 64, step: 1, fallback: 8 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingBottom', label: T('下', 'Bottom'), min: 0, max: 64, step: 1, fallback: 8 })}
+                  {renderField({ kind: 'wNumber', key: 'inputPaddingLeft', label: T('左', 'Left'), min: 0, max: 64, step: 1, fallback: 8 })}
+                </div>
+              </div>
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'textarea' && section.id === 'textarea-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {getTextareaStyleTables(locale).map((table) => (
+                <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
+                  <div className="space-y-2">{table.fields.map(renderField)}</div>
+                </CollapsibleInspectorGroup>
+              ))}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'search-box' && section.id === 'search-box-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(searchStylePages) as SearchStylePageId[]).map((pageId) => {
+                const page = searchStylePages[pageId]
+                if (pageId === 'label') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <CollapsibleInspectorGroup title={T('基础', 'Basic')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'color', key: 'textColor', label: T('文字颜色', 'Text Color'), fallback: '#606266' })}
+                          {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: T('字体', 'Font'), options: fontToggleOptions })}
+                          {renderField({ kind: 'range', key: 'fontSize', label: T('字号', 'Font Size'), min: 8, max: 48, step: 1, suffix: 'px' })}
+                          {renderField({
+                            kind: 'select',
+                            key: 'textAlign',
+                            label: T('水平对齐', 'Horizontal Alignment'),
+                            options: [
+                              { value: 'left', label: T('左对齐', 'Left') },
+                              { value: 'center', label: T('居中', 'Center') },
+                              { value: 'right', label: T('右对齐', 'Right') },
+                            ],
+                          })}
+                          {renderField({
+                            kind: 'wSelect',
+                            key: 'searchTextOverflow',
+                            label: T('文本溢出', 'Text Overflow'),
+                            options: [
+                              { value: 'clip', label: T('裁剪', 'Clip') },
+                              { value: 'ellipsis', label: T('省略号', 'Ellipsis') },
+                            ],
+                          })}
+                          {renderField({ kind: 'wText', key: 'searchFormatter', label: T('格式化文本', 'Formatter'), placeholder: '{a}' })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                      <CollapsibleInspectorGroup title={T('阴影', 'Shadow')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'wColor', key: 'textShadowColor', label: T('阴影颜色', 'Shadow Color'), fallback: '#000000' })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'textShadowBlur', label: T('阴影模糊', 'Shadow Blur'), min: 0, max: 64, step: 1, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'textShadowOffsetX', label: T('阴影 X', 'Shadow Offset X'), min: -32, max: 32, step: 1, fallback: 0 })}
+                          </div>
+                          {renderField({ kind: 'wNumber', key: 'textShadowOffsetY', label: T('阴影 Y', 'Shadow Offset Y'), min: -32, max: 32, step: 1, fallback: 0 })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{page.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'switch' && section.id === 'switch-button-styles') {
+        const slideTextBold = node.widgetConfig?.switchSlideTextBold === true
+        const slideTextItalic = node.widgetConfig?.switchSlideTextItalic === true
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(switchStylePages) as SwitchStylePageId[]).map((pageId) => {
+                const page = switchStylePages[pageId]
+                if (pageId === 'label') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <CollapsibleInspectorGroup title={T('基础', 'Basic')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'wBoolean', key: 'switchLabelOnButtonLeft', label: T('标签在按钮左侧', 'Label Left Of Button'), fallback: false })}
+                          {renderField({ kind: 'color', key: 'textColor', label: T('文字颜色', 'Text Color'), fallback: '#e2e8f0' })}
+                          {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: T('字体', 'Font'), options: fontToggleOptions })}
+                          {renderField({ kind: 'range', key: 'fontSize', label: T('字号', 'Font Size'), min: 8, max: 48, step: 1, suffix: 'px' })}
+                          {renderField({
+                            kind: 'wSelect',
+                            key: 'switchLabelDecoration',
+                            label: T('文本装饰', 'Text Decoration'),
+                            options: [
+                              { value: 'none', label: T('无', 'None') },
+                              { value: 'underline', label: T('下划线', 'Underline') },
+                              { value: 'overline', label: T('上划线', 'Overline') },
+                              { value: 'line-through', label: T('删除线', 'Line Through') },
+                            ],
+                          })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'switchLabelStrokeWidth', label: T('描边宽度', 'Stroke Width'), min: 0, max: 32, step: 0.5, fallback: 0 })}
+                            {renderField({ kind: 'wColor', key: 'switchLabelStrokeColor', label: T('描边颜色', 'Stroke Color'), fallback: '#ffffff' })}
+                          </div>
+                        </div>
+                      </CollapsibleInspectorGroup>
+                      <CollapsibleInspectorGroup title={T('阴影', 'Shadow')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'wColor', key: 'switchLabelShadowColor', label: T('阴影颜色', 'Shadow Color'), fallback: '#000000' })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'switchLabelShadowBlur', label: T('阴影模糊', 'Shadow Blur'), min: 0, max: 100, step: 1, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'switchLabelShadowOffsetX', label: T('阴影 X', 'Shadow Offset X'), min: -100, max: 100, step: 1, fallback: 0 })}
+                          </div>
+                          {renderField({ kind: 'wNumber', key: 'switchLabelShadowOffsetY', label: T('阴影 Y', 'Shadow Offset Y'), min: -100, max: 100, step: 1, fallback: 0 })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                if (pageId === 'slideBlock') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <div className="space-y-2">
+                        {page.fields.map((field) => {
+                          if (field.key === 'switchSlideTextFontFamily') {
+                            const wc = node.widgetConfig ?? {}
+                            const family = String(wc.switchSlideTextFontFamily ?? '')
+                            return (
+                              <div key={String(field.key)} className="flex items-end gap-1.5">
+                                <label className="block min-w-0 flex-1 space-y-0.5">
+                                  <span className="block truncate text-[9px] leading-3 text-slate-500">{field.label}</span>
+                                  <select
+                                    value={family}
+                                    onChange={(e) =>
+                                      onChange({
+                                        widgetConfig: { ...(node.widgetConfig ?? {}), switchSlideTextFontFamily: e.target.value },
+                                      })
+                                    }
+                                    className={compactSelectClass}
+                                  >
+                                    {(field.kind === 'wSelect' ? field.options : []).map((o) => (
+                                      <option key={o.value} value={o.value}>
+                                        {o.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <button
+                                  type="button"
+                                  title={T('加粗', 'Bold')}
+                                  aria-label={T('加粗', 'Bold')}
+                                  aria-pressed={slideTextBold}
+                                  onClick={() =>
+                                    onChange({
+                                      widgetConfig: {
+                                        ...(node.widgetConfig ?? {}),
+                                        switchSlideTextBold: !slideTextBold,
+                                      },
+                                    })
+                                  }
+                                  className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                                    slideTextBold
+                                      ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                                  }`}
+                                >
+                                  <Bold className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={T('倾斜', 'Italic')}
+                                  aria-label={T('倾斜', 'Italic')}
+                                  aria-pressed={slideTextItalic}
+                                  onClick={() =>
+                                    onChange({
+                                      widgetConfig: {
+                                        ...(node.widgetConfig ?? {}),
+                                        switchSlideTextItalic: !slideTextItalic,
+                                      },
+                                    })
+                                  }
+                                  className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                                    slideTextItalic
+                                      ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                                  }`}
+                                >
+                                  <Italic className="size-3.5" />
+                                </button>
+                              </div>
+                            )
+                          }
+                          return <Fragment key={String(field.key)}>{renderField(field)}</Fragment>
+                        })}
+                      </div>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{page.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'toggle-button' && section.id === 'toggle-button-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(toggleStylePages) as ToggleStylePageId[]).map((pageId) => {
+                const page = toggleStylePages[pageId]
+                if (pageId === 'label') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <CollapsibleInspectorGroup title={T('基础', 'Basic')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'wBoolean', key: 'toggleLabelVisible', label: T('显示文本', 'Show Text'), fallback: true })}
+                          {renderField({ kind: 'color', key: 'textColor', label: T('文字颜色', 'Text Color'), fallback: '#cbd5e1' })}
+                          {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: T('字体', 'Font'), options: fontToggleOptions })}
+                          {renderField({ kind: 'range', key: 'fontSize', label: T('字号', 'Font Size'), min: 8, max: 48, step: 1, suffix: 'px' })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelOffsetX', label: T('横偏移', 'Offset X'), step: 1, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelOffsetY', label: T('纵偏移', 'Offset Y'), step: 1, fallback: 0 })}
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelLineHeight', label: T('文本行高', 'Line Height'), min: 0, max: 120, step: 1, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelVGap', label: T('纵间距', 'Vertical Gap'), step: 1, fallback: 0 })}
+                          </div>
+                          {renderField({
+                            kind: 'wSelect',
+                            key: 'toggleLabelDecoration',
+                            label: T('文本装饰', 'Text Decoration'),
+                            options: [
+                              { value: 'none', label: T('无', 'None') },
+                              { value: 'underline', label: T('下划线', 'Underline') },
+                              { value: 'overline', label: T('上划线', 'Overline') },
+                              { value: 'line-through', label: T('删除线', 'Line Through') },
+                            ],
+                          })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelLetterSpacing', label: T('字符间距', 'Letter Spacing'), step: 0.5, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelStrokeWidth', label: T('描边宽度', 'Stroke Width'), min: 0, max: 8, step: 0.5, fallback: 0 })}
+                          </div>
+                          {renderField({ kind: 'wColor', key: 'toggleLabelStrokeColor', label: T('描边颜色', 'Stroke Color'), fallback: '#ffffff' })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                      <CollapsibleInspectorGroup title={T('阴影', 'Shadow')} defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'wColor', key: 'toggleLabelShadowColor', label: T('阴影颜色', 'Shadow Color'), fallback: '#000000' })}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelShadowBlur', label: T('阴影模糊', 'Shadow Blur'), min: 0, max: 40, step: 1, fallback: 0 })}
+                            {renderField({ kind: 'wNumber', key: 'toggleLabelShadowOffsetX', label: T('横偏移', 'Offset X'), step: 1, fallback: 0 })}
+                          </div>
+                          {renderField({ kind: 'wNumber', key: 'toggleLabelShadowOffsetY', label: T('纵偏移', 'Offset Y'), step: 1, fallback: 0 })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{page.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'legend' && section.id === 'feat-legend-base') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">{section.fields.map(renderField)}</div>
+            <CollapsibleInspectorGroup
+              title="配色方案"
+              badge={`${(node.chartConfig?.colors && node.chartConfig.colors.length > 0 ? node.chartConfig.colors : ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee']).length} 色`}
+              defaultOpen={false}
+            >
+              <ColorSchemeField node={node} onChange={onChange} />
+            </CollapsibleInspectorGroup>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'legend' && section.id === 'legend-box-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(LEGEND_STYLE_PAGES) as LegendStylePageId[]).map((pageId) => {
+                const page = LEGEND_STYLE_PAGES[pageId]
+                if (pageId === 'label') {
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <CollapsibleInspectorGroup title="基础" defaultOpen>
+                        <div className="space-y-2">
+                          {renderField({ kind: 'color', key: 'textColor', label: '文字颜色', fallback: '#cbd5e1' })}
+                          {renderField({ kind: 'wColor', key: 'legendLabelBackground', label: '文字背景', fallback: '#0f172a' })}
+                          {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: T('字体', 'Font'), options: fontToggleOptions })}
+                          {renderField({ kind: 'range', key: 'fontSize', label: T('字号', 'Font Size'), min: 8, max: 48, step: 1, suffix: 'px' })}
+                          {renderField({ kind: 'wNumber', key: 'legendLabelHeight', label: '文本高度', min: 0, max: 200, step: 1, fallback: 0 })}
+                        </div>
+                      </CollapsibleInspectorGroup>
+                      <div className="space-y-2">{page.fields.map(renderField)}</div>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{page.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'dialog-box' && section.id === 'dialog-box-styles') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {(Object.keys(DIALOG_STYLE_PAGES) as DialogStylePageId[]).map((pageId) => {
+                const page = DIALOG_STYLE_PAGES[pageId]
+                if (pageId === 'head') {
+                  const wc = node.widgetConfig ?? {}
+                  const titleBold = wc.dialogTitleFontWeight === 'bold'
+                  const titleItalic = wc.dialogTitleFontStyle === 'italic'
+                  const headFields = page.fields
+                  const topFields = headFields.slice(0, 2)
+                  const restFields = headFields.slice(2)
+                  return (
+                    <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                      <div className="space-y-2">
+                        {topFields.map(renderField)}
+                        <div className="flex items-end gap-1.5">
+                          <label className="block min-w-0 flex-1 space-y-0.5">
+                            <span className="block truncate text-[9px] leading-3 text-slate-500">标题字体</span>
+                            <FontFamilySelect
+                              value={wc.dialogTitleFontFamily}
+                              onChange={(value) =>
+                                onChange({
+                                  widgetConfig: { ...wc, dialogTitleFontFamily: value },
+                                })
+                              }
+                              locale={locale}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            title="加粗"
+                            aria-label="加粗"
+                            aria-pressed={titleBold}
+                            onClick={() =>
+                              onChange({
+                                widgetConfig: {
+                                  ...wc,
+                                  dialogTitleFontWeight: titleBold ? 'normal' : 'bold',
+                                },
+                              })
+                            }
+                            className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                              titleBold
+                                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                            }`}
+                          >
+                            <Bold className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="倾斜"
+                            aria-label="倾斜"
+                            aria-pressed={titleItalic}
+                            onClick={() =>
+                              onChange({
+                                widgetConfig: {
+                                  ...wc,
+                                  dialogTitleFontStyle: titleItalic ? 'normal' : 'italic',
+                                },
+                              })
+                            }
+                            className={`flex h-7 w-9 shrink-0 items-center justify-center rounded border transition-colors ${
+                              titleItalic
+                                ? 'border-sky-500 bg-sky-500/20 text-sky-300'
+                                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
+                            }`}
+                          >
+                            <Italic className="size-3.5" />
+                          </button>
+                        </div>
+                        {renderField({
+                          kind: 'wNumber',
+                          key: 'dialogTitleFontSize',
+                          label: '标题字号',
+                          min: 10,
+                          max: 36,
+                          step: 1,
+                          fallback: 12,
+                        })}
+                        {restFields.map(renderField)}
+                      </div>
+                    </CollapsibleInspectorGroup>
+                  )
+                }
+                return (
+                  <CollapsibleInspectorGroup key={pageId} title={page.title} defaultOpen={false}>
+                    <div className="space-y-2">{page.fields.map(renderField)}</div>
+                  </CollapsibleInspectorGroup>
+                )
+              })}
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      return (
+        <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+          {section.id === 'pipe2d-line' && node.type === 'pipe2d' ? renderPipePresets() : null}
+          <div className="space-y-2">{section.fields.map(renderField)}</div>
+        </CollapsibleInspectorGroup>
+      )
+    })
 
   const renderNumber = (
     key: keyof Node2D,
@@ -3091,10 +5619,10 @@ export function ComponentStyleInspector({
   const commonColorField = (label: string, key: keyof Node2D, fallback: string) => (
     <label className="block min-w-0 space-y-0.5">
       <span className="block truncate text-[9px] leading-3 text-slate-500">{label}</span>
-      <input
-        type="color"
-        value={normalizeHexColor(node[key] as string | undefined, fallback)}
-        onChange={(e) => onChange({ [key]: e.target.value } as Partial<Node2D>)}
+      <GradientColorPicker
+        value={node[key] as string | undefined}
+        fallback={fallback}
+        onChange={(next) => onChange({ [key]: next } as Partial<Node2D>)}
         className="h-7 w-full cursor-pointer rounded border border-slate-700 bg-slate-950"
       />
     </label>
@@ -3112,15 +5640,15 @@ export function ComponentStyleInspector({
             ? 'Edge'
             : node.type === 'cross-line'
               ? 'Cross Line'
-              : node.type
+              : node.type === 'embed-view'
+                ? 'Embed View'
+                : node.type
       : node.type === 'text'
         ? '文本'
         : getWidgetDef(node.type)?.label ?? node.type
 
   const renderTextComponentSection = () => {
     if (node.type !== 'text') return null
-    const weightIsBold = node.fontWeight === 'bold'
-    const styleIsItalic = node.fontStyle === 'italic'
     return (
       <CollapsibleInspectorGroup title="组件" defaultOpen>
         <label className="block space-y-1">
@@ -3133,59 +5661,13 @@ export function ComponentStyleInspector({
             className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
           />
         </label>
+        {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: '字体', options: fontToggleOptions })}
         <div className="grid grid-cols-2 gap-1.5">
-          <label className="block min-w-0 space-y-0.5">
-            <span className="block truncate text-[9px] leading-3 text-slate-500">字体</span>
-            <select
-              value={node.fontFamily ?? ''}
-              onChange={(e) => onChange({ fontFamily: e.target.value })}
-              className={compactSelectClass}
-            >
-              {FONT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
           {commonNumField('字体大小', 'fontSize', 14, { min: 6, max: 200 })}
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          <div className="block min-w-0 space-y-0.5">
-            <span className="block truncate text-[9px] leading-3 text-slate-500">字形</span>
-            <div className="flex h-7 items-center gap-1">
-              <button
-                type="button"
-                title="加粗"
-                aria-pressed={weightIsBold}
-                onClick={() => onChange({ fontWeight: weightIsBold ? 'normal' : 'bold' })}
-                className={`flex h-7 w-9 items-center justify-center rounded border transition-colors ${
-                  weightIsBold
-                    ? 'border-sky-500 bg-sky-500/20 text-sky-300'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
-                }`}
-              >
-                <Bold className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                title="倾斜"
-                aria-pressed={styleIsItalic}
-                onClick={() => onChange({ fontStyle: styleIsItalic ? 'normal' : 'italic' })}
-                className={`flex h-7 w-9 items-center justify-center rounded border transition-colors ${
-                  styleIsItalic
-                    ? 'border-sky-500 bg-sky-500/20 text-sky-300'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-sky-300'
-                }`}
-              >
-                <Italic className="size-3.5" />
-              </button>
-            </div>
-          </div>
           {commonColorField('文本颜色', 'textColor', '#e2e8f0')}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
-          {commonColorField('背景颜色', 'textBackground', '#0f172a')}
+          {commonColorField('背景', 'textBackground', '#0f172a')}
           {commonNumField('字符间距', 'letterSpacing', 0, { step: 0.5 })}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -3223,7 +5705,7 @@ export function ComponentStyleInspector({
           {commonNumField('描边宽度', 'textBorderWidth', 0, { min: 0 })}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
-          {commonColorField('边框颜色', 'textFrameColor', '#38bdf8')}
+          {commonColorField('边框颜色', 'textFrameColor', '#ffffff')}
           {commonNumField('边框宽度', 'textFrameWidth', 0, { min: 0 })}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -3248,7 +5730,7 @@ export function ComponentStyleInspector({
 
   return (
     <div className="space-y-3.5">
-      {!iconMode ? <NodeBasicSection node={node} componentTypeLabel={componentTypeLabel} onChange={onChange} /> : null}
+      {!iconMode ? <NodeBasicSection node={node} componentTypeLabel={componentTypeLabel} onChange={onChange} locale={locale} /> : null}
 
       {iconMode && isImageLike ? (
         <CollapsibleInspectorGroup title="图片" defaultOpen>
@@ -3272,9 +5754,9 @@ export function ComponentStyleInspector({
         <>
           <CollapsibleInspectorGroup title="图形" defaultOpen>
             <div className="space-y-1.5">
-              {renderField({ kind: 'color', key: 'fill', label: '背景颜色', fallback: '#1e293b' })}
-              {renderNumber('strokeWidth', '边框宽度', 2, 1, 0)}
-              {renderField({ kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#38bdf8' })}
+              {renderField({ kind: 'color', key: 'fill', label: '背景', fallback: '#1e293b' })}
+              {renderNumber('strokeWidth', '边框宽度', 0, 1, 0)}
+              {renderField({ kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' })}
               {renderField({
                 kind: 'select',
                 key: 'borderPattern',
@@ -3338,83 +5820,27 @@ export function ComponentStyleInspector({
 
       {renderSections(iconMode ? iconSections : sections)}
 
-      {!iconMode ? <NodeCommonSections node={node} layers={layers} sceneNodes={sceneNodes} onChange={onChange} /> : null}
+      {!iconMode ? (
+        <NodeCommonSections
+          node={node}
+          layers={layers}
+          sceneNodes={sceneNodes}
+          onChange={onChange}
+          locale={locale}
+          hideKeys={node.type === 'image-card' ? new Set<keyof Node2D>(['blendColor', 'stretch']) : undefined}
+        />
+      ) : null}
 
-      {(node.type === 'legend' ||
-        (node.type.startsWith('chart-') &&
-          node.type !== 'chart-candlestick' &&
-          node.type !== 'chart-boxplot' &&
-          node.type !== 'chart-map')) ? (
+      {node.type.startsWith('chart-') &&
+      node.type !== 'chart-candlestick' &&
+      node.type !== 'chart-boxplot' &&
+      node.type !== 'chart-map' ? (
         <CollapsibleInspectorGroup
           title="配色方案"
           badge={`${(node.chartConfig?.colors && node.chartConfig.colors.length > 0 ? node.chartConfig.colors : ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee']).length} 色`}
           defaultOpen
         >
-          {(() => {
-            const DEFAULT_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee']
-            const PRESETS: Array<{ label: string; colors: string[] }> = [
-              { label: '科技蓝绿', colors: ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee'] },
-              { label: '暖阳活力', colors: ['#f97316', '#facc15', '#fb7185', '#38bdf8', '#34d399', '#c084fc'] },
-              { label: '霓虹青紫', colors: ['#22d3ee', '#818cf8', '#e879f9', '#34d399', '#f472b6', '#60a5fa'] },
-              { label: '工业告警', colors: ['#22c55e', '#38bdf8', '#f59e0b', '#ef4444', '#a855f7', '#64748b'] },
-            ]
-            const colors =
-              node.chartConfig?.colors && node.chartConfig.colors.length > 0
-                ? node.chartConfig.colors
-                : DEFAULT_COLORS
-            const setColors = (next: string[]) =>
-              onChange({ chartConfig: { ...(node.chartConfig ?? {}), colors: next } })
-            return (
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-1">
-                  {PRESETS.map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => setColors(p.colors)}
-                      className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-sky-500 hover:text-sky-300"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {colors.map((c, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-0.5 rounded border border-slate-800 bg-slate-950 p-0.5"
-                    >
-                      <input
-                        type="color"
-                        title={`第 ${idx + 1} 项颜色`}
-                        value={c.startsWith('#') ? c.slice(0, 7) : '#38bdf8'}
-                        onChange={(e) => setColors(colors.map((item, i) => (i === idx ? e.target.value : item)))}
-                        className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
-                      />
-                      {colors.length > 1 ? (
-                        <button
-                          type="button"
-                          title="删除颜色"
-                          onClick={() => setColors(colors.filter((_, i) => i !== idx))}
-                          className="px-0.5 text-[10px] text-slate-500 hover:text-rose-400"
-                        >
-                          ×
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setColors([...colors, DEFAULT_COLORS[colors.length % DEFAULT_COLORS.length]!])}
-                    className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
-                  >
-                    + 加色
-                  </button>
-                </div>
-                <p className="text-[10px] text-slate-500">按数据项/系列顺序自动循环取色，外部绑定数据无需返回颜色字段。</p>
-              </div>
-            )
-          })()}
+          <ColorSchemeField node={node} onChange={onChange} />
         </CollapsibleInspectorGroup>
       ) : null}
 
@@ -3567,8 +5993,7 @@ export function ComponentStyleInspector({
                           </label>
                           <label className="space-y-0.5">
                             <span className="text-slate-400">最小值 (留空自动)</span>
-                            <input
-                              type="number"
+                            <NumberInput
                               value={ax.min ?? ''}
                               placeholder="自动"
                               onChange={(e) => patchAx({ min: e.target.value === '' ? undefined : Number(e.target.value) })}
@@ -3577,8 +6002,7 @@ export function ComponentStyleInspector({
                           </label>
                           <label className="space-y-0.5">
                             <span className="text-slate-400">最大值 (留空自动)</span>
-                            <input
-                              type="number"
+                            <NumberInput
                               value={ax.max ?? ''}
                               placeholder="自动"
                               onChange={(e) => patchAx({ max: e.target.value === '' ? undefined : Number(e.target.value) })}
@@ -3619,19 +6043,19 @@ export function ComponentStyleInspector({
                           <div className="flex items-end gap-1.5">
                             <label className="space-y-0.5">
                               <span className="text-slate-400">字色</span>
-                              <input
-                                type="color"
-                                value={(ax.labelColor ?? '#94a3b8').startsWith('#') ? (ax.labelColor ?? '#94a3b8').slice(0, 7) : '#94a3b8'}
-                                onChange={(e) => patchAx({ labelColor: e.target.value })}
+                              <GradientColorPicker
+                                value={ax.labelColor ?? '#94a3b8'}
+                                fallback="#94a3b8"
+                                onChange={(next) => patchAx({ labelColor: next })}
                                 className="block h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                               />
                             </label>
                             <label className="space-y-0.5">
                               <span className="text-slate-400">轴色</span>
-                              <input
-                                type="color"
-                                value={(ax.axisLineColor ?? '#475569').startsWith('#') ? (ax.axisLineColor ?? '#475569').slice(0, 7) : '#475569'}
-                                onChange={(e) => patchAx({ axisLineColor: e.target.value })}
+                              <GradientColorPicker
+                                value={ax.axisLineColor ?? '#475569'}
+                                fallback="#475569"
+                                onChange={(next) => patchAx({ axisLineColor: next })}
                                 className="block h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                               />
                             </label>
@@ -3666,10 +6090,10 @@ export function ComponentStyleInspector({
                               <option value="solid">实线网格</option>
                               <option value="dotted">点线网格</option>
                             </select>
-                            <input
-                              type="color"
-                              value={(ax.splitLineColor ?? '#334155').startsWith('#') ? (ax.splitLineColor ?? '#334155').slice(0, 7) : '#334155'}
-                              onChange={(e) => patchAx({ splitLineColor: e.target.value })}
+                            <GradientColorPicker
+                              value={ax.splitLineColor ?? '#334155'}
+                              fallback="#334155"
+                              onChange={(next) => patchAx({ splitLineColor: next })}
                               className="h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                             />
                           </div>
@@ -3722,7 +6146,7 @@ export function ComponentStyleInspector({
               return (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">支持双 Y 轴 / 多纵轴（左/右侧）</span>
+                    <span className="text-[10px] text-slate-400">支持双 Y 轴 / 多纵轴(左/右侧)</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -3817,8 +6241,7 @@ export function ComponentStyleInspector({
                           </label>
                           <label className="space-y-0.5">
                             <span className="text-slate-400">最小值 (留空自动)</span>
-                            <input
-                              type="number"
+                            <NumberInput
                               value={ax.min ?? ''}
                               placeholder="自动"
                               onChange={(e) => patchAx({ min: e.target.value === '' ? undefined : Number(e.target.value) })}
@@ -3827,8 +6250,7 @@ export function ComponentStyleInspector({
                           </label>
                           <label className="space-y-0.5">
                             <span className="text-slate-400">最大值 (留空自动)</span>
-                            <input
-                              type="number"
+                            <NumberInput
                               value={ax.max ?? ''}
                               placeholder="自动"
                               onChange={(e) => patchAx({ max: e.target.value === '' ? undefined : Number(e.target.value) })}
@@ -3837,8 +6259,7 @@ export function ComponentStyleInspector({
                           </label>
                           <label className="space-y-0.5">
                             <span className="text-slate-400">分割段数</span>
-                            <input
-                              type="number"
+                            <NumberInput
                               min={2}
                               max={20}
                               value={ax.splitNumber ?? ''}
@@ -3870,19 +6291,19 @@ export function ComponentStyleInspector({
                           <div className="flex items-end gap-1.5">
                             <label className="space-y-0.5">
                               <span className="text-slate-400">字色</span>
-                              <input
-                                type="color"
-                                value={(ax.labelColor ?? '#94a3b8').startsWith('#') ? (ax.labelColor ?? '#94a3b8').slice(0, 7) : '#94a3b8'}
-                                onChange={(e) => patchAx({ labelColor: e.target.value })}
+                              <GradientColorPicker
+                                value={ax.labelColor ?? '#94a3b8'}
+                                fallback="#94a3b8"
+                                onChange={(next) => patchAx({ labelColor: next })}
                                 className="block h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                               />
                             </label>
                             <label className="space-y-0.5">
                               <span className="text-slate-400">轴色</span>
-                              <input
-                                type="color"
-                                value={(ax.axisLineColor ?? '#475569').startsWith('#') ? (ax.axisLineColor ?? '#475569').slice(0, 7) : '#475569'}
-                                onChange={(e) => patchAx({ axisLineColor: e.target.value })}
+                              <GradientColorPicker
+                                value={ax.axisLineColor ?? '#475569'}
+                                fallback="#475569"
+                                onChange={(next) => patchAx({ axisLineColor: next })}
                                 className="block h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                               />
                             </label>
@@ -3921,10 +6342,10 @@ export function ComponentStyleInspector({
                               <option value="solid">实线网格</option>
                               <option value="dotted">点线网格</option>
                             </select>
-                            <input
-                              type="color"
-                              value={(ax.splitLineColor ?? '#334155').startsWith('#') ? (ax.splitLineColor ?? '#334155').slice(0, 7) : '#334155'}
-                              onChange={(e) => patchAx({ splitLineColor: e.target.value })}
+                            <GradientColorPicker
+                              value={ax.splitLineColor ?? '#334155'}
+                              fallback="#334155"
+                              onChange={(next) => patchAx({ splitLineColor: next })}
                               className="h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                             />
                           </div>
@@ -3995,10 +6416,10 @@ export function ComponentStyleInspector({
                         <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
                           <div className="flex items-center justify-between gap-1">
                             <div className="flex items-center gap-1.5">
-                              <input
-                                type="color"
-                                value={ln.color.startsWith('#') ? ln.color.slice(0, 7) : '#334155'}
-                                onChange={(e) => updateLine({ color: e.target.value })}
+                              <GradientColorPicker
+                                value={ln.color}
+                                fallback="#334155"
+                                onChange={(next) => updateLine({ color: next })}
                                 className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
                               />
                               <select
@@ -4074,11 +6495,10 @@ export function ComponentStyleInspector({
                             </div>
                             {segs.map((seg, sIdx) => (
                               <div key={sIdx} className="flex items-center gap-1">
-                                <input
-                                  type="color"
+                                <GradientColorPicker
                                   value={seg.color}
-                                  onChange={(e) =>
-                                    updateLine({ splitSegments: segs.map((s, si) => (si === sIdx ? { ...s, color: e.target.value } : s)) })
+                                  onChange={(next) =>
+                                    updateLine({ splitSegments: segs.map((s, si) => (si === sIdx ? { ...s, color: next } : s)) })
                                   }
                                   className="h-4 w-5 cursor-pointer rounded border border-slate-700 bg-transparent"
                                 />
@@ -4143,10 +6563,10 @@ export function ComponentStyleInspector({
                       <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5">
-                            <input
-                              type="color"
-                              value={tk.color.startsWith('#') ? tk.color.slice(0, 7) : '#cbd5e1'}
-                              onChange={(e) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, color: e.target.value } : item)))}
+                            <GradientColorPicker
+                              value={tk.color}
+                              fallback="#cbd5e1"
+                              onChange={(next) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, color: next } : item)))}
                               className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
                             />
                             <select
@@ -4251,10 +6671,10 @@ export function ComponentStyleInspector({
                       <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
                         <div className="flex items-center justify-between gap-1">
                           <div className="flex items-center gap-1.5">
-                            <input
-                              type="color"
-                              value={it.color.startsWith('#') ? it.color.slice(0, 7) : '#38bdf8'}
-                              onChange={(e) => setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, color: e.target.value } : item)))}
+                            <GradientColorPicker
+                              value={it.color}
+                              fallback="#38bdf8"
+                              onChange={(next) => setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, color: next } : item)))}
                               className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
                             />
                             <select
@@ -4384,10 +6804,10 @@ export function ComponentStyleInspector({
                       <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5">
-                            <input
-                              type="color"
-                              value={lb.color.startsWith('#') ? lb.color.slice(0, 7) : '#94a3b8'}
-                              onChange={(e) => setLabels(labels.map((item, i) => (i === idx ? { ...item, color: e.target.value } : item)))}
+                            <GradientColorPicker
+                              value={lb.color}
+                              fallback="#94a3b8"
+                              onChange={(next) => setLabels(labels.map((item, i) => (i === idx ? { ...item, color: next } : item)))}
                               className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
                             />
                             <input
@@ -4499,11 +6919,11 @@ export function ComponentStyleInspector({
                   <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={wave.color.startsWith('#') ? wave.color.slice(0, 7) : '#38bdf8'}
-                          onChange={(e) =>
-                            setWaves(waves.map((wItem, i) => (i === idx ? { ...wItem, color: e.target.value } : wItem)))
+                        <GradientColorPicker
+                          value={wave.color}
+                          fallback="#38bdf8"
+                          onChange={(next) =>
+                            setWaves(waves.map((wItem, i) => (i === idx ? { ...wItem, color: next } : wItem)))
                           }
                           className="h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
                         />
@@ -4661,7 +7081,7 @@ export function ComponentStyleInspector({
           {!hasDataBinding && !isDataBindingDisabledType(node.type) ? (
             <section className="rounded-lg border border-dashed border-slate-700 bg-slate-950/60 p-2 text-[11px] text-slate-400">
               <div className="flex items-center justify-between gap-2">
-                <span>纯静态装饰图元（未启用数据与交互）</span>
+                <span>纯静态装饰图元(未启用数据与交互)</span>
                 <button
                   type="button"
                   onClick={onEnableDataBinding}
@@ -4712,7 +7132,12 @@ export function ComponentStyleInspector({
           sampleCode={codeModal.sampleCode}
           onClose={() => setCodeModal(null)}
           onSave={(nextVal) => {
-            if (codeModal.key === 'mediaUrl') {
+            if (codeModal.storage === 'eventHandlers') {
+              const next = { ...(node.eventHandlers ?? {}) }
+              if (nextVal.trim()) next.handleDrawingEvent = nextVal
+              else delete next.handleDrawingEvent
+              onChange({ eventHandlers: next })
+            } else if (codeModal.key === 'mediaUrl') {
               onChange({ mediaUrl: nextVal })
             } else {
               onChange({

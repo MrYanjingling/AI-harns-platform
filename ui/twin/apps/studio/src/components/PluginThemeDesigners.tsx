@@ -1,4 +1,5 @@
 import { Code2, Palette, Plus, Save, Trash2, X } from 'lucide-react'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { useState } from 'react'
 
 import type { PluginSpec, ResourceAsset, ThemeSpec } from '@twin-studio/schema'
@@ -212,11 +213,10 @@ export function ThemeDesignerModal({
               ).map(([k, label]) => (
                 <div key={k} className="flex items-center justify-between">
                   <span className="text-slate-300">{label}</span>
-                  <input
-                    type="color"
+                  <GradientColorPicker
                     value={spec.tokens[k]}
-                    onChange={(e) => setSpec({ ...spec, tokens: { ...spec.tokens, [k]: e.target.value } })}
-                    className="h-6 w-12 rounded border border-slate-700 bg-transparent"
+                    onChange={(next) => setSpec({ ...spec, tokens: { ...spec.tokens, [k]: next } })}
+                    className="h-6 w-12 cursor-pointer rounded border border-slate-700 bg-transparent"
                   />
                 </div>
               ))}
@@ -261,30 +261,28 @@ export function ThemeDesignerModal({
                     }
                     className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-100"
                   />
-                  <input
-                    type="color"
+                  <GradientColorPicker
                     title="原始色"
                     value={item.sourceColor}
-                    onChange={(e) =>
+                    onChange={(next) =>
                       setSpec({
                         ...spec,
-                        palette: spec.palette.map((p, i) => (i === idx ? { ...p, sourceColor: e.target.value } : p)),
+                        palette: spec.palette.map((p, i) => (i === idx ? { ...p, sourceColor: next } : p)),
                       })
                     }
-                    className="h-6 w-8 rounded border border-slate-700 bg-transparent"
+                    className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
                   />
                   <span className="text-slate-500">→</span>
-                  <input
-                    type="color"
+                  <GradientColorPicker
                     title="映射目标色"
                     value={item.targetColor}
-                    onChange={(e) =>
+                    onChange={(next) =>
                       setSpec({
                         ...spec,
-                        palette: spec.palette.map((p, i) => (i === idx ? { ...p, targetColor: e.target.value } : p)),
+                        palette: spec.palette.map((p, i) => (i === idx ? { ...p, targetColor: next } : p)),
                       })
                     }
-                    className="h-6 w-8 rounded border border-slate-700 bg-transparent"
+                    className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
                   />
                   <button
                     type="button"

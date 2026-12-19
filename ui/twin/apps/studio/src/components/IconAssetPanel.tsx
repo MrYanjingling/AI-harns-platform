@@ -62,7 +62,7 @@ function readImageSize(url: string): Promise<{ width: number; height: number }> 
   })
 }
 
-export function IconAssetPanel({ onClose }: { onClose?: () => void }) {
+export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => void; embedded?: boolean }) {
   const [tab, setTab] = useState<AssetTab>('component')
   const [componentCat, setComponentCat] = useState<IconComponentCat>('all')
   const [query, setQuery] = useState('')
@@ -138,23 +138,31 @@ export function IconAssetPanel({ onClose }: { onClose?: () => void }) {
   }
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-800 bg-slate-900/95 text-xs">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 font-medium text-slate-200">
-        <span className="flex items-center gap-1.5">
-          <Package className="size-3.5 text-sky-400" />
-          素材
-        </span>
-        {onClose ? (
-          <button
-            type="button"
-            title="关闭素材面板"
-            onClick={onClose}
-            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+    <aside
+      className={
+        embedded
+          ? 'flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs'
+          : 'flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-800 bg-slate-900/95 text-xs'
+      }
+    >
+      {!embedded ? (
+        <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 font-medium text-slate-200">
+          <span className="flex items-center gap-1.5">
+            <Package className="size-3.5 text-sky-400" />
+            素材
+          </span>
+          {onClose ? (
+            <button
+              type="button"
+              title="关闭素材面板"
+              onClick={onClose}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-3 border-b border-slate-800">
         {(

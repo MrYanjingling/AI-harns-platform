@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import { Film, Pause, Play, Plus, Trash2, X } from 'lucide-react'
 
 import { useStudioStore } from '@/store/studio-store'
@@ -112,8 +113,7 @@ export function AnimationTimeline() {
                 </select>
                 <label className="flex items-center gap-1 text-[11px] text-slate-400">
                   起始
-                  <input
-                    type="number"
+                  <NumberInput
                     step={0.5}
                     value={track.from}
                     onChange={(e) => updateAnimationTrack(track.id, { from: Number(e.target.value) })}
@@ -122,8 +122,7 @@ export function AnimationTimeline() {
                 </label>
                 <label className="flex items-center gap-1 text-[11px] text-slate-400">
                   目标
-                  <input
-                    type="number"
+                  <NumberInput
                     step={0.5}
                     value={track.to}
                     onChange={(e) => updateAnimationTrack(track.id, { to: Number(e.target.value) })}
@@ -132,8 +131,7 @@ export function AnimationTimeline() {
                 </label>
                 <label className="flex items-center gap-1 text-[11px] text-slate-400">
                   时长(s)
-                  <input
-                    type="number"
+                  <NumberInput
                     step={0.5}
                     min={0.5}
                     value={track.duration}

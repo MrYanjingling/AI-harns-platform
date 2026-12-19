@@ -1,7 +1,8 @@
 import { Viewport2D } from '@twin-studio/engine-2d'
 import { Viewport3D, type PerfStats3D } from '@twin-studio/engine-3d'
-import { createDefaultMaterial, DEFAULT_ICON_CANVAS, type Vec3 } from '@twin-studio/schema'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createDefaultMaterial, DEFAULT_ICON_CANVAS, type SceneDocument, type Vec3 } from '@twin-studio/schema'
+import { Layers, Package, PanelLeft, PanelRight, SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import {
   AUTH_EXPIRED_EVENT,
@@ -23,6 +24,7 @@ import { NodeMaterialModal } from '@/components/NodeMaterialModal'
 import { DatasetManager } from '@/components/DatasetManager'
 import { DatasourceManager } from '@/components/DatasourceManager'
 import { PlatformShell, type PlatformMenuKey } from '@/components/PlatformShell'
+import { getPreviewResolution, PreviewStageFrame, PreviewToolbar } from '@/components/PreviewControls'
 import { createDefaultReportSpec, ReportDesigner } from '@/components/ReportDesigner'
 import { ResourceHub } from '@/components/ResourceHub'
 import { RightInspector } from '@/components/RightInspector'
@@ -38,16 +40,77 @@ import { resolveSceneCategory, useSceneListStore } from '@/store/scene-list-stor
 import { useStudioStore } from '@/store/studio-store'
 
 type FloatingPanelKey = 'asset' | 'outliner' | 'inspector'
-type FloatingPanelDock = 'left' | 'right' | 'bottom' | null
 interface FloatingPanelLayout {
   x: number
   y: number
-  docked: FloatingPanelDock
 }
+const PANEL_KEYS: FloatingPanelKey[] = ['asset', 'outliner', 'inspector']
+const DOCKED_PANEL_WIDTH = 288
 const FLOATING_PANEL_SIZES: Record<FloatingPanelKey, { width: number; height: number }> = {
   asset: { width: 240, height: 560 },
   outliner: { width: 256, height: 430 },
   inspector: { width: 288, height: 560 },
+}
+const PANEL_LABELS: Record<FloatingPanelKey, { zh: string; en: string }> = {
+  asset: { zh: '素材', en: 'Assets' },
+  outliner: { zh: '场景', en: 'Scene' },
+  inspector: { zh: '属性', en: 'Properties' },
+}
+type WorkspaceView = 'platform' | 'designer'
+type CaptureFn = (options?: { width?: number; height?: number }) => string
+const WORKSPACE_VIEW_STORAGE_KEY = 'twin-studio:workspace-view:v1'
+
+function loadInitialWorkspaceView(): WorkspaceView {
+  try {
+    return window.sessionStorage.getItem(WORKSPACE_VIEW_STORAGE_KEY) === 'designer' ? 'designer' : 'platform'
+  } catch {
+    return 'platform'
+  }
+}
+
+function persistWorkspaceView(view: WorkspaceView) {
+  try {
+    if (view === 'designer') window.sessionStorage.setItem(WORKSPACE_VIEW_STORAGE_KEY, 'designer')
+    else window.sessionStorage.removeItem(WORKSPACE_VIEW_STORAGE_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function ContextMenuPositioner(props: {
+  x: number
+  y: number
+  className: string
+  children: ReactNode
+}) {
+  const { x, y, className, children } = props
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left: x, top: y })
+  useLayoutEffect(() => {
+    const update = () => {
+      const el = menuRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const gap = 8
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const left = rect.width > vw - gap * 2 ? gap : Math.min(x, Math.max(gap, vw - gap - rect.width))
+      const top = rect.height > vh - gap * 2 ? gap : Math.min(y, Math.max(gap, vh - gap - rect.height))
+      setPos((prev) => (prev.left === left && prev.top === top ? prev : { left, top }))
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [x, y])
+  return (
+    <div
+      ref={menuRef}
+      style={{ left: pos.left, top: pos.top, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }}
+      className={className}
+    >
+      {children}
+    </div>
+  )
 }
 
 export function App() {
@@ -82,11 +145,15 @@ export function App() {
     }
   }, [])
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { theme } = useTheme()
   const [signedIn, setSignedIn] = useState<boolean>(() => Boolean(getAuthToken()))
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(() => getStoredAuthUser())
-  const [workspaceView, setWorkspaceView] = useState<'platform' | 'designer'>('platform')
+  const [workspaceView, setWorkspaceViewState] = useState<WorkspaceView>(loadInitialWorkspaceView)
+  const setWorkspaceView = useCallback((view: WorkspaceView) => {
+    persistWorkspaceView(view)
+    setWorkspaceViewState(view)
+  }, [])
   const [activeMenu, setActiveMenu] = useState<PlatformMenuKey>('dashboard')
   const [datasetFilterSourceId, setDatasetFilterSourceId] = useState('')
   const [datasetCreateSource, setDatasetCreateSource] = useState<{
@@ -97,7 +164,15 @@ export function App() {
 
   const assetOriginRef = useRef<'platform' | 'designer'>('platform')
 
-  const captureRef = useRef<(() => string) | null>(null)
+  const captureRef = useRef<CaptureFn | null>(null)
+  const previewAreaRef = useRef<HTMLElement | null>(null)
+  const [previewResolution, setPreviewResolution] = useState('fit')
+  const [previewFullscreen, setPreviewFullscreen] = useState(false)
+  const [previewScale, setPreviewScale] = useState(1)
+  const [showPreviewDebug, setShowPreviewDebug] = useState(false)
+  const [maskPreviewText, setMaskPreviewText] = useState(false)
+  const [previewDataOpen, setPreviewDataOpen] = useState(false)
+  const [firstPerson, setFirstPerson] = useState(false)
   const cameraQueryRef = useRef<(() => { position: Vec3; target: Vec3 }) | null>(null)
   const [perfStats, setPerfStats] = useState<PerfStats3D>({ fps: 60, drawCalls: 0, triangles: 0 })
   const [canvasCtxMenu, setCanvasCtxMenu] = useState<{
@@ -107,45 +182,111 @@ export function App() {
     canvasPos?: { x: number; y: number }
   } | null>(null)
   const [panels, setPanels] = useState({ asset: true, outliner: true, inspector: true })
-  const [outlinerPos, setOutlinerPos] = useState({ x: 16, y: 16 })
+  const [dockedTabs, setDockedTabs] = useState<FloatingPanelKey[]>(['asset', 'outliner'])
+  const [rightDockedTabs, setRightDockedTabs] = useState<FloatingPanelKey[]>(['inspector'])
+  const [activeDockTab, setActiveDockTab] = useState<FloatingPanelKey>('asset')
+  const [activeRightDockTab, setActiveRightDockTab] = useState<FloatingPanelKey>('inspector')
+  const [floatingOrder, setFloatingOrder] = useState<FloatingPanelKey[]>([])
   const [panelLayouts, setPanelLayouts] = useState<Record<FloatingPanelKey, FloatingPanelLayout>>({
-    asset: { x: 0, y: 0, docked: 'left' },
-    outliner: { x: 16, y: 16, docked: null },
-    inspector: { x: 0, y: 0, docked: 'right' },
+    asset: { x: 0, y: 0 },
+    outliner: { x: 16, y: 16 },
+    inspector: { x: 0, y: 0 },
   })
   const [workspaceSize, setWorkspaceSize] = useState({ width: 0, height: 0 })
   const workspaceRef = useRef<HTMLDivElement>(null)
-  const mainRef = useRef<HTMLElement>(null)
 
-  const togglePanel = useCallback((key: 'asset' | 'outliner' | 'inspector') => {
-    setPanels((p) => ({ ...p, [key]: !p[key] }))
+  const togglePanel = useCallback(
+    (key: FloatingPanelKey) => {
+      const nextVisible = !panels[key]
+      setPanels((prev) => ({ ...prev, [key]: nextVisible }))
+      if (nextVisible) {
+        if (rightDockedTabs.includes(key)) {
+          setActiveRightDockTab(key)
+        } else if (dockedTabs.includes(key)) {
+          setActiveDockTab(key)
+        } else if (key === 'inspector') {
+          setDockedTabs((prev) => prev.filter((k) => k !== key))
+          setRightDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+          setActiveRightDockTab(key)
+        } else {
+          setRightDockedTabs((prev) => prev.filter((k) => k !== key))
+          setDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+          setActiveDockTab(key)
+        }
+        setFloatingOrder((prev) => prev.filter((k) => k !== key))
+      }
+    },
+    [dockedTabs, panels, rightDockedTabs],
+  )
+
+  const dockPanel = useCallback((key: FloatingPanelKey, side: 'left' | 'right') => {
+    if (side === 'right') {
+      setDockedTabs((prev) => prev.filter((k) => k !== key))
+      setRightDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+      setActiveRightDockTab(key)
+    } else {
+      setRightDockedTabs((prev) => prev.filter((k) => k !== key))
+      setDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+      setActiveDockTab(key)
+    }
+    setPanels((prev) => ({ ...prev, [key]: true }))
+    setFloatingOrder((prev) => prev.filter((k) => k !== key))
   }, [])
 
-  const handleOutlinerDragStart = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault()
-      const startX = e.clientX
-      const startY = e.clientY
-      const initX = outlinerPos.x
-      const initY = outlinerPos.y
-      const onMove = (ev: MouseEvent) => {
-        const rect = mainRef.current?.getBoundingClientRect()
-        const maxX = rect ? Math.max(16, rect.width - 264) : 900
-        const maxY = rect ? Math.max(16, rect.height - 120) : 600
-        setOutlinerPos({
-          x: Math.max(8, Math.min(maxX, initX + (ev.clientX - startX))),
-          y: Math.max(8, Math.min(maxY, initY + (ev.clientY - startY))),
-        })
+  const bringPanelToFront = useCallback((key: FloatingPanelKey) => {
+    setFloatingOrder((prev) => (prev[prev.length - 1] === key ? prev : [...prev.filter((k) => k !== key), key]))
+  }, [])
+
+  const handleDockTabMouseDown = useCallback((key: FloatingPanelKey, side: 'left' | 'right', e: React.MouseEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const workspaceEl = workspaceRef.current
+    if (!workspaceEl) return
+    const wsRect = workspaceEl.getBoundingClientRect()
+    const startX = e.clientX
+    const startY = e.clientY
+    const size = FLOATING_PANEL_SIZES[key]
+    let detached = false
+    const moveTo = (clientX: number, clientY: number) => {
+      const maxX = Math.max(0, wsRect.width - size.width)
+      const maxY = Math.max(0, wsRect.height - size.height)
+      const x = Math.min(Math.max(clientX - wsRect.left - 32, 0), maxX)
+      const y = Math.min(Math.max(clientY - wsRect.top - 18, 0), maxY)
+      setPanelLayouts((prev) => ({ ...prev, [key]: { x, y } }))
+    }
+    const onMove = (ev: MouseEvent) => {
+      if (!detached) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return
+        detached = true
+        if (side === 'right') setRightDockedTabs((prev) => prev.filter((k) => k !== key))
+        else setDockedTabs((prev) => prev.filter((k) => k !== key))
+        setPanels((prev) => ({ ...prev, [key]: true }))
+        setFloatingOrder((prev) => [...prev.filter((k) => k !== key), key])
       }
-      const onUp = () => {
-        window.removeEventListener('mousemove', onMove)
-        window.removeEventListener('mouseup', onUp)
+      moveTo(ev.clientX, ev.clientY)
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      if (!detached) {
+        if (side === 'right') setActiveRightDockTab(key)
+        else setActiveDockTab(key)
       }
-      window.addEventListener('mousemove', onMove)
-      window.addEventListener('mouseup', onUp)
-    },
-    [outlinerPos],
-  )
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }, [])
+
+  useEffect(() => {
+    if (!signedIn || workspaceView !== 'designer') return
+    const flushDraft = () => useStudioStore.getState().saveDraftNow(true)
+    window.addEventListener('pagehide', flushDraft)
+    window.addEventListener('beforeunload', flushDraft)
+    return () => {
+      window.removeEventListener('pagehide', flushDraft)
+      window.removeEventListener('beforeunload', flushDraft)
+    }
+  }, [signedIn, workspaceView])
 
   useEffect(() => {
     if (!signedIn || workspaceView !== 'designer') return
@@ -162,6 +303,7 @@ export function App() {
   }, [signedIn, workspaceView])
 
   const handleFloatingPanelDragStart = useCallback((key: FloatingPanelKey, e: React.MouseEvent) => {
+    if (e.button !== 0) return
     e.preventDefault()
     const workspaceEl = workspaceRef.current
     const panelEl = (e.currentTarget as HTMLElement).closest('[data-floating-panel]') as HTMLElement | null
@@ -173,32 +315,14 @@ export function App() {
     const offsetY = e.clientY - rect.top
     const maxX = Math.max(0, wsRect.width - size.width)
     const maxY = Math.max(0, wsRect.height - size.height)
-    let latestX = Math.min(Math.max(rect.left - wsRect.left, 0), maxX)
-    let latestY = Math.min(Math.max(rect.top - wsRect.top, 0), maxY)
-    setPanelLayouts((prev) => ({ ...prev, [key]: { x: latestX, y: latestY, docked: null } }))
     const onMove = (ev: MouseEvent) => {
-      latestX = Math.min(Math.max(ev.clientX - wsRect.left - offsetX, 0), maxX)
-      latestY = Math.min(Math.max(ev.clientY - wsRect.top - offsetY, 0), maxY)
-      setPanelLayouts((prev) => ({ ...prev, [key]: { x: latestX, y: latestY, docked: null } }))
+      const x = Math.min(Math.max(ev.clientX - wsRect.left - offsetX, 0), maxX)
+      const y = Math.min(Math.max(ev.clientY - wsRect.top - offsetY, 0), maxY)
+      setPanelLayouts((prev) => ({ ...prev, [key]: { x, y } }))
     }
     const onUp = () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
-      const threshold = 40
-      const leftDist = latestX
-      const rightDist = wsRect.width - (latestX + size.width)
-      const bottomDist = wsRect.height - (latestY + size.height)
-      let docked: FloatingPanelDock = null
-      // 底部优先：从左右贴边状态向下拖拽时，左右距离始终为 0，
-      // 若按最近边判断会一直命中左右吸附，导致无法吸附到底部。
-      if (bottomDist <= threshold) {
-        docked = 'bottom'
-      } else if (leftDist <= threshold) {
-        docked = 'left'
-      } else if (rightDist <= threshold) {
-        docked = 'right'
-      }
-      setPanelLayouts((prev) => ({ ...prev, [key]: { x: latestX, y: latestY, docked } }))
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
@@ -209,25 +333,12 @@ export function App() {
     const layout = panelLayouts[key]
     const maxX = Math.max(0, workspaceSize.width - size.width)
     const maxY = Math.max(0, workspaceSize.height - size.height)
-    if (layout.docked === 'left') {
-      return { left: 0, top: 0, bottom: 0, width: size.width }
-    }
-    if (layout.docked === 'right') {
-      return { right: 0, top: 0, bottom: 0, width: size.width }
-    }
-    if (layout.docked === 'bottom') {
-      return {
-        left: workspaceSize.width > 0 ? Math.min(Math.max(layout.x, 0), maxX) : layout.x,
-        bottom: 0,
-        width: size.width,
-        height: size.height,
-      }
-    }
     return {
       left: workspaceSize.width > 0 ? Math.min(Math.max(layout.x, 0), maxX) : layout.x,
       top: workspaceSize.height > 0 ? Math.min(Math.max(layout.y, 0), maxY) : layout.y,
       width: size.width,
       height: size.height,
+      zIndex: 41 + Math.max(0, floatingOrder.indexOf(key)),
     }
   }
 
@@ -357,7 +468,83 @@ export function App() {
   const activeIconState = useResourceStore((s) => s.activeIconState)
   const playingAnimId = useResourceStore((s) => s.playingAnimId)
   const saveSceneToCatalog = useSceneListStore((s) => s.saveScene)
+  const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const embeddedScenes = useMemo(() => {
+    const map: Record<string, SceneDocument> = {}
+    for (const list of Object.values(scenesByCategory)) {
+      for (const scene of list) map[scene.id] = scene
+    }
+    return map
+  }, [scenesByCategory])
   const isIconDesign = editingAsset?.kind === 'symbol' || editingAsset?.kind === 'panel'
+  const panelLabel = (key: FloatingPanelKey) => (locale === 'en-US' ? PANEL_LABELS[key].en : PANEL_LABELS[key].zh)
+  const renderPanelIcon = (key: FloatingPanelKey) => {
+    if (key === 'asset') return <Package className="size-3.5 shrink-0" />
+    if (key === 'outliner') return <Layers className="size-3.5 shrink-0" />
+    return <SlidersHorizontal className="size-3.5 shrink-0" />
+  }
+  const renderPanelContent = (key: FloatingPanelKey) => {
+    if (isIconDesign) {
+      if (key === 'asset') return <IconAssetPanel embedded />
+      if (key === 'outliner') return <IconScenePanel embedded />
+      return <IconConfigPanel embedded />
+    }
+    if (key === 'asset') return <AssetVault embedded />
+    if (key === 'outliner') {
+      return <WorldOutliner embedded onGetLiveCamera={() => cameraQueryRef.current?.() ?? null} />
+    }
+    return <RightInspector embedded onGetLiveCamera={() => cameraQueryRef.current?.() ?? null} />
+  }
+  const renderDockPanel = (
+    side: 'left' | 'right',
+    tabs: FloatingPanelKey[],
+    active: FloatingPanelKey | undefined,
+    onActivate: (key: FloatingPanelKey) => void,
+  ) => {
+    if (!active) return null
+    return (
+      <aside
+        style={{ width: DOCKED_PANEL_WIDTH }}
+        className={`absolute top-0 bottom-0 z-40 flex flex-col overflow-hidden bg-slate-900/95 shadow-2xl ${
+          side === 'left' ? 'left-0 border-r border-slate-700/90' : 'right-0 border-l border-slate-700/90'
+        }`}
+      >
+        <div className="flex h-9 shrink-0 items-stretch border-b border-slate-800 bg-slate-950/95 select-none">
+          {tabs.map((key) => {
+            const isActive = active === key
+            return (
+              <button
+                key={key}
+                type="button"
+                draggable={false}
+                title={`${panelLabel(key)}（拖动可拆出）`}
+                onMouseDown={(e) => handleDockTabMouseDown(key, side, e)}
+                onClick={() => onActivate(key)}
+                className={`flex min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-2 text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? 'border-sky-500 bg-slate-900 text-sky-300'
+                    : 'border-transparent text-slate-400 hover:bg-slate-900/60 hover:text-slate-200'
+                }`}
+              >
+                {renderPanelIcon(key)}
+                <span className="truncate">{panelLabel(key)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">{renderPanelContent(active)}</div>
+      </aside>
+    )
+  }
+  const visibleDockedTabs = dockedTabs.filter((key) => panels[key])
+  const visibleRightDockedTabs = rightDockedTabs.filter((key) => panels[key])
+  const activeDocking = visibleDockedTabs.includes(activeDockTab) ? activeDockTab : visibleDockedTabs[0]
+  const activeRightDocking = visibleRightDockedTabs.includes(activeRightDockTab)
+    ? activeRightDockTab
+    : visibleRightDockedTabs[0]
+  const floatingTabs = PANEL_KEYS.filter(
+    (key) => panels[key] && !dockedTabs.includes(key) && !rightDockedTabs.includes(key),
+  )
   const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(editingAsset?.iconCanvas ?? {}) }
   const activeIconAnimations =
     isIconDesign && editingAsset
@@ -394,7 +581,7 @@ export function App() {
 
   const selected3d = doc.nodes3d.find((n) => n.id === selectedId)
 
-  const handleCaptureReady = useCallback((fn: () => string) => {
+  const handleCaptureReady = useCallback((fn: CaptureFn) => {
     captureRef.current = fn
   }, [])
 
@@ -403,13 +590,21 @@ export function App() {
   }, [])
 
   const handleSnapshot = useCallback(() => {
-    const dataUrl = captureRef.current?.()
-    if (!dataUrl) return
+    const resolution = getPreviewResolution(previewResolution)
+    const dataUrl = captureRef.current?.(
+      resolution ? { width: resolution.width, height: resolution.height } : undefined,
+    )
+    if (!dataUrl) {
+      toast.warning(locale === 'en-US' ? 'Screenshot is not available for this view' : '当前视图暂不支持截图')
+      return
+    }
     const a = document.createElement('a')
     a.href = dataUrl
-    a.download = `${doc.id}-thumb.png`
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    a.download = `${doc.id}${resolution ? `-${resolution.width}x${resolution.height}` : ''}-${stamp}.png`
     a.click()
-  }, [doc.id])
+    toast.success(locale === 'en-US' ? 'Screenshot saved' : '截图已保存')
+  }, [doc.id, locale, previewResolution])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -480,6 +675,50 @@ export function App() {
     ungroupSelected,
     focusSelectedNode,
   ])
+
+  useEffect(() => {
+    const onChange = () => setPreviewFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  const togglePreviewFullscreen = useCallback(() => {
+    const el = previewAreaRef.current
+    if (!el) return
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => undefined)
+      return
+    }
+    if (typeof el.requestFullscreen !== 'function') {
+      toast.warning(locale === 'en-US' ? 'Fullscreen is not supported by this browser' : '当前浏览器不支持全屏')
+      return
+    }
+    void el.requestFullscreen().catch(() => {
+      toast.warning(locale === 'en-US' ? 'Unable to enter fullscreen' : '无法进入全屏模式')
+    })
+  }, [locale])
+
+  useEffect(() => {
+    if (studioMode === 'preview') return
+    setFirstPerson(false)
+    setMaskPreviewText(false)
+    setPreviewDataOpen(false)
+    setShowPreviewDebug(false)
+  }, [studioMode])
+
+  useEffect(() => {
+    if (studioMode !== 'preview' || !maskPreviewText || typeof CanvasRenderingContext2D === 'undefined') return
+    const proto = CanvasRenderingContext2D.prototype
+    const original = proto.fillText
+    proto.fillText = function (text: string, x: number, y: number, maxWidth?: number) {
+      const masked = String(text).replace(/[^\s]/g, '*')
+      if (maxWidth !== undefined) return original.call(this, masked, x, y, maxWidth)
+      return original.call(this, masked, x, y)
+    }
+    return () => {
+      proto.fillText = original
+    }
+  }, [maskPreviewText, studioMode])
 
   useEffect(() => {
     const onExpired = () => {
@@ -632,6 +871,29 @@ export function App() {
         }}
         panels={panels}
         onTogglePanel={togglePanel}
+        previewToolbar={
+          studioMode === 'preview' ? (
+            <PreviewToolbar
+              locale={locale}
+              resolution={previewResolution}
+              onResolutionChange={setPreviewResolution}
+              scalePercent={previewScale * 100}
+              onFillScreen={() => setPreviewResolution('fit')}
+              onScreenshot={handleSnapshot}
+              isFullscreen={previewFullscreen}
+              onToggleFullscreen={togglePreviewFullscreen}
+              showDebug={showPreviewDebug}
+              onToggleDebug={() => setShowPreviewDebug((v) => !v)}
+              maskText={maskPreviewText}
+              onToggleMaskText={() => setMaskPreviewText((v) => !v)}
+              dataOpen={previewDataOpen}
+              onToggleData={() => setPreviewDataOpen((v) => !v)}
+              showFirstPerson={doc.mode === '3d'}
+              firstPerson={firstPerson}
+              onToggleFirstPerson={() => setFirstPerson((v) => !v)}
+            />
+          ) : undefined
+        }
       />
       <ResourceHub
         onDesignAsset={(asset) => {
@@ -648,11 +910,9 @@ export function App() {
         }}
       />
       <div ref={workspaceRef} className="relative flex min-h-0 flex-1 overflow-hidden">
-        {studioMode === 'edit' && doc.mode !== 'report' && panels.asset && isIconDesign ? (
-          <IconAssetPanel onClose={() => togglePanel('asset')} />
-        ) : null}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          <main ref={previewAreaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+            <PreviewStageFrame enabled={studioMode === 'preview'} resolution={getPreviewResolution(previewResolution)} onScaleChange={setPreviewScale}>
             {doc.mode === '3d' ? (
               <>
                 <Viewport3D
@@ -670,6 +930,7 @@ export function App() {
                   transformSpace={transformSpace}
                   snapEnabled={snapEnabled}
                   roamActive={roamActive}
+                  firstPerson={studioMode === 'preview' && firstPerson}
                   roamPath={doc.roamPath}
                   activeBookmark={activeBookmark}
                   measureActive={measureActive}
@@ -754,6 +1015,7 @@ export function App() {
                 }}
                 onDropAsset={handleDropAsset2D}
                 onCaptureReady={handleCaptureReady}
+                embeddedScenes={embeddedScenes}
                 drawing2DType={drawing2DType}
                 onFinishDraw2D={addDrawnNode2D}
                 onCreateEdge2D={addEdgeConnection2D}
@@ -766,64 +1028,119 @@ export function App() {
                 onChange={updateReport}
               />
             )}
-            {/* 浮动可拖拽空间大纲面板（图标设计器内置于画布） */}
-            {studioMode === 'edit' && doc.mode !== 'report' && panels.outliner && isIconDesign ? (
-              <div
-                style={{ left: outlinerPos.x, top: outlinerPos.y }}
-                className="absolute z-30 flex h-[430px] w-64 flex-col overflow-hidden rounded-xl border border-slate-700/90 shadow-2xl backdrop-blur-md"
-              >
-                <IconScenePanel
-                  onClose={() => togglePanel('outliner')}
-                  onDragHeaderMouseDown={handleOutlinerDragStart}
-                />
+            </PreviewStageFrame>
+            {studioMode === 'preview' && showPreviewDebug ? (
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 space-y-0.5 rounded-lg border border-slate-700/70 bg-slate-950/85 px-3 py-2 font-mono text-[10px] leading-4 text-slate-200 shadow-xl backdrop-blur">
+                <div>
+                  {locale === 'en-US' ? 'View' : '视图'}: {doc.mode}
+                  {' · '}
+                  {locale === 'en-US' ? 'Resolution' : '分辨率'}:{' '}
+                  {(() => {
+                    const res = getPreviewResolution(previewResolution)
+                    return res ? `${res.width} × ${res.height}` : locale === 'en-US' ? 'Fit' : '满屏/自适应'
+                  })()}
+                </div>
+                <div>
+                  {locale === 'en-US' ? 'Scale' : '缩放'}: {Math.round(previewScale * 100)}% ·{' '}
+                  {locale === 'en-US' ? 'Nodes' : '节点'}:{' '}
+                  {doc.mode === '3d' ? doc.nodes3d.length : doc.mode === '2d' ? doc.nodes2d.length : 0}
+                </div>
+                {doc.mode === '3d' ? (
+                  <div>
+                    FPS: {perfStats.fps} · DrawCalls: {perfStats.drawCalls} · Triangles:{' '}
+                    {perfStats.triangles.toLocaleString()}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {studioMode === 'preview' && previewDataOpen ? (
+              <div className="absolute top-3 right-3 z-20 flex max-h-[60%] w-80 flex-col overflow-hidden rounded-lg border border-slate-700/80 bg-slate-950/92 text-[11px] text-slate-200 shadow-2xl backdrop-blur">
+                <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5 font-medium text-slate-300">
+                  <span>{locale === 'en-US' ? 'Realtime Data' : '实时数据'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDataOpen(false)}
+                    className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 space-y-1.5 overflow-auto p-2">
+                  {Object.keys(datasetRuntimeData).length === 0 ? (
+                    <div className="py-4 text-center text-[10px] text-slate-500">
+                      {locale === 'en-US' ? 'No bound runtime data' : '暂无绑定实时数据'}
+                    </div>
+                  ) : (
+                    Object.entries(datasetRuntimeData).map(([id, data]) => (
+                      <div key={id} className="rounded border border-slate-800 bg-slate-900/60">
+                        <div className="truncate border-b border-slate-800 px-2 py-1 font-mono text-[10px] text-sky-300" title={id}>
+                          {id}
+                        </div>
+                        <pre className="max-h-44 overflow-auto p-2 font-mono text-[10px] leading-4 text-slate-300">
+                          {JSON.stringify(data, null, 2)}
+                        </pre>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             ) : null}
           </main>
           <AnimationTimeline />
         </div>
-        {studioMode === 'edit' && doc.mode !== 'report' && panels.inspector && isIconDesign ? (
-          <IconConfigPanel onClose={() => togglePanel('inspector')} />
-        ) : null}
-        {studioMode === 'edit' && doc.mode !== 'report' && !isIconDesign ? (
+        {studioMode === 'edit' && doc.mode !== 'report' ? (
           <>
-            {panels.asset ? (
+            {renderDockPanel('left', visibleDockedTabs, activeDocking, setActiveDockTab)}
+            {renderDockPanel('right', visibleRightDockedTabs, activeRightDocking, setActiveRightDockTab)}
+            {floatingTabs.map((key) => (
               <div
+                key={key}
                 data-floating-panel
-                style={getFloatingPanelStyle('asset')}
-                className="absolute z-40 flex flex-col overflow-hidden rounded-xl border border-slate-700/90 shadow-2xl backdrop-blur-md"
+                style={getFloatingPanelStyle(key)}
+                onMouseDownCapture={() => bringPanelToFront(key)}
+                className="absolute flex flex-col overflow-hidden rounded-xl border border-slate-700/90 shadow-2xl backdrop-blur-md"
               >
-                <AssetVault
-                  onClose={() => togglePanel('asset')}
-                  onDragHeaderMouseDown={(e) => handleFloatingPanelDragStart('asset', e)}
-                />
+                <div
+                  onMouseDown={(e) => handleFloatingPanelDragStart(key, e)}
+                  className="flex h-9 shrink-0 cursor-move items-center justify-between gap-1.5 border-b border-slate-800 bg-slate-950/85 px-3 text-xs font-medium text-slate-200 select-none"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="text-sky-400">{renderPanelIcon(key)}</span>
+                    <span className="truncate">{panelLabel(key)}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      title={locale === 'en-US' ? 'Dock to left panel' : '吸附到左侧面板'}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => dockPanel(key, 'left')}
+                      className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
+                    >
+                      <PanelLeft className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={locale === 'en-US' ? 'Dock to right panel' : '吸附到右侧面板'}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => dockPanel(key, 'right')}
+                      className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
+                    >
+                      <PanelRight className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={locale === 'en-US' ? `Close ${panelLabel(key)}` : `关闭${panelLabel(key)}`}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => togglePanel(key)}
+                      className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </span>
+                </div>
+                <div className="min-h-0 flex-1 overflow-hidden">{renderPanelContent(key)}</div>
               </div>
-            ) : null}
-            {panels.outliner ? (
-              <div
-                data-floating-panel
-                style={getFloatingPanelStyle('outliner')}
-                className="absolute z-40 flex flex-col overflow-hidden rounded-xl border border-slate-700/90 shadow-2xl backdrop-blur-md"
-              >
-                <WorldOutliner
-                  onGetLiveCamera={() => cameraQueryRef.current?.() ?? null}
-                  onClose={() => togglePanel('outliner')}
-                  onDragHeaderMouseDown={(e) => handleFloatingPanelDragStart('outliner', e)}
-                />
-              </div>
-            ) : null}
-            {panels.inspector ? (
-              <div
-                data-floating-panel
-                style={getFloatingPanelStyle('inspector')}
-                className="absolute z-40 flex flex-col overflow-hidden rounded-xl border border-slate-700/90 shadow-2xl backdrop-blur-md"
-              >
-                <RightInspector
-                  onGetLiveCamera={() => cameraQueryRef.current?.() ?? null}
-                  onClose={() => togglePanel('inspector')}
-                  onDragHeaderMouseDown={(e) => handleFloatingPanelDragStart('inspector', e)}
-                />
-              </div>
-            ) : null}
+            ))}
           </>
         ) : null}
       </div>
@@ -875,8 +1192,10 @@ export function App() {
                 setCanvasCtxMenu(null)
               }}
             />
-            <div
-              style={{ left: canvasCtxMenu.x, top: canvasCtxMenu.y }}
+            <ContextMenuPositioner
+              key={`${canvasCtxMenu.nodeId ?? 'canvas'}:${canvasCtxMenu.x}:${canvasCtxMenu.y}`}
+              x={canvasCtxMenu.x}
+              y={canvasCtxMenu.y}
               className="fixed z-50 w-44 rounded-lg border border-slate-700 bg-slate-900 py-1 text-xs text-slate-200 shadow-2xl"
             >
               {ctxNode ? (
@@ -1025,7 +1344,7 @@ export function App() {
                   </button>
                 </>
               )}
-            </div>
+            </ContextMenuPositioner>
           </>
         )
       })() : null}

@@ -15,6 +15,7 @@ import { areaSelectWidget } from './area-select'
 import { imageCardWidget } from './image-card'
 import { audio2dWidget } from './audio2d'
 import { video2dWidget } from './video2d'
+import { videoWall2dWidget } from './video-wall2d'
 import { datetimeClockWidget } from './datetime-clock'
 import { countCardWidget } from './count-card'
 import { zoneAreaWidget } from './zone-area'
@@ -22,7 +23,6 @@ import { hotspotWidget } from './hotspot'
 import { fixedAreaWidget } from './fixed-area'
 import { heatmap2dWidget } from './heatmap2d'
 import { weatherCtrlWidget } from './weather-ctrl'
-import { frostedGlassWidget } from './frosted-glass'
 import { gridLayoutWidget } from './grid-layout'
 import { hBoxWidget } from './h-box'
 import { vBoxWidget } from './v-box'
@@ -42,7 +42,6 @@ import { categoryNavWidget } from './category-nav'
 import { calendarBoxWidget } from './calendar-box'
 import { timelineBoxWidget } from './timeline-box'
 import { flopWidget } from './flop'
-import { dynamicPanelWidget } from './dynamic-panel'
 import { perspectiveBoxWidget } from './perspective-box'
 
 export const FUNCTION_WIDGETS: WidgetDefinition[] = [
@@ -61,6 +60,7 @@ export const FUNCTION_WIDGETS: WidgetDefinition[] = [
   imageCardWidget,
   audio2dWidget,
   video2dWidget,
+  videoWall2dWidget,
   datetimeClockWidget,
   countCardWidget,
   zoneAreaWidget,
@@ -68,7 +68,6 @@ export const FUNCTION_WIDGETS: WidgetDefinition[] = [
   fixedAreaWidget,
   heatmap2dWidget,
   weatherCtrlWidget,
-  frostedGlassWidget,
   gridLayoutWidget,
   hBoxWidget,
   vBoxWidget,
@@ -88,6 +87,5 @@ export const FUNCTION_WIDGETS: WidgetDefinition[] = [
   calendarBoxWidget,
   timelineBoxWidget,
   flopWidget,
-  dynamicPanelWidget,
   perspectiveBoxWidget,
 ]

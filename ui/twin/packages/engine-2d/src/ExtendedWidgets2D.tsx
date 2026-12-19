@@ -1,5 +1,11 @@
 import type { Node2D } from '@twin-studio/schema'
+import { Heatmap2DCanvas } from './Heatmap2DCanvas'
+import { useEffect, useState } from 'react'
 import { Arc, Circle, Ellipse, Group, Image as KonvaImage, Line, Rect, Star, Text } from 'react-konva'
+
+import { resolveBorderDash } from './widgets/helpers'
+import { TimelineBoxCanvas } from './widgets/function/timeline-box'
+import { normalizeWeatherKey } from './weatherStyle'
 
 const animImageCache = new Map<string, HTMLImageElement>()
 
@@ -79,6 +85,149 @@ function samplePathPoint(
   return { x: pad + t * (w - pad * 2), y: h / 2 + Math.sin(t * Math.PI * 2) * (h * 0.26) }
 }
 
+function formatClockDate(
+  date: Date,
+  pattern: string,
+  language: 'zh' | 'en' | 'custom',
+  customWeek?: Array<string | undefined>,
+): string {
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+  const pad3 = (n: number) => String(n).padStart(3, '0')
+  const weekdaysZh = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
+  const weekdaysZhShort = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const weekdaysEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+  const weekdaysEnShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const day = date.getDay()
+  const weekNames = language === 'en' ? weekdaysEn : weekdaysZh
+  const weekNamesShort = language === 'en' ? weekdaysEnShort : weekdaysZhShort
+  const customName = customWeek?.[day]?.trim()
+  const fullWeek = customName || weekNames[day]!
+  const shortWeek = customName || weekNamesShort[day]!
+  const year = date.getFullYear()
+  const month = date.getMonth() + 1
+  const dateDay = date.getDate()
+  const hours24 = date.getHours()
+  const hours12 = hours24 % 12 || 12
+  const minutes = date.getMinutes()
+  const seconds = date.getSeconds()
+  const ms = date.getMilliseconds()
+  const start = new Date(year, 0, 1)
+  const dayOfYear = Math.floor((date.getTime() - start.getTime()) / 86400000) + 1
+  const weekNumber = String(Math.ceil((dayOfYear + start.getDay()) / 7)).padStart(2, '0')
+  const tokens: Array<[RegExp, string]> = [
+    [/dddd/g, fullWeek],
+    [/ddd/g, shortWeek],
+    [/YYYY/g, String(year)],
+    [/YY/g, String(year).slice(-2)],
+    [/SSS/g, pad3(ms)],
+    [/SS/g, pad2(Math.floor(ms / 10))],
+    [/S/g, String(Math.floor(ms / 100))],
+    [/MM/g, pad2(month)],
+    [/M/g, String(month)],
+    [/DD/g, pad2(dateDay)],
+    [/D/g, String(dateDay)],
+    [/HH/g, pad2(hours24)],
+    [/H/g, String(hours24)],
+    [/hh/g, pad2(hours12)],
+    [/h/g, String(hours12)],
+    [/mm/g, pad2(minutes)],
+    [/m/g, String(minutes)],
+    [/ss/g, pad2(seconds)],
+    [/s/g, String(seconds)],
+    [/W/g, weekNumber],
+  ]
+  let out = pattern
+  for (const [re, val] of tokens) out = out.replace(re, val)
+  return out
+}
+
+function ClockLiveText({
+  node,
+  w,
+  h,
+}: {
+  node: Node2D
+  w: number
+  h: number
+}) {
+  const wc = node.widgetConfig ?? {}
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const showSec = wc.showSeconds !== false
+  const language: 'zh' | 'en' | 'custom' =
+    wc.timeLanguage === 'en' ? 'en' : wc.timeLanguage === 'custom' ? 'custom' : 'zh'
+  const rawFmt = wc.dateFormat || (showSec ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm')
+  const fmt = showSec ? rawFmt : rawFmt.replace(/[:：\s]*s{1,2}/g, '').trim()
+  const customWeek = [
+    wc.clockSunday,
+    wc.clockMonday,
+    wc.clockTuesday,
+    wc.clockWednesday,
+    wc.clockThursday,
+    wc.clockFriday,
+    wc.clockSaturday,
+  ]
+  let formatted = formatClockDate(now, fmt, language, customWeek)
+  const code = wc.clockFormatterCode?.trim()
+  if (code) {
+    try {
+      const dataApi = {
+        a: (key: string) => (wc as Record<string, unknown>)[key],
+        getAttr: (key: string) => (wc as Record<string, unknown>)[key],
+        name: node.name,
+        id: node.id,
+      }
+      const info = { date: now, now, timestamp: now.getTime() }
+      const isFunctionExpression =
+        /^(async\s+)?function\b/.test(code) || /^\(?[\w,\s]*\)?\s*=>/.test(code)
+      // eslint-disable-next-line no-new-func
+      const fn = isFunctionExpression
+        ? (new Function('info', 'data', 'view', `return (${code})(info, data, view)`) as (
+            info: unknown,
+            data: unknown,
+            view: unknown,
+          ) => unknown)
+        : (new Function('info', 'data', 'view', code) as (info: unknown, data: unknown, view: unknown) => unknown)
+      const result = fn(info, dataApi, {})
+      if (typeof result === 'string' && result.length > 0) formatted = result
+    } catch {
+      // ignore invalid user formatter
+    }
+  }
+  const pad = wc.inputPadding ?? 10
+  const fontSize = Math.max(8, node.fontSize ?? 16)
+  const lineHeight = wc.clockLineHeight && wc.clockLineHeight > 0 ? Math.max(0.7, wc.clockLineHeight / fontSize) : 1.2
+  const align = node.textAlign ?? 'center'
+  const vAlign = node.verticalAlign ?? 'middle'
+  const offsetX = wc.clockOffsetX ?? 0
+  const offsetY = wc.clockOffsetY ?? 0
+  return (
+    <Text
+      x={pad + offsetX}
+      y={offsetY}
+      width={Math.max(12, w - pad * 2)}
+      height={h}
+      align={align}
+      verticalAlign={vAlign}
+      lineHeight={lineHeight}
+      text={formatted}
+      fill={node.textColor ?? '#38bdf8'}
+      fontSize={fontSize}
+      fontFamily={node.fontFamily || undefined}
+      fontStyle={[node.fontStyle === 'italic' ? 'italic' : '', node.fontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ') || 'normal'}
+      shadowColor={wc.textShadowColor || undefined}
+      shadowBlur={wc.textShadowBlur ?? 0}
+      shadowOffsetX={wc.textShadowOffsetX ?? 0}
+      shadowOffsetY={wc.textShadowOffsetY ?? 0}
+      ellipsis
+      wrap="none"
+    />
+  )
+}
+
 export interface ExtendedWidgetContext {
   node: Node2D
   w: number
@@ -86,6 +235,12 @@ export interface ExtendedWidgetContext {
   dashOffset: number
   commonProps: Record<string, unknown>
   onToggleSwitch?: () => void
+  mode?: 'edit' | 'preview'
+  effectiveFill?: string
+  effectiveStroke?: string
+  effectiveStrokeWidth?: number
+  shapeShadowProps?: Record<string, unknown>
+  updateNode?: (patch: Partial<Node2D>) => void
 }
 
 /**
@@ -99,6 +254,12 @@ export function renderExtendedWidget2D({
   dashOffset,
   commonProps,
   onToggleSwitch,
+  mode,
+  effectiveFill,
+  effectiveStroke,
+  effectiveStrokeWidth,
+  shapeShadowProps,
+  updateNode,
 }: ExtendedWidgetContext) {
   const speed = node.animSpeed ?? 1
   const phase = ((dashOffset * speed) % 40) / 40
@@ -880,21 +1041,80 @@ export function renderExtendedWidget2D({
     const borderCol = isDisabled
       ? (wc.disabledBorderColor ?? '#334155')
       : active
-        ? (wc.focusBorderColor ?? '#38bdf8')
+        ? (wc.selectBorderColor ?? wc.focusBorderColor ?? '#38bdf8')
         : (node.stroke || '#475569')
     const txtCol = isDisabled
       ? (wc.disabledTextColor ?? '#64748b')
       : active
-        ? (wc.focusTextColor ?? '#ffffff')
+        ? (wc.selectTextColor ?? wc.focusTextColor ?? '#ffffff')
         : (node.textColor || '#cbd5e1')
-    const iconCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.iconColor || txtCol)
-    const labelText = active && wc.checkedText ? wc.checkedText : (node.text ?? '切换按钮')
-    const iconText = wc.prefixText ?? ''
+    const iconCol = isDisabled
+      ? (wc.disabledIconColor ?? wc.disabledTextColor ?? '#64748b')
+      : active
+        ? (wc.selectIconColor ?? wc.iconColor ?? txtCol)
+        : (wc.iconColor || txtCol)
+    const labelVisible = wc.toggleLabelVisible !== false
+    const labelText = active ? (wc.checkedText ?? 'ON') : (node.text ?? 'OFF')
+    const rawToggleIcon =
+      (isDisabled
+        ? (wc.disabledIconImage ?? wc.icon)
+        : active
+          ? (wc.selectIconImage ?? wc.icon)
+          : wc.icon) ?? ''
+    const toggleIconRaw = String(rawToggleIcon).trim()
+    const toggleIconUrl = /^(https?:|data:|blob:)/i.test(toggleIconRaw) ? toggleIconRaw : ''
+    const toggleIconImg = toggleIconUrl ? getCachedHtmlImage(toggleIconUrl) : null
+    const iconText = toggleIconRaw && !toggleIconUrl ? toggleIconRaw : (wc.prefixText ?? '')
     const iconPos = wc.iconPosition ?? 'left'
     const iconSize = wc.iconSize ?? 14
+    const rawIconW = Array.isArray(wc.iconWidth) ? wc.iconWidth[0] : wc.iconWidth
+    const rawIconH = Array.isArray(wc.iconHeight) ? wc.iconHeight[0] : wc.iconHeight
+    const iconWidth = Number(rawIconW ?? wc.iconSize ?? iconSize) || iconSize
+    const iconHeight = Number(rawIconH ?? wc.iconSize ?? iconSize) || iconSize
     const iconGap = wc.iconLabelGap ?? 6
-    const fontSize = node.fontSize ?? 12
+    const baseLabelFontSize = node.fontSize ?? 12
+    const fontSize = isDisabled
+      ? (wc.disabledFontSize ?? baseLabelFontSize)
+      : active
+        ? (wc.selectFontSize ?? baseLabelFontSize)
+        : baseLabelFontSize
     const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const labelOffsetX = wc.toggleLabelOffsetX ?? 0
+    const labelOffsetY = wc.toggleLabelOffsetY ?? 0
+    const labelLineHeight =
+      wc.toggleLabelLineHeight && wc.toggleLabelLineHeight > 0
+        ? Math.max(0.6, wc.toggleLabelLineHeight / fontSize)
+        : 1.2
+    const labelVGap = wc.toggleLabelVGap ?? 0
+    const baseLabelDecoration = wc.toggleLabelDecoration ?? 'none'
+    const labelDecoration = isDisabled
+      ? (wc.disabledLabelDecoration ?? baseLabelDecoration)
+      : active
+        ? (wc.selectLabelDecoration ?? baseLabelDecoration)
+        : baseLabelDecoration
+    const labelLetterSpacing = wc.toggleLabelLetterSpacing ?? 0
+    const labelStrokeWidth = Math.max(0, wc.toggleLabelStrokeWidth ?? 0)
+    const labelStrokeColor = wc.toggleLabelStrokeColor ?? '#000000'
+    const labelShadowBlur = Math.max(0, wc.toggleLabelShadowBlur ?? 0)
+    const labelShadowColor = wc.toggleLabelShadowColor ?? '#000000'
+    const labelShadowOffsetX = wc.toggleLabelShadowOffsetX ?? 0
+    const labelShadowOffsetY = wc.toggleLabelShadowOffsetY ?? 0
+    const labelTextExtra = {
+      fontFamily: node.fontFamily,
+      lineHeight: labelLineHeight,
+      textDecoration: labelDecoration,
+      letterSpacing: labelLetterSpacing,
+      ...(labelStrokeWidth > 0 ? { stroke: labelStrokeColor, strokeWidth: labelStrokeWidth } : {}),
+      ...(labelShadowBlur > 0
+        ? {
+            shadowColor: labelShadowColor,
+            shadowBlur: labelShadowBlur,
+            shadowOffsetX: labelShadowOffsetX,
+            shadowOffsetY: labelShadowOffsetY,
+          }
+        : {}),
+    }
+    const effectiveIconGap = iconGap + (iconPos === 'top' || iconPos === 'bottom' ? labelVGap : 0)
     const dia = Math.min(w, h)
     const boxX = isCircle ? (w - dia) / 2 : 0
     const boxY = isCircle ? (h - dia) / 2 : 0
@@ -908,58 +1128,154 @@ export function renderExtendedWidget2D({
           ? `${iconText}${' '.repeat(Math.max(1, Math.round(iconGap / 4)))}${labelText}`
           : `${labelText}${' '.repeat(Math.max(1, Math.round(iconGap / 4)))}${iconText}`
         : labelText
+    const bgImg = getCachedHtmlImage(node.imageUrl)
+    const renderToggleIcon = (x: number, y: number, size: number) =>
+      (void size, toggleIconImg) ? (
+        <KonvaImage image={toggleIconImg} x={x} y={y} width={iconWidth} height={iconHeight} listening={false} />
+      ) : iconText ? (
+        <Text
+          x={x}
+          y={y}
+          width={iconWidth}
+          height={iconHeight}
+          align="center"
+          verticalAlign="middle"
+          text={iconText}
+          fill={iconCol}
+          fontSize={Math.max(8, Math.min(iconWidth, iconHeight) * 0.82)}
+          listening={false}
+        />
+      ) : null
 
     return (
       <Group
         {...commonProps}
         onClick={(e) => {
+          ;(commonProps.onClick as ((evt: unknown) => void) | undefined)?.(e)
+          if (mode === 'edit') return
           e.cancelBubble = true
-          if (!isDisabled) onToggleSwitch?.()
+          if (isDisabled) return
+          const clickCode = (wc.toggleClickCode ?? '').trim()
+          if (clickCode) {
+            try {
+              const fn = new Function('event', 'data', 'view', clickCode)
+              fn(
+                { type: 'click', kind: 'click', nodeId: node.id, data: node },
+                node,
+                { width: w, height: h, id: node.id, name: node.name, type: node.type },
+              )
+            } catch (error) {
+              console.warn('[toggle-button] click function failed:', error)
+            }
+          }
+          onToggleSwitch?.()
         }}
       >
-        <Rect x={boxX} y={boxY} width={boxW} height={boxH} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} dash={borderDash} />
-        {iconText && (iconPos === 'top' || iconPos === 'bottom') ? (
+        <Rect x={boxX} y={boxY} width={boxW} height={boxH} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} dash={borderDash} dashOffset={wc.borderDashOffset ?? 0} lineCap={wc.borderCapStyle ?? 'butt'} lineJoin={wc.borderJoinStyle ?? 'miter'} />
+        {bgImg ? (
+          <Group
+            clipFunc={(ctx) => {
+              const rr = Math.min(radius, boxW / 2, boxH / 2)
+              ctx.beginPath()
+              ctx.moveTo(boxX + rr, boxY)
+              ctx.arcTo(boxX + boxW, boxY, boxX + boxW, boxY + boxH, rr)
+              ctx.arcTo(boxX + boxW, boxY + boxH, boxX, boxY + boxH, rr)
+              ctx.arcTo(boxX, boxY + boxH, boxX, boxY, rr)
+              ctx.arcTo(boxX, boxY, boxX + boxW, boxY, rr)
+              ctx.closePath()
+            }}
+            listening={false}
+          >
+            <KonvaImage image={bgImg} x={boxX} y={boxY} width={boxW} height={boxH} />
+          </Group>
+        ) : null}
+        {(toggleIconImg || iconText) && (iconPos === 'top' || iconPos === 'bottom') ? (
           <>
+            <Group
+              x={
+                (node.textAlign === 'left'
+                  ? boxX + pad
+                  : node.textAlign === 'right'
+                    ? boxX + boxW - pad - iconSize
+                    : boxX + (boxW - iconSize) / 2) + (wc.iconOffsetX ?? 0)
+              }
+              y={
+                (iconPos === 'top'
+                  ? boxY + boxH / 2 - iconSize - iconGap / 2
+                  : boxY + boxH / 2 + iconGap / 2) + (wc.iconOffsetY ?? 0)
+              }
+            >
+              {renderToggleIcon(0, 0, iconSize)}
+            </Group>
             <Text
-              x={boxX + pad}
-              y={iconPos === 'top' ? boxY + boxH / 2 - iconSize - iconGap / 2 : boxY + boxH / 2 + iconGap / 2}
-              width={contentW}
-              height={iconSize + 2}
-              align={node.textAlign ?? 'center'}
-              verticalAlign="middle"
-              text={iconText}
-              fill={iconCol}
-              fontSize={iconSize}
-            />
-            <Text
-              x={boxX + pad}
-              y={iconPos === 'top' ? boxY + boxH / 2 + iconGap / 2 : boxY + boxH / 2 - fontSize - iconGap / 2}
+              x={boxX + pad + labelOffsetX}
+              y={(iconPos === 'top' ? boxY + boxH / 2 + effectiveIconGap / 2 : boxY + boxH / 2 - fontSize - effectiveIconGap / 2) + labelOffsetY}
               width={contentW}
               height={fontSize + 4}
               align={node.textAlign ?? 'center'}
               verticalAlign="middle"
-              text={labelText}
+              text={labelVisible ? labelText : ''}
               fill={txtCol}
               fontSize={fontSize}
               fontStyle={fontStyle}
               ellipsis
               wrap="none"
+              {...labelTextExtra}
             />
           </>
+        ) : (toggleIconImg || iconText) && (iconPos === 'left' || iconPos === 'right') ? (
+          (() => {
+            let labelW = 0
+            for (const ch of labelText) labelW += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
+            labelW = Math.min(contentW, Math.ceil(labelW) + 2)
+            const totalW = Math.min(contentW, iconSize + iconGap + labelW)
+            const startX =
+              node.textAlign === 'left'
+                ? boxX + pad
+                : node.textAlign === 'right'
+                  ? boxX + boxW - pad - totalW
+                  : boxX + (boxW - totalW) / 2
+            const iconX = (iconPos === 'right' ? startX + Math.max(0, totalW - iconSize) : startX) + (wc.iconOffsetX ?? 0)
+            const textX = iconPos === 'right' ? startX : startX + iconSize + iconGap + (iconPos === 'left' || iconPos === 'right' ? 0 : 0)
+            const textW = Math.max(8, totalW - iconSize - iconGap)
+            return (
+              <>
+                <Group x={iconX} y={boxY + (boxH - iconSize) / 2 + (wc.iconOffsetY ?? 0)}>
+                  {renderToggleIcon(0, 0, iconSize)}
+                </Group>
+                <Text
+                  x={textX + labelOffsetX}
+                  y={boxY + labelOffsetY}
+                  width={textW}
+                  height={boxH}
+                  align={node.textAlign ?? 'center'}
+                  verticalAlign="middle"
+                  text={labelVisible ? labelText : ''}
+                  fill={txtCol}
+                  fontSize={fontSize}
+                  fontStyle={fontStyle}
+                  ellipsis
+                  wrap="none"
+                  {...labelTextExtra}
+                />
+              </>
+            )
+          })()
         ) : (
           <Text
-            x={boxX + pad}
-            y={boxY}
+            x={boxX + pad + labelOffsetX}
+            y={boxY + labelOffsetY}
             width={contentW}
             height={boxH}
             align={node.textAlign ?? 'center'}
             verticalAlign="middle"
-            text={combinedText}
+            text={labelVisible ? combinedText : ''}
             fill={txtCol}
             fontSize={fontSize}
             fontStyle={fontStyle}
             ellipsis
             wrap="none"
+            {...labelTextExtra}
           />
         )}
       </Group>
@@ -967,552 +1283,185 @@ export function renderExtendedWidget2D({
   }
 
   if (node.type === 'datetime-clock') {
+    const radius = Math.max(0, node.cornerRadius ?? 0)
+    const sw = Math.max(0, node.strokeWidth ?? 0)
+    const { dash: borderDash, dashOffset: borderDashOffset } = resolveBorderDash(node)
+    const bgImg = getCachedHtmlImage(node.imageUrl)
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#ffffff'} stroke={node.stroke || '#ffffff'} strokeWidth={sw} dash={borderDash} dashOffset={borderDashOffset} />
+        {bgImg ? <KonvaImage image={bgImg} width={w} height={h} listening={false} /> : null}
+        <ClockLiveText node={node} w={w} h={h} />
+      </Group>
+    )
+  }
+
+  if (node.type === 'roam-panel') {
     const wc = node.widgetConfig ?? {}
-    const showSec = wc.showSeconds !== false
-    const pad = wc.inputPadding ?? 10
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.2
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const now = new Date()
-    const pad2 = (n: number) => String(n).padStart(2, '0')
-    const fmt = wc.dateFormat || (showSec ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm')
-    const formatted = fmt
-      .replace('YYYY', String(now.getFullYear()))
-      .replace('MM', pad2(now.getMonth() + 1))
-      .replace('DD', pad2(now.getDate()))
-      .replace('HH', pad2(now.getHours()))
-      .replace('mm', pad2(now.getMinutes()))
-      .replace('ss', showSec ? pad2(now.getSeconds()) : '')
-      .replace(/:$/, '')
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={sw} dash={borderDash} />
-        <Text
-          x={pad}
-          y={0}
-          width={Math.max(12, w - pad * 2)}
-          height={h}
-          align={node.textAlign ?? 'center'}
-          verticalAlign="middle"
-          text={formatted}
-          fill={node.textColor ?? '#38bdf8'}
-          fontSize={Math.max(10, node.fontSize || 16)}
-          fontStyle={node.fontWeight === 'normal' ? 'normal' : 'bold'}
-          ellipsis
-          wrap="none"
-        />
-      </Group>
-    )
-  }
-
-  if (node.type === 'roam-panel' || node.type === 'weather-ctrl') {
-    const btns = node.type === 'roam-panel' ? ['▶ 漫游', '⏸ 暂停', '↺ 复位'] : ['☀ 晴朗', '🌧 降雨', '❄ 降雪']
-    const bw = (w - 24) / 3
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={8} fill="#0f172a" stroke="#334155" strokeWidth={1.2} />
-        {btns.map((b, i) => (
-          <Group key={b} x={8 + i * (bw + 4)} y={8}>
-            <Rect width={bw} height={h - 16} cornerRadius={5} fill={i === 0 ? '#0284c7' : '#1e293b'} />
-            <Text width={bw} height={h - 16} align="center" verticalAlign="middle" text={b} fill="#f8fafc" fontSize={11} />
-          </Group>
-        ))}
-      </Group>
-    )
-  }
-
-  if (node.type === 'area-select' || node.type === 'fixed-area') {
+    const state = wc.roamState ?? 'pause'
+    const buttons = [
+      { key: 'play', label: '▶ 漫游' },
+      { key: 'pause', label: '⏸ 暂停' },
+      { key: 'stop', label: '↺ 复位' },
+    ]
+    const pad = 8
+    const gap = 4
+    const bw = Math.max(12, (w - pad * 2 - gap * 2) / 3)
+    const bh = Math.max(18, h - pad * 2)
+    const activeColor = wc.activeColor ?? '#0284c7'
+    const textColor = node.textColor || '#334155'
+    const fill = node.fill || '#ffffff'
+    const stroke = node.stroke || '#ffffff'
+    const { dash: roamBorderDash, dashOffset: roamBorderDashOffset } = resolveBorderDash(node)
     return (
       <Group {...commonProps}>
         <Rect
           width={w}
           height={h}
-          cornerRadius={6}
-          fill={node.type === 'fixed-area' ? 'rgba(56,189,248,0.08)' : '#020617'}
-          stroke={node.type === 'fixed-area' ? '#38bdf8' : '#475569'}
-          strokeWidth={1.5}
-          dash={node.type === 'fixed-area' ? [6, 4] : undefined}
+          cornerRadius={Math.max(0, node.cornerRadius ?? 0)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={Math.max(0, node.strokeWidth ?? 0)}
+          dash={roamBorderDash}
+          dashOffset={roamBorderDashOffset}
+          {...(shapeShadowProps ?? {})}
         />
-        <Text
-          x={10}
-          y={0}
-          width={w - 20}
+        {buttons.map((btn, i) => {
+          const active = state === btn.key
+          return (
+            <Group key={btn.key} x={pad + i * (bw + gap)} y={pad}>
+              <Rect
+                width={bw}
+                height={bh}
+                cornerRadius={5}
+                fill={active ? activeColor : '#f1f5f9'}
+                stroke={active ? activeColor : stroke}
+                strokeWidth={1}
+              />
+              <Text
+                width={bw}
+                height={bh}
+                align="center"
+                verticalAlign="middle"
+                text={btn.label}
+                fill={active ? '#ffffff' : textColor}
+                fontSize={Math.max(9, Math.min(12, node.fontSize ?? 11))}
+                fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
+              />
+            </Group>
+          )
+        })}
+      </Group>
+    )
+  }
+
+  if (node.type === 'weather-ctrl') {
+    const wc = node.widgetConfig ?? {}
+    const items = [
+      { key: 'sunny', flag: 'weatherSunny', label: '☀ 晴' },
+      { key: 'snow', flag: 'weatherSnow', label: '❄ 雪' },
+      { key: 'rain', flag: 'weatherRain', label: '🌧 雨' },
+      { key: 'wind', flag: 'weatherWind', label: '💨 风' },
+      { key: 'thunder', flag: 'weatherThunder', label: '⚡ 雷电' },
+      { key: 'sand', flag: 'weatherSand', label: '🏜 狂沙' },
+      { key: 'fog', flag: 'weatherFog', label: '🌫 浓雾' },
+    ].filter((it) => (wc as Record<string, unknown>)[it.flag] !== false)
+    const activeKey = normalizeWeatherKey(wc.activeWeather) ?? wc.activeWeather ?? 'sunny'
+    const gap = wc.gap ?? 6
+    const pad = 6
+    const count = Math.max(1, items.length)
+    const bw = Math.max(20, (w - pad * 2 - gap * (count - 1)) / count)
+    const bh = Math.max(20, h - pad * 2)
+    const activeBg = wc.activeColor ?? '#2ba0ff'
+    const iconColor = wc.iconColor ?? node.textColor ?? '#e2e8f0'
+    return (
+      <Group {...commonProps}>
+        <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 8} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={node.strokeWidth ?? 1.2} />
+        {items.map((item, i) => {
+          const active = item.key === activeKey
+          return (
+            <Group key={item.key} x={pad + i * (bw + gap)} y={pad}>
+              <Rect width={bw} height={bh} cornerRadius={6} fill={active ? activeBg : 'rgba(30,41,59,0.7)'} />
+              <Text width={bw} height={bh} align="center" verticalAlign="middle" text={item.label} fill={active ? '#ffffff' : iconColor} fontSize={bw >= 48 ? 10 : 12} />
+            </Group>
+          )
+        })}
+      </Group>
+    )
+  }
+
+  if (node.type === 'area-select' || node.type === 'fixed-area') {
+    const wc = node.widgetConfig ?? {}
+    const isFixed = node.type === 'fixed-area'
+    const fillOpacity = isFixed ? (wc.fillOpacity ?? 0) : 1
+    const showTitle = !isFixed || wc.dialogTitleVisible !== false
+    const dashOn = isFixed ? (wc.shapeDash ?? true) : false
+    const dashColor = wc.shapeDashColor ?? '#e4e7ed'
+    const dashWidth = wc.shapeDashWidth ?? 1
+    const dashPattern = wc.shapeDashPattern && wc.shapeDashPattern.length > 0 ? wc.shapeDashPattern : [3, 3]
+    return (
+      <Group {...commonProps}>
+        <Rect
+          width={w}
           height={h}
-          verticalAlign="middle"
-          text={node.type === 'fixed-area' ? `固定视口区域 · ${node.text ?? '主视图'}` : '📍 全部园区 / A栋  ▾'}
-          fill="#cbd5e1"
-          fontSize={12}
+          cornerRadius={isFixed ? (node.cornerRadius ?? 6) : 6}
+          fill={isFixed ? (node.fill || '#e6f5ff') : '#020617'}
+          opacity={fillOpacity}
+          stroke={isFixed ? (dashOn ? dashColor : (node.stroke || '#e4e7ed')) : '#475569'}
+          strokeWidth={isFixed ? (dashOn ? dashWidth : (node.strokeWidth ?? 1)) : 1.5}
+          dash={isFixed ? (dashOn ? dashPattern : undefined) : undefined}
         />
+        {showTitle ? (
+          <Text
+            x={10}
+            y={8}
+            width={w - 20}
+            height={Math.max(18, h - 16)}
+            verticalAlign="middle"
+            text={isFixed ? (node.text?.trim() || '固定区域') : '📍 全部园区 / A栋  ▾'}
+            fill={isFixed ? (node.textColor || '#cbd5e1') : '#cbd5e1'}
+            fontSize={isFixed ? (node.fontSize ?? 11) : 12}
+          />
+        ) : null}
       </Group>
     )
   }
 
   if (node.type === 'heatmap2d') {
     return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={8} fill="#0f172a" stroke="#334155" strokeWidth={1} />
-        {[
-          { x: 0.3, y: 0.45, r: 34, c: 'rgba(239,68,68,0.55)' },
-          { x: 0.62, y: 0.55, r: 40, c: 'rgba(245,158,11,0.5)' },
-          { x: 0.48, y: 0.35, r: 28, c: 'rgba(56,189,248,0.45)' },
-        ].map((p, i) => (
-          <Circle key={i} x={w * p.x} y={h * p.y} radius={p.r} fill={p.c} shadowBlur={18} shadowColor={p.c} />
-        ))}
-        <Text x={10} y={8} text={node.text ?? '2D 区域热力图'} fill="#e2e8f0" fontSize={11} />
-      </Group>
-    )
-  }
-
-  if (node.type === 'collapse-panel') {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const isAllCollapsed = Boolean(wc.collapsed)
-    const isVertical = wc.vertical !== false
-    const isPaletteMode = Boolean(wc.paletteMode)
-    const pad = wc.inputPadding ?? 6
-    const bodyPad = wc.cellPadding ?? 10
-    const gap = wc.gap ?? 6
-    const iconGap = wc.iconLabelGap ?? 6
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.2
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a')
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155')
-    const headBg = isDisabled ? '#1e293b' : (node.tableHeaderColor ?? '#1e293b')
-    const expandHeadBg = isDisabled ? '#1e293b' : (wc.activeColor ?? '#0f2942')
-    const headTxtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (wc.headTextColor ?? node.textColor ?? '#e2e8f0')
-    const bodyBg = isDisabled ? '#111827' : (wc.bodyBgColor ?? '#0b1220')
-    const bodyTxtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor ?? '#94a3b8')
-    const expandIconCol = isDisabled ? '#475569' : (wc.expandIconColor ?? '#38bdf8')
-    const expandIconSize = wc.expandIconSize ?? 12
-    const headFontSize = wc.headFontSize ?? (node.fontSize ?? 12)
-    const headH = Math.max(22, wc.headRowHeight ?? 32)
-    const rawPanels =
-      wc.items && wc.items.length > 0
-        ? wc.items
-        : ['设备运行参数|进水温度 12.4℃，出水压力 0.42 MPa', '能耗统计指标|当日用电 1,280 kWh', '告警联动规则|暂无活动告警']
-    const panels = rawPanels.map((raw) => {
-      const sep = raw.indexOf('|')
-      return sep >= 0 ? { title: raw.slice(0, sep), body: raw.slice(sep + 1) } : { title: raw, body: `${raw} · 展开内容区` }
-    })
-    const expandedIdx = isAllCollapsed
-      ? -1
-      : Math.max(0, panels.findIndex((p) => p.title === (node.selectedOption ?? panels[0]?.title)))
-
-    if (!isVertical) {
-      // 横向手风琴折叠布局
-      const innerH = Math.max(20, h - pad * 2)
-      const collapsedW = Math.max(26, headH)
-      const expandedW = Math.max(40, w - pad * 2 - (panels.length - 1) * (collapsedW + gap))
-      let cursorX = pad
-      return (
-        <Group {...commonProps}>
-          <Rect width={w} height={h} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} dash={borderDash} />
-          {panels.map((panel, idx) => {
-            const isExp = idx === expandedIdx
-            const pw = isExp ? expandedW : collapsedW
-            const px = cursorX
-            cursorX += pw + gap
-            return (
-              <Group key={`${panel.title}-${idx}`} x={px} y={pad}>
-                <Rect
-                  width={pw}
-                  height={innerH}
-                  cornerRadius={Math.min(6, radius)}
-                  fill={isExp ? bodyBg : headBg}
-                  stroke={isExp ? expandIconCol : borderCol}
-                  strokeWidth={1}
-                />
-                <Rect
-                  width={collapsedW}
-                  height={innerH}
-                  cornerRadius={isExp ? [Math.min(6, radius), 0, 0, Math.min(6, radius)] : Math.min(6, radius)}
-                  fill={isExp ? expandHeadBg : headBg}
-                />
-                <Text
-                  x={0}
-                  y={8}
-                  width={collapsedW}
-                  align="center"
-                  text={isExp ? '▾' : '▸'}
-                  fill={expandIconCol}
-                  fontSize={expandIconSize}
-                />
-                <Text
-                  x={2}
-                  y={26}
-                  width={collapsedW - 4}
-                  height={Math.max(12, innerH - 32)}
-                  align="center"
-                  text={panel.title}
-                  fill={headTxtCol}
-                  fontSize={Math.max(10, headFontSize - 1)}
-                  ellipsis
-                />
-                {isExp && pw > collapsedW + 16 ? (
-                  <Text
-                    x={collapsedW + bodyPad}
-                    y={bodyPad}
-                    width={Math.max(12, pw - collapsedW - bodyPad * 2)}
-                    height={Math.max(12, innerH - bodyPad * 2)}
-                    text={panel.body}
-                    fill={bodyTxtCol}
-                    fontSize={node.fontSize ?? 11}
-                    ellipsis
-                  />
-                ) : null}
-              </Group>
-            )
-          })}
-        </Group>
-      )
-    }
-
-    // 纵向折叠面板组（CDP 默认）
-    const innerW = Math.max(24, w - pad * 2)
-    const collapsedTotalH = panels.length * headH + Math.max(0, panels.length - 1) * gap
-    const expandedBodyH = expandedIdx >= 0 ? Math.max(32, h - pad * 2 - collapsedTotalH) : 0
-    let cursorY = pad
-
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} dash={borderDash} />
-        {panels.map((panel, idx) => {
-          const isExp = idx === expandedIdx
-          const py = cursorY
-          const panelH = isExp ? headH + expandedBodyH : headH
-          cursorY += panelH + gap
-          if (py + headH > h - 2) return null
-          return (
-            <Group key={`${panel.title}-${idx}`} x={pad} y={py}>
-              <Rect
-                width={innerW}
-                height={Math.min(panelH, h - py - 2)}
-                cornerRadius={Math.min(6, radius)}
-                fill={bodyBg}
-                stroke={isExp ? expandIconCol : borderCol}
-                strokeWidth={1}
-              />
-              <Rect
-                width={innerW}
-                height={headH}
-                cornerRadius={isExp ? [Math.min(6, radius), Math.min(6, radius), 0, 0] : Math.min(6, radius)}
-                fill={isExp ? expandHeadBg : headBg}
-              />
-              <Text
-                x={8}
-                y={0}
-                width={expandIconSize + 4}
-                height={headH}
-                verticalAlign="middle"
-                text={isExp ? '▾' : '▸'}
-                fill={expandIconCol}
-                fontSize={expandIconSize}
-              />
-              <Text
-                x={8 + expandIconSize + iconGap}
-                y={0}
-                width={Math.max(12, innerW - 16 - expandIconSize - iconGap)}
-                height={headH}
-                align={node.textAlign ?? 'left'}
-                verticalAlign="middle"
-                text={panel.title}
-                fill={headTxtCol}
-                fontSize={headFontSize}
-                fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
-                ellipsis
-                wrap="none"
-              />
-              {isExp && expandedBodyH >= 24 ? (
-                isPaletteMode ? (
-                  <Group x={bodyPad} y={headH + bodyPad}>
-                    {[0, 1, 2].map((ci) => {
-                      const cw = Math.max(18, (innerW - bodyPad * 2 - 12) / 3)
-                      const ch = Math.max(16, Math.min(36, expandedBodyH - bodyPad * 2))
-                      return (
-                        <Group key={ci} x={ci * (cw + 6)}>
-                          <Rect width={cw} height={ch} cornerRadius={4} fill="rgba(30,41,59,0.7)" stroke="#334155" strokeWidth={1} />
-                          <Text width={cw} height={ch} align="center" verticalAlign="middle" text={`项 ${ci + 1}`} fill={bodyTxtCol} fontSize={10} />
-                        </Group>
-                      )
-                    })}
-                  </Group>
-                ) : (
-                  <Text
-                    x={bodyPad}
-                    y={headH + bodyPad}
-                    width={Math.max(12, innerW - bodyPad * 2)}
-                    height={Math.max(12, expandedBodyH - bodyPad * 2)}
-                    text={panel.body}
-                    fill={bodyTxtCol}
-                    fontSize={node.fontSize ?? 11}
-                    ellipsis
-                  />
-                )
-              ) : null}
-            </Group>
-          )
-        })}
-      </Group>
-    )
-  }
-
-  if (node.type === 'text-box') {
-    const wc = node.widgetConfig ?? {}
-    const pad = wc.inputPadding ?? 10
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.5
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const overflow = wc.textOverflow ?? (wc.wordWrap === false ? 'ellipsis' : 'breakWord')
-    const konvaWrap: 'word' | 'char' | 'none' =
-      overflow === 'break' ? 'char' : overflow === 'clip' || overflow === 'ellipsis' ? 'none' : 'word'
-    const useEllipsis = overflow === 'ellipsis'
-    const isScroll = overflow === 'scroll'
-    return (
-      <Group {...commonProps} clipX={0} clipY={0} clipWidth={w} clipHeight={h}>
-        <Rect
-          width={w}
-          height={h}
-          cornerRadius={radius}
-          fill={node.fill || '#0f172a'}
-          stroke={node.stroke || '#38bdf8'}
-          strokeWidth={sw}
-          dash={borderDash}
-        />
-        <Text
-          x={pad}
-          y={pad}
-          width={Math.max(12, w - pad * 2 - (isScroll ? 8 : 0))}
-          height={Math.max(12, h - pad * 2)}
-          align={node.textAlign ?? 'left'}
-          text={node.text || '多行文本盒：支持标题、正文与设备状态说明文字排版展示。'}
-          fill={node.textColor || '#e2e8f0'}
-          fontSize={node.fontSize ?? 12}
-          fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
-          lineHeight={wc.lineHeight ?? 1.4}
-          wrap={konvaWrap}
-          ellipsis={useEllipsis}
-        />
-        {isScroll ? (
-          <Group x={w - 8} y={6}>
-            <Rect width={4} height={Math.max(12, h - 12)} cornerRadius={2} fill="#1e293b" />
-            <Rect width={4} height={Math.max(16, (h - 12) * 0.45)} cornerRadius={2} fill="#475569" />
-          </Group>
-        ) : null}
-      </Group>
+      <Heatmap2DCanvas
+        node={node}
+        w={w}
+        h={h}
+        commonProps={commonProps}
+        effectiveFill={node.fill}
+        strokeProps={{ stroke: node.stroke, strokeWidth: node.strokeWidth }}
+      />
     )
   }
 
   if (node.type === 'timeline-box') {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const events =
-      wc.items && wc.items.length > 0
-        ? wc.items
-        : ['08:00 机组启动', '11:30 负载达峰', '14:15 巡检完成']
-    const activeEvent = node.selectedOption ?? events[0] ?? ''
-    const isHorizontal = wc.timelineMode === 'horizontal'
-    const pad = wc.inputPadding ?? 12
-    const gap = Math.max(18, wc.gap ?? 28)
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.2
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? '#38bdf8')
-    const lineCol = isDisabled ? '#334155' : (wc.connectLineColor ?? '#334155')
-    const timeCol = isDisabled ? '#475569' : (wc.timeLabelColor ?? '#94a3b8')
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#cbd5e1')
-    const fontSize = node.fontSize ?? 11
-    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
     return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || '#334155'} strokeWidth={sw} dash={borderDash} />
-        {isHorizontal ? (
-          <>
-            <Line points={[pad + 12, h / 2, w - pad - 12, h / 2]} stroke={lineCol} strokeWidth={2} />
-            {events.slice(0, 6).map((ev, i) => {
-              const count = Math.min(events.length, 6)
-              const px = pad + 18 + (i * Math.max(40, w - (pad + 18) * 2)) / Math.max(1, count - 1)
-              const [tPart, ...rest] = ev.split(' ')
-              const hasTime = rest.length > 0
-              const isAct = ev === activeEvent
-              return (
-                <Group key={`${ev}-${i}`}>
-                  <Circle
-                    x={px}
-                    y={h / 2}
-                    radius={isAct ? 6 : 4}
-                    fill={isAct ? activeCol : lineCol}
-                    stroke={activeCol}
-                    strokeWidth={1.5}
-                  />
-                  {hasTime ? (
-                    <Text x={px - 36} y={h / 2 - fontSize - 10} width={72} align="center" text={tPart!} fill={isAct ? activeCol : timeCol} fontSize={Math.max(9, fontSize - 1)} ellipsis />
-                  ) : null}
-                  <Text x={px - 38} y={h / 2 + 10} width={76} align="center" text={hasTime ? rest.join(' ') : ev} fill={isAct ? activeCol : txtCol} fontSize={fontSize} fontStyle={isAct ? 'bold' : fontStyle} ellipsis />
-                </Group>
-              )
-            })}
-          </>
-        ) : (
-          <>
-            <Line points={[pad + 10, pad + 8, pad + 10, h - pad - 8]} stroke={lineCol} strokeWidth={2} />
-            {events.slice(0, Math.max(1, Math.floor((h - pad * 2) / gap))).map((ev, i) => {
-              const [tPart, ...rest] = ev.split(' ')
-              const hasTime = rest.length > 0
-              const isAct = ev === activeEvent
-              return (
-                <Group key={`${ev}-${i}`} y={pad + 4 + i * gap}>
-                  <Circle
-                    x={pad + 10}
-                    y={7}
-                    radius={isAct ? 5.5 : 3.8}
-                    fill={isAct ? activeCol : lineCol}
-                    stroke={activeCol}
-                    strokeWidth={1.5}
-                  />
-                  {hasTime ? (
-                    <Text x={pad + 22} y={0} width={44} text={tPart!} fill={isAct ? activeCol : timeCol} fontSize={Math.max(9, fontSize - 1)} ellipsis />
-                  ) : null}
-                  <Text
-                    x={hasTime ? pad + 68 : pad + 22}
-                    y={0}
-                    width={Math.max(16, w - (hasTime ? pad + 76 : pad + 30))}
-                    text={hasTime ? rest.join(' ') : ev}
-                    fill={isAct ? activeCol : txtCol}
-                    fontSize={fontSize}
-                    fontStyle={isAct ? 'bold' : fontStyle}
-                    ellipsis
-                  />
-                </Group>
-              )
-            })}
-          </>
-        )}
-      </Group>
+      <TimelineBoxCanvas
+        node={node}
+        w={w}
+        h={h}
+        commonProps={commonProps}
+        mode={mode}
+        effectiveFill={effectiveFill}
+        effectiveStroke={effectiveStroke}
+        effectiveStrokeWidth={effectiveStrokeWidth}
+        shapeShadowProps={shapeShadowProps}
+        updateNode={updateNode}
+      />
     )
   }
 
-  if (node.type === 'dynamic-panel') {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const states = wc.states && wc.states.length > 0 ? wc.states : ['默认态', '运行态', '告警态']
-    const activeState = wc.activeState ?? states[0] ?? '默认态'
-    const activeColor = isDisabled ? '#64748b' : (wc.activeColor ?? '#38bdf8')
-    const cols = Math.max(1, Math.min(6, wc.iconColumns ?? 2))
-    const cardH = Math.max(24, wc.rowHeight ?? 44)
-    const colGap = wc.gap ?? 8
-    const rowGap = wc.vGap ?? 8
-    const pad = wc.inputPadding ?? 10
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.5
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#cbd5e1')
-    const fontSize = node.fontSize ?? 12
-    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
-    const rawCards =
-      wc.items && wc.items.length > 0
-        ? wc.items
-        : ['冷机 #1|185 kW', '冷机 #2|162 kW', '水泵 #1|24 kW', '冷却塔|88 kW']
-    const cards = rawCards.map((raw) => {
-      const sep = raw.indexOf('|')
-      return sep >= 0 ? { title: raw.slice(0, sep), value: raw.slice(sep + 1) } : { title: raw, value: '' }
-    })
-    const bodyTop = 38
-    const bodyW = Math.max(24, w - pad * 2)
-    const cardW = Math.max(20, (bodyW - colGap * (cols - 1)) / cols)
-    const maxRows = Math.max(1, Math.floor((h - bodyTop - pad + rowGap) / (cardH + rowGap)))
-    const visibleCards = cards.slice(0, cols * maxRows)
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#0f172a'} stroke={node.stroke || activeColor} strokeWidth={sw} dash={borderDash} />
-        <Rect width={w} height={30} cornerRadius={[radius, radius, 0, 0]} fill="#1e293b" />
-        {states.slice(0, 5).map((st, idx) => {
-          const isAct = st === activeState
-          const count = Math.min(states.length, 5)
-          const tabW = Math.min(76, Math.floor((w - 16 - (count - 1) * 4) / Math.max(1, count)))
-          return (
-            <Group key={`${st}-${idx}`} x={8 + idx * (tabW + 4)} y={5}>
-              <Rect width={tabW} height={20} cornerRadius={4} fill={isAct ? activeColor : '#0f172a'} opacity={isAct ? 0.28 : 0.7} stroke={isAct ? activeColor : '#334155'} strokeWidth={1} />
-              <Text width={tabW} height={20} align="center" verticalAlign="middle" text={st} fill={isAct ? '#f8fafc' : '#94a3b8'} fontSize={10} ellipsis />
-            </Group>
-          )
-        })}
-        {visibleCards.map((card, idx) => {
-          const ci = idx % cols
-          const ri = Math.floor(idx / cols)
-          const cx = pad + ci * (cardW + colGap)
-          const cy = bodyTop + ri * (cardH + rowGap)
-          if (cy + cardH > h - 4) return null
-          return (
-            <Group key={idx} x={cx} y={cy}>
-              <Rect width={cardW} height={cardH} cornerRadius={5} fill="rgba(30,41,59,0.55)" stroke="#334155" strokeWidth={1} />
-              {card.value ? (
-                <>
-                  <Text
-                    x={6}
-                    y={Math.max(4, cardH * 0.14)}
-                    width={Math.max(10, cardW - 12)}
-                    align={node.textAlign ?? 'center'}
-                    text={card.title}
-                    fill={txtCol}
-                    fontSize={Math.max(9, fontSize - 2)}
-                    ellipsis
-                    wrap="none"
-                  />
-                  <Text
-                    x={6}
-                    y={Math.max(16, cardH * 0.5)}
-                    width={Math.max(10, cardW - 12)}
-                    align={node.textAlign ?? 'center'}
-                    text={card.value}
-                    fill={activeColor}
-                    fontSize={Math.max(10, fontSize)}
-                    fontStyle="bold"
-                    ellipsis
-                    wrap="none"
-                  />
-                </>
-              ) : (
-                <Text
-                  x={6}
-                  y={0}
-                  width={Math.max(10, cardW - 12)}
-                  height={cardH}
-                  align={node.textAlign ?? 'center'}
-                  verticalAlign="middle"
-                  text={card.title}
-                  fill={txtCol}
-                  fontSize={Math.max(10, fontSize - 1)}
-                  fontStyle={fontStyle}
-                  ellipsis
-                  wrap="none"
-                />
-              )}
-            </Group>
-          )
-        })}
-      </Group>
-    )
-  }
-
-  if (node.type === 'video-wall2d' || node.type === 'image-card') {
+  if (node.type === 'image-card') {
     return (
       <Group {...commonProps}>
         <Rect width={w} height={h} cornerRadius={8} fill="#020617" stroke="#38bdf8" strokeWidth={1.5} />
-        {node.type === 'video-wall2d' ? (
-          Array.from({ length: 4 }).map((_, i) => {
-            const cw = (w - 18) / 2
-            const ch = (h - 18) / 2
-            return (
-              <Group key={i} x={6 + (i % 2) * (cw + 6)} y={6 + Math.floor(i / 2) * (ch + 6)}>
-                <Rect width={cw} height={ch} cornerRadius={4} fill="#0f172a" stroke="#334155" strokeWidth={1} />
-                <Text x={6} y={6} text={`CAM-0${i + 1}`} fill="#38bdf8" fontSize={10} />
-              </Group>
-            )
-          })
-        ) : (
-          <Text width={w} height={h} align="center" verticalAlign="middle" text="🖼 图像卡片" fill="#94a3b8" fontSize={13} />
-        )}
+        <Text width={w} height={h} align="center" verticalAlign="middle" text="🖼 图像卡片" fill="#94a3b8" fontSize={13} />
       </Group>
     )
   }

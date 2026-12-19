@@ -474,3 +474,11 @@
     stroke-dashoffset: -100;
   }
 }
+
+.twin-search-input::placeholder {
+  color: var(--twin-search-placeholder, #a8abb2);
+}
+
+.twin-input::placeholder {
+  color: var(--twin-input-placeholder, rgba(255, 255, 255, 0.5));
+}

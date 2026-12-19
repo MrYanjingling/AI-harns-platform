@@ -1,4 +1,6 @@
+import { NumberInput } from '@/components/NumberInput'
 import { DEFAULT_CANVAS2D_CONFIG, type Canvas2DConfig } from '@twin-studio/schema'
+import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { ChevronDown, ChevronRight, Link2, Plus, Settings2, Trash2, Unlink2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
@@ -104,8 +106,7 @@ function NumberField({
   return (
     <label className="space-y-1 text-[11px] text-slate-400">
       <span>{label}</span>
-      <input
-        type="number"
+      <NumberInput
         min={min}
         max={max}
         value={draft}
@@ -514,12 +515,11 @@ export function Canvas2DInspector({
         {/* 背景颜色 + 背景范围 */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-            <span>背景颜色</span>
+            <span>背景</span>
             <div className="flex items-center gap-1.5">
-              <input
-                type="color"
+              <GradientColorPicker
                 value={cfg.backgroundColor}
-                onChange={(e) => onChange({ backgroundColor: e.target.value })}
+                onChange={(next) => onChange({ backgroundColor: next })}
                 className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
               />
               <input
@@ -699,19 +699,17 @@ export function Canvas2DInspector({
         <div className="grid grid-cols-2 gap-2">
           <label className="flex items-center justify-between gap-1 text-[11px] text-slate-400">
             <span>细线色</span>
-            <input
-              type="color"
+            <GradientColorPicker
               value={cfg.gridLightColor}
-              onChange={(e) => onChange({ gridLightColor: e.target.value })}
+              onChange={(next) => onChange({ gridLightColor: next })}
               className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
             />
           </label>
           <label className="flex items-center justify-between gap-1 text-[11px] text-slate-400">
             <span>粗线色</span>
-            <input
-              type="color"
+            <GradientColorPicker
               value={cfg.gridThickColor}
-              onChange={(e) => onChange({ gridThickColor: e.target.value })}
+              onChange={(next) => onChange({ gridThickColor: next })}
               className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
             />
           </label>
@@ -745,10 +743,9 @@ export function Canvas2DInspector({
         />
         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
           <span>指导线颜色</span>
-          <input
-            type="color"
+          <GradientColorPicker
             value={cfg.alignmentGuideColor}
-            onChange={(e) => onChange({ alignmentGuideColor: e.target.value })}
+            onChange={(next) => onChange({ alignmentGuideColor: next })}
             className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
           />
         </div>
@@ -761,8 +758,7 @@ export function Canvas2DInspector({
             <option value="x">X 竖线</option>
             <option value="y">Y 横线</option>
           </select>
-          <input
-            type="number"
+          <NumberInput
             value={guideInput}
             onChange={(e) => setGuideInput(e.target.value)}
             onKeyDown={(e) => {

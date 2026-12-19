@@ -146,7 +146,7 @@ export const ITEMS_2D: { type: Node2DType; label: string; cat: Exclude<Cat2D, 'a
   { type: 'image-card', label: '图像卡片', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'audio2d', label: '音频播报', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'video2d', label: '视频窗口', cat: 'feature', sub: '功能组件 (43)' },
-  { type: 'video-wall2d', label: '多画面视频墙', cat: 'feature', sub: '功能组件 (43)' },
+  { type: 'video-wall2d', label: '视频墙', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'datetime-clock', label: '日期时间', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'count-card', label: '数字牌', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'zone-area', label: '业务分区框', cat: 'feature', sub: '功能组件 (43)' },
@@ -154,7 +154,6 @@ export const ITEMS_2D: { type: Node2DType; label: string; cat: Exclude<Cat2D, 'a
   { type: 'fixed-area', label: '固定区域', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'heatmap2d', label: '区域热力图', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'weather-ctrl', label: '天气控制', cat: 'feature', sub: '功能组件 (43)' },
-  { type: 'frosted-glass', label: '毛玻璃卡片', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'grid-layout', label: '网格布局', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'h-box', label: '横向布局', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'v-box', label: '纵向布局', cat: 'feature', sub: '功能组件 (43)' },
@@ -174,7 +173,6 @@ export const ITEMS_2D: { type: Node2DType; label: string; cat: Exclude<Cat2D, 'a
   { type: 'calendar-box', label: '日历面板', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'timeline-box', label: '时间轴', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'flop', label: '数字翻牌器', cat: 'feature', sub: '功能组件 (43)' },
-  { type: 'dynamic-panel', label: '动态面板', cat: 'feature', sub: '功能组件 (43)' },
   { type: 'perspective-box', label: '透视变形', cat: 'feature', sub: '功能组件 (43)' },
 
   // 数据组件 (24)
@@ -300,9 +298,11 @@ export const INDUSTRIAL_SYMBOLS: { id: NonNullable<Node2D['symbolId']>; label: s
 export function AssetVault({
   onClose,
   onDragHeaderMouseDown,
+  embedded = false,
 }: {
   onClose?: () => void
   onDragHeaderMouseDown?: (e: React.MouseEvent) => void
+  embedded?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [cat3d, setCat3d] = useState<Cat3D>('all')
@@ -429,28 +429,30 @@ export function AssetVault({
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
-      <div
-        onMouseDown={onDragHeaderMouseDown}
-        className={`flex items-center justify-between border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none ${
-          onDragHeaderMouseDown ? 'cursor-move' : ''
-        }`}
-      >
-        <span className="flex items-center gap-1.5">
-          <Package className="size-3.5 text-sky-400" />
-          素材
-        </span>
-        {onClose ? (
-          <button
-            type="button"
-            title="关闭素材"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={onClose}
-            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+      {!embedded ? (
+        <div
+          onMouseDown={onDragHeaderMouseDown}
+          className={`flex items-center justify-between border-b border-slate-800 bg-slate-950/80 px-3 py-2 font-medium text-slate-200 select-none ${
+            onDragHeaderMouseDown ? 'cursor-move' : ''
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <Package className="size-3.5 text-sky-400" />
+            素材
+          </span>
+          {onClose ? (
+            <button
+              type="button"
+              title="关闭素材"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="space-y-2 border-b border-slate-800 p-2">
         <div className="relative">

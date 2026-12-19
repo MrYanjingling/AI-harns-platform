@@ -1,3 +1,4 @@
+import { NumberInput } from '@/components/NumberInput'
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -1312,8 +1313,7 @@ export function DatasetManager({
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">请求时间间隔 (ms)</label>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={50}
                             step={50}
                             value={refreshIntervalMs}
@@ -1380,8 +1380,7 @@ export function DatasetManager({
                             )}
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-fg">返回行数</label>
-                              <input
-                                type="number"
+                              <NumberInput
                                 min={0}
                                 value={typeConfig.limit ?? ''}
                                 onChange={(e) => setTypeField('limit', e.target.value)}
@@ -1430,8 +1429,7 @@ export function DatasetManager({
                             {datasetType === 'mqtt' ? (
                               <div className="space-y-1">
                                 <label className="text-[11px] font-medium text-fg">QoS</label>
-                                <input
-                                  type="number"
+                                <NumberInput
                                   min={0}
                                   max={2}
                                   value={typeConfig.qos ?? ''}
@@ -1524,8 +1522,7 @@ export function DatasetManager({
                             </div>
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-fg">返回条数</label>
-                              <input
-                                type="number"
+                              <NumberInput
                                 min={0}
                                 value={typeConfig.limit ?? ''}
                                 onChange={(e) => setTypeField('limit', e.target.value)}
@@ -1776,8 +1773,7 @@ export function DatasetManager({
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">请求时间间隔 (ms)</label>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={50}
                             step={50}
                             value={refreshIntervalMs}

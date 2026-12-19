@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export type ChartCfgKey = keyof NonNullable<Node2D['chartConfig']>
 export type WidgetCfgKey = keyof NonNullable<Node2D['widgetConfig']>
 
-export type FieldSpec =
+type FieldSpecUnion =
   | { kind: 'text'; key: keyof Node2D; label: string; placeholder?: string }
   | { kind: 'number'; key: keyof Node2D; label: string; min?: number; max?: number; step?: number }
   | { kind: 'range'; key: keyof Node2D; label: string; min: number; max: number; step?: number; suffix?: string }
@@ -15,24 +15,45 @@ export type FieldSpec =
   | { kind: 'tags'; key: 'options' | 'tableColumns'; label: string; placeholder?: string }
   | { kind: 'dashPattern'; key: 'borderDashPattern'; label: string }
   | { kind: 'imageUpload'; key: 'imageUrl'; label: string }
+  | { kind: 'videoUpload'; key: 'mediaUrl'; label: string; placeholder?: string }
+  | { kind: 'imagePicker'; key: 'imageUrl'; label: string; bindable?: boolean }
+  | { kind: 'audioPicker'; key: 'mediaUrl'; label: string; bindable?: boolean }
+  | { kind: 'fontFamilyToggle'; key: 'fontFamily'; label: string; options: Array<{ value: string; label: string }> }
+  | { kind: 'fontEditor'; key: 'fontFamily'; label: string }
+  | { kind: 'wImageUpload'; key: WidgetCfgKey; label: string }
   | { kind: 'cfgText'; key: ChartCfgKey; label: string; placeholder?: string }
   | { kind: 'cfgRange'; key: ChartCfgKey; label: string; min: number; max: number; step?: number; fallback: number; suffix?: string }
   | { kind: 'cfgColor'; key: ChartCfgKey; label: string; fallback: string }
   | { kind: 'cfgBoolean'; key: ChartCfgKey; label: string; fallback?: boolean }
   | { kind: 'cfgSelect'; key: ChartCfgKey; label: string; options: Array<{ value: string; label: string }> }
   | { kind: 'wText'; key: WidgetCfgKey; label: string; placeholder?: string }
+  | { kind: 'wMultiline'; key: WidgetCfgKey; label: string; placeholder?: string }
+  | { kind: 'wFont'; key: WidgetCfgKey; label: string; fallback?: string }
   | { kind: 'wNumber'; key: WidgetCfgKey; label: string; min?: number; max?: number; step?: number; fallback?: number }
   | { kind: 'wRange'; key: WidgetCfgKey; label: string; min: number; max: number; step?: number; fallback: number; suffix?: string }
   | { kind: 'wColor'; key: WidgetCfgKey; label: string; fallback: string }
   | { kind: 'wBoolean'; key: WidgetCfgKey; label: string; fallback?: boolean }
   | { kind: 'wSelect'; key: WidgetCfgKey; label: string; options: Array<{ value: string; label: string }> }
-  | { kind: 'wTags'; key: 'items' | 'states'; label: string; placeholder?: string }
+  | { kind: 'wFontFamilyToggle'; key: WidgetCfgKey; weightKey: WidgetCfgKey; styleKey: WidgetCfgKey; label: string; options: Array<{ value: string; label: string }> }
+  | { kind: 'wTags'; key: 'items' | 'states' | 'dates' | 'calendarWeekLabels'; label: string; placeholder?: string }
+  | { kind: 'wNumberList'; key: WidgetCfgKey; label: string; placeholder?: string }
+  | { kind: 'wBooleanList'; key: WidgetCfgKey; label: string; placeholder?: string }
+  | { kind: 'wColorList'; key: WidgetCfgKey; label: string; placeholder?: string }
   | { kind: 'wImageList'; key: 'frameImages'; label: string }
   | { kind: 'wNodeSelect'; key: 'animTargetNodeId'; label: string }
   | { kind: 'wVideoChannels'; key: 'videoChannels'; label: string }
+  | { kind: 'wVideoUrlList'; key: 'videosURL'; label: string }
+  | { kind: 'wVideoDeviceList'; key: 'videosId'; label: string }
   | { kind: 'wSceneSelect'; key: 'embedSceneId'; label: string }
   | { kind: 'wKeyValue'; key: 'iframeAttrs'; label: string; tooltip?: string }
-  | { kind: 'wCode'; key: 'mediaUrl' | 'iframeLoadedCode' | 'viewLoadedCode'; label: string; placeholder?: string }
+  | { kind: 'wCode'; key: WidgetCfgKey | 'mediaUrl' | 'areaSelectEventHandler' | 'vBoxEventHandler' | 'hBoxEventHandler' | 'collapseEventHandler' | 'tabBoxEventHandler' | 'flowBoxEventHandler'; label: string; placeholder?: string }
+  | { kind: 'vBoxSpacing'; key: 'layoutMargin' | 'padding'; label: string; itemLabels: [string, string, string, string]; min?: number; max?: number; step?: number }
+  | { kind: 'vBoxAutoScroll'; key: 'autoScrollStyle'; label: string }
+  | { kind: 'flowSpacing'; key: 'layoutPadding' | 'padding'; label: string }
+  | { kind: 'flowTrackStyle'; key: 'trackStyle'; label: string }
+  | { kind: 'collapseSpacing'; key: 'nestedPanelPadding' | 'palettePadding'; label: string }
+
+export type FieldSpec = FieldSpecUnion & { visibleWhen?: (node: Node2D) => boolean }
 
 export interface ComponentStyleSection {
   id: string
@@ -55,10 +76,19 @@ export type WidgetDataEditorKind =
   | 'boxplot'
   | 'map'
   | 'options-list'
+  | 'button-group-list'
+  | 'select-options'
   | 'items-list'
+  | 'side-menu-tree'
+  | 'top-menu-tree'
+  | 'category-nav-tree'
+  | 'collapse-model'
   | 'table-columns'
   | 'pipeline'
+  | 'calendar-dates'
+  | 'timeline-items'
   | 'generic'
+  | 'none'
 
 export interface WidgetCategoryMeta {
   key: WidgetCategory
@@ -105,6 +135,8 @@ export interface WidgetCanvasContext {
   baseScaleY: number
   /** 当前画布缩放比例（用于绝对宽度等按屏幕像素计算的属性） */
   canvasScale?: number
+  /** 更新节点属性（交互组件写入 widgetConfig / selectedOption / points 等） */
+  updateNode?: (patch: Partial<Node2D>) => void
   /** 渲染内阴影叠加层（与 Viewport2D 共用） */
   renderInsetShadow: (cornerRadius?: number) => ReactNode
 }
@@ -129,5 +161,5 @@ export interface WidgetDefinition {
   /** 可选：Konva 画布渲染函数（存在时由 Viewport2D 直接调用） */
   renderCanvas?: (ctx: WidgetCanvasContext) => ReactNode | null
   /** 可选：该组件专属属性栏分区（省略则复用共享属性表） */
-  getInspectorSections?: (node: Node2D) => ComponentStyleSection[] | null
+  getInspectorSections?: (node: Node2D, locale?: string) => ComponentStyleSection[] | null
 }

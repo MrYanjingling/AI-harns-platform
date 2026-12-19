@@ -1,7 +1,65 @@
-import { Group, Line, Rect, Text } from 'react-konva'
+import type Konva from 'konva'
+import type { KonvaEventObject } from 'konva/lib/Node'
+import { useEffect, useState } from 'react'
+import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
-import { buildBorderSection } from '../helpers'
 import type { WidgetDefinition } from '../types'
+
+function useHtmlImage(src?: string): HTMLImageElement | null {
+  const [img, setImg] = useState<HTMLImageElement | null>(null)
+  useEffect(() => {
+    if (!src) {
+      setImg(null)
+      return
+    }
+    let alive = true
+    const el = new window.Image()
+    el.crossOrigin = 'anonymous'
+    el.onload = () => {
+      if (alive) setImg(el)
+    }
+    el.onerror = () => {
+      if (alive) setImg(null)
+    }
+    el.src = src
+    return () => {
+      alive = false
+    }
+  }, [src])
+  return img && img.naturalWidth > 0 ? img : null
+}
+
+const ICON_URL_RE = /^(https?:|data:image\/|blob:|\/|\.\/)/i
+
+function DialogIcon(props: {
+  raw?: string
+  fallback: string
+  width: number
+  height: number
+  color?: string
+  listening?: boolean
+}) {
+  const { raw, fallback, width, height, color = '#cbd5e1', listening = false } = props
+  const value = (raw ?? '').trim()
+  const isUrl = ICON_URL_RE.test(value)
+  const img = useHtmlImage(isUrl ? value : undefined)
+  if (isUrl && img) {
+    return <KonvaImage image={img} width={width} height={height} listening={listening} />
+  }
+  return (
+    <Text
+      width={width}
+      height={height}
+      align="center"
+      verticalAlign="middle"
+      text={isUrl ? fallback : value || fallback}
+      fill={color}
+      fontSize={Math.max(10, Math.min(width, height) * 0.82)}
+      fontStyle="bold"
+      listening={listening}
+    />
+  )
+}
 
 export const dialogBoxWidget: WidgetDefinition = {
   type: 'dialog-box',
@@ -13,149 +71,312 @@ export const dialogBoxWidget: WidgetDefinition = {
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="4" y="6" width="20" height="16" rx="2.5" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.6" /><line x1="4" y1="11" x2="24" y2="11" stroke="currentColor" strokeWidth="1.4" /><circle cx="20.5" cy="8.5" r="1.1" fill="currentColor" /></svg>
   ),
-  /** 1:1 对照 CDP dialog.* 属性定义（含标题栏、右上角关闭按钮、底部取消/确定按钮栏） */
-  getInspectorSections: (node) => {
-    const wc = node.widgetConfig ?? {}
-    const titleVisible = wc.dialogTitleVisible !== false
-    const footerVisible = wc.dialogFooterVisible !== false
-    return [
-      {
-        id: 'dialog-box-cdp',
-        title: '弹窗',
-        badge: 'CDP',
-        fields: [
-          { kind: 'wBoolean', key: 'dialogTitleVisible', label: '标题显示', fallback: true },
-          ...(titleVisible
-            ? [
-                { kind: 'text' as const, key: 'text' as const, label: '弹窗标题', placeholder: '系统提示' },
-                { kind: 'wColor' as const, key: 'dialogTitleBg' as const, label: '标题背景', fallback: '#1e293b' },
-                { kind: 'wBoolean' as const, key: 'dialogClosable' as const, label: '显示右上角关闭按钮', fallback: true },
-              ]
-            : []),
-          { kind: 'wText', key: 'dialogMessage', label: '提示信息', placeholder: '请输入弹窗提示内容…' },
-          { kind: 'color', key: 'fill', label: '弹窗背景', fallback: '#0f172a' },
-          { kind: 'wBoolean', key: 'dialogModal', label: '是否遮罩', fallback: false },
-          { kind: 'wBoolean', key: 'dialogFooterVisible', label: '显示底部按钮栏', fallback: true },
-          ...(footerVisible
-            ? [
-                { kind: 'wText' as const, key: 'dialogCancelText' as const, label: '取消按钮文案', placeholder: '取消' },
-                { kind: 'wText' as const, key: 'dialogConfirmText' as const, label: '关闭/确定按钮文案', placeholder: '确定' },
-              ]
-            : []),
-        ],
-      },
-      buildBorderSection('dialog-box'),
-    ]
-  },
   renderCanvas: ({ node, w, h, commonProps, effectiveFill, strokeProps }) => {
     const wc = node.widgetConfig ?? {}
-    const cr = node.cornerRadius ?? 8
-    const titleVisible = wc.dialogTitleVisible !== false
-    const closable = wc.dialogClosable !== false
-    const footerVisible = wc.dialogFooterVisible !== false
+    const cr = Math.max(0, node.cornerRadius ?? 8)
+
+    const headVisible = wc.dialogTitleVisible !== false
+    const headHeight = Math.max(20, wc.dialogHeadHeight ?? 32)
+    const headBorderW = Math.max(0, wc.dialogHeadBorderWidth ?? 1)
+    const headBorderColor = wc.dialogHeadBorderColor ?? '#334155'
     const titleBg = wc.dialogTitleBg ?? '#1e293b'
+    const titleColor = wc.dialogTitleColor ?? '#f8fafc'
+    const titleSize = Math.max(8, wc.dialogTitleFontSize ?? 12)
+    const titleFontFamily = wc.dialogTitleFontFamily || undefined
+    const titleFontWeight = wc.dialogTitleFontWeight === 'bold' ? 'bold' : 'normal'
+    const titleFontStyle = wc.dialogTitleFontStyle === 'italic' ? 'italic' : 'normal'
+    const titleFontStyleValue =
+      [titleFontStyle === 'italic' ? 'italic' : '', titleFontWeight === 'bold' ? 'bold' : '']
+        .filter(Boolean)
+        .join(' ') || 'normal'
+    const headLeftPad = Math.max(0, wc.dialogHeadLeftPadding ?? 12)
+    const headRightPad = Math.max(0, wc.dialogHeadRightPadding ?? 12)
+    const closable = wc.dialogClosable !== false
+    const maximizable = Boolean(wc.dialogMaximizable)
+    const iconGap = Math.max(0, wc.dialogHeadIconGap ?? 6)
+    const closeW = Math.max(8, wc.dialogCloseIconWidth ?? 16)
+    const closeH = Math.max(8, wc.dialogCloseIconHeight ?? 16)
+    const maxW = 16
+    const maxH = 16
+
+    const footerVisible = wc.dialogFooterVisible !== false
+    const footerH = footerVisible ? Math.max(24, wc.dialogFooterHeight ?? 44) : 0
+    const footerBorderW = Math.max(0, wc.dialogFooterBorderWidth ?? 1)
+    const footerBorderColor = wc.dialogFooterBorderColor ?? '#334155'
+    const buttonW = Math.max(28, wc.dialogButtonWidth ?? 58)
+    const buttonH = Math.max(18, wc.dialogButtonHeight ?? 26)
+    const buttonGap = Math.max(0, wc.dialogFooterButtonGap ?? 8)
+    const footerRightPad = Math.max(0, wc.dialogFooterRightPadding ?? 12)
+    const buttonRadius = Math.max(0, wc.dialogButtonRadius ?? 4)
+    const buttonBorderW = Math.max(0, wc.dialogButtonBorderWidth ?? 1)
+
+    const bodyTop = headVisible ? headHeight + headBorderW : 0
+    const bodyHeight = Math.max(0, h - bodyTop - footerH)
+    const bodyPadTop = Math.max(0, wc.dialogBodyPaddingTop ?? 14)
+    const bodyPadRight = Math.max(0, wc.dialogBodyPaddingRight ?? 14)
+    const bodyPadBottom = Math.max(0, wc.dialogBodyPaddingBottom ?? 14)
+    const bodyPadLeft = Math.max(0, wc.dialogBodyPaddingLeft ?? 14)
+
     const cancelText = wc.dialogCancelText?.trim() || '取消'
     const confirmText = wc.dialogConfirmText?.trim() || '确定'
-    const headerH = titleVisible ? 32 : 0
-    const footerH = footerVisible ? 40 : 0
-    const btnW = 58
-    const btnH = 24
-    const btnY = h - footerH + (footerH - btnH) / 2
+    const cancelBg = wc.dialogCancelBg ?? '#1e293b'
+    const cancelColor = wc.dialogCancelTextColor ?? '#cbd5e1'
+    const cancelFontSize = Math.max(8, wc.dialogCancelFontSize ?? 11)
+    const cancelBorder = wc.dialogCancelBorderColor ?? '#475569'
+    const cancelHover = wc.dialogCancelHoverBg ?? '#334155'
+    const cancelActive = wc.dialogCancelActiveBg ?? '#475569'
+    const confirmBg = wc.dialogConfirmBg ?? '#0284c7'
+    const confirmColor = wc.dialogConfirmTextColor ?? '#ffffff'
+    const confirmFontSize = Math.max(8, wc.dialogConfirmFontSize ?? 11)
+    const confirmBorder = wc.dialogConfirmBorderColor ?? '#0284c7'
+    const confirmHover = wc.dialogConfirmHoverBg ?? '#0369a1'
+    const confirmActive = wc.dialogConfirmActiveBg ?? '#075985'
+
+    const footerTop = h - footerH
+    const buttonY = footerTop + footerBorderW + Math.max(0, (footerH - footerBorderW - buttonH) / 2)
+    const confirmX = w - footerRightPad - buttonW
+    const cancelX = confirmX - buttonGap - buttonW
+
+    const runDialogFunction = (code: string | undefined, type: 'ok' | 'cancel' | 'close') => {
+      const source = (code ?? '').trim()
+      if (!source) return
+      try {
+        const runner = new Function('dialog', 'event', source)
+        runner(
+          { id: node.id, name: node.name, type: node.type },
+          { type, nodeId: node.id },
+        )
+      } catch (error) {
+        console.warn('[dialog-box] component function failed:', error)
+      }
+    }
+
+    const renderButton = (options: {
+      key: 'cancel' | 'ok'
+      x: number
+      label: string
+      icon?: string
+      bg: string
+      textColor: string
+      fontSize: number
+      borderColor: string
+      hoverBg: string
+      activeBg: string
+      code?: string
+    }) => {
+      const iconValue = (options.icon ?? '').trim()
+      const fallbackIcon = options.key === 'ok' ? '✓' : '×'
+      const hasIcon = true
+      const iconSize = Math.min(buttonH - 10, 14)
+      return (
+        <Group key={options.key} x={options.x} y={buttonY} listening>
+          <Rect
+            width={buttonW}
+            height={buttonH}
+            cornerRadius={buttonRadius}
+            fill={options.bg}
+            stroke={options.borderColor}
+            strokeWidth={buttonBorderW}
+            onMouseEnter={(e) => { (e.target as Konva.Rect).setAttr('fill', options.hoverBg) }}
+            onMouseLeave={(e) => { (e.target as Konva.Rect).setAttr('fill', options.bg) }}
+            onMouseDown={(e) => { (e.target as Konva.Rect).setAttr('fill', options.activeBg) }}
+            onMouseUp={(e) => { (e.target as Konva.Rect).setAttr('fill', options.hoverBg) }}
+            onClick={(e: KonvaEventObject<MouseEvent>) => {
+              e.cancelBubble = true
+              ;(e.target as Konva.Rect).setAttr('fill', options.hoverBg)
+              runDialogFunction(options.code, options.key === 'ok' ? 'ok' : 'cancel')
+            }}
+          />
+          {hasIcon ? (
+            <Group y={(buttonH - iconSize) / 2}>
+              <DialogIcon
+                raw={iconValue}
+                fallback={fallbackIcon}
+                width={iconSize}
+                height={iconSize}
+                color={options.textColor}
+              />
+            </Group>
+          ) : null}
+          <Text
+            x={hasIcon ? iconSize + 4 : 0}
+            y={0}
+            width={hasIcon ? Math.max(8, buttonW - iconSize - 8) : buttonW}
+            height={buttonH}
+            align="center"
+            verticalAlign="middle"
+            text={options.label}
+            fill={options.textColor}
+            fontSize={options.fontSize}
+            fontStyle={options.key === 'ok' ? 'bold' : 'normal'}
+            ellipsis
+            wrap="none"
+            listening={false}
+          />
+        </Group>
+      )
+    }
+
+    const loadingEnabled = Boolean(wc.dialogLoading)
+    const loadingBg = wc.dialogLoadingBackground ?? '#0f172a'
+    const loadingW = Math.max(8, wc.dialogLoadingWidth ?? 64)
+    const loadingH = Math.max(8, wc.dialogLoadingHeight ?? 64)
+    const loadingX = (w - loadingW) / 2 + (wc.dialogLoadingOffsetX ?? 0)
+    const loadingY = (h - loadingH) / 2 + (wc.dialogLoadingOffsetY ?? 0)
+    const loadingImage = (wc.dialogLoadingImage ?? '').trim()
 
     return (
       <Group {...commonProps}>
         {wc.dialogModal ? (
           <Rect
-            x={-8}
-            y={-8}
-            width={w + 16}
-            height={h + 16}
-            cornerRadius={cr + 4}
+            x={-12}
+            y={-12}
+            width={w + 24}
+            height={h + 24}
+            cornerRadius={cr + 6}
             fill="rgba(2,6,23,0.45)"
-            stroke="#38bdf8"
-            strokeWidth={1}
-            dash={[4, 4]}
             listening={false}
           />
         ) : null}
-        <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#0f172a'} {...strokeProps} />
-        {titleVisible ? (
+        <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#ffffff'} {...strokeProps} />
+
+        {headVisible ? (
           <>
-            <Rect width={w} height={headerH} cornerRadius={[cr, cr, 0, 0]} fill={titleBg} listening={false} />
-            <Line points={[0, headerH, w, headerH]} stroke="#334155" strokeWidth={1} listening={false} />
+            <Rect width={w} height={headHeight} cornerRadius={[cr, cr, 0, 0]} fill={titleBg} listening={false} />
             <Text
-              x={12}
-              y={9}
-              width={Math.max(40, w - (closable ? 44 : 24))}
+              x={headLeftPad}
+              y={0}
+              width={Math.max(20, w - headLeftPad - headRightPad - (closable ? closeW + iconGap : 0) - (maximizable ? maxW + iconGap : 0))}
+              height={headHeight}
+              align="left"
+              verticalAlign="middle"
               text={node.text || '弹窗标题'}
-              fill="#f8fafc"
-              fontSize={12}
-              fontStyle="bold"
+              fill={titleColor}
+              fontSize={titleSize}
+              fontFamily={titleFontFamily}
+              fontStyle={titleFontStyleValue}
               ellipsis
               wrap="none"
               listening={false}
             />
-            {closable ? (
-              <Group x={w - 28} y={6} listening={false}>
-                <Rect width={20} height={20} cornerRadius={4} fill="rgba(148,163,184,0.12)" />
-                <Text x={0} y={2} width={20} align="center" text="×" fill="#cbd5e1" fontSize={14} fontStyle="bold" />
+            {maximizable ? (
+              <Group
+                x={
+                  closable
+                    ? w - headRightPad - closeW - iconGap - maxW
+                    : w - headRightPad - maxW
+                }
+                y={(headHeight - headBorderW - maxH) / 2}
+                listening={false}
+              >
+                <DialogIcon raw={wc.dialogMaxIcon} fallback="□" width={maxW} height={maxH} color={titleColor} />
               </Group>
+            ) : null}
+            {closable ? (
+              <Group
+                x={w - headRightPad - closeW}
+                y={(headHeight - headBorderW - closeH) / 2}
+                listening
+                onClick={(e) => {
+                  e.cancelBubble = true
+                  runDialogFunction(wc.dialogCloseCode, 'close')
+                }}
+              >
+                <Rect width={closeW} height={closeH} fill="rgba(0,0,0,0.001)" />
+                <DialogIcon raw={wc.dialogCloseIcon} fallback="×" width={closeW} height={closeH} color={titleColor} />
+              </Group>
+            ) : null}
+            {headBorderW > 0 ? (
+              <Line
+                points={[0, headHeight, w, headHeight]}
+                stroke={headBorderColor}
+                strokeWidth={headBorderW}
+                listening={false}
+              />
             ) : null}
           </>
         ) : null}
+
+        {wc.dialogMatchBg ? (
+          <Rect
+            x={0}
+            y={bodyTop}
+            width={w}
+            height={bodyHeight}
+            fill={wc.dialogMatchBg}
+            listening={false}
+          />
+        ) : null}
         <Text
-          x={14}
-          y={headerH + 14}
-          width={Math.max(24, w - 28)}
-          height={Math.max(20, h - headerH - footerH - 24)}
-          text={wc.dialogMessage || '弹窗内容区域（可配置提示信息或放置子组件）'}
+          x={bodyPadLeft}
+          y={bodyTop + bodyPadTop}
+          width={Math.max(12, w - bodyPadLeft - bodyPadRight)}
+          height={Math.max(12, bodyHeight - bodyPadTop - bodyPadBottom)}
+          text={wc.dialogMessage || '弹窗内容区域(可配置提示信息或放置子组件)'}
           fill="#94a3b8"
           fontSize={11}
           ellipsis
           listening={false}
         />
+
         {footerVisible ? (
+          <Group>
+            {footerBorderW > 0 ? (
+              <Line
+                points={[0, footerTop, w, footerTop]}
+                stroke={footerBorderColor}
+                strokeWidth={footerBorderW}
+                listening={false}
+              />
+            ) : null}
+            {renderButton({
+              key: 'cancel',
+              x: cancelX,
+              label: cancelText,
+              icon: wc.dialogCancelIcon,
+              bg: cancelBg,
+              textColor: cancelColor,
+              fontSize: cancelFontSize,
+              borderColor: cancelBorder,
+              hoverBg: cancelHover,
+              activeBg: cancelActive,
+              code: wc.dialogCancelCode,
+            })}
+            {renderButton({
+              key: 'ok',
+              x: confirmX,
+              label: confirmText,
+              icon: wc.dialogConfirmIcon,
+              bg: confirmBg,
+              textColor: confirmColor,
+              fontSize: confirmFontSize,
+              borderColor: confirmBorder,
+              hoverBg: confirmHover,
+              activeBg: confirmActive,
+              code: wc.dialogOkCode,
+            })}
+          </Group>
+        ) : null}
+
+        {loadingEnabled ? (
           <Group listening={false}>
-            <Line points={[0, h - footerH, w, h - footerH]} stroke="#334155" strokeWidth={1} />
-            {/* 取消按钮 */}
-            <Rect
-              x={Math.max(10, w - btnW * 2 - 20)}
-              y={btnY}
-              width={btnW}
-              height={btnH}
-              cornerRadius={4}
-              fill="#1e293b"
-              stroke="#475569"
-              strokeWidth={1}
-            />
-            <Text
-              x={Math.max(10, w - btnW * 2 - 20)}
-              y={btnY + 6}
-              width={btnW}
-              align="center"
-              text={cancelText}
-              fill="#cbd5e1"
-              fontSize={11}
-            />
-            {/* 确定 / 关闭按钮 */}
-            <Rect
-              x={Math.max(10, w - btnW - 12)}
-              y={btnY}
-              width={btnW}
-              height={btnH}
-              cornerRadius={4}
-              fill="#0284c7"
-            />
-            <Text
-              x={Math.max(10, w - btnW - 12)}
-              y={btnY + 6}
-              width={btnW}
-              align="center"
-              text={confirmText}
-              fill="#ffffff"
-              fontSize={11}
-              fontStyle="bold"
-            />
+            <Rect width={w} height={h} cornerRadius={cr} fill={loadingBg} opacity={0.82} />
+            <Group x={loadingX} y={loadingY}>
+              <DialogIcon
+                raw={loadingImage}
+                fallback="⟳"
+                width={loadingW}
+                height={loadingH}
+                color="#e2e8f0"
+              />
+            </Group>
+          </Group>
+        ) : null}
+
+        {wc.dialogResizable ? (
+          <Group listening={false} opacity={0.55}>
+            <Line points={[w - 10, h - 3, w - 3, h - 10]} stroke="#94a3b8" strokeWidth={1} />
+            <Line points={[w - 6, h - 3, w - 3, h - 6]} stroke="#94a3b8" strokeWidth={1} />
           </Group>
         ) : null}
       </Group>

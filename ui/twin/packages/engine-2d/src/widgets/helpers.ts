@@ -34,24 +34,59 @@ export function buildLabelSection(idPrefix: string, maxFont = 36): ComponentStyl
   }
 }
 
-/** 构造通用「边框样式」属性分组 */
-export function buildBorderSection(idPrefix: string): ComponentStyleSection {
+/** 解析组件边框虚线样式与虚线偏移（仅虚线线型生效） */
+export function resolveBorderDash(
+  node: Node2D,
+  dashed: number[] = [5, 3],
+  dotted: number[] = [2, 3],
+): { dash: number[] | undefined; dashOffset: number } {
+  const wc = node.widgetConfig ?? {}
+  const borderType = wc.borderType ?? 'solid'
+  if (borderType === 'solid') return { dash: undefined, dashOffset: 0 }
+  const dashOffset = wc.borderDashOffset ?? 0
+  if (borderType === 'dashed') {
+    const custom = node.borderDashPattern
+    return { dash: custom && custom.length > 0 ? custom : dashed, dashOffset }
+  }
+  const custom = node.borderDashPattern
+  return { dash: custom && custom.length > 0 ? custom : dotted, dashOffset }
+}
+
+/** 构造通用「边框」属性分组（默认宽度 0、颜色 #ffffff、圆角 0、实线） */
+export function buildBorderSection(idPrefix: string, locale: string = 'zh-CN'): ComponentStyleSection {
+  const en = locale === 'en-US'
+  const L = (zh: string, enText: string) => (en ? enText : zh)
+  const dashed = (n: Node2D) => (n.widgetConfig?.borderType ?? 'solid') === 'dashed'
   return {
     id: `${idPrefix}-border`,
-    title: '边框样式',
+    title: L('边框', 'Border'),
     fields: [
-      { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#475569' },
-      { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 6, step: 0.5, suffix: 'px' },
-      { kind: 'range', key: 'cornerRadius', label: '圆角半径', min: 0, max: 32, step: 1, suffix: 'px' },
+      { kind: 'color', key: 'stroke', label: L('边框颜色', 'Border Color'), fallback: '#ffffff' },
+      { kind: 'range', key: 'strokeWidth', label: L('边框宽度', 'Border Width'), min: 0, max: 6, step: 0.5, suffix: 'px' },
+      { kind: 'range', key: 'cornerRadius', label: L('圆角半径', 'Corner Radius'), min: 0, max: 32, step: 1, suffix: 'px' },
       {
         kind: 'wSelect',
         key: 'borderType',
-        label: '边框线型',
+        label: L('边框线型', 'Border Style'),
         options: [
-          { value: 'solid', label: '实线' },
-          { value: 'dashed', label: '虚线' },
-          { value: 'dotted', label: '点线' },
+          { value: 'solid', label: L('实线', 'Solid') },
+          { value: 'dashed', label: L('虚线', 'Dashed') },
+          { value: 'dotted', label: L('点线', 'Dotted') },
         ],
+      },
+      {
+        kind: 'dashPattern',
+        key: 'borderDashPattern',
+        label: L('虚线样式', 'Dash Pattern'),
+        visibleWhen: dashed,
+      },
+      {
+        kind: 'wNumber',
+        key: 'borderDashOffset',
+        label: L('虚线偏移', 'Dash Offset'),
+        step: 1,
+        fallback: 0,
+        visibleWhen: dashed,
       },
     ],
   }
@@ -70,7 +105,7 @@ export function buildInteractiveStateSections(
       title: '悬浮样式',
       fields: [
         { kind: 'wColor', key: 'hoverBgColor', label: '悬浮背景色', fallback: '#1e293b' },
-        { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#38bdf8' },
+        { kind: 'wColor', key: 'hoverBorderColor', label: '悬浮边框色', fallback: '#ffffff' },
         { kind: 'wColor', key: 'hoverTextColor', label: '悬浮文字色', fallback: '#f8fafc' },
       ],
     },
@@ -79,7 +114,7 @@ export function buildInteractiveStateSections(
       title: '选中样式',
       fields: [
         { kind: 'wColor', key: 'focusBgColor', label: '选中背景色', fallback: '#0284c7' },
-        { kind: 'wColor', key: 'focusBorderColor', label: '选中边框色', fallback: '#38bdf8' },
+        { kind: 'wColor', key: 'focusBorderColor', label: '选中边框色', fallback: '#ffffff' },
         { kind: 'wColor', key: 'focusTextColor', label: '选中文字色', fallback: '#f8fafc' },
       ],
     },
@@ -90,7 +125,7 @@ export function buildInteractiveStateSections(
             title: '告警样式',
             fields: [
               { kind: 'wColor' as const, key: 'warnBgColor' as const, label: '告警背景色', fallback: '#2a1215' },
-              { kind: 'wColor' as const, key: 'warnBorderColor' as const, label: '告警边框色', fallback: '#ef4444' },
+              { kind: 'wColor' as const, key: 'warnBorderColor' as const, label: '告警边框色', fallback: '#ffffff' },
               { kind: 'wColor' as const, key: 'warnTextColor' as const, label: '告警文字色', fallback: '#fca5a5' },
             ],
           },
@@ -101,7 +136,7 @@ export function buildInteractiveStateSections(
       title: '禁用样式',
       fields: [
         { kind: 'wColor', key: 'disabledBgColor', label: '禁用背景色', fallback: '#1e293b' },
-        { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#334155' },
+        { kind: 'wColor', key: 'disabledBorderColor', label: '禁用边框色', fallback: '#ffffff' },
         { kind: 'wColor', key: 'disabledTextColor', label: '禁用文字色', fallback: '#64748b' },
       ],
     },
@@ -126,7 +161,7 @@ export function buildInteractiveStateSections(
               },
               { kind: 'wColor' as const, key: 'popoverBgColor' as const, label: '气泡背景色', fallback: '#1e293b' },
               { kind: 'wColor' as const, key: 'popoverTextColor' as const, label: '气泡文字色', fallback: '#e2e8f0' },
-              { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#38bdf8' },
+              { kind: 'wColor' as const, key: 'popoverBorderColor' as const, label: '气泡边框色', fallback: '#ffffff' },
             ]
           : []),
       ],
