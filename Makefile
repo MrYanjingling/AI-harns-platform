@@ -179,3 +179,11 @@ twin-ui:
 
 twin: twin-ui
 	go run ./cmd/twin -c ./etc/twin/config.yaml
+
+.PHONY: twin-dev
+twin-dev:
+	@test -f etc/twin/config.yaml || { echo "missing etc/twin/config.yaml (see etc/twin/config.package.yaml)" >&2; exit 1; }
+	@trap 'kill $$backend 2>/dev/null || true' EXIT INT TERM; \
+	go run ./cmd/twin -c ./etc/twin/config.yaml & \
+	backend=$$!; \
+	cd ui/twin && pnpm dev

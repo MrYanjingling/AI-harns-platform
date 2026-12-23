@@ -1,15 +1,12 @@
 import {
-  Box,
   ChevronDown,
   ChevronRight,
-  Cylinder,
   Image as ImageIcon,
   LayoutGrid,
   Package,
-  Shapes,
   Plus,
   Search,
-  Sun,
+  Shapes,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -17,6 +14,7 @@ import { createPortal } from 'react-dom'
 
 import { ComponentGlyph, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
 import { ImageCreateModal } from '@/components/ImageCreateModal'
+import { Twin3DIcon } from '@/components/Twin3DIcon'
 import { ASSET_DRAG_MIME, type AssetDragPayload } from '@/components/IconAssetPanel'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
@@ -24,7 +22,7 @@ import { ALL_WIDGETS, WIDGET_CATEGORY_META, type WidgetCategory } from '@twin-st
 
 import type { Device3DKind, LightKind, Node2D, Node2DType, Node3DType, ResourceAsset } from '@twin-studio/schema'
 
-type Cat3D = 'all' | 'build' | 'device' | 'fx' | 'gis'
+type Cat3D = 'all' | 'basic' | 'func' | 'model' | 'device' | 'fx' | 'gis'
 type Cat2D = 'all' | 'base' | 'feature' | 'data' | 'anim' | 'chart' | 'form' | 'symbol'
 type Tab2D = 'component' | 'panel' | 'symbol' | 'image'
 type Scene2DCompCat = 'all' | WidgetCategory
@@ -98,47 +96,82 @@ const DEVICES_3D: { kind: Device3DKind; label: string }[] = [
 ]
 
 const ITEMS_3D: { type: Node3DType; label: string; cat: Exclude<Cat3D, 'all'>; sub: string; lightKind?: LightKind }[] = [
-  { type: 'box', label: '六面体', cat: 'build', sub: '基础几何体' },
-  { type: 'sphere', label: '球体', cat: 'build', sub: '基础几何体' },
-  { type: 'cylinder', label: '圆柱体', cat: 'build', sub: '基础几何体' },
-  { type: 'cone', label: '圆锥体', cat: 'build', sub: '基础几何体' },
-  { type: 'torus', label: '圆环体', cat: 'build', sub: '基础几何体' },
-  { type: 'capsule', label: '胶囊体', cat: 'build', sub: '基础几何体' },
-  { type: 'plane', label: '平面', cat: 'build', sub: '基础几何体' },
-  { type: 'wall', label: '建筑墙体', cat: 'build', sub: '建筑与工程' },
-  { type: 'floor', label: '建筑地板', cat: 'build', sub: '建筑与工程' },
-  { type: 'pipe', label: '3D 管道', cat: 'build', sub: '建筑与工程' },
-  { type: 'clipbox', label: '3D 裁切体', cat: 'build', sub: '建筑与工程' },
-  { type: 'csg-mesh', label: '3D 布尔体', cat: 'build', sub: '建筑与工程' },
-  { type: 'group', label: '空组合节点', cat: 'build', sub: '建筑与工程' },
-  { type: 'light', label: '平行光', cat: 'build', sub: '场景灯光', lightKind: 'directional' },
-  { type: 'light', label: '点光源', cat: 'build', sub: '场景灯光', lightKind: 'point' },
-  { type: 'light', label: '聚光灯', cat: 'build', sub: '场景灯光', lightKind: 'spot' },
-  { type: 'light', label: '半球环境光', cat: 'build', sub: '场景灯光', lightKind: 'hemisphere' },
+  // 基本组件
+  { type: 'pipe', label: '管线', cat: 'basic', sub: '基本组件' },
+  { type: 'polyline', label: '连线', cat: 'basic', sub: '基本组件' },
+  { type: 'shape-polygon', label: '不规则图形', cat: 'basic', sub: '基本组件' },
+  { type: 'box', label: '立方体', cat: 'basic', sub: '基本组件' },
+  { type: 'rect', label: '矩形', cat: 'basic', sub: '基本组件' },
+  { type: 'rounded-rect', label: '圆角矩形', cat: 'basic', sub: '基本组件' },
+  { type: 'star', label: '五角星', cat: 'basic', sub: '基本组件' },
+  { type: 'triangle', label: '三角形', cat: 'basic', sub: '基本组件' },
+  { type: 'right-triangle', label: '直角三角形', cat: 'basic', sub: '基本组件' },
+  { type: 'parallelogram', label: '平行四边形', cat: 'basic', sub: '基本组件' },
+  { type: 'trapezoid', label: '梯形', cat: 'basic', sub: '基本组件' },
+  { type: 'sphere', label: '球体', cat: 'basic', sub: '基本组件' },
+  { type: 'cylinder', label: '圆柱', cat: 'basic', sub: '基本组件' },
+  { type: 'torus', label: '圆环', cat: 'basic', sub: '基本组件' },
+  { type: 'cone', label: '锥体', cat: 'basic', sub: '基本组件' },
+  { type: 'point-cloud', label: '点云', cat: 'basic', sub: '基本组件' },
+  // 功能组件
+  { type: 'gif-panel', label: 'GIF', cat: 'func', sub: '功能组件' },
+  { type: 'frame-seq', label: '序列帧', cat: 'func', sub: '功能组件' },
+  { type: 'sprite-sheet', label: '雪碧图', cat: 'func', sub: '功能组件' },
+  { type: 'video-panel', label: '视频', cat: 'func', sub: '功能组件' },
+  { type: 'video-fusion', label: '视频融合', cat: 'func', sub: '功能组件' },
+  { type: 'camera-projection', label: '监控投影', cat: 'func', sub: '功能组件' },
+  { type: 'projection-model', label: '投影模型', cat: 'func', sub: '功能组件' },
+  { type: 'video-projection', label: '视频投影', cat: 'func', sub: '功能组件' },
+  { type: 'zone-region', label: '分区', cat: 'func', sub: '功能组件' },
+  { type: 'light', label: '灯光', cat: 'func', sub: '功能组件', lightKind: 'point' },
+  { type: 'clipbox', label: '裁切体', cat: 'func', sub: '功能组件' },
+  { type: 'flow-light', label: '流光', cat: 'func', sub: '功能组件' },
+  { type: 'heatmap3d', label: '热力图', cat: 'func', sub: '功能组件' },
+  { type: 'mirror', label: '镜面', cat: 'func', sub: '功能组件' },
+  { type: 'text-panel', label: '文本框', cat: 'func', sub: '功能组件' },
+  { type: 'carousel', label: '轮播图', cat: 'func', sub: '功能组件' },
+  { type: 'webview3d', label: '视窗', cat: 'func', sub: '功能组件' },
+  { type: 'space-orbit', label: '太空轨道', cat: 'func', sub: '功能组件' },
+  // 模型组件
+  { type: 'wall', label: '墙', cat: 'model', sub: '模型组件' },
+  { type: 'geo-wall', label: '几何墙面', cat: 'model', sub: '模型组件' },
+  { type: 'window', label: '窗户', cat: 'model', sub: '模型组件' },
+  { type: 'door', label: '门', cat: 'model', sub: '模型组件' },
+  { type: 'stairs', label: '楼梯', cat: 'model', sub: '模型组件' },
+  { type: 'roof', label: '屋顶', cat: 'model', sub: '模型组件' },
+  { type: 'floor', label: '地板', cat: 'model', sub: '模型组件' },
+  // 扩展几何
+  { type: 'capsule', label: '胶囊体', cat: 'basic', sub: '扩展几何' },
+  { type: 'plane', label: '平面', cat: 'basic', sub: '扩展几何' },
+  { type: 'group', label: '空组合节点', cat: 'basic', sub: '扩展几何' },
   // 设备与阵列
   { type: 'cloner', label: '机柜/光伏阵列', cat: 'device', sub: '设备与阵列' },
   { type: 'billboard', label: '3D 信息牌', cat: 'device', sub: '设备与阵列' },
-  { type: 'webview3d', label: 'WebView3D 大屏', cat: 'device', sub: '设备与阵列' },
-  { type: 'video-panel', label: '视频融合面板', cat: 'device', sub: '设备与阵列' },
   { type: 'text3d', label: '立体 3D 文字', cat: 'device', sub: '设备与阵列' },
   { type: 'lod-node', label: 'LOD 多细节体', cat: 'device', sub: '设备与阵列' },
-  { type: 'video-wall', label: '多画面视频墙', cat: 'device', sub: '3D 功能组件' },
-  { type: 'orbit-track', label: '空间轨道环', cat: 'fx', sub: '3D 功能组件' },
-  { type: 'hotspot3d', label: '3D 脉冲热区', cat: 'fx', sub: '3D 功能组件' },
-  { type: 'audio3d', label: '3D 空间声源', cat: 'fx', sub: '3D 功能组件' },
-  // 特效与分析
-  { type: 'heatmap3d', label: '3D 空间热力图', cat: 'fx', sub: '孪生分析' },
+  { type: 'csg-mesh', label: '3D 布尔体', cat: 'device', sub: '设备与阵列' },
+  { type: 'video-wall', label: '多画面视频墙', cat: 'device', sub: '设备与阵列' },
+  // 场景灯光
+  { type: 'light', label: '平行光', cat: 'func', sub: '场景灯光', lightKind: 'directional' },
+  { type: 'light', label: '聚光灯', cat: 'func', sub: '场景灯光', lightKind: 'spot' },
+  { type: 'light', label: '半球环境光', cat: 'func', sub: '场景灯光', lightKind: 'hemisphere' },
+  // 扩展功能
+  { type: 'orbit-track', label: '空间轨道环', cat: 'func', sub: '扩展功能' },
+  { type: 'hotspot3d', label: '3D 脉冲热区', cat: 'func', sub: '扩展功能' },
+  { type: 'audio3d', label: '3D 空间声源', cat: 'func', sub: '扩展功能' },
+  // 孪生分析
   { type: 'chart3d', label: '3D 立体图表', cat: 'fx', sub: '孪生分析' },
-  { type: 'trail-path', label: '3D 轨迹流光', cat: 'fx', sub: '孪生分析' },
+  { type: 'trail-path', label: '轨迹流光', cat: 'fx', sub: '孪生分析' },
+  // 环境与特效
   { type: 'water', label: '动态水面', cat: 'fx', sub: '环境与特效' },
   { type: 'particle', label: '火焰/粒子', cat: 'fx', sub: '环境与特效' },
   { type: 'vegetation', label: '程序化树林', cat: 'fx', sub: '环境与特效' },
   { type: 'splat', label: '3D 高斯泼溅', cat: 'fx', sub: '环境与特效' },
-  { type: 'lightning', label: '闪电特效', cat: 'fx', sub: '特种特效' },
-  { type: 'dissolve', label: '消融特效', cat: 'fx', sub: '特种特效' },
-  { type: 'flag', label: '旗帜飘动', cat: 'fx', sub: '特种特效' },
-  { type: 'floating', label: '水面漂浮', cat: 'fx', sub: '特种特效' },
-  { type: 'cloud', label: '体积云', cat: 'fx', sub: '特种特效' },
+  { type: 'lightning', label: '闪电特效', cat: 'fx', sub: '环境与特效' },
+  { type: 'dissolve', label: '消融特效', cat: 'fx', sub: '环境与特效' },
+  { type: 'flag', label: '旗帜飘动', cat: 'fx', sub: '环境与特效' },
+  { type: 'floating', label: '水面漂浮', cat: 'fx', sub: '环境与特效' },
+  { type: 'cloud', label: '体积云', cat: 'fx', sub: '环境与特效' },
   // GIS 地理空间
   { type: 'gis-geojson', label: 'GeoJSON 建筑', cat: 'gis', sub: 'GIS 地理空间' },
   { type: 'gis-3dtiles', label: '3D Tiles 倾斜', cat: 'gis', sub: 'GIS 地理空间' },
@@ -430,6 +463,8 @@ export function AssetVault({
     (i) => (cat3d === 'all' || i.cat === cat3d) && (!q || i.label.toLowerCase().includes(q)),
   )
   const subGroups3d = Array.from(new Set(filtered3d.map((i) => i.sub)))
+  const deviceItems3d = DEVICES_3D.filter((d) => !q || d.label.toLowerCase().includes(q))
+  const devicesCollapsed3d = Boolean(collapsedCats['3d:设备模型'])
 
   const filteredSceneComponents = ALL_WIDGETS.filter(
     (w) =>
@@ -492,7 +527,9 @@ export function AssetVault({
             {(
               [
                 ['all', '全部'],
-                ['build', '构件'],
+                ['basic', '基本'],
+                ['func', '功能'],
+                ['model', '模型'],
                 ['device', '设备'],
                 ['fx', '特效'],
                 ['gis', '地理'],
@@ -591,50 +628,73 @@ export function AssetVault({
         ) : null}
         {doc.mode === '3d' ? (
           <>
-            {cat3d === 'all' || cat3d === 'device' ? (
-              <section>
-                <h3 className="mb-1.5 text-[11px] font-medium text-sky-400">3D 预制设备模型</h3>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {DEVICES_3D.filter((d) => !q || d.label.toLowerCase().includes(q)).map((dev) => (
-                    <button
-                      key={dev.kind}
-                      type="button"
-                      onClick={() => addDevice3D(dev.kind, dev.label)}
-                      className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950/70 px-1.5 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-sky-500/60 hover:bg-slate-800"
-                    >
-                      <Box className="size-3 shrink-0 text-emerald-400" />
-                      <span className="truncate">{dev.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-            {subGroups3d.map((group) => (
-              <section key={group}>
-                <h3 className="mb-1.5 text-[11px] font-medium text-slate-400">{group}</h3>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {filtered3d
-                    .filter((i) => i.sub === group)
-                    .map((item) => (
+            {doc.mode === '3d' && (cat3d === 'all' || cat3d === 'device') && deviceItems3d.length > 0 ? (
+              <section className="rounded-lg border border-slate-800/80 bg-slate-950/40">
+                <button
+                  type="button"
+                  onClick={() => setCollapsedCats((prev) => ({ ...prev, '3d:设备模型': !prev['3d:设备模型'] }))}
+                  className="flex w-full items-center justify-between px-2 py-1.5 text-left text-[11px] font-medium text-sky-400 hover:bg-slate-800/40"
+                >
+                  <span className="flex items-center gap-1">
+                    {devicesCollapsed3d ? <ChevronRight className="size-3 text-slate-500" /> : <ChevronDown className="size-3 text-slate-400" />}
+                    <span>3D 预制设备模型</span>
+                  </span>
+                  <span className="text-[10px] text-slate-500">{deviceItems3d.length}</span>
+                </button>
+                {!devicesCollapsed3d ? (
+                  <div className="grid grid-cols-4 gap-1 border-t border-slate-800/70 p-2">
+                    {deviceItems3d.map((dev) => (
                       <button
-                        key={`${item.type}-${item.lightKind ?? ''}`}
+                        key={dev.kind}
                         type="button"
-                        onClick={() => addPrimitive3D(item.type, item.lightKind)}
-                        className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950/70 px-1.5 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-sky-500/60 hover:bg-slate-800"
+                        title={dev.label}
+                        onClick={() => addDevice3D(dev.kind, dev.label)}
+                        className="flex flex-col items-center gap-1 rounded border border-transparent px-1 py-1.5 text-center transition hover:border-sky-500/50 hover:bg-slate-800/60"
                       >
-                        {item.type === 'cylinder' ? (
-                          <Cylinder className="size-3 shrink-0 text-sky-400" />
-                        ) : item.type === 'light' ? (
-                          <Sun className="size-3 shrink-0 text-amber-400" />
-                        ) : (
-                          <Box className="size-3 shrink-0 text-sky-400" />
-                        )}
-                        <span className="truncate">{item.label}</span>
+                        <Twin3DIcon type="device3d" className="size-10" />
+                        <span className="w-full break-words text-center text-[10px] leading-tight text-slate-300">{dev.label}</span>
                       </button>
                     ))}
-                </div>
+                  </div>
+                ) : null}
               </section>
-            ))}
+            ) : null}
+            {subGroups3d.map((group) => {
+              const groupKey = `3d:${group}`
+              const collapsed = Boolean(collapsedCats[groupKey])
+              const items = filtered3d.filter((i) => i.sub === group)
+              return (
+                <section key={group} className="rounded-lg border border-slate-800/80 bg-slate-950/40">
+                  <button
+                    type="button"
+                    onClick={() => setCollapsedCats((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
+                    className="flex w-full items-center justify-between px-2 py-1.5 text-left text-[11px] font-medium text-sky-400 hover:bg-slate-800/40"
+                  >
+                    <span className="flex items-center gap-1">
+                      {collapsed ? <ChevronRight className="size-3 text-slate-500" /> : <ChevronDown className="size-3 text-slate-400" />}
+                      <span>{group}</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500">{items.length}</span>
+                  </button>
+                  {!collapsed ? (
+                    <div className="grid grid-cols-4 gap-1 border-t border-slate-800/70 p-2">
+                      {items.map((item) => (
+                        <button
+                          key={`${item.type}-${item.label}-${item.lightKind ?? ''}`}
+                          type="button"
+                          title={item.label}
+                          onClick={() => addPrimitive3D(item.type, item.lightKind)}
+                          className="flex flex-col items-center gap-1 rounded border border-transparent px-1 py-1.5 text-center transition hover:border-sky-500/50 hover:bg-slate-800/60"
+                        >
+                          <Twin3DIcon type={item.type} className="size-10" />
+                          <span className="w-full break-words text-center text-[10px] leading-tight text-slate-300">{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </section>
+              )
+            })}
           </>
         ) : (
           <>

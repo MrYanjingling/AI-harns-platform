@@ -425,6 +425,260 @@ const NODE_LABEL: Record<Node3DType, string> = {
   'orbit-track': '空间轨道环',
   hotspot3d: '3D 脉冲热区',
   audio3d: '3D 空间声源',
+  polyline: '连线',
+  'shape-polygon': '不规则图形',
+  rect: '矩形',
+  'rounded-rect': '圆角矩形',
+  star: '五角星',
+  triangle: '三角形',
+  'right-triangle': '直角三角形',
+  parallelogram: '平行四边形',
+  trapezoid: '梯形',
+  'point-cloud': '点云',
+  'gif-panel': 'GIF',
+  'frame-seq': '序列帧',
+  'sprite-sheet': '雪碧图',
+  'video-fusion': '视频融合',
+  'camera-projection': '监控投影',
+  'projection-model': '投影模型',
+  'video-projection': '视频投影',
+  'zone-region': '分区',
+  'flow-light': '流光',
+  mirror: '镜面',
+  'text-panel': '文本框',
+  carousel: '轮播图',
+  'space-orbit': '太空轨道',
+  'geo-wall': '几何墙面',
+  window: '窗户',
+  door: '门',
+  stairs: '楼梯',
+  roof: '屋顶',
+}
+
+const VEC3_ORIGIN: [number, number, number] = [0, 0, 0]
+
+function component3DPreset(type: Node3DType): Partial<Node3D> | null {
+  const pos = (x: number, y: number, z: number): Node3D['transform'] => ({
+    position: [x, y, z],
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+  })
+  switch (type) {
+    case 'rect':
+    case 'rounded-rect':
+    case 'star':
+    case 'triangle':
+    case 'right-triangle':
+    case 'parallelogram':
+    case 'trapezoid':
+    case 'shape-polygon': {
+      const colors: Partial<Record<Node3DType, string>> = {
+        rect: '#38bdf8',
+        'rounded-rect': '#38bdf8',
+        star: '#f59e0b',
+        triangle: '#22d3ee',
+        'right-triangle': '#a78bfa',
+        parallelogram: '#f472b6',
+        trapezoid: '#34d399',
+        'shape-polygon': '#38bdf8',
+      }
+      return {
+        transform: pos(0, 1.2, 0),
+        geometry: { width: 2.4, height: 0.6, depth: 2.4, radius: 1, tube: 0.35 },
+        shape: { cornerRadius: 0.45, thickness: 0.18 },
+        material: createDefaultMaterial({ color: colors[type] ?? '#38bdf8', metalness: 0.35, roughness: 0.4 }),
+      }
+    }
+    case 'polyline':
+      return {
+        transform: pos(0, 1.2, 0),
+        polyline: {
+          points: [[-2.4, 1.2, 0], [-0.8, 1.8, 1.2], [0.8, 1.2, -0.6], [2.4, 1.6, 0.4]],
+          color: '#38bdf8',
+          width: 0.07,
+          dashed: false,
+          closed: false,
+        },
+        material: createDefaultMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 0.35 }),
+      }
+    case 'point-cloud':
+      return {
+        transform: pos(0, 1.2, 0),
+        geometry: { width: 3, height: 2.4, depth: 3, radius: 1, tube: 0.35 },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'gif-panel':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 3.2, height: 2, depth: 0.1, radius: 1, tube: 0.35 },
+        media: { url: '', width: 3.2, height: 2, fps: 12, frames: 8, loop: true, autoplay: true, opacity: 1 },
+        material: createDefaultMaterial({ color: '#1e293b' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'frame-seq':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 3.2, height: 2, depth: 0.1, radius: 1, tube: 0.35 },
+        media: { url: '', width: 3.2, height: 2, fps: 12, frames: 12, loop: true, autoplay: true, opacity: 1 },
+        material: createDefaultMaterial({ color: '#1e293b' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'sprite-sheet':
+      return {
+        transform: pos(0, 1.5, 0),
+        spriteSheet: { url: '', cols: 4, rows: 4, frames: 16, fps: 12 },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'video-fusion':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 3.6, height: 2.1, depth: 0.1, radius: 1, tube: 0.35 },
+        media: { url: '', width: 3.6, height: 2.1, fps: 12, frames: 8, loop: true, autoplay: true, opacity: 1 },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'camera-projection':
+      return {
+        transform: pos(0, 2.4, 1),
+        projection: { url: '', color: '#38bdf8', range: 8, spread: 0.55, opacity: 0.55, screenWidth: 4, screenHeight: 2.25 },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'projection-model':
+      return {
+        transform: pos(0, 1, 1),
+        projection: { url: '', color: '#38bdf8', range: 6, spread: 0.55, opacity: 0.7, screenWidth: 3, screenHeight: 2 },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'video-projection':
+      return {
+        transform: pos(0, 1, 1),
+        projection: { url: '', color: '#0ea5e9', range: 7, spread: 0.5, opacity: 1, screenWidth: 4.2, screenHeight: 2.35 },
+        material: createDefaultMaterial({ color: '#0ea5e9' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'zone-region':
+      return {
+        transform: pos(0, 0.06, 0),
+        geometry: { width: 6, height: 0.1, depth: 4, radius: 1, tube: 0.35 },
+        zone: { color: '#38bdf8', opacity: 0.18, dashed: true, label: '分区' },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'flow-light':
+      return {
+        transform: pos(0, 1, 0),
+        flow: {
+          color: '#38bdf8',
+          width: 0.12,
+          speed: 1.2,
+          points: [[-4, 0.5, 0], [-1.5, 0.9, 1.6], [1.2, 0.6, -1.2], [4, 1.1, 0.4]],
+        },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'mirror':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 3, height: 2.4, depth: 0.1, radius: 1, tube: 0.35 },
+        mirror: { color: '#94a3b8' },
+        material: createDefaultMaterial({ color: '#94a3b8' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'text-panel':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 3.2, height: 1.4, depth: 0.06, radius: 1, tube: 0.35 },
+        textPanel: {
+          text: '3D 文本框',
+          fontSize: 28,
+          color: '#f8fafc',
+          backgroundColor: '#0f172a',
+          borderColor: '#38bdf8',
+          width: 3.2,
+          height: 1.4,
+        },
+        material: createDefaultMaterial({ color: '#0f172a' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'carousel':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 3.6, height: 2.1, depth: 0.1, radius: 1, tube: 0.35 },
+        carousel: {
+          slides: [
+            { url: '', title: '轮播 1 / 3' },
+            { url: '', title: '轮播 2 / 3' },
+            { url: '', title: '轮播 3 / 3' },
+          ],
+          intervalMs: 3000,
+          width: 3.6,
+          height: 2.1,
+        },
+        material: createDefaultMaterial({ color: '#1e293b' }),
+        castShadow: false,
+        receiveShadow: false,
+      }
+    case 'space-orbit':
+      return {
+        transform: pos(0, 2.2, 0),
+        spaceOrbit: { planetCount: 5, radius: 5, speed: 0.6, color: '#38bdf8' },
+        material: createDefaultMaterial({ color: '#38bdf8' }),
+        castShadow: false,
+      }
+    case 'geo-wall':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 5, height: 3, depth: 0.3, radius: 1, tube: 0.35 },
+        architecture: { style: 'panel', openAngle: 0, glassColor: '#7dd3fc' },
+        material: createDefaultMaterial({ color: '#64748b', metalness: 0.4, roughness: 0.55 }),
+      }
+    case 'window':
+      return {
+        transform: pos(0, 1.5, 0),
+        geometry: { width: 1.8, height: 1.6, depth: 0.16, radius: 1, tube: 0.35 },
+        architecture: { style: 'frame', openAngle: 0, glassColor: '#7dd3fc' },
+        material: createDefaultMaterial({ color: '#94a3b8', metalness: 0.65, roughness: 0.3 }),
+      }
+    case 'door':
+      return {
+        transform: pos(0, VEC3_ORIGIN[1], 0),
+        geometry: { width: 1.1, height: 2.2, depth: 0.12, radius: 1, tube: 0.35 },
+        architecture: { style: 'panel', openAngle: 0, glassColor: '#7dd3fc' },
+        material: createDefaultMaterial({ color: '#b45309', metalness: 0.3, roughness: 0.55 }),
+      }
+    case 'stairs':
+      return {
+        transform: pos(0, 0, 0),
+        geometry: { width: 1.8, height: 2.4, depth: 3.2, radius: 1, tube: 0.35 },
+        architecture: { style: 'panel', openAngle: 0, glassColor: '#7dd3fc' },
+        material: createDefaultMaterial({ color: '#64748b', metalness: 0.3, roughness: 0.6 }),
+      }
+    case 'roof':
+      return {
+        transform: pos(0, 0, 0),
+        geometry: { width: 5, height: 1.6, depth: 4, radius: 1, tube: 0.35 },
+        architecture: { style: 'panel', openAngle: 0, glassColor: '#7dd3fc' },
+        material: createDefaultMaterial({ color: '#7c3aed', metalness: 0.35, roughness: 0.55 }),
+      }
+    default:
+      return null
+  }
 }
 
 const NODE_LOCALE_KEY = 'harns-twin-locale'
@@ -3295,6 +3549,7 @@ export const useStudioStore = create<StudioState>()(
 
       addPrimitive3D: (type, lightKind = 'point') => {
         const id = `${type}-${Date.now().toString(36)}`
+        const preset = component3DPreset(type)
         const base: Node3D = {
           id,
           name: `${NODE_LABEL[type]} ${get().document.nodes3d.length + 1}`,
@@ -3380,8 +3635,10 @@ export const useStudioStore = create<StudioState>()(
                                     ? {}
                                     : { geometry: { width: 2, height: 2, depth: 2, radius: 1, tube: 0.35 }, material: createDefaultMaterial() }),
         }
+        if (preset) Object.assign(base, preset)
         set((state) => ({
           selectedId: id,
+          selectedIds: [id],
           document: { ...state.document, mode: '3d', nodes3d: [...state.document.nodes3d, base] },
         }))
       },

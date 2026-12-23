@@ -13,11 +13,7 @@
   },
   "dependencies": {
     "3d-tiles-renderer": "^0.5.4",
-    "@react-three/drei": "^10.0.6",
-    "@react-three/fiber": "^9.1.2",
-    "@react-three/postprocessing": "^3.0.4",
     "@twin-studio/schema": "workspace:*",
-    "postprocessing": "^6.37.2",
     "three": "^0.175.0",
     "three-bvh-csg": "^0.0.19",
     "three-mesh-bvh": "^0.10.0"
