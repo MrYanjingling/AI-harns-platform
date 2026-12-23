@@ -162,6 +162,65 @@ export function WorldOutliner({
     return result
   })()
 
+  // 3D 节点按父子编组构建树形顺序
+  const ordered3d = (() => {
+    const q = query.trim()
+    if (q) return filtered3d.map((node) => ({ node, depth: 0, childCount: 0 }))
+    const childMap = new Map<string, typeof doc.nodes3d>()
+    for (const n of doc.nodes3d) {
+      if (n.parentId) {
+        const list = childMap.get(n.parentId) ?? []
+        list.push(n)
+        childMap.set(n.parentId, list)
+      }
+    }
+    const result: Array<{ node: (typeof doc.nodes3d)[number]; depth: number; childCount: number }> = []
+    const visited = new Set<string>()
+    const visit = (node: (typeof doc.nodes3d)[number], depth: number) => {
+      if (visited.has(node.id)) return
+      visited.add(node.id)
+      const children = childMap.get(node.id) ?? []
+      result.push({ node, depth, childCount: children.length })
+      if (!collapsedGroups[node.id]) {
+        for (const c of children) visit(c, depth + 1)
+      }
+    }
+    for (const n of doc.nodes3d) {
+      if (!n.parentId || !doc.nodes3d.some((p) => p.id === n.parentId)) {
+        visit(n, 0)
+      }
+    }
+    for (const n of doc.nodes3d) {
+      if (!visited.has(n.id)) visit(n, 0)
+    }
+    return result
+  })()
+
+  const isDescendant3D = (ancestorId: string, candidateId: string): boolean => {
+    let cur = doc.nodes3d.find((n) => n.id === candidateId)
+    const visited = new Set<string>()
+    while (cur?.parentId && !visited.has(cur.parentId)) {
+      if (cur.parentId === ancestorId) return true
+      visited.add(cur.parentId)
+      cur = doc.nodes3d.find((n) => n.id === cur!.parentId)
+    }
+    return false
+  }
+
+  const render3DNodeIcon = (node: (typeof doc.nodes3d)[number]) => {
+    if (node.type === 'light') return <Sun className="size-3.5 shrink-0 text-amber-400" />
+    if (node.type === 'billboard') return <Tag className="size-3.5 shrink-0 text-emerald-400" />
+    if (node.type === 'pipe') return <Waypoints className="size-3.5 shrink-0 text-cyan-400" />
+    if (node.type === 'water' || node.type === 'gis-flood') return <Waves className="size-3.5 shrink-0 text-sky-400" />
+    if (node.type === 'particle') return <Flame className="size-3.5 shrink-0 text-orange-400" />
+    if (node.type === 'vegetation') return <Trees className="size-3.5 shrink-0 text-emerald-400" />
+    if (node.type.startsWith('gis-')) return <Globe className="size-3.5 shrink-0 text-indigo-400" />
+    if (node.type === 'bim-storey') return <Building2 className="size-3.5 shrink-0 text-blue-400" />
+    if (node.type === 'clipbox') return <Scissors className="size-3.5 shrink-0 text-amber-400" />
+    if (node.type === 'group') return <Folder className="size-3.5 shrink-0 text-amber-400" />
+    return <Box className="size-3.5 shrink-0 text-sky-400" />
+  }
+
   const isDescendant2D = (ancestorId: string, candidateId: string): boolean => {
     let cur = doc.nodes2d.find((n) => n.id === candidateId)
     const visited = new Set<string>()
@@ -477,69 +536,103 @@ export function WorldOutliner({
           <ul
             className="flex-1 space-y-0.5 overflow-y-auto p-1.5"
             onDragOver={(e) => {
-              if (doc.mode !== '2d' || !draggingNodeId) return
+              if (!draggingNodeId) return
               if (e.target === e.currentTarget) {
                 e.preventDefault()
                 setDragOverNodeId(null)
               }
             }}
             onDrop={(e) => {
-              if (doc.mode !== '2d' || e.target !== e.currentTarget) return
+              if (e.target !== e.currentTarget) return
               const dragId = draggingNodeId || e.dataTransfer.getData('text/plain')
               if (!dragId) return
               e.preventDefault()
-              updateNode2D(dragId, { parentId: null })
+              if (doc.mode === '3d') updateNode3D(dragId, { parentId: null })
+              else updateNode2D(dragId, { parentId: null })
               showToast('已移出父节点，设为根节点')
               setDraggingNodeId(null)
               setDragOverNodeId(null)
             }}
           >
             {doc.mode === '3d'
-              ? filtered3d.map((node) => {
-                  const active = selectedId === node.id || selectedIds.includes(node.id)
+              ? ordered3d.map(({ node, depth, childCount }) => {
+                  const collapsed = Boolean(collapsedGroups[node.id])
                   return (
                     <li
                       key={node.id}
+                      style={{ paddingLeft: `${8 + depth * 14}px` }}
+                      draggable
+                      onDragStart={(e) => {
+                        e.stopPropagation()
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('text/plain', node.id)
+                        setDraggingNodeId(node.id)
+                      }}
+                      onDragEnd={() => {
+                        setDraggingNodeId(null)
+                        setDragOverNodeId(null)
+                      }}
+                      onDragOver={(e) => {
+                        if (!draggingNodeId || draggingNodeId === node.id) return
+                        if (isDescendant3D(draggingNodeId, node.id)) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        e.dataTransfer.dropEffect = 'move'
+                        if (dragOverNodeId !== node.id) setDragOverNodeId(node.id)
+                      }}
+                      onDragLeave={(e) => {
+                        e.stopPropagation()
+                        setDragOverNodeId((prev) => (prev === node.id ? null : prev))
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        const dragId = draggingNodeId || e.dataTransfer.getData('text/plain')
+                        if (!dragId || dragId === node.id || isDescendant3D(dragId, node.id)) {
+                          setDraggingNodeId(null)
+                          setDragOverNodeId(null)
+                          return
+                        }
+                        const dragged = doc.nodes3d.find((n) => n.id === dragId)
+                        updateNode3D(dragId, { parentId: node.id })
+                        showToast(`已将「${dragged?.name ?? dragId}」设为「${node.name}」的子节点`)
+                        setDraggingNodeId(null)
+                        setDragOverNodeId(null)
+                      }}
                       onContextMenu={(e) => {
                         e.preventDefault()
                         setSelectedId(node.id)
                         setCtxMenu({ x: e.clientX, y: e.clientY, nodeId: node.id })
                       }}
-                      className={`group flex items-center gap-1 rounded px-2 py-1.5 ${
-                        active ? 'bg-sky-500/20 text-sky-300' : 'text-slate-300 hover:bg-slate-800/80'
+                      className={`group flex items-center gap-1 rounded py-1.5 pr-2 ${
+                        selectedId === node.id || selectedIds.includes(node.id)
+                          ? 'bg-sky-500/20 text-sky-300'
+                          : 'text-slate-300 hover:bg-slate-800'
+                      } ${dragOverNodeId === node.id ? 'ring-1 ring-sky-400 bg-sky-500/10' : ''} ${
+                        draggingNodeId === node.id ? 'opacity-50' : ''
                       }`}
                     >
+                      {childCount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleGroupCollapse(node.id)
+                          }}
+                          className="rounded p-0.5 text-slate-400 hover:text-white"
+                        >
+                          {collapsed ? <ChevronRight className="size-3" /> : <ChevronDown className="size-3" />}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={(e) => setSelectedId(node.id, Boolean(e.shiftKey || e.ctrlKey || e.metaKey))}
                         className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                       >
-                        {node.type === 'light' ? (
-                          <Sun className="size-3.5 shrink-0 text-amber-400" />
-                        ) : node.type === 'billboard' ? (
-                          <Tag className="size-3.5 shrink-0 text-emerald-400" />
-                        ) : node.type === 'pipe' ? (
-                          <Waypoints className="size-3.5 shrink-0 text-cyan-400" />
-                        ) : node.type === 'water' || node.type === 'gis-flood' ? (
-                          <Waves className="size-3.5 shrink-0 text-sky-400" />
-                        ) : node.type === 'particle' ? (
-                          <Flame className="size-3.5 shrink-0 text-orange-400" />
-                        ) : node.type === 'vegetation' ? (
-                          <Trees className="size-3.5 shrink-0 text-emerald-400" />
-                        ) : node.type.startsWith('gis-') ? (
-                          <Globe className="size-3.5 shrink-0 text-indigo-400" />
-                        ) : node.type === 'bim-storey' ? (
-                          <Building2 className="size-3.5 shrink-0 text-blue-400" />
-                        ) : node.type === 'clipbox' ? (
-                          <Scissors className="size-3.5 shrink-0 text-amber-400" />
-                        ) : node.type === 'group' ? (
-                          <Folder className="size-3.5 shrink-0 text-slate-400" />
-                        ) : (
-                          <Box className="size-3.5 shrink-0 text-sky-400" />
-                        )}
+                        {render3DNodeIcon(node)}
                         <span className="truncate">{node.name}</span>
+                        {childCount > 0 ? <span className="text-[10px] text-slate-500">({childCount})</span> : null}
                       </button>
-
                       <button
                         type="button"
                         onClick={() => updateNode3D(node.id, { visible: !node.visible })}
@@ -699,16 +792,30 @@ export function WorldOutliner({
             className="fixed z-50 w-40 rounded-lg border border-slate-700 bg-slate-900 py-1 text-xs text-slate-200 shadow-2xl"
           >
             {doc.mode === '3d' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  duplicateNode3D(ctxMenu.nodeId)
-                  setCtxMenu(null)
-                }}
-                className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
-              >
-                复制节点
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    duplicateNode3D(ctxMenu.nodeId)
+                    setCtxMenu(null)
+                  }}
+                  className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                >
+                  复制节点
+                </button>
+                {doc.nodes3d.some((n) => n.id === ctxMenu.nodeId && n.parentId) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateNode3D(ctxMenu.nodeId, { parentId: null })
+                      setCtxMenu(null)
+                    }}
+                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                  >
+                    移出父节点
+                  </button>
+                ) : null}
+              </>
             ) : (
               <>
                 <button

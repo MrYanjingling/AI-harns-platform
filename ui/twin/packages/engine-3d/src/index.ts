@@ -1,8 +1,10 @@
-export {
-  Viewport3D,
-  type PerfStats3D,
-  type TransformSpace,
-  type TransformToolMode,
-  type Viewport3DProps,
-} from './Viewport3D'
-export { SceneNode3D } from './SceneNode3D'
+export { Viewport3D } from './Viewport3D'
+export { ThreeSceneEngine } from './ThreeSceneEngine'
+export type {
+  PerfStats3D,
+  TransformSpace,
+  TransformToolMode,
+  Viewport3DCaptureFn,
+  Viewport3DCaptureOptions,
+  Viewport3DProps,
+} from './types'

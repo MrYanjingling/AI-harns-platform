@@ -86,6 +86,35 @@ export const node3dTypeSchema = z.enum([
   'orbit-track',
   'hotspot3d',
   'audio3d',
+  // 扩展 3D 组件库（基本组件 / 功能组件 / 模型组件）
+  'polyline',
+  'shape-polygon',
+  'rect',
+  'rounded-rect',
+  'star',
+  'triangle',
+  'right-triangle',
+  'parallelogram',
+  'trapezoid',
+  'point-cloud',
+  'gif-panel',
+  'frame-seq',
+  'sprite-sheet',
+  'video-fusion',
+  'camera-projection',
+  'projection-model',
+  'video-projection',
+  'zone-region',
+  'flow-light',
+  'mirror',
+  'text-panel',
+  'carousel',
+  'space-orbit',
+  'geo-wall',
+  'window',
+  'door',
+  'stairs',
+  'roof',
 ])
 
 export type Node3DType = z.infer<typeof node3dTypeSchema>
@@ -416,6 +445,109 @@ export const device3dKindSchema = z.enum([
 
 export type Device3DKind = z.infer<typeof device3dKindSchema>
 
+const shape3dConfigSchema = z.object({
+  cornerRadius: z.number().min(0).max(5).default(0.45),
+  thickness: z.number().min(0.01).max(2).default(0.14),
+  points: z.array(vec2Schema).optional(),
+})
+
+const polyline3dConfigSchema = z.object({
+  points: z.array(vec3Schema).default([
+    [-2.4, 1.2, 0],
+    [-0.8, 1.8, 1.2],
+    [0.8, 1.2, -0.6],
+    [2.4, 1.6, 0.4],
+  ]),
+  color: z.string().default('#38bdf8'),
+  width: z.number().min(0.01).max(1).default(0.07),
+  dashed: z.boolean().default(false),
+  closed: z.boolean().default(false),
+})
+
+const media3dConfigSchema = z.object({
+  url: z.string().default(''),
+  width: z.number().positive().default(3.2),
+  height: z.number().positive().default(2),
+  fps: z.number().min(1).max(60).default(12),
+  frames: z.number().int().min(1).max(64).default(8),
+  loop: z.boolean().default(true),
+  autoplay: z.boolean().default(true),
+  opacity: z.number().min(0).max(1).default(1),
+})
+
+const spriteSheet3dConfigSchema = z.object({
+  url: z.string().default(''),
+  cols: z.number().int().min(1).max(16).default(4),
+  rows: z.number().int().min(1).max(16).default(4),
+  frames: z.number().int().min(1).max(256).default(16),
+  fps: z.number().min(1).max(60).default(12),
+})
+
+const projection3dConfigSchema = z.object({
+  url: z.string().default(''),
+  color: z.string().default('#38bdf8'),
+  range: z.number().min(1).max(30).default(8),
+  spread: z.number().min(0.05).max(1.5).default(0.55),
+  opacity: z.number().min(0).max(1).default(0.55),
+  screenWidth: z.number().positive().default(4),
+  screenHeight: z.number().positive().default(2.25),
+})
+
+const zone3dConfigSchema = z.object({
+  color: z.string().default('#38bdf8'),
+  opacity: z.number().min(0).max(1).default(0.18),
+  dashed: z.boolean().default(true),
+  label: z.string().default(''),
+})
+
+const flow3dConfigSchema = z.object({
+  color: z.string().default('#38bdf8'),
+  width: z.number().min(0.02).max(1).default(0.12),
+  speed: z.number().min(0.1).max(5).default(1.2),
+  points: z.array(vec3Schema).optional(),
+})
+
+const mirror3dConfigSchema = z.object({
+  color: z.string().default('#94a3b8'),
+})
+
+const textPanel3dConfigSchema = z.object({
+  text: z.string().default('3D 文本框'),
+  fontSize: z.number().int().min(8).max(96).default(28),
+  color: z.string().default('#f8fafc'),
+  backgroundColor: z.string().default('#0f172a'),
+  borderColor: z.string().default('#38bdf8'),
+  width: z.number().positive().default(3.2),
+  height: z.number().positive().default(1.4),
+})
+
+const carousel3dConfigSchema = z.object({
+  slides: z
+    .array(
+      z.object({
+        url: z.string().default(''),
+        title: z.string().default(''),
+      }),
+    )
+    .default([]),
+  intervalMs: z.number().int().min(500).max(20000).default(3000),
+  width: z.number().positive().default(3.6),
+  height: z.number().positive().default(2.1),
+})
+
+const spaceOrbit3dConfigSchema = z.object({
+  planetCount: z.number().int().min(1).max(8).default(5),
+  radius: z.number().positive().default(5),
+  speed: z.number().min(0.05).max(3).default(0.6),
+  color: z.string().default('#38bdf8'),
+})
+
+const architecture3dConfigSchema = z.object({
+  style: z.enum(['panel', 'glass', 'frame']).default('panel'),
+  openAngle: z.number().min(0).max(120).default(0),
+  glassColor: z.string().default('#7dd3fc'),
+})
+
 export const node3dSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -587,6 +719,18 @@ export const node3dSchema = z.object({
       accentColor: z.string().default('#38bdf8'),
     })
     .optional(),
+  shape: shape3dConfigSchema.optional(),
+  polyline: polyline3dConfigSchema.optional(),
+  media: media3dConfigSchema.optional(),
+  spriteSheet: spriteSheet3dConfigSchema.optional(),
+  projection: projection3dConfigSchema.optional(),
+  zone: zone3dConfigSchema.optional(),
+  flow: flow3dConfigSchema.optional(),
+  mirror: mirror3dConfigSchema.optional(),
+  textPanel: textPanel3dConfigSchema.optional(),
+  carousel: carousel3dConfigSchema.optional(),
+  spaceOrbit: spaceOrbit3dConfigSchema.optional(),
+  architecture: architecture3dConfigSchema.optional(),
   layerId: z.string().optional(),
   /** 关联的资源库资产 ID（模型/组合模型/图标/面板等，场景中自动继承该资产定义的 dataBindings 属性） */
   resourceAssetId: z.string().optional(),
@@ -3511,6 +3655,14 @@ const DATA_CAPABLE_3D_TYPES = new Set<string>([
   'bim-storey',
   'pipe',
   'cloner',
+  'gif-panel',
+  'frame-seq',
+  'sprite-sheet',
+  'video-fusion',
+  'camera-projection',
+  'video-projection',
+  'text-panel',
+  'carousel',
 ])
 
 /** 判断节点是否具备数据绑定能力（决定属性面板是否展示「数据」与「交互」页签） */
