@@ -29,6 +29,7 @@ export function FrameAnalysisDrawer({
       title={t('gateway.title.frameAnalysis')}
       resizeLabel={t('gateway.frames.resize')}
       icon={<ScanSearch className="size-4 text-primary" />}
+      defaultWidth={468}
       bodyClassName="p-3"
       headerActions={
         headerState ? (

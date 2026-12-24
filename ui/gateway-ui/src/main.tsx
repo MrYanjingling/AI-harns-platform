@@ -111,7 +111,7 @@ function GatewayShell() {
   return (
     <FrameAnalysisProvider value={frameAnalysisValue}>
       <PushPayloadProvider value={pushPayloadValue}>
-        <div className="flex h-dvh min-h-0 w-full overflow-hidden">
+        <div className="gateway-ui flex h-dvh min-h-0 w-full overflow-hidden">
         <div className="min-h-0 min-w-0 flex-1">
           <AppShell
             sections={sections}
@@ -125,8 +125,8 @@ function GatewayShell() {
               </>
             }
             accountMenu={<GatewayAccountMenu />}
-            sidebarWidth={172}
-            sidebarCollapsedWidth={56}
+            sidebarWidth={188}
+            sidebarCollapsedWidth={58}
             sidebarCollapsible
             sidebarResizable
             autoCollapseSidebar={

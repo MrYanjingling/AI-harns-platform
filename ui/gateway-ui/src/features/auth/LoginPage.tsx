@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import { Button, Copyright, Field, Input, TechBackdrop, showErrorToast, useI18n } from '@harns/core'
+import { Button, Copyright, Field, Input, showErrorToast, useI18n } from '@harns/core'
 import { useLogin } from '@/api/hooks'
 import { useAuth } from '@/providers/AuthProvider'
 
@@ -63,18 +63,14 @@ export function LoginPage() {
   }
 
   return (
-    <div className="dark relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#030812] px-4 py-10 text-fg">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(37,99,235,0.28),transparent_42%),radial-gradient(circle_at_85%_80%,rgba(6,182,212,0.14),transparent_38%)]" />
-      <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:linear-gradient(rgba(96,165,250,0.08)_1px,transparent_1px),linear-gradient(90deg,rgba(96,165,250,0.08)_1px,transparent_1px)] [background-size:64px_64px] [mask-image:linear-gradient(to_bottom,black,transparent_88%)]" />
-      <TechBackdrop />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-[#030812] to-transparent" />
+    <div className="gateway-login relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10 text-fg">
 
       <div className="relative z-10 w-full max-w-[400px]">
         <div className="mb-6 flex flex-col items-center text-center">
-          <h1 className="flex h-[30px] w-[220px] items-center justify-center text-[28px] leading-[1.2] font-semibold tracking-[0.02em] text-header-fg">Harns gateway</h1>
+          <h1 className="gateway-login-title flex h-[30px] w-[220px] items-center justify-center">Harns gateway</h1>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-[#081120]/85 p-6 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-7">
+        <div className="gateway-login-card p-6 sm:p-7">
           <form className="space-y-4" onSubmit={submit} noValidate>
             <Field
               label={t('gateway.auth.login.username')}

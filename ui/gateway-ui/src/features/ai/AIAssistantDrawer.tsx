@@ -17,6 +17,7 @@ export function AIAssistantDrawer({
       title={t('gateway.ai.assistant.title')}
       resizeLabel={t('gateway.ai.assistant.resize')}
       icon={<Sparkles className="size-4 text-primary" />}
+      defaultWidth={468}
       bodyClassName="p-3"
     >
       <AIAssistantChat active={open} className="h-full" />

@@ -151,6 +151,7 @@ export function PushPayloadDrawer({
 
   return (
     <RightDrawer
+      defaultWidth={468}
       open={open}
       onClose={onClose}
       title={t('gateway.push.payload.view')}
