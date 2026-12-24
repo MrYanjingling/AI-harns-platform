@@ -48,6 +48,7 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
   const activeIconState = useResourceStore((s) => s.activeIconState)
   const playingAnimId = useResourceStore((s) => s.playingAnimId)
   const saveEditingAssetToBackend = useResourceStore((s) => s.saveEditingAssetToBackend)
+  const updateAsset = useResourceStore((s) => s.updateAsset)
   const resourceAssets = useResourceStore((s) => s.assets)
   const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
   const { theme } = useTheme()
@@ -151,6 +152,7 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
             gridSize={iconCanvas.gridSize}
             iconCanvas={iconCanvas}
             artboardSize={{ width: asset.width, height: asset.height }}
+            onUpdateIconCanvas={(patch) => updateAsset(asset.id, { iconCanvas: { ...iconCanvas, ...patch } })}
             activeState={activeIconState}
             activeAnimations={activeAnimations}
             previewingNodeAnim={previewingNodeAnim}

@@ -271,6 +271,8 @@ export interface Viewport2DProps {
   gridSize?: number
   /** 图标画布完整配置（基础、网格、指导线） */
   iconCanvas?: IconCanvasSpec
+  /** 更新图标画布配置（来自图标编辑器，如标尺拖出指导线） */
+  onUpdateIconCanvas?: (patch: Partial<IconCanvasSpec>) => void
   /** 2D 场景/数据大屏画布完整配置（背景模式、全屏自适应、交互开关、流动等） */
   canvas2d?: Partial<Canvas2DConfig>
   /** 可嵌入的其它场景文档（嵌入视图组件按 id 解析） */
@@ -5757,6 +5759,7 @@ export function Viewport2D({
   gridVisible = false,
   gridSize = 28,
   iconCanvas,
+  onUpdateIconCanvas,
   canvas2d,
   embeddedScenes = {},
   artboardSize,
@@ -6400,6 +6403,40 @@ export function Viewport2D({
 
   const ticksX = Array.from({ length: Math.ceil(size.width / 80) + 1 }, (_, i) => i * 80)
   const ticksY = Array.from({ length: Math.ceil(size.height / 80) + 1 }, (_, i) => i * 80)
+  const canDragAlignmentGuides = mode === 'edit' && Boolean(iconCanvas?.alignmentGuideEnabled) && Boolean(onUpdateIconCanvas)
+  const startAlignmentGuideDrag = (
+    axis: 'x' | 'y',
+    event: { preventDefault: () => void; clientX: number; clientY: number },
+  ) => {
+    if (!iconCanvas || !onUpdateIconCanvas) return
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    event.preventDefault()
+    const toValue = (clientX: number, clientY: number) =>
+      axis === 'x' ? (clientX - rect.left - stagePos.x) / scale : (clientY - rect.top - stagePos.y) / scale
+    const draft = (value: number) => setDragGuides(axis === 'x' ? { x: value } : { y: value })
+    draft(toValue(event.clientX, event.clientY))
+    const onMove = (ev: MouseEvent) => draft(toValue(ev.clientX, ev.clientY))
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      setDragGuides({})
+      const raw = toValue(ev.clientX, ev.clientY)
+      const value = Math.round(raw)
+      if (!Number.isFinite(value)) return
+      const max = axis === 'x' ? (artboardSize?.width ?? 0) : (artboardSize?.height ?? 0)
+      if (max > 0 && (value < 0 || value > max)) return
+      if (axis === 'x') {
+        if (iconCanvas.xAlignmentGuides.includes(value)) return
+        onUpdateIconCanvas({ xAlignmentGuides: [...iconCanvas.xAlignmentGuides, value].sort((a, b) => a - b) })
+      } else {
+        if (iconCanvas.yAlignmentGuides.includes(value)) return
+        onUpdateIconCanvas({ yAlignmentGuides: [...iconCanvas.yAlignmentGuides, value].sort((a, b) => a - b) })
+      }
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
 
   const isDisplayBgMode = canvas2d?.backgroundMode === 'display' && Boolean(artboardSize)
   const outerBg = isDisplayBgMode ? (theme === 'light' ? '#e2e8f0' : '#020617') : effectiveBg
@@ -6477,7 +6514,13 @@ export function Viewport2D({
     >
       {/* 顶部标尺 */}
       {mode === 'edit' ? (
-        <div className="pointer-events-none absolute top-0 right-0 left-5 z-10 flex h-5 border-b border-slate-800 bg-slate-900/90 text-[9px] text-slate-500">
+        <div
+          className={`absolute top-0 right-0 left-5 z-10 flex h-5 border-b border-slate-800 bg-slate-900/90 text-[9px] text-slate-500 ${
+            canDragAlignmentGuides ? 'pointer-events-auto cursor-col-resize' : 'pointer-events-none'
+          }`}
+          title={canDragAlignmentGuides ? '拖动创建垂直指导线' : undefined}
+          onMouseDown={canDragAlignmentGuides ? (e) => startAlignmentGuideDrag('x', e) : undefined}
+        >
           {ticksX.map((px) => (
             <span key={px} style={{ width: 80 }} className="shrink-0 border-l border-slate-800 pl-1 leading-5">
               {Math.round((px - stagePos.x) / scale)}
@@ -6488,7 +6531,13 @@ export function Viewport2D({
 
       {/* 左侧标尺 */}
       {mode === 'edit' ? (
-        <div className="pointer-events-none absolute top-5 bottom-0 left-0 z-10 flex w-5 flex-col border-r border-slate-800 bg-slate-900/90 text-[9px] text-slate-500">
+        <div
+          className={`absolute top-5 bottom-0 left-0 z-10 flex w-5 flex-col border-r border-slate-800 bg-slate-900/90 text-[9px] text-slate-500 ${
+            canDragAlignmentGuides ? 'pointer-events-auto cursor-row-resize' : 'pointer-events-none'
+          }`}
+          title={canDragAlignmentGuides ? '拖动创建水平指导线' : undefined}
+          onMouseDown={canDragAlignmentGuides ? (e) => startAlignmentGuideDrag('y', e) : undefined}
+        >
           {ticksY.map((px) => (
             <span key={px} style={{ height: 80 }} className="shrink-0 border-t border-slate-800 pt-0.5 text-center">
               {Math.round((px - stagePos.y) / scale)}

@@ -1,5 +1,5 @@
 import { NumberInput } from '@/components/NumberInput'
-import { ChevronDown, ChevronRight, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { useState, type ReactNode } from 'react'
 
@@ -139,7 +139,7 @@ function NumberRow({
 }) {
   return (
     <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-      <span>{label}</span>
+      <span className="shrink-0 whitespace-nowrap">{label}</span>
       <NumberInput
         min={min}
         max={max}
@@ -166,9 +166,9 @@ function ColorRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-      <span>{label}</span>
-      <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[10px] text-slate-500">{value}</span>
+      <span className="shrink-0 whitespace-nowrap">{label}</span>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate font-mono text-[10px] text-slate-500">{value}</span>
         <GradientColorPicker
           value={value}
           onChange={onChange}
@@ -181,6 +181,8 @@ function ColorRow({
 
 export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () => void; embedded?: boolean }) {
   const [tab, setTab] = useState<ConfigTab>('props')
+  const [anchorEditOpen, setAnchorEditOpen] = useState(false)
+  const [attachPointsOpen, setAttachPointsOpen] = useState(false)
 
   const doc = useStudioStore((s) => s.document)
   const selectedId = useStudioStore((s) => s.selectedId)
@@ -195,14 +197,6 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
   const updateCanvas = (patch: Partial<IconCanvasSpec>) => {
     updateAsset(asset.id, { iconCanvas: { ...canvas, ...patch } })
   }
-  const parseGuides = (value: string) =>
-    value
-      .split(/[,，\s]+/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .map((item) => Number(item))
-      .filter((item) => Number.isFinite(item))
-
   const node = selectedId ? doc.nodes2d.find((n) => n.id === selectedId) : undefined
   const hasDataBinding = node ? supportsNodeDataBinding(node) : false
   const hasDataTab = node ? DATA_TAB_NODE_TYPES.has(node.type) : false
@@ -276,264 +270,198 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
         {!node ? (
           <>
             <CollapsibleSection title="基础" defaultOpen>
-              <p className="text-[10px] text-slate-500">
-                未选中对象时展示画布属性。选中图元后可配置「属性 / 事件」。
-              </p>
-              <label className="block space-y-1">
-                <span className="text-[10px] text-slate-400">{asset.kind === 'panel' ? '面板名称' : '图标名称'}</span>
-                <input
-                  value={asset.name}
-                  onChange={(e) => updateAsset(asset.id, { name: e.target.value })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100 outline-none focus:border-sky-500"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400">宽度</span>
-                  <NumberInput
-                    min={20}
-                    value={asset.width}
-                    onChange={(e) =>
-                      updateAsset(asset.id, { width: Math.max(20, Number(e.target.value) || 20) })
-                    }
-                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
-                  />
+              <div className="grid grid-cols-3 gap-1.5 rounded border border-slate-800/70 bg-slate-950/35 p-2">
+                <label className="flex items-center gap-1 text-[10px] text-slate-300">
+                  <input type="checkbox" checked={canvas.interactive} onChange={(e) => updateCanvas({ interactive: e.target.checked })} className="accent-sky-500" />
+                  可交互
                 </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400">高度</span>
-                  <NumberInput
-                    min={20}
-                    value={asset.height}
-                    onChange={(e) =>
-                      updateAsset(asset.id, { height: Math.max(20, Number(e.target.value) || 20) })
-                    }
-                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
-                  />
+                <label className="flex items-center gap-1 text-[10px] text-slate-300">
+                  <input type="checkbox" checked={canvas.scrollable} onChange={(e) => updateCanvas({ scrollable: e.target.checked })} className="accent-sky-500" />
+                  可滚动
+                </label>
+                <label className="flex items-center gap-1 text-[10px] text-slate-300">
+                  <input type="checkbox" checked={canvas.fitSize} onChange={(e) => updateCanvas({ fitSize: e.target.checked })} className="accent-sky-500" />
+                  适配大小
                 </label>
               </div>
-              <label className="block space-y-1">
-                <span className="text-[10px] text-slate-400">描述</span>
-                <textarea
-                  value={asset.description}
-                  onChange={(e) => updateAsset(asset.id, { description: e.target.value })}
-                  rows={2}
-                  className="w-full resize-none rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100 outline-none focus:border-sky-500"
+              <div className="grid grid-cols-2 gap-2">
+                <NumberRow
+                  label="宽"
+                  value={asset.width}
+                  min={20}
+                  onChange={(width) => updateAsset(asset.id, { width: Math.max(20, width) })}
                 />
-              </label>
-              <ColorRow
-                label="背景色"
-                value={canvas.backgroundColor}
-                onChange={(backgroundColor) => updateCanvas({ backgroundColor })}
-              />
-              <label className="block space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-400">
-                  <span>不透明度</span>
-                  <span className="text-sky-300">{Math.round(canvas.opacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
+                <NumberRow
+                  label="高"
+                  value={asset.height}
+                  min={20}
+                  onChange={(height) => updateAsset(asset.id, { height: Math.max(20, height) })}
+                />
+              </div>
+              <div className="space-y-2">
+                <ColorRow label="背景" value={canvas.backgroundColor} onChange={(backgroundColor) => updateCanvas({ backgroundColor })} />
+                <NumberRow
+                  label="边界扩充"
+                  value={canvas.boundExtend}
                   min={0}
-                  max={1}
-                  step={0.05}
-                  value={canvas.opacity}
-                  onChange={(e) => updateCanvas({ opacity: Number(e.target.value) })}
-                  className="w-full accent-sky-500"
+                  onChange={(boundExtend) => updateCanvas({ boundExtend: Math.max(0, boundExtend) })}
                 />
-              </label>
-              <ToggleRow label="可见" checked={canvas.visible} onChange={(visible) => updateCanvas({ visible })} />
-              <ToggleRow
-                label="像素对齐"
-                checked={canvas.pixelPerfect}
-                onChange={(pixelPerfect) => updateCanvas({ pixelPerfect })}
-              />
-              <ToggleRow
-                label="自适应尺寸"
-                checked={canvas.fitSize}
-                onChange={(fitSize) => updateCanvas({ fitSize })}
-              />
-              <ToggleRow
-                label="允许滚动"
-                checked={canvas.scrollable}
-                onChange={(scrollable) => updateCanvas({ scrollable })}
-              />
-              <ToggleRow
-                label="可交互"
-                checked={canvas.interactive}
-                onChange={(interactive) => updateCanvas({ interactive })}
-              />
-              <ToggleRow
-                label="隐藏选中边框"
-                checked={canvas.disableSelectedBorder}
-                onChange={(disableSelectedBorder) => updateCanvas({ disableSelectedBorder })}
-              />
-              <ToggleRow
-                label="动态尺寸"
-                checked={canvas.dynamicSize}
-                onChange={(dynamicSize) => updateCanvas({ dynamicSize })}
-              />
-              <NumberRow
-                label="锚点 X"
-                value={canvas.anchorX}
-                min={0}
-                max={1}
-                step={0.01}
-                onChange={(anchorX) => updateCanvas({ anchorX })}
-              />
-              <NumberRow
-                label="锚点 Y"
-                value={canvas.anchorY}
-                min={0}
-                max={1}
-                step={0.01}
-                onChange={(anchorY) => updateCanvas({ anchorY })}
-              />
-              <NumberRow
-                label="边界扩充"
-                value={canvas.boundExtend}
-                min={0}
-                step={1}
-                onChange={(boundExtend) => updateCanvas({ boundExtend })}
-              />
-              <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                <span>混合模式</span>
-                <select
-                  value={canvas.blendMode}
-                  onChange={(e) => updateCanvas({ blendMode: e.target.value as IconCanvasSpec['blendMode'] })}
-                  className="w-32 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1 text-[10px] text-slate-400">
+                  <span className="block">染色模式</span>
+                  <select
+                    value={canvas.blendMode}
+                    onChange={(e) => updateCanvas({ blendMode: e.target.value as IconCanvasSpec['blendMode'] })}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-200"
+                  >
+                    <option value="multiply">相乘</option>
+                    <option value="override">覆盖</option>
+                    <option value="override_rgb">覆盖 RGB</option>
+                    <option value="override_a">覆盖 A</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-[10px] text-slate-400">
+                  <span className="block">吸附方式</span>
+                  <select
+                    value={canvas.attachStyle}
+                    onChange={(e) => updateCanvas({ attachStyle: e.target.value as IconCanvasSpec['attachStyle'] })}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-200"
+                  >
+                    <option value="close">接近</option>
+                    <option value="strict">严格</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAnchorEditOpen((v) => !v)}
+                  className={`rounded border px-2 py-1 text-[11px] transition ${anchorEditOpen ? 'border-sky-500 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-slate-950/40 text-slate-300 hover:border-sky-500/60'}`}
                 >
-                  <option value="multiply">正片叠底</option>
-                  <option value="override">覆盖</option>
-                  <option value="override_rgb">覆盖 RGB</option>
-                  <option value="override_a">覆盖 Alpha</option>
-                </select>
-              </label>
-              <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
-                <span>挂点样式</span>
-                <select
-                  value={canvas.attachStyle}
-                  onChange={(e) => updateCanvas({ attachStyle: e.target.value as IconCanvasSpec['attachStyle'] })}
-                  className="w-32 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
+                  锚点编辑
+                </button>
+                <button
+                  type="button"
+                  title="吸附点用于图标被引用时的连接锚点"
+                  onClick={() => setAttachPointsOpen((v) => !v)}
+                  className={`rounded border px-2 py-1 text-[11px] transition ${attachPointsOpen ? 'border-sky-500 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-slate-950/40 text-slate-300 hover:border-sky-500/60'}`}
                 >
-                  <option value="close">闭合</option>
-                  <option value="strict">严格</option>
-                </select>
-              </label>
-              <ToggleRow label="裁剪" checked={canvas.clip} onChange={(clip) => updateCanvas({ clip })} />
-              <ToggleRow
-                label="缓存规则"
-                checked={canvas.cacheRule}
-                onChange={(cacheRule) => updateCanvas({ cacheRule })}
-              />
-              <ToggleRow
-                label="纹理缓存"
-                checked={canvas.textureCache}
-                onChange={(textureCache) => updateCanvas({ textureCache })}
-              />
+                  吸附点编辑
+                </button>
+              </div>
+              {anchorEditOpen ? (
+                <div className="grid grid-cols-2 gap-2 rounded border border-slate-800/70 bg-slate-950/35 p-2">
+                  <NumberRow label="锚点 X" value={canvas.anchorX} min={0} max={1} step={0.01} onChange={(anchorX) => updateCanvas({ anchorX: Math.min(1, Math.max(0, anchorX)) })} />
+                  <NumberRow label="锚点 Y" value={canvas.anchorY} min={0} max={1} step={0.01} onChange={(anchorY) => updateCanvas({ anchorY: Math.min(1, Math.max(0, anchorY)) })} />
+                </div>
+              ) : null}
+              {attachPointsOpen ? (
+                <div className="space-y-1.5 rounded border border-slate-800/70 bg-slate-950/35 p-2">
+                  {canvas.attachPoints.map((point, index) => (
+                    <div key={index} className="flex items-center gap-1">
+                      <span className="w-14 shrink-0 text-[10px] text-slate-400">吸附点 {index + 1}</span>
+                      <NumberInput
+                        value={point.x}
+                        onChange={(e) => {
+                          const next = Number(e.target.value)
+                          if (!Number.isFinite(next)) return
+                          updateCanvas({
+                            attachPoints: canvas.attachPoints.map((item, i) => (i === index ? { ...item, x: next } : item)),
+                          })
+                        }}
+                        className="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right text-[10px] text-slate-100"
+                      />
+                      <NumberInput
+                        value={point.y}
+                        onChange={(e) => {
+                          const next = Number(e.target.value)
+                          if (!Number.isFinite(next)) return
+                          updateCanvas({
+                            attachPoints: canvas.attachPoints.map((item, i) => (i === index ? { ...item, y: next } : item)),
+                          })
+                        }}
+                        className="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right text-[10px] text-slate-100"
+                      />
+                      <button
+                        type="button"
+                        title="删除吸附点"
+                        onClick={() => updateCanvas({ attachPoints: canvas.attachPoints.filter((_, i) => i !== index) })}
+                        className="rounded p-0.5 text-slate-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => updateCanvas({ attachPoints: [...canvas.attachPoints, { x: 0.5, y: 0.5 }] })}
+                    className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[10px] text-sky-300 hover:border-sky-500"
+                  >
+                    <Plus className="size-3" /> 添加吸附点
+                  </button>
+                </div>
+              ) : null}
+              <div className="grid grid-cols-2 gap-1.5">
+                <ToggleRow label="裁切" checked={canvas.clip} onChange={(clip) => updateCanvas({ clip })} />
+                <ToggleRow label="2D 缓存" checked={canvas.cacheRule} onChange={(cacheRule) => updateCanvas({ cacheRule })} />
+                <ToggleRow label="贴图缓存" checked={canvas.textureCache} onChange={(textureCache) => updateCanvas({ textureCache })} />
+              </div>
             </CollapsibleSection>
 
-            <CollapsibleSection title="网格" defaultOpen>
-              <ToggleRow
-                label="显示网格"
-                checked={canvas.showGrid}
-                onChange={(showGrid) => updateCanvas({ showGrid })}
-              />
-              <NumberRow
-                label="网格尺寸"
-                value={canvas.gridSize}
-                min={4}
-                step={1}
-                onChange={(gridSize) => updateCanvas({ gridSize: Math.max(4, gridSize) })}
-              />
-              <NumberRow
-                label="粗线间隔"
-                value={canvas.gridThickLinesEvery}
-                min={1}
-                step={1}
-                onChange={(gridThickLinesEvery) => updateCanvas({ gridThickLinesEvery: Math.max(1, gridThickLinesEvery) })}
-              />
-              <ColorRow
-                label="细线颜色"
-                value={canvas.gridLightColor}
-                onChange={(gridLightColor) => updateCanvas({ gridLightColor })}
-              />
-              <ColorRow
-                label="粗线颜色"
-                value={canvas.gridThickColor}
-                onChange={(gridThickColor) => updateCanvas({ gridThickColor })}
-              />
-              <NumberRow
-                label="网格角度 (°)"
-                value={canvas.gridAngle}
-                min={15}
-                max={165}
-                step={1}
-                onChange={(gridAngle) => updateCanvas({ gridAngle: Math.max(15, Math.min(165, gridAngle)) })}
-              />
-              <NumberRow
-                label="网格旋转 (°)"
-                value={canvas.gridRotation}
-                step={1}
-                onChange={(gridRotation) => updateCanvas({ gridRotation })}
-              />
+            <CollapsibleSection title="网格" defaultOpen={false}>
+              <ToggleRow label="可见" checked={canvas.showGrid} onChange={(showGrid) => updateCanvas({ showGrid })} />
+              <div className="space-y-2">
+                <NumberRow label="尺寸" value={canvas.gridSize} min={1} onChange={(gridSize) => updateCanvas({ gridSize: Math.max(1, gridSize) })} />
+                <NumberRow label="深线间隔" value={canvas.gridThickLinesEvery} min={1} onChange={(gridThickLinesEvery) => updateCanvas({ gridThickLinesEvery: Math.max(1, gridThickLinesEvery) })} />
+                <ColorRow label="浅线颜色" value={canvas.gridLightColor} onChange={(gridLightColor) => updateCanvas({ gridLightColor })} />
+                <ColorRow label="深线颜色" value={canvas.gridThickColor} onChange={(gridThickColor) => updateCanvas({ gridThickColor })} />
+                <NumberRow label="网格角度" value={canvas.gridAngle} step={1} onChange={(gridAngle) => updateCanvas({ gridAngle })} />
+                <NumberRow label="网格旋转" value={canvas.gridRotation} step={1} onChange={(gridRotation) => updateCanvas({ gridRotation })} />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => updateCanvas({ gridAngle: 120, gridRotation: 30 })}
+                  className="rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] text-slate-300 transition hover:border-sky-500/60 hover:text-sky-300"
+                >
+                  倾斜
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCanvas({
+                      showGrid: DEFAULT_ICON_CANVAS.showGrid,
+                      gridSize: DEFAULT_ICON_CANVAS.gridSize,
+                      gridThickLinesEvery: DEFAULT_ICON_CANVAS.gridThickLinesEvery,
+                      gridLightColor: DEFAULT_ICON_CANVAS.gridLightColor,
+                      gridThickColor: DEFAULT_ICON_CANVAS.gridThickColor,
+                      gridAngle: DEFAULT_ICON_CANVAS.gridAngle,
+                      gridRotation: DEFAULT_ICON_CANVAS.gridRotation,
+                    })
+                  }
+                  className="rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] text-slate-300 transition hover:border-rose-500 hover:text-rose-300"
+                >
+                  清空
+                </button>
+              </div>
             </CollapsibleSection>
 
-            <CollapsibleSection title="指导线" defaultOpen>
-              <ToggleRow
-                label="启用指导线"
-                checked={canvas.alignmentGuideEnabled}
-                onChange={(alignmentGuideEnabled) => updateCanvas({ alignmentGuideEnabled })}
-              />
-              <ColorRow
-                label="指导线颜色"
-                value={canvas.alignmentGuideColor}
-                onChange={(alignmentGuideColor) => updateCanvas({ alignmentGuideColor })}
-              />
-              <label className="block space-y-1">
-                <span className="text-[10px] text-slate-400">X 指导线（逗号分隔）</span>
-                <input
-                  value={canvas.xAlignmentGuides.join(', ')}
-                  onChange={(e) => updateCanvas({ xAlignmentGuides: parseGuides(e.target.value) })}
-                  placeholder="如：40, 120, 200"
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10px] text-slate-400">Y 指导线（逗号分隔）</span>
-                <input
-                  value={canvas.yAlignmentGuides.join(', ')}
-                  onChange={(e) => updateCanvas({ yAlignmentGuides: parseGuides(e.target.value) })}
-                  placeholder="如：40, 120, 200"
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
-                />
-              </label>
+            <CollapsibleSection title="指导线" defaultOpen={false}>
+              <ToggleRow label="启用指导线" checked={canvas.alignmentGuideEnabled} onChange={(alignmentGuideEnabled) => updateCanvas({ alignmentGuideEnabled })} />
+              <ColorRow label="指导线颜色" value={canvas.alignmentGuideColor} onChange={(alignmentGuideColor) => updateCanvas({ alignmentGuideColor })} />
               <button
                 type="button"
-                onClick={() => updateCanvas({ xAlignmentGuides: [], yAlignmentGuides: [] })}
-                className="w-full rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:border-red-500 hover:text-red-300"
+                onClick={() => {
+                  if (canvas.xAlignmentGuides.length === 0 && canvas.yAlignmentGuides.length === 0) return
+                  if (typeof window !== 'undefined' && !window.confirm('确认删除所有指导线？')) return
+                  updateCanvas({ xAlignmentGuides: [], yAlignmentGuides: [] })
+                }}
+                className="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] text-slate-300 transition hover:border-rose-500 hover:text-rose-300"
               >
-                清空全部指导线
+                清空
               </button>
             </CollapsibleSection>
-
-            <section className="rounded-lg border border-dashed border-slate-700 bg-slate-950/60 p-2.5 text-[11px] text-slate-400">
-              <div className="font-medium text-slate-300">当前画布</div>
-              <div className="mt-1 flex justify-between">
-                <span>画布模式</span>
-                <span className="text-sky-300">{asset.kind === 'panel' ? '面板画布' : '图标画布'}</span>
-              </div>
-              <div className="mt-1 flex justify-between">
-                <span>画布尺寸</span>
-                <span className="font-mono text-slate-200">{asset.width} × {asset.height}</span>
-              </div>
-              <div className="mt-1 flex justify-between">
-                <span>节点数量</span>
-                <span className="text-emerald-400">{doc.nodes2d.length}</span>
-              </div>
-              <div className="mt-1 flex justify-between">
-                <span>状态数量</span>
-                <span className="text-amber-300">{asset.states.length}</span>
-              </div>
-            </section>
           </>
         ) : effectiveTab === 'data' ? (
           <ChartDataBindingPanel
