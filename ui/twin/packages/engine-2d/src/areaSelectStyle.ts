@@ -60,6 +60,63 @@ export function normalizeAreaOptions(raw: unknown): AreaOption[] {
   return out
 }
 
+export function mergeAreaBindingOptions(rawOptions: unknown, staticOptions: AreaOption[] = []): AreaOption[] {
+  let rawList = rawOptions
+  if (typeof rawList === 'string') {
+    const trimmed = rawList.trim()
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try { rawList = JSON.parse(trimmed) as unknown } catch { rawList = rawOptions }
+    }
+  }
+  if (rawList && typeof rawList === 'object' && !Array.isArray(rawList)) {
+    const obj = rawList as Record<string, unknown>
+    rawList = obj.options ?? obj.dropdownData ?? obj.dataModel ?? obj.data ?? obj.items
+  }
+  if (!Array.isArray(rawList)) return []
+  const existing = Array.isArray(staticOptions) ? staticOptions : []
+  const used = new Set<number>()
+  let fallbackCursor = 0
+  const findStatic = (entry: unknown, normalized: AreaOption): number => {
+    const rec = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
+    const candidates = rec
+      ? [rec.value, rec.id, rec.label, rec.name, rec.title].filter((v) => v !== undefined && v !== null && String(v) !== '').map(String)
+      : [normalized.value, normalized.label]
+    for (const candidate of candidates) {
+      const found = existing.findIndex((item, idx) => !used.has(idx) && (item.value === candidate || item.label === candidate))
+      if (found >= 0) return found
+    }
+    for (let idx = fallbackCursor; idx < existing.length; idx += 1) {
+      if (!used.has(idx)) {
+        fallbackCursor = idx + 1
+        return idx
+      }
+    }
+    return -1
+  }
+  let staticCursor = 0
+  return (rawList as unknown[]).map((entry) => {
+    const normalized = normalizeAreaOptions([entry])[0]
+    if (!normalized) return null
+    let matchIndex = findStatic(entry, normalized)
+    if (matchIndex < 0 && staticCursor < existing.length && !used.has(staticCursor)) matchIndex = staticCursor
+    const matched = matchIndex >= 0 ? existing[matchIndex] : undefined
+    if (matchIndex >= 0) used.add(matchIndex)
+    staticCursor += 1
+    const out: AreaOption = matched ? { ...matched } : { label: normalized.label, value: normalized.value }
+    out.label = normalized.label
+    out.value = normalized.value
+    const rec = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
+    if (rec && rec.icon !== undefined) {
+      const icon = rec.icon === null ? '' : String(rec.icon).trim()
+      if (icon) out.icon = icon
+      else delete out.icon
+    } else if (!matched) {
+      delete out.icon
+    }
+    return out
+  }).filter((entry): entry is AreaOption => Boolean(entry))
+}
+
 export function getAreaOptions(node: Node2D): AreaOption[] {
   const fromDropdown = normalizeAreaOptions(node.dropdownData)
   if (fromDropdown.length > 0) return fromDropdown

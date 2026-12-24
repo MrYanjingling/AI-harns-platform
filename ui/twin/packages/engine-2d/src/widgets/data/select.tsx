@@ -2,7 +2,7 @@ import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
-import { parsePaint } from '../../GradientColorPicker'
+import { paintToCss, parsePaint } from '../../GradientColorPicker'
 import {
   createDefaultSelectData,
   normalizeSelectData,
@@ -184,6 +184,7 @@ function SelectCanvas(ctx: WidgetCanvasContext) {
   const fnCache = useRef<Map<string, Function | null>>(new Map())
   const [hovered, setHovered] = useState(false)
   const [hoverRoot, setHoverRoot] = useState(false)
+  const [popoverOpen, setPopoverOpen] = useState(false)
   const viewApi = { width: w, height: h }
   const disabled = Boolean(node.disabled || config.disabled)
   const warning = Boolean(config.warning)
@@ -288,6 +289,53 @@ function SelectCanvas(ctx: WidgetCanvasContext) {
     if (stage) stage.container().style.cursor = 'default'
   }
 
+  const popoverStyle = asRecord(config.popoverStyle)
+  const popTrigger = textOf(popoverStyle.trigger, '')
+  const popImage = textOf(popoverStyle.image, '').trim()
+  const showPopover =
+    Boolean(popImage) &&
+    (popTrigger === 'hover' ? hovered || popoverOpen : popTrigger === 'click' ? popoverOpen : popTrigger === 'focus' ? hovered : false)
+  const popDistance = Math.max(0, num(popoverStyle.distance, 0))
+  const popW = num(popoverStyle.width, 0) > 0 ? num(popoverStyle.width, 0) : Math.min(220, w * 0.6)
+  const popH = num(popoverStyle.height, 0) > 0 ? num(popoverStyle.height, 0) : popW * 0.6
+  const popPlacement = textOf(popoverStyle.placement, 'left')
+  let popX = boxX - popW - popDistance
+  let popY = boxY + (boxH - popH) / 2
+  if (popPlacement === 'top') {
+    popX = boxX + (boxW - popW) / 2
+    popY = boxY - popH - popDistance
+  } else if (popPlacement === 'bottom') {
+    popX = boxX + (boxW - popW) / 2
+    popY = boxY + boxH + popDistance
+  } else if (popPlacement === 'right') {
+    popX = boxX + boxW + popDistance
+    popY = boxY + (boxH - popH) / 2
+  } else if (popPlacement === 'topLeft') {
+    popX = boxX
+    popY = boxY - popH - popDistance
+  } else if (popPlacement === 'topRight') {
+    popX = boxX + boxW - popW
+    popY = boxY - popH - popDistance
+  } else if (popPlacement === 'rightTop') {
+    popX = boxX + boxW + popDistance
+    popY = boxY
+  } else if (popPlacement === 'rightBottom') {
+    popX = boxX + boxW + popDistance
+    popY = boxY + boxH - popH
+  } else if (popPlacement === 'bottomRight') {
+    popX = boxX + boxW - popW
+    popY = boxY + boxH + popDistance
+  } else if (popPlacement === 'bottomLeft') {
+    popX = boxX
+    popY = boxY + boxH + popDistance
+  } else if (popPlacement === 'leftBottom') {
+    popX = boxX - popW - popDistance
+    popY = boxY + boxH - popH
+  } else if (popPlacement === 'leftTop') {
+    popX = boxX - popW - popDistance
+    popY = boxY
+  }
+
   return (
     <Group {...commonProps}>
       <Rect
@@ -299,6 +347,7 @@ function SelectCanvas(ctx: WidgetCanvasContext) {
         onClick={(e) => {
           if (disabled) return
           if (e.cancelBubble) return
+          if (popTrigger === 'click') setPopoverOpen((v) => !v)
           onNodeEvent?.(node.id, 'click')
         }}
       />
@@ -442,6 +491,12 @@ function SelectCanvas(ctx: WidgetCanvasContext) {
           listening={false}
         />
       )}
+      {showPopover ? (
+        <Group x={popX} y={popY} listening={false}>
+          <Rect width={popW} height={popH} cornerRadius={4} fill={paintToCss(asRecord(config.dropdownProperties)['box.background'], '#0b1b33')} stroke={paintToCss(asRecord(config.dropdownProperties)['box.borderColor'], '#5bb5f9')} strokeWidth={1} />
+          <SelectImage src={popImage} x={4} y={4} width={Math.max(1, popW - 8)} height={Math.max(1, popH - 8)} cornerRadius={2} />
+        </Group>
+      ) : null}
     </Group>
   )
 }

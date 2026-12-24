@@ -1,5 +1,6 @@
 import { Group, Line, Rect, Text } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 const TEXT_FONT_STACKS: Record<string, string> = {
   'Microsoft YaHei':
@@ -55,14 +56,18 @@ export const textWidget: WidgetDefinition = {
     const textAlign = node.textAlign ?? 'left'
     const overlineX =
       textAlign === 'center' ? (w - overlineWidth) / 2 : textAlign === 'right' ? w - overlineWidth : 0
+    const textFillProps = paintToKonvaProps(effectiveTextColor, '#e2e8f0', w, h, 'fill')
+    const textStrokeProps = strokeWidth > 0 && node.textBorderColor
+      ? paintToKonvaProps(node.textBorderColor, '#38bdf8', w, h, 'stroke')
+      : {}
     return (
       <Group {...commonProps}>
         {background || frameWidth > 0 ? (
           <Rect
             width={w}
             height={h}
-            fill={background ?? 'transparent'}
-            stroke={frameWidth > 0 ? frameColor : undefined}
+            {...(background ? paintToKonvaProps(background, 'transparent', w, h, 'fill') : { fill: 'transparent' })}
+            {...(frameWidth > 0 ? paintToKonvaProps(frameColor, '#ffffff', w, h, 'stroke') : {})}
             strokeWidth={frameWidth}
             cornerRadius={cornerRadius}
             perfectDrawEnabled={perfectDraw}
@@ -73,7 +78,7 @@ export const textWidget: WidgetDefinition = {
           text={content}
           width={w}
           height={h}
-          fill={effectiveTextColor}
+          {...textFillProps}
           fontSize={fontSize}
           fontFamily={resolveTextFontFamily(node.fontFamily)}
           fontStyle={fontStyle}
@@ -82,7 +87,7 @@ export const textWidget: WidgetDefinition = {
           lineHeight={lineHeight}
           letterSpacing={node.letterSpacing ?? 0}
           textDecoration={konvaDecoration}
-          stroke={node.textBorderColor || undefined}
+          {...textStrokeProps}
           strokeWidth={strokeWidth}
           fillAfterStrokeEnabled={strokeWidth > 0}
           wrap="word"
@@ -92,7 +97,7 @@ export const textWidget: WidgetDefinition = {
         {decoration === 'overline' ? (
           <Line
             points={[overlineX, textTop - 1, overlineX + overlineWidth, textTop - 1]}
-            stroke={effectiveTextColor}
+            {...paintToKonvaProps(effectiveTextColor, '#e2e8f0', w, h, 'stroke')}
             strokeWidth={Math.max(1, fontSize * 0.06)}
             listening={false}
             perfectDrawEnabled={false}

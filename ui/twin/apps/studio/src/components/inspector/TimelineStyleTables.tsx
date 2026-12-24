@@ -1,9 +1,8 @@
-import { Bold, Code2, Italic } from 'lucide-react'
-import { useState } from 'react'
+import { Bold, Italic } from 'lucide-react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import { DashPatternField } from '@/components/inspector/ArrayEditorFields'
 import { TimelineIconUpload } from '@/components/inspector/TimelineIconUpload'
 import {
@@ -115,26 +114,6 @@ function FontRow(props: { label: string; value: string; locale: string; onChange
         <input type="range" min={6} max={96} step={1} value={parts.fontSize} onChange={(e) => update({ fontSize: Number(e.target.value) })} className="min-w-0 flex-1 accent-sky-500" />
         <span className="w-10 text-right text-[10px] tabular-nums text-sky-300">{parts.fontSize}px</span>
       </label>
-    </div>
-  )
-}
-function FunctionRow(props: { label: string; value: string; locale: string; functionArgs: string; sampleCode?: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const en = props.locale === 'en-US'
-  const hasValue = props.value.trim().length > 0
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="min-w-0 flex-1 break-words text-[10px] leading-3 text-slate-300" title={props.label}>{props.label}</span>
-      <div className="flex shrink-0 items-center gap-1">
-        <button type="button" onClick={() => setOpen(true)}
-          className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${hasValue ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25' : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'}`}>
-          <Code2 className="size-3" />
-          {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-        </button>
-        {hasValue ? <button type="button" title={en ? 'Clear' : '清空'} onClick={() => props.onChange('')} className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400">×</button> : null}
-      </div>
-      <CodeEditorModal open={open} title={props.label} mode="function" functionArgs={props.functionArgs} value={props.value} sampleCode={props.sampleCode}
-        onClose={() => setOpen(false)} onSave={(next) => { props.onChange(next); setOpen(false) }} />
     </div>
   )
 }
@@ -261,7 +240,7 @@ export function TimelineStyleTables({ node, onChange, locale = 'zh-CN' }: { node
             <NumberRow label={L('图标高', 'Icon Height')} value={num(v.iconHeight, 0)} min={0} max={4000} onChange={(x) => style.patch({ iconHeight: x > 0 ? x : undefined })} />
           </div>
         </Row>
-        <Row><FunctionRow label={L('绘制', 'Drawing')} value={str(v.draw, '')} locale={locale} functionArgs="ctx, info, data, view"
+        <Row><CommonFunctionField label={L('绘制', 'Drawing')} value={str(v.draw, '')} locale={locale} functionArgs="ctx, info, data, view"
           sampleCode={"ctx.fillStyle = '#fff'; ctx.fillRect(info.rect.x, info.rect.y, info.rect.width, info.rect.height);"}
           onChange={(x) => style.patch({ draw: x || undefined })} /></Row>
       </div>
@@ -285,7 +264,7 @@ export function TimelineStyleTables({ node, onChange, locale = 'zh-CN' }: { node
               <NumberRow label={L('高度', 'Height')} value={num(icon.value.height, 12)} min={0} max={4000} onChange={(x) => icon.patch({ height: x })} />
             </div>
           </Row>
-          <Row><FunctionRow label={L('绘制', 'Drawing')} value={str(icon.value.draw, '')} locale={locale} functionArgs="ctx, info, data, view"
+          <Row><CommonFunctionField label={L('绘制', 'Drawing')} value={str(icon.value.draw, '')} locale={locale} functionArgs="ctx, info, data, view"
             sampleCode={"ctx.fillStyle = '#5bb5f9'; ctx.beginPath(); ctx.arc(info.rect.x + info.rect.width / 2, info.rect.y + info.rect.height / 2, info.rect.width / 2, 0, Math.PI * 2); ctx.fill();"}
             onChange={(x) => icon.patch({ draw: x || undefined })} /></Row>
         </div>

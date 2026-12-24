@@ -109,7 +109,7 @@ export const fixedAreaWidget: WidgetDefinition = {
   inIconDesigner: false,
   interactiveDraw: 'polygon',
   defaultSize: { width: 240, height: 150 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="4" y="5" width="20" height="18" rx="2" fill="currentColor" fillOpacity="0.08" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 2" /><path d="M4 9V5h4M20 5h4v4M4 19v4h4M20 23h4v-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
   ),
@@ -337,24 +337,26 @@ export const fixedAreaWidget: WidgetDefinition = {
             points={flatPoly}
             closed
             fill="transparent"
-            strokeWidth={strokeWidth}
-            dash={borderDash}
-            lineCap={node.capStyle ?? 'butt'}
-            lineJoin={node.joinStyle ?? 'miter'}
             {...strokeProps}
             {...shapeShadowProps}
+            strokeWidth={strokeWidth}
+            dash={borderDash}
+            dashOffset={(wc as Record<string, unknown>).borderDashOffset !== undefined ? Number((wc as Record<string, unknown>).borderDashOffset) || 0 : (strokeProps as Record<string, unknown>).dashOffset as number | undefined}
+            lineCap={node.capStyle ?? 'butt'}
+            lineJoin={node.joinStyle ?? 'miter'}
           />
         ) : (
           <Rect
             width={w}
             height={h}
             fill="transparent"
-            strokeWidth={strokeWidth}
-            dash={borderDash}
-            lineCap={node.capStyle ?? 'butt'}
-            lineJoin={node.joinStyle ?? 'miter'}
             {...strokeProps}
             {...shapeShadowProps}
+            strokeWidth={strokeWidth}
+            dash={borderDash}
+            dashOffset={(wc as Record<string, unknown>).borderDashOffset !== undefined ? Number((wc as Record<string, unknown>).borderDashOffset) || 0 : (strokeProps as Record<string, unknown>).dashOffset as number | undefined}
+            lineCap={node.capStyle ?? 'butt'}
+            lineJoin={node.joinStyle ?? 'miter'}
           />
         )}
       </Group>

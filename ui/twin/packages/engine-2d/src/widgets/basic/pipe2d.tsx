@@ -1,6 +1,7 @@
 import { Group, Line } from 'react-konva'
 import type { ReactNode } from 'react'
 import type { WidgetDefinition } from '../types'
+import { paintFallbackColor, paintToKonvaProps } from './paint'
 
 export function parseRgb(color: string): [number, number, number] | null {
   const value = color.trim()
@@ -13,6 +14,29 @@ export function parseRgb(color: string): [number, number, number] | null {
   const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(value)
   if (rgb) return [Math.round(Number(rgb[1])), Math.round(Number(rgb[2])), Math.round(Number(rgb[3]))]
   return null
+}
+
+export function grayColor(color: string | undefined, enabled: boolean): string | undefined {
+  if (!color || !enabled) return color
+  const trimmed = color.trim()
+  if (trimmed === 'transparent' || trimmed === 'none') return trimmed
+  const toGray = (r: number, g: number, b: number, a?: string) => {
+    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b)
+    return a !== undefined ? `rgba(${lum}, ${lum}, ${lum}, ${a})` : `rgb(${lum}, ${lum}, ${lum})`
+  }
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1)
+    if (hex.length === 3) {
+      return toGray(parseInt(hex[0]! + hex[0]!, 16), parseInt(hex[1]! + hex[1]!, 16), parseInt(hex[2]! + hex[2]!, 16))
+    }
+    if (hex.length >= 6) {
+      return toGray(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16))
+    }
+    return color
+  }
+  const rgba = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(trimmed)
+  if (rgba) return toGray(Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), rgba[4])
+  return color
 }
 
 export function mixRgbColor(base: string, target: string, t: number): string {
@@ -148,6 +172,8 @@ export const pipe2dWidget: WidgetDefinition = {
   ),
   renderCanvas: ({
     node,
+    w,
+    h,
     commonProps,
     selected,
     dashOffset,
@@ -155,12 +181,19 @@ export const pipe2dWidget: WidgetDefinition = {
     perfectDraw,
     shapeShadowProps,
     canvasScale = 1,
+    isGray,
   }) => {
-    const flat = (node.points ?? [[80, 120], [280, 120]]).flat()
-    const points = flat.length >= 4 ? flat : [0, 0, 100, 0]
+    const flat = (node.points ?? [
+      [0, h / 2],
+      [w, h / 2],
+    ]).flat()
+    const points = flat.length >= 4 ? flat : [0, h / 2, w, h / 2]
     const requestedWidth = Math.max(0.5, node.strokeWidth ?? effectiveStrokeWidth ?? 1)
     const baseWidth = node.borderWidthAbsolute ? requestedWidth / Math.max(0.1, canvasScale) : requestedWidth
-    const baseColor = node.stroke || '#979797'
+    const baseColor = grayColor(node.stroke || '#979797', Boolean(isGray)) ?? '#979797'
+    const border3dColor = grayColor(node.border3dColor || '#ffffff', Boolean(isGray)) ?? '#ffffff'
+    const dashColor = grayColor(node.dashColor || '#ffffff', Boolean(isGray)) ?? '#ffffff'
+    const dash3dColor = grayColor(node.dash3dColor || '#070A1C', Boolean(isGray)) ?? '#070A1C'
     const borderDash =
       node.borderDashPattern && node.borderDashPattern.length > 0
         ? node.borderDashPattern
@@ -178,12 +211,14 @@ export const pipe2dWidget: WidgetDefinition = {
         ? node.dashCustomPattern
         : node.dashPattern === 'dotted'
           ? [dashWidth, Math.max(3, dashWidth * 2)]
-          : node.dashPattern === 'dashed'
-            ? [Math.max(6, dashWidth * 3), Math.max(4, dashWidth * 2)]
-            : undefined
+          : node.dashPattern === 'solid'
+            ? undefined
+            : node.dashEnabled || node.dashPattern === 'dashed'
+              ? [Math.max(6, dashWidth * 3), Math.max(4, dashWidth * 2)]
+              : undefined
 
     const edgeWidth = Math.max(0, node.edgeWidth ?? 0)
-    const edgeColor = node.edgeColor || '#0b1220'
+    const edgeColor = grayColor(node.edgeColor || '#0b1220', Boolean(isGray)) ?? '#0b1220'
 
     const flowEnabled = node.flowEnabled ?? false
     const flowLength = Math.max(2, node.flowLength ?? 24)
@@ -195,8 +230,8 @@ export const pipe2dWidget: WidgetDefinition = {
     const flowSpeed = Math.max(0, node.flowSpeed ?? 1)
     const flowDashOffset =
       (flowBegin * flowCycle - (dashOffset * flowStep * flowSpeed) / flowPrecision) % flowCycle
-    const flowColor = node.flowGradientColor || baseColor
-    const flowEdgeColor = node.flowGradientEdgeColor || flowColor
+    const flowColor = grayColor(node.flowGradientColor || baseColor, Boolean(isGray)) ?? baseColor
+    const flowEdgeColor = grayColor(node.flowGradientEdgeColor || flowColor, Boolean(isGray)) ?? flowColor
     const flowGradient = node.flowGradient ?? true
     const xs: number[] = []
     const ys: number[] = []
@@ -227,7 +262,7 @@ export const pipe2dWidget: WidgetDefinition = {
         {edgeWidth > 0 ? (
           <Line
             points={points}
-            stroke={edgeColor}
+            {...paintToKonvaProps(edgeColor, '#0b1220', w, h, 'stroke')}
             strokeWidth={baseWidth + edgeWidth * 2}
             hitStrokeWidth={0}
             lineCap={cap}
@@ -239,8 +274,8 @@ export const pipe2dWidget: WidgetDefinition = {
         {node.border3d
           ? build3DLayerNodes(
               points,
-              baseColor,
-              node.border3dColor || '#ffffff',
+              paintFallbackColor(baseColor, '#979797'),
+              paintFallbackColor(border3dColor, '#ffffff'),
               baseWidth,
               borderDash,
               undefined,
@@ -250,7 +285,7 @@ export const pipe2dWidget: WidgetDefinition = {
           : null}
         <Line
           points={points}
-          stroke={baseColor}
+          {...paintToKonvaProps(baseColor, '#979797', w, h, 'stroke')}
           strokeWidth={baseWidth}
           hitStrokeWidth={Math.max(16, baseWidth * 4)}
           dash={borderDash}
@@ -263,7 +298,7 @@ export const pipe2dWidget: WidgetDefinition = {
           <>
             <Line
               points={points}
-              stroke={node.dashColor || '#ffffff'}
+              {...paintToKonvaProps(dashColor, '#ffffff', w, h, 'stroke')}
               strokeWidth={dashWidth}
               dash={dashPattern}
               dashOffset={node.dashOffset ?? 0}
@@ -275,8 +310,8 @@ export const pipe2dWidget: WidgetDefinition = {
             {node.dash3d
               ? build3DLayerNodes(
                   points,
-                  node.dashColor || '#ffffff',
-                  node.dash3dColor || '#070A1C',
+                  paintFallbackColor(dashColor, '#ffffff'),
+                  paintFallbackColor(dash3dColor, '#070A1C'),
                   dashWidth,
                   dashPattern,
                   node.dashOffset ?? 0,
@@ -289,7 +324,14 @@ export const pipe2dWidget: WidgetDefinition = {
         {flowEnabled && node.pipelinePreset !== 22 ? (
           <Line
             points={points}
-            stroke={flowColor}
+            {...(flowGradient
+              ? {
+                  stroke: paintFallbackColor(flowColor, '#38bdf8'),
+                  strokeLinearGradientStartPoint: { x: minX, y: minY },
+                  strokeLinearGradientEndPoint: { x: maxX, y: maxY },
+                  strokeLinearGradientColorStops: [0, paintFallbackColor(flowEdgeColor, '#38bdf8'), 0.5, paintFallbackColor(flowColor, '#38bdf8'), 1, paintFallbackColor(flowEdgeColor, '#38bdf8')],
+                }
+              : paintToKonvaProps(flowColor, '#38bdf8', w, h, 'stroke'))}
             strokeWidth={Math.max(1.5, baseWidth * (node.pipelinePreset && node.pipelinePreset >= 23 ? 1 : 0.65))}
             dash={[flowLength, flowGap]}
             dashOffset={flowDashOffset}
@@ -298,13 +340,6 @@ export const pipe2dWidget: WidgetDefinition = {
             opacity={0.95}
             listening={false}
             perfectDrawEnabled={false}
-            {...(flowGradient
-              ? {
-                  strokeLinearGradientStartPoint: { x: minX, y: minY },
-                  strokeLinearGradientEndPoint: { x: maxX, y: maxY },
-                  strokeLinearGradientColorStops: [0, flowEdgeColor, 0.5, flowColor, 1, flowEdgeColor],
-                }
-              : {})}
           />
         ) : null}
         {flowEnabled && node.pipelinePreset === 22
@@ -313,7 +348,7 @@ export const pipe2dWidget: WidgetDefinition = {
               Math.max(10, flowLength + flowGap),
               flowDashOffset,
               Math.max(4, flowLength),
-              flowColor,
+              paintFallbackColor(flowColor, '#38bdf8'),
             )
           : null}
       </Group>

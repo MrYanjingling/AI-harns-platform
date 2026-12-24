@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Group, Rect } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { isGradientPaint } from '../../GradientColorPicker'
 import { normalizeHBoxScrollStateStyle } from '../../hBoxStyle'
 import { normalizeVBoxSpacing } from '../../vBoxStyle'
@@ -434,7 +435,7 @@ function FlowCanvas(ctx: WidgetCanvasContext) {
             context.rect(0, 0, w, h)
           }
         }}
-        listening={false}
+        listening={mode === 'preview'}
       >
         {layout.rects.map((rect, index) => (
           <Rect
@@ -447,7 +448,16 @@ function FlowCanvas(ctx: WidgetCanvasContext) {
             fill="rgba(56,189,248,0.10)"
             stroke="rgba(56,189,248,0.38)"
             strokeWidth={1}
-              listening={false}
+            listening={mode === 'preview'}
+            onClick={(e) => {
+              if (mode !== 'preview') return
+              callCommon('onClick', e)
+              runNodeComponentEvent(
+                node,
+                { kind: 'clickData', type: 'clickData', index, data: { index, ...rect } },
+                { width: w, height: h, id: node.id, name: node.name, type: node.type },
+              )
+            }}
           />
         ))}
       </Group>
@@ -531,7 +541,7 @@ export const flowBoxWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 320, height: 180 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}>
       <rect x="3" y="4.5" width="22" height="19" rx="2" fill="currentColor" fillOpacity="0.1" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 2" />

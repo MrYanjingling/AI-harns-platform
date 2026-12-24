@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5174",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"studio ok\""
+    "test": "node --import ./scripts/test-loader.mjs --test --test-force-exit src/store/canvas2d-event-runtime.test.ts src/store/node2d-animations.test.ts src/store/connection-handlers.test.ts"
   },
   "dependencies": {
     "@twin-studio/engine-2d": "workspace:*",

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 
 function isImageUrl(value: string): boolean {
   return /^(https?:|data:image\/|blob:|\/|\.\/)/i.test(value.trim())
@@ -26,8 +26,8 @@ export function TopMenuImageUpload({
   const [dragOver, setDragOver] = useState(false)
   const upload = async (file: File | undefined) => {
     if (!file) return
-    const key = `top-menu-${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-    const url = await saveBlobFile(key, file)
+    const url = await uploadToBackend(file, kind === 'icon' ? 'icon' : 'image')
+    if (!url) return
     onChange(url)
   }
   return (

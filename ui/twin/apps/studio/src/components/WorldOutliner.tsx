@@ -28,14 +28,50 @@ import {
   Waypoints,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { listDatasets } from '@/api/dataset-api'
+import { InlineCodeEditor } from '@/components/canvas2d-events/controls'
+import { ConnectionDatasetPicker } from '@/components/ConnectionDatasetPicker'
 import { toast } from '@/components/ToastHost'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
 
-import type { Vec3 } from '@twin-studio/schema'
+import type { SceneConnection, SceneConnectionAction, Vec3 } from '@twin-studio/schema'
+
+function createConnectionAction(): SceneConnectionAction {
+  return {
+    id: `conn-action-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    type: 'runScript',
+    condition: '',
+    script: '',
+    title: '',
+    content: '',
+    icon: '',
+    closeKind: 'auto',
+    notifierName: '',
+    dataFrom: 'custom',
+    notifierParams: '',
+    property: '',
+    value: '',
+  }
+}
+
+type ConnectionActionSection = 'open' | 'message' | 'close'
+
+const CONNECTION_ACTION_TYPE_LABELS: Record<SceneConnectionAction['type'], string> = {
+  runScript: '执行脚本',
+  showMessage: '显示消息',
+  fireEvent: '事件派发',
+  updateProperty: '更新属性',
+}
+const CONNECTION_ACTION_OPTIONS: Array<{ value: SceneConnectionAction['type']; label: string }> = [
+  { value: 'runScript', label: '执行脚本' },
+  { value: 'showMessage', label: '显示消息' },
+  { value: 'fireEvent', label: '事件派发' },
+  { value: 'updateProperty', label: '更新属性' },
+]
 
 export function WorldOutliner({
   onGetLiveCamera,
@@ -48,13 +84,28 @@ export function WorldOutliner({
   onDragHeaderMouseDown?: (e: React.MouseEvent) => void
   embedded?: boolean
 }) {
-  const [tab, setTab] = useState<'nodes' | 'layers' | 'groups'>('nodes')
+  const [tab, setTab] = useState<'nodes' | 'layers' | 'groups' | 'data'>('nodes')
   const [query, setQuery] = useState('')
   const [newLayerName, setNewLayerName] = useState('')
   const [layerModalOpen, setLayerModalOpen] = useState(false)
   const [newLayerColor, setNewLayerColor] = useState('#38bdf8')
   const [newLayerVisible, setNewLayerVisible] = useState(true)
   const [newLayerLocked, setNewLayerLocked] = useState(false)
+  const [connectionModalOpen, setConnectionModalOpen] = useState(false)
+  const [editingConnectionId, setEditingConnectionId] = useState<string | null>(null)
+  const [connectionName, setConnectionName] = useState('')
+  const [connectionDatasetId, setConnectionDatasetId] = useState('')
+  const [connectionDatasetName, setConnectionDatasetName] = useState('')
+  const [connectionManual, setConnectionManual] = useState(true)
+  const [connectionIsDefault, setConnectionIsDefault] = useState(false)
+  const [connectionOnOpenHandlers, setConnectionOnOpenHandlers] = useState<SceneConnectionAction[]>([])
+  const [connectionOnMessageHandlers, setConnectionOnMessageHandlers] = useState<SceneConnectionAction[]>([])
+  const [connectionOnCloseHandlers, setConnectionOnCloseHandlers] = useState<SceneConnectionAction[]>([])
+  const [actionModalOpen, setActionModalOpen] = useState(false)
+  const [actionSection, setActionSection] = useState<ConnectionActionSection>('open')
+  const [editingActionIndex, setEditingActionIndex] = useState<number | null>(null)
+  const [actionDraft, setActionDraft] = useState<SceneConnectionAction>(() => createConnectionAction())
+  const [datasetPickerOpen, setDatasetPickerOpen] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
@@ -81,6 +132,24 @@ export function WorldOutliner({
   const addLayer = useStudioStore((s) => s.addLayer)
   const updateLayer = useStudioStore((s) => s.updateLayer)
   const deleteLayer = useStudioStore((s) => s.deleteLayer)
+  const addSceneConnection = useStudioStore((s) => s.addSceneConnection)
+  const updateSceneConnection = useStudioStore((s) => s.updateSceneConnection)
+  const deleteSceneConnection = useStudioStore((s) => s.deleteSceneConnection)
+  useEffect(() => {
+    if (!connectionModalOpen || !connectionDatasetId || connectionDatasetName) return
+    let cancelled = false
+    void listDatasets({ page: 1, pageSize: 100 })
+      .then((page) => {
+        if (cancelled) return
+        const found = (page?.list ?? []).find((d) => d.id === connectionDatasetId)
+        if (found) setConnectionDatasetName(found.name || found.id)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [connectionModalOpen, connectionDatasetId, connectionDatasetName])
+
   const flyToBookmark = useStudioStore((s) => s.flyToBookmark)
   const addBookmark = useStudioStore((s) => s.addBookmark)
   const deleteBookmark = useStudioStore((s) => s.deleteBookmark)
@@ -122,7 +191,8 @@ export function WorldOutliner({
     showToast(`已将「${first.name}」存入${isComposite ? '组合模型库' : '模型库'}，可跨场景复用`)
   }
 
-  const activeTab = doc.mode === '2d' && tab === 'groups' ? 'nodes' : tab
+  const activeTab = doc.mode === '2d' && tab === 'groups' ? 'nodes' : doc.mode === '3d' && tab === 'data' ? 'nodes' : tab
+  const connections = doc.connections ?? []
   const filtered3d = doc.nodes3d.filter((n) => n.name.toLowerCase().includes(query.trim().toLowerCase()))
   const filtered2d = doc.nodes2d.filter((n) => n.name.toLowerCase().includes(query.trim().toLowerCase()))
   const group3dNodes = doc.nodes3d.filter((n) => n.type === 'group')
@@ -173,6 +243,142 @@ export function WorldOutliner({
     return false
   }
 
+  const setActionHandlers = (section: ConnectionActionSection, update: (list: SceneConnectionAction[]) => SceneConnectionAction[]) => {
+    if (section === 'open') setConnectionOnOpenHandlers(update)
+    else if (section === 'message') setConnectionOnMessageHandlers(update)
+    else setConnectionOnCloseHandlers(update)
+  }
+
+  const openEditActionModal = (section: ConnectionActionSection, index: number, action: SceneConnectionAction) => {
+    setActionSection(section)
+    setEditingActionIndex(index)
+    const draft = { ...createConnectionAction(), ...action }
+    if (section !== 'message' && draft.type !== 'runScript' && draft.type !== 'showMessage') {
+      draft.type = 'runScript'
+    }
+    setActionDraft(draft)
+    setActionModalOpen(true)
+  }
+
+  const handleSaveActionModal = () => {
+    if (actionDraft.type === 'showMessage' && !actionDraft.content.trim() && !actionDraft.title.trim()) {
+      toast.warning('请输入消息标题或消息内容')
+      return
+    }
+    if (actionDraft.type === 'fireEvent' && !actionDraft.notifierName.trim()) {
+      toast.warning('请输入事件/通知标识')
+      return
+    }
+    setActionHandlers(actionSection, (list) =>
+      editingActionIndex === null
+        ? [...list, actionDraft]
+        : list.map((item, index) => (index === editingActionIndex ? actionDraft : item)),
+    )
+    setActionModalOpen(false)
+  }
+
+  const renderConnectionActions = (
+    label: string,
+    handlers: SceneConnectionAction[],
+    section: ConnectionActionSection,
+  ) => (
+    <section className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="block text-[11px] font-medium text-fg">{label}</span>
+        <button
+          type="button"
+          title={`新增${label}操作`}
+          aria-label={`新增${label}操作`}
+          onClick={() => setActionHandlers(section, (list) => [...list, createConnectionAction()])}
+          className="flex size-5 items-center justify-center rounded border border-border text-primary transition hover:border-primary hover:bg-surface-2"
+        >
+          <Plus className="size-3" />
+        </button>
+      </div>
+      {handlers.length === 0 ? (
+        <div className="rounded border border-dashed border-border px-2 py-2 text-center text-[10px] text-muted">
+          暂无操作
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {handlers.map((action, index) => (
+            <div
+              key={action.id || index}
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-bg/60 px-2 py-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => openEditActionModal(section, index, action)}
+                className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
+              >
+                <span className="truncate text-[11px] font-medium text-fg">
+                  {CONNECTION_ACTION_TYPE_LABELS[action.type] ?? action.type}
+                </span>
+                {action.condition ? (
+                  <span className="truncate font-mono text-[10px] text-muted">{action.condition}</span>
+                ) : null}
+              </button>
+              <button
+                type="button"
+                title="删除操作"
+                aria-label="删除操作"
+                onClick={() => setActionHandlers(section, (list) => list.filter((_, i) => i !== index))}
+                className="rounded p-1 text-muted hover:text-danger"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+
+  const createDefaultConnection = () => {
+    let index = 0
+    while (connections.some((connection) => connection.name === `connection${index}`)) index += 1
+    addSceneConnection({ name: `connection${index}` })
+  }
+
+  const openEditConnection = (connection: SceneConnection) => {
+    setEditingConnectionId(connection.id)
+    setConnectionName(connection.name)
+    setConnectionDatasetId(connection.datasetId ?? '')
+    setConnectionDatasetName('')
+    setConnectionManual(connection.manual ?? true)
+    setConnectionIsDefault(connection.isDefault ?? false)
+    setConnectionOnOpenHandlers(connection.onOpenHandlers ?? [])
+    setConnectionOnMessageHandlers(connection.onMessageHandlers ?? [])
+    setConnectionOnCloseHandlers(connection.onCloseHandlers ?? [])
+    setActionModalOpen(false)
+    setConnectionModalOpen(true)
+  }
+
+  const handleSaveConnection = () => {
+    const name = connectionName.trim()
+    if (!name) {
+      toast.warning('请输入连接名称')
+      return
+    }
+    const payload = {
+      name,
+      datasetId: connectionDatasetId || undefined,
+      manual: connectionManual,
+      isDefault: connectionIsDefault,
+      onOpenHandlers: connectionOnOpenHandlers,
+      onMessageHandlers: connectionOnMessageHandlers,
+      onCloseHandlers: connectionOnCloseHandlers,
+    }
+    if (editingConnectionId) {
+      updateSceneConnection(editingConnectionId, payload)
+      toast.success('连接已更新')
+    } else {
+      addSceneConnection(payload)
+      toast.success('连接创建成功')
+    }
+    (setConnectionModalOpen(false), setDatasetPickerOpen(false))
+  }
+
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
       {!embedded ? (
@@ -201,7 +407,7 @@ export function WorldOutliner({
         </div>
       ) : null}
 
-      <div className={`grid border-b border-slate-800 ${doc.mode === '3d' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      <div className="grid grid-cols-3 border-b border-slate-800">
         {(doc.mode === '3d'
           ? ([
               ['nodes', '节点'],
@@ -211,6 +417,7 @@ export function WorldOutliner({
           : ([
               ['nodes', '节点'],
               ['layers', '图层'],
+              ['data', '数据'],
             ] as const)
         ).map(([k, label]) => (
           <button
@@ -228,7 +435,56 @@ export function WorldOutliner({
         ))}
       </div>
 
-      {activeTab === 'layers' ? (
+      {activeTab === 'data' ? (
+        <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-400">连接 ({connections.length})</span>
+            <button
+              type="button"
+              onClick={createDefaultConnection}
+              className="flex shrink-0 items-center gap-1 rounded bg-sky-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-sky-500"
+            >
+              <Plus className="size-3" /> 新建
+            </button>
+          </div>
+          {connections.length === 0 ? (
+            <div className="rounded border border-dashed border-slate-800 px-2 py-4 text-center text-[11px] text-slate-500">
+              暂无连接，点击右上角新建
+            </div>
+          ) : (
+            <ul className="space-y-1">
+              {connections.map((connection) => (
+                <li
+                  key={connection.id}
+                  onClick={() => openEditConnection(connection)}
+                  className="flex cursor-pointer items-center justify-between gap-1 rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5 transition hover:border-sky-500/60"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Waypoints className="size-3.5 shrink-0 text-sky-400" />
+                    <span className="truncate text-slate-200">{connection.name || '未命名连接'}</span>
+                    {connection.isDefault ? (
+                      <span className="shrink-0 rounded bg-sky-500/15 px-1 py-0.5 text-[9px] text-sky-300">默认</span>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    title="删除连接"
+                    aria-label="删除连接"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (editingConnectionId === connection.id) (setConnectionModalOpen(false), setDatasetPickerOpen(false))
+                      deleteSceneConnection(connection.id)
+                    }}
+                    className="rounded p-0.5 text-slate-500 hover:text-red-400"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : activeTab === 'layers' ? (
         <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-slate-400">业务图层（整层显隐 / 锁定）</span>
@@ -769,33 +1025,350 @@ export function WorldOutliner({
           </div>
         </>
       ) : null}
-      {layerModalOpen && typeof document !== 'undefined'
+      {connectionModalOpen && datasetPickerOpen ? (
+        <ConnectionDatasetPicker
+          open
+          value={connectionDatasetId || undefined}
+          onSelect={(dataset) => {
+            setConnectionDatasetId(dataset.id)
+            setConnectionDatasetName(dataset.name)
+            setDatasetPickerOpen(false)
+          }}
+          onClose={() => setDatasetPickerOpen(false)}
+        />
+      ) : null}
+      {connectionModalOpen && typeof document !== 'undefined'
         ? createPortal(
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
-              onClick={() => setLayerModalOpen(false)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+              onClick={() => (setConnectionModalOpen(false), setDatasetPickerOpen(false))}
             >
               <div
-                className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 text-xs text-slate-200 shadow-2xl"
+                className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-100">
-                    <Layers className="size-4 text-sky-400" />
-                    新建图层
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                    <Waypoints className="size-4 text-primary" />
+                    {editingConnectionId ? '连接属性' : '新建连接'}
                   </div>
                   <button
                     type="button"
-                    onClick={() => setLayerModalOpen(false)}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                    onClick={() => (setConnectionModalOpen(false), setDatasetPickerOpen(false))}
+                    className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"
                   >
                     <X className="size-4" />
                   </button>
                 </div>
                 <div className="space-y-3 p-4">
                   <label className="block space-y-1.5">
-                    <span className="block text-[11px] font-medium text-slate-200">
-                      图层名称 <span className="text-rose-400">*</span>
+                    <span className="block text-[11px] font-medium text-fg">
+                      连接名称 <span className="text-danger">*</span>
+                    </span>
+                    <input
+                      autoFocus
+                      value={connectionName}
+                      onChange={(e) => setConnectionName(e.target.value)}
+                      placeholder="例如：设备实时连接"
+                      className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                    />
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-medium text-fg">数据集</span>
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-border bg-bg px-3 text-xs text-fg">
+                        <span className="truncate">
+                          {connectionDatasetName || connectionDatasetId || '未选择数据集'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDatasetPickerOpen(true)}
+                        className="h-9 shrink-0 rounded-lg border border-border bg-surface-2 px-3 text-xs font-medium text-fg hover:border-primary hover:text-primary"
+                      >
+                        选择数据集
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-5 pt-1 text-xs text-fg">
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={connectionManual}
+                        onChange={(e) => setConnectionManual(e.target.checked)}
+                        className="size-3.5 accent-primary"
+                      />
+                      <span>手动</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={connectionIsDefault}
+                        onChange={(e) => setConnectionIsDefault(e.target.checked)}
+                        className="size-3.5 accent-primary"
+                      />
+                      <span>默认连接</span>
+                    </label>
+                  </div>
+
+                  {renderConnectionActions('连接成功处理', connectionOnOpenHandlers, 'open')}
+                  {renderConnectionActions('收到消息处理', connectionOnMessageHandlers, 'message')}
+                  {renderConnectionActions('连接关闭处理', connectionOnCloseHandlers, 'close')}
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => (setConnectionModalOpen(false), setDatasetPickerOpen(false))}
+                    className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveConnection}
+                    className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover"
+                  >
+                    确定
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+      {actionModalOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+              onClick={() => setActionModalOpen(false)}
+            >
+              <div
+                className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                    <Waypoints className="size-4 text-primary" />
+                    {editingActionIndex === null ? '新增操作' : '编辑操作'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActionModalOpen(false)}
+                    className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div className="space-y-3 p-4">
+                  <label className="block space-y-1.5">
+                    <span className="block text-[11px] font-medium text-fg">动作</span>
+                    <select
+                      value={actionDraft.type}
+                      onChange={(e) =>
+                        setActionDraft((prev) => ({
+                          ...prev,
+                          type: e.target.value as SceneConnectionAction['type'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                    >
+                      {CONNECTION_ACTION_OPTIONS.filter(
+                        (option) => actionSection === 'message' || option.value === 'runScript' || option.value === 'showMessage',
+                      ).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="block text-[11px] font-medium text-fg">条件表达式</span>
+                    <input
+                      value={actionDraft.condition}
+                      onChange={(e) => setActionDraft((prev) => ({ ...prev, condition: e.target.value }))}
+                      placeholder="条件表达式（可选）"
+                      className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                    />
+                  </label>
+
+                  {actionDraft.type === 'runScript' ? (
+                    <div className="space-y-1.5">
+                      <span className="block text-[11px] font-medium text-fg">脚本</span>
+                      <div className="overflow-hidden rounded-lg border border-border bg-bg">
+                        <div className="border-b border-border px-3 py-1.5 font-mono text-[11px] text-primary">
+                          function(rt,event) {'{'}
+                        </div>
+                        <div className="p-2 [&_.bg-slate-950]:bg-transparent [&_.bg-slate-900\/90]:bg-transparent [&_.border-slate-700]:border-border [&_.border-slate-800]:border-border">
+                          <InlineCodeEditor
+                            value={actionDraft.script}
+                            onChange={(script) => setActionDraft((prev) => ({ ...prev, script }))}
+                            headerLabel="JavaScript 代码"
+                            placeholder="  // 在此处编写脚本逻辑..."
+                            rows={6}
+                          />
+                        </div>
+                        <div className="border-t border-border px-3 py-1 font-mono text-[11px] text-primary">{'}'}</div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {actionDraft.type === 'showMessage' ? (
+                    <div className="space-y-3">
+                      <label className="block space-y-1.5">
+                        <span className="block text-[11px] font-medium text-fg">消息标题</span>
+                        <input
+                          value={actionDraft.title}
+                          onChange={(e) => setActionDraft((prev) => ({ ...prev, title: e.target.value }))}
+                          placeholder="请输入消息标题"
+                          className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block space-y-1.5">
+                        <span className="block text-[11px] font-medium text-fg">消息内容</span>
+                        <textarea
+                          rows={3}
+                          value={actionDraft.content}
+                          onChange={(e) => setActionDraft((prev) => ({ ...prev, content: e.target.value }))}
+                          placeholder="请输入消息内容"
+                          className="w-full resize-y rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block space-y-1.5">
+                          <span className="block text-[11px] font-medium text-fg">图标</span>
+                          <select
+                            value={actionDraft.icon}
+                            onChange={(e) => setActionDraft((prev) => ({ ...prev, icon: e.target.value }))}
+                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                          >
+                            <option value="">无图标</option>
+                            <option value="success">成功</option>
+                            <option value="info">信息</option>
+                            <option value="warn">警告</option>
+                            <option value="error">错误</option>
+                          </select>
+                        </label>
+                        <label className="block space-y-1.5">
+                          <span className="block text-[11px] font-medium text-fg">关闭方式</span>
+                          <select
+                            value={actionDraft.closeKind || 'auto'}
+                            onChange={(e) => setActionDraft((prev) => ({ ...prev, closeKind: e.target.value }))}
+                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                          >
+                            <option value="auto">自动关闭</option>
+                            <option value="no">不关闭</option>
+                            <option value="delay">延迟关闭</option>
+                          </select>
+                        </label>
+                      </div>
+                      {actionDraft.closeKind === 'delay' ? (
+                        <label className="block space-y-1.5">
+                          <span className="block text-[11px] font-medium text-fg">延迟时间（毫秒）</span>
+                          <input
+                            type="number"
+                            min={100}
+                            step={100}
+                            value={actionDraft.delay ?? 2000}
+                            onChange={(e) =>
+                              setActionDraft((prev) => ({ ...prev, delay: Number(e.target.value) || 2000 }))
+                            }
+                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </label>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {actionDraft.type === 'fireEvent' ? (
+                    <div className="space-y-3">
+                      <label className="block space-y-1.5">
+                        <span className="block text-[11px] font-medium text-fg">事件/通知标识</span>
+                        <input
+                          value={actionDraft.notifierName}
+                          onChange={(e) => setActionDraft((prev) => ({ ...prev, notifierName: e.target.value }))}
+                          placeholder="请输入事件/通知标识"
+                          className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block space-y-1.5">
+                        <span className="block text-[11px] font-medium text-fg">参数来源</span>
+                        <select
+                          value={actionDraft.dataFrom || 'custom'}
+                          onChange={(e) => setActionDraft((prev) => ({ ...prev, dataFrom: e.target.value }))}
+                          className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
+                        >
+                          <option value="custom">自定义参数</option>
+                          <option value="data">数据参数</option>
+                        </select>
+                      </label>
+                      {actionDraft.dataFrom !== 'data' ? (
+                        <label className="block space-y-1.5">
+                          <span className="block text-[11px] font-medium text-fg">事件参数</span>
+                          <textarea
+                            rows={3}
+                            value={actionDraft.notifierParams}
+                            onChange={(e) => setActionDraft((prev) => ({ ...prev, notifierParams: e.target.value }))}
+                            placeholder="事件参数（可选）"
+                            className="w-full resize-y rounded-lg border border-border bg-bg px-3 py-2 font-mono text-[11px] text-fg outline-none focus:border-primary"
+                          />
+                        </label>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setActionModalOpen(false)}
+                    className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveActionModal}
+                    className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover"
+                  >
+                    确定
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+      {layerModalOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+              onClick={() => setLayerModalOpen(false)}
+            >
+              <div
+                className="w-full max-w-sm rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+                    <Layers className="size-4 text-primary" />
+                    新建图层
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLayerModalOpen(false)}
+                    className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div className="space-y-3 p-4">
+                  <label className="block space-y-1.5">
+                    <span className="block text-[11px] font-medium text-fg">
+                      图层名称 <span className="text-danger">*</span>
                     </span>
                     <input
                       autoFocus
@@ -818,17 +1391,17 @@ export function WorldOutliner({
                         }
                       }}
                       placeholder="例如：管网层、告警层、底图层…"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500"
+                      className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                     />
                   </label>
 
                   <div className="space-y-1.5">
-                    <span className="block text-[11px] font-medium text-slate-200">标识颜色</span>
+                    <span className="block text-[11px] font-medium text-fg">标识颜色</span>
                     <div className="flex items-center gap-2">
                       <GradientColorPicker
                         value={newLayerColor}
                         onChange={setNewLayerColor}
-                        className="h-7 w-9 cursor-pointer rounded border border-slate-700 bg-transparent"
+                        className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent"
                       />
                       <div className="flex flex-wrap gap-1.5">
                         {['#38bdf8', '#34d399', '#f59e0b', '#a78bfa', '#f472b6', '#ef4444'].map((c) => (
@@ -838,7 +1411,7 @@ export function WorldOutliner({
                             onClick={() => setNewLayerColor(c)}
                             style={{ backgroundColor: c }}
                             className={`size-5 rounded-full transition ${
-                              newLayerColor === c ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900' : 'opacity-80 hover:opacity-100'
+                              newLayerColor === c ? 'ring-2 ring-primary' : 'opacity-80 hover:opacity-100'
                             }`}
                           />
                         ))}
@@ -846,13 +1419,13 @@ export function WorldOutliner({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-5 pt-1 text-xs text-slate-300">
+                  <div className="flex items-center gap-5 pt-1 text-xs text-fg">
                     <label className="flex cursor-pointer items-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={newLayerVisible}
                         onChange={(e) => setNewLayerVisible(e.target.checked)}
-                        className="size-3.5 accent-sky-500"
+                        className="size-3.5 accent-primary"
                       />
                       <span>默认可见</span>
                     </label>
@@ -861,17 +1434,17 @@ export function WorldOutliner({
                         type="checkbox"
                         checked={newLayerLocked}
                         onChange={(e) => setNewLayerLocked(e.target.checked)}
-                        className="size-3.5 accent-sky-500"
+                        className="size-3.5 accent-primary"
                       />
                       <span>默认锁定</span>
                     </label>
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-2 border-t border-slate-800 px-4 py-3">
+                <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
                   <button
                     type="button"
                     onClick={() => setLayerModalOpen(false)}
-                    className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 font-medium text-slate-300 hover:text-white"
+                    className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
                   >
                     取消
                   </button>
@@ -890,7 +1463,7 @@ export function WorldOutliner({
                       setLayerModalOpen(false)
                       toast.success('图层创建成功')
                     }}
-                    className="rounded-lg bg-sky-600 px-3.5 py-1.5 font-medium text-white hover:bg-sky-500"
+                    className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover"
                   >
                     确定
                   </button>

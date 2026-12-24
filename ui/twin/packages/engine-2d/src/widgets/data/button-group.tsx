@@ -15,6 +15,7 @@ import {
   resolveButtonGroupConfig,
   resolveButtonGroupSelectedKeys,
 } from '../../buttonGroupStyle'
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import { paintToKonvaProps } from '../../weatherStyle'
 import type { WidgetCanvasContext, WidgetDefinition } from '../types'
@@ -338,11 +339,20 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
     [wc.buttonGroupData, node.options],
   )
   const fnCache = useRef<Map<string, Function | null>>(new Map())
+  const momentumRef = useRef<{ raf: number; vx: number; vy: number }>({ raf: 0, vx: 0, vy: 0 })
+  const tipLeaveTimerRef = useRef<number | null>(null)
   const viewApi = { width: w, height: h }
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [scrollX, setScrollX] = useState(0)
   const [scrollY, setScrollY] = useState(0)
+  useEffect(
+    () => () => {
+      if (momentumRef.current.raf) cancelAnimationFrame(momentumRef.current.raf)
+      if (tipLeaveTimerRef.current) window.clearTimeout(tipLeaveTimerRef.current)
+    },
+    [],
+  )
   const [hoverRoot, setHoverRoot] = useState(false)
   const dragRef = useRef<{ startX: number; startY: number; startScrollX: number; startScrollY: number; moved: boolean } | null>(null)
 
@@ -670,9 +680,7 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
   const hoveredItem = hoverId ? computed.items.find((item) => item.node.id === hoverId) ?? null : null
 
   const callHandleEvent = (event: Record<string, any>) => {
-    const code = textOf(config.handleEvent, '')
-    if (!code.trim()) return
-    callUserFunction(fnCache.current, code, ['event', 'data', 'view'], [event, event.data, viewApi])
+    runNodeComponentEvent(node, event, viewApi as unknown as Record<string, unknown>)
   }
 
   const fireClickEvent = (item: ButtonGroupDataNode, selected: boolean, disabled: boolean, rect?: { x: number; y: number; width: number; height: number }) => {
@@ -1030,11 +1038,13 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
   const autoHide = bool(scrollCfg.autoHideScrollbar, false)
   const showBar = !autoHide || hoverRoot || hoverId !== null
   const rawBarWidth = Math.max(1, num(scrollCfg.scrollbarWidth, 6))
+  const interactiveSize = Math.max(0, num(scrollCfg.scrollbarInteractiveSize, 0))
   const barW = Math.max(
     1,
     bool(scrollCfg.scrollbarWidthAbsolute, false)
       ? rawBarWidth / Math.max(0.05, ctx.canvasScale || 1)
       : rawBarWidth,
+    interactiveSize,
   )
   const gap = Math.max(0, num(scrollCfg.scrollbarGap, 0))
   const [padTop, padRight, padBottom, padLeft] = normalizePadding(scrollCfg.padding)
@@ -1108,10 +1118,14 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
   }
 
   let tooltipNode: ReactNode = null
-  if (mode === 'preview' && bool(config.toolTipEnabled, true) && hoveredItem) {
+  const pop = asRecord(config.popoverStyle)
+  const popTrigger = textOf(pop.trigger, 'hover')
+  if (mode === 'preview' && hoveredItem && popTrigger !== '') {
     const item = hoveredItem
     const rawTip = textOf(item.node.toolTip, '')
-    if (rawTip.trim()) {
+    const popImage = textOf(pop.image, '').trim()
+    const showTooltipContent = bool(config.toolTipEnabled, true) && Boolean(rawTip.trim())
+    if (showTooltipContent || popImage) {
       const info = {
         data: makeDataApi(item.node),
         label: item.node.displayName,
@@ -1137,13 +1151,49 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
         ? asRecord(callUserFunction(fnCache.current, sizeCode, ['info', 'data', 'view'], [info, api, viewApi]))
         : {}
       const font = '12px arial, sans-serif'
-      const tipImage = textOf(config.toolTipImage, '').trim()
+      const tipImage = popImage || (showTooltipContent ? textOf(config.toolTipImage, '').trim() : '')
       const tipPadding = tipImage ? 28 : 16
-      const textWidth = measureText(text, parseButtonGroupFont(font, 12))
-      const boxW = Math.max(24, num(size.width, textWidth + tipPadding + 4))
-      const boxH = Math.max(18, num(size.height, 24))
-      const tx = clamp(item.x + item.width / 2 - boxW / 2 - effectiveScrollX, 0, Math.max(0, w - boxW))
-      const ty = clamp(item.y - boxH - 6 - effectiveScrollY, 0, Math.max(0, h - boxH))
+      const textWidth = showTooltipContent ? measureText(text, parseButtonGroupFont(font, 12)) : 0
+      const boxW = Math.max(18, num(pop.width, 0) > 0 ? num(pop.width, 0) : showTooltipContent ? num(size.width, textWidth + tipPadding + 4) : 32)
+      const boxH = Math.max(18, num(pop.height, 0) > 0 ? num(pop.height, 0) : showTooltipContent ? num(size.height, 24) : 32)
+      const distance = Math.max(0, num(pop.distance, 6))
+      const anchorX = item.x - effectiveScrollX
+      const anchorY = item.y - effectiveScrollY
+      const placement = textOf(pop.placement, 'top')
+      let tx = clamp(anchorX + item.width / 2 - boxW / 2, 0, Math.max(0, w - boxW))
+      let ty = clamp(anchorY - boxH - distance, 0, Math.max(0, h - boxH))
+      if (placement === 'bottom') ty = clamp(anchorY + item.height + distance, 0, Math.max(0, h - boxH))
+      else if (placement === 'left') {
+        tx = clamp(anchorX - boxW - distance, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY + item.height / 2 - boxH / 2, 0, Math.max(0, h - boxH))
+      } else if (placement === 'right') {
+        tx = clamp(anchorX + item.width + distance, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY + item.height / 2 - boxH / 2, 0, Math.max(0, h - boxH))
+      } else if (placement === 'topLeft') {
+        tx = clamp(anchorX, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY - boxH - distance, 0, Math.max(0, h - boxH))
+      } else if (placement === 'topRight') {
+        tx = clamp(anchorX + item.width - boxW, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY - boxH - distance, 0, Math.max(0, h - boxH))
+      } else if (placement === 'rightTop') {
+        tx = clamp(anchorX + item.width + distance, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY, 0, Math.max(0, h - boxH))
+      } else if (placement === 'rightBottom') {
+        tx = clamp(anchorX + item.width + distance, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY + item.height - boxH, 0, Math.max(0, h - boxH))
+      } else if (placement === 'bottomRight') {
+        tx = clamp(anchorX + item.width - boxW, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY + item.height + distance, 0, Math.max(0, h - boxH))
+      } else if (placement === 'bottomLeft') {
+        tx = clamp(anchorX, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY + item.height + distance, 0, Math.max(0, h - boxH))
+      } else if (placement === 'leftBottom') {
+        tx = clamp(anchorX - boxW - distance, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY + item.height - boxH, 0, Math.max(0, h - boxH))
+      } else if (placement === 'leftTop') {
+        tx = clamp(anchorX - boxW - distance, 0, Math.max(0, w - boxW))
+        ty = clamp(anchorY, 0, Math.max(0, h - boxH))
+      }
       const bg = textOf(attr.background, 'rgba(0,7,38,0.90)')
       const color = textOf(attr.color, '#ffffff')
       const border = textOf(attr.borderColor, 'rgba(91,181,249,0.5)')
@@ -1180,11 +1230,27 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
         width={Math.max(1, w)}
         height={Math.max(1, h)}
         fill="transparent"
-        onMouseEnter={() => setHoverRoot(true)}
+        onMouseEnter={() => {
+          if (tipLeaveTimerRef.current) {
+            window.clearTimeout(tipLeaveTimerRef.current)
+            tipLeaveTimerRef.current = null
+          }
+          setHoverRoot(true)
+        }}
         onMouseLeave={(e) => {
           setHoverRoot(false)
-          setHoverId(null)
-          setActiveId(null)
+          const pop = asRecord(config.popoverStyle)
+          if (textOf(pop.trigger, 'hover') === 'hover' && pop.hideLater !== false) {
+            if (tipLeaveTimerRef.current) window.clearTimeout(tipLeaveTimerRef.current)
+            tipLeaveTimerRef.current = window.setTimeout(() => {
+              setHoverId(null)
+              setActiveId(null)
+              tipLeaveTimerRef.current = null
+            }, 160)
+          } else {
+            setHoverId(null)
+            setActiveId(null)
+          }
           if (mode === 'preview' && e.target.getStage()) e.target.getStage()!.container().style.cursor = 'default'
         }}
         onMouseDown={startPan}
@@ -1196,10 +1262,32 @@ function ButtonGroupCanvas(ctx: WidgetCanvasContext) {
           const dx = Number(e.evt.deltaX || 0)
           const dy = Number(e.evt.deltaY || 0)
           const horizontal = e.evt.shiftKey || Math.abs(dx) > Math.abs(dy)
-          if (horizontal && maxScrollX > 0) {
-            setScrollX((prev) => clamp(prev + (dx || dy) / speed, 0, maxScrollX))
+          const vx = horizontal ? (dx || dy) / speed : 0
+          const vy = horizontal ? 0 : dy / speed
+          if (bool(scrollCfg.momentumScroll, true)) {
+            const state = momentumRef.current
+            state.vx += vx * 0.45
+            state.vy += vy * 0.45
+            if (!state.raf) {
+              const tick = () => {
+                state.vx *= 0.9
+                state.vy *= 0.9
+                if (Math.abs(state.vx) < 0.2 && Math.abs(state.vy) < 0.2) {
+                  state.vx = 0
+                  state.vy = 0
+                  state.raf = 0
+                  return
+                }
+                if (Math.abs(state.vx) >= 0.2 && maxScrollX > 0) setScrollX((prev) => clamp(prev + state.vx, 0, maxScrollX))
+                if (Math.abs(state.vy) >= 0.2 && maxScrollY > 0) setScrollY((prev) => clamp(prev + state.vy, 0, maxScrollY))
+                state.raf = requestAnimationFrame(tick)
+              }
+              state.raf = requestAnimationFrame(tick)
+            }
+          } else if (horizontal && maxScrollX > 0) {
+            setScrollX((prev) => clamp(prev + vx, 0, maxScrollX))
           } else if (maxScrollY > 0) {
-            setScrollY((prev) => clamp(prev + dy / speed, 0, maxScrollY))
+            setScrollY((prev) => clamp(prev + vy, 0, maxScrollY))
           }
         }}
       />

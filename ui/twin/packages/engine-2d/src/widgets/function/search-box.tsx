@@ -1,6 +1,7 @@
 import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
 import { getCachedHtmlImage } from '../../ExtendedWidgets2D'
+import { parsePaint } from '../../GradientColorPicker'
 import { DEFAULT_SEARCH_CLEAR_ICON, resolveSearchBoxVisual } from '../../searchBoxStyle'
 import type { WidgetDefinition } from '../types'
 
@@ -16,13 +17,41 @@ function isUrl(raw: string): boolean {
   return /^(https?:|data:|blob:)/i.test(raw.trim())
 }
 
+function backgroundFillProps(raw: string, width: number, height: number): Record<string, unknown> {
+  const paint = parsePaint(raw || '#ffffff', '#ffffff')
+  if (paint.type === 'color') return { fill: paint.color }
+  const stops: Array<number | string> = []
+  for (const stop of paint.stops) stops.push(Math.max(0, Math.min(1, stop.position / 100)), stop.color)
+  if (paint.type === 'linear') {
+    const rad = (paint.angle * Math.PI) / 180
+    const dx = Math.sin(rad)
+    const dy = -Math.cos(rad)
+    const len = (Math.abs(dx) * width + Math.abs(dy) * height) / 2
+    return {
+      fillLinearGradientStartPoint: { x: width / 2 - dx * len, y: height / 2 - dy * len },
+      fillLinearGradientEndPoint: { x: width / 2 + dx * len, y: height / 2 + dy * len },
+      fillLinearGradientColorStops: stops,
+    }
+  }
+  if (paint.type === 'radial') {
+    return {
+      fillRadialGradientStartPoint: { x: (width * paint.cx) / 100, y: (height * paint.cy) / 100 },
+      fillRadialGradientEndPoint: { x: width / 2, y: height / 2 },
+      fillRadialGradientStartRadius: 0,
+      fillRadialGradientEndRadius: Math.max(width, height) * 0.75,
+      fillRadialGradientColorStops: stops,
+    }
+  }
+  return { fill: raw || '#ffffff' }
+}
+
 export const searchBoxWidget: WidgetDefinition = {
   type: 'search-box',
   label: '搜索框',
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 240, height: 38 },
-  dataEditorKind: 'none',
+  dataEditorKind: 'generic',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="3" y="8" width="22" height="12" rx="6" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.5" /><circle cx="10" cy="14" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><line x1="12" y1="16" x2="14" y2="18" stroke="currentColor" strokeWidth="1.5" /></svg>
   ),
@@ -50,7 +79,7 @@ export const searchBoxWidget: WidgetDefinition = {
       ? sv.paddingLeft + prefixTextBlockWidth + sv.prefixIconLeftGap
       : sv.paddingLeft + sv.prefixIconLeftGap
     const clearIconRaw = sv.clearIcon.trim()
-    const showClear = sv.clearable && Boolean(clearIconRaw)
+    const showClear = sv.clearable && Boolean(clearIconRaw) && !sv.disabled && !Boolean(node.widgetConfig?.readonly)
     const clearIconIsBuiltin = clearIconRaw === DEFAULT_SEARCH_CLEAR_ICON
     const clearIconIsUrl = !clearIconIsBuiltin && isUrl(clearIconRaw)
     const clearIconImg = clearIconIsUrl ? getCachedHtmlImage(clearIconRaw) : null
@@ -93,7 +122,7 @@ export const searchBoxWidget: WidgetDefinition = {
           <Rect
             width={w}
             height={h}
-            fill={sv.background}
+            {...backgroundFillProps(sv.background, w, h)}
             cornerRadius={sv.cornerRadius}
             {...showShadowProps}
           />

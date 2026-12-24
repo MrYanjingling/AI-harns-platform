@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import { paintToKonvaProps } from '../../weatherStyle'
 import type { WidgetCanvasContext, WidgetDefinition } from '../types'
@@ -386,18 +387,19 @@ function CalendarBoxCanvas({
   }
 
   const fireEvent = (kind: string, detail: Record<string, unknown>) => {
-    const code = String(wc.calendarEventHandler ?? wc.handleEvent ?? '').trim()
-    if (!code) return
-    try {
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { kind, type: kind, ...detail },
-        { dates: effectiveDates, multiple, currentDate: dateKey(currentDate), selected: effectiveDates },
-        { width: w, height: h, id: node.id, name: node.name, type: node.type },
-      )
-    } catch (error) {
-      console.warn('[calendar-box] event handler failed:', error)
-    }
+    runNodeComponentEvent(
+      node,
+      {
+        kind,
+        type: kind,
+        dates: effectiveDates,
+        multiple,
+        currentDate: dateKey(currentDate),
+        selected: effectiveDates,
+        ...detail,
+      },
+      { width: w, height: h, id: node.id, name: node.name, type: node.type },
+    )
   }
 
   const commitDates = (next: string[], eventKind = 'change', extra: Record<string, unknown> = {}) => {
@@ -641,9 +643,9 @@ function CalendarBoxCanvas({
               ) : null}
               <Text
                 x={num(head.labelOffsetX, 20)}
-                y={0}
+                y={num(head.labelOffsetY, 0)}
                 width={Math.max(20, headRect.width - num(head.labelOffsetX, 20) - (preW + todayW + nextW + 40))}
-                height={headRect.height}
+                height={Math.max(1, headRect.height - Math.abs(num(head.labelOffsetY, 0)))}
                 align="left"
                 verticalAlign="middle"
                 text={formatDateTitle(getLocalText('date'), currentDate)}

@@ -1,9 +1,8 @@
-import { Bold, Code2, Italic } from 'lucide-react'
-import { useState } from 'react'
+import { Bold, Italic } from 'lucide-react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import { RotatePanelImageUpload } from '@/components/inspector/RotatePanelImageUpload'
 import { GradientColorPicker, formatPaintDisplay } from '@twin-studio/engine-2d'
 import type { Node2D } from '@twin-studio/schema'
@@ -87,60 +86,6 @@ function ColorRow(props: { label: string; value: string; fallback: string; local
           className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
         />
       </div>
-    </div>
-  )
-}
-function FunctionRow(props: {
-  label: string
-  value: string
-  locale: string
-  functionArgs: string
-  sampleCode?: string
-  onChange: (v: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const en = props.locale === 'en-US'
-  const hasValue = props.value.trim().length > 0
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="min-w-0 truncate text-[10px] text-slate-300">{props.label}</span>
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${
-            hasValue
-              ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-              : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'
-          }`}
-        >
-          <Code2 className="size-3" />
-          {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-        </button>
-        {hasValue ? (
-          <button
-            type="button"
-            title={en ? 'Clear' : '清空'}
-            onClick={() => props.onChange('')}
-            className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400"
-          >
-            ×
-          </button>
-        ) : null}
-      </div>
-      <CodeEditorModal
-        open={open}
-        title={props.label}
-        mode="function"
-        functionArgs={props.functionArgs}
-        value={props.value}
-        sampleCode={props.sampleCode}
-        onClose={() => setOpen(false)}
-        onSave={(next) => {
-          props.onChange(next)
-          setOpen(false)
-        }}
-      />
     </div>
   )
 }
@@ -291,7 +236,7 @@ export function RotatePanelStyleTables({ node, onChange, locale = 'zh-CN' }: { n
             </Row>
           </div>
           <Row>
-            <FunctionRow
+            <CommonFunctionField
               label={L('绘制', 'Drawing')}
               value={str(icon.draw, '')}
               locale={locale}

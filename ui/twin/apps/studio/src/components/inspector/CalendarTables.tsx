@@ -1,9 +1,8 @@
-import { Bold, Code2, Italic } from 'lucide-react'
-import { useState } from 'react'
+import { Bold, Italic } from 'lucide-react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import { GradientColorPicker, formatPaintDisplay, parseSideMenuFont, serializeSideMenuFont } from '@twin-studio/engine-2d'
 import type { Node2D } from '@twin-studio/schema'
 
@@ -158,26 +157,6 @@ function TextRow(props: { label: string; value: string; placeholder?: string; on
     </label>
   )
 }
-function FunctionRow(props: { label: string; value: string; locale: string; functionArgs: string; sampleCode?: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const en = props.locale === 'en-US'
-  const hasValue = props.value.trim().length > 0
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="min-w-0 flex-1 break-words text-[10px] leading-3 text-slate-300" title={props.label}>{props.label}</span>
-      <div className="flex shrink-0 items-center gap-1">
-        <button type="button" onClick={() => setOpen(true)}
-          className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${hasValue ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25' : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'}`}>
-          <Code2 className="size-3" />
-          {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-        </button>
-        {hasValue ? <button type="button" title={en ? 'Clear' : '清空'} onClick={() => props.onChange('')} className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400">×</button> : null}
-      </div>
-      <CodeEditorModal open={open} title={props.label} mode="function" functionArgs={props.functionArgs} value={props.value} sampleCode={props.sampleCode}
-        onClose={() => setOpen(false)} onSave={(next) => { props.onChange(next); setOpen(false) }} />
-    </div>
-  )
-}
 function FontRow(props: { label: string; value: string; locale: string; fallback?: string; onChange: (v: string) => void }) {
   const en = props.locale === 'en-US'
   const parts = parseSideMenuFont(props.value || props.fallback || '14px arial, sans-serif', 14)
@@ -285,7 +264,7 @@ export function CalendarStyleTables({ node, onChange, locale = 'zh-CN' }: { node
           </div>
           <Row><ColorRow label={L('背景', 'Background')} value={str(head.background, HEAD_BG)} fallback={HEAD_BG} locale={locale} onChange={(v) => patch('headStyle', { background: v })} /></Row>
           <Row><ColorRow label={L('分隔线颜色', 'Separator Color')} value={str(head.bottomSplitLineColor, '')} fallback="rgba(138,204,255,0.2)" locale={locale} onChange={(v) => patch('headStyle', { bottomSplitLineColor: v })} /></Row>
-          <Row><FunctionRow label={L('绘制', 'Drawing')} value={str(head.draw, '')} locale={locale} functionArgs="ctx, info, data, view"
+          <Row><CommonFunctionField label={L('绘制', 'Drawing')} value={str(head.draw, '')} locale={locale} functionArgs="ctx, info, data, view"
             sampleCode={"ctx.fillStyle = '#5bb5f9'; ctx.fillRect(info.rect.x, info.rect.y, info.rect.width, info.rect.height);"}
             onChange={(v) => patch('headStyle', { draw: v || undefined })} /></Row>
           <Row><FontRow label={L('文本字体', 'Text Font')} value={str(head.labelFont, 'bold 20px sans-serif, Arial')} locale={locale} fallback="bold 20px sans-serif, Arial" onChange={(v) => patch('headStyle', { labelFont: v })} /></Row>
@@ -348,7 +327,7 @@ export function CalendarStyleTables({ node, onChange, locale = 'zh-CN' }: { node
             <Row><NumberRow label={L('日期横偏移', 'Date Offset X')} value={num(body.dateLabelOffsetX, -50)} onChange={(v) => patch('bodyStyle', { dateLabelOffsetX: v })} /></Row>
             <Row><NumberRow label={L('日期纵偏移', 'Date Offset Y')} value={num(body.dateLabelOffsetY, -35)} onChange={(v) => patch('bodyStyle', { dateLabelOffsetY: v })} /></Row>
           </div>
-          <Row><FunctionRow label={L('绘制', 'Drawing')} value={str(body.cellDraw, '')} locale={locale} functionArgs="ctx, info, data, view"
+          <Row><CommonFunctionField label={L('绘制', 'Drawing')} value={str(body.cellDraw, '')} locale={locale} functionArgs="ctx, info, data, view"
             sampleCode={"ctx.fillStyle = '#5bb5f9'; ctx.fillRect(info.rect.x, info.rect.y, info.rect.width, info.rect.height);"}
             onChange={(v) => patch('bodyStyle', { cellDraw: v || undefined })} /></Row>
         </div>

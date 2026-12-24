@@ -1,5 +1,7 @@
 import type { Node2D } from '@twin-studio/schema'
 
+import { runNodeComponentEvent } from './component-event'
+
 import { paintToCss } from './GradientColorPicker'
 
 export const DEFAULT_MULTI_SELECT_OPTIONS: MultiSelectOption[] = [
@@ -70,13 +72,18 @@ export const DEFAULT_MULTI_SELECT_DROPDOWN_ICON_STYLE = {
 }
 
 export const DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES = {
-  'box.minHeight': 101,
+  'box.width': 0,
+  'box.minHeight': 0,
   'box.maxHeight': 360,
+  'box.gap': 0,
+  'box.nextArrowImage': '',
+  'box.triggerByHover': false,
+  'box.isCheckable': '',
   'box.align': 'left',
-  'box.background': 'linear-gradient(180deg, rgba(32,51,82,0.7) 0%, rgba(37,68,89,0.90) 100%)',
+  'box.background': 'linear-gradient(180deg, rgba(12,24,43,0.9) 0%, rgba(16,42,79,0.90) 100%)',
   'box.borderWidth': 1,
   'box.cornerRadius': 4,
-  'box.borderColor': 'rgba(91,181,249,0.2)',
+  'box.borderColor': 'rgba(91,181,249,0.4)',
   'box.shadow': true,
   'box.shadowColor': 'rgba(9,18,41,0.80)',
   'box.shadowBlur': 12,
@@ -84,10 +91,11 @@ export const DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES = {
   'box.shadowOffsetY': 4,
   image: 'ht.drawing.list',
   rowHeight: 36,
-  rowBackgroundPattern: ['rgba(212,225,255,0.04)', 'rgba(176,209,255,0.10)'],
-  rowPadding: [0, 20],
-  transition: { enabled: false, duration: 500 },
+  rowBackgroundPattern: ['rgba(212,225,255,0.04)', 'linear-gradient(180deg, rgba(91,181,249,0.1) 0%, rgba(66,136,235,0.10) 100%)'],
+  rowPadding: [0, 20, 0, 20],
+  transition: { enabled: false, duration: 500, frames: 0, easing: '' },
   checkMode: true,
+  clearWhenHitBlank: false,
   checkIconStyle: {
     checkIcon: DEFAULT_MULTI_SELECT_CHECK_ICON,
     uncheckIcon: DEFAULT_MULTI_SELECT_UNCHECK_ICON,
@@ -99,7 +107,7 @@ export const DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES = {
   },
   labelStyle: { color: '#5bb5f9', font: '14px arial, sans-serif', align: 'left', overflow: 'clip' },
   hoverStyle: {
-    labelColor: '#5bb5f9',
+    labelColor: '#acd9fb',
     background: 'linear-gradient(180deg, rgba(91,181,249,0.4) 0%, rgba(90,162,250,0.20) 100%)',
   },
   selectStyle: {
@@ -107,23 +115,23 @@ export const DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES = {
     background: 'linear-gradient(180deg, rgba(91,181,249,0.8) 0%, rgba(90,162,250,0.4) 100%)',
   },
   disabledStyle: {
-    labelColor: 'rgba(120,128,136,0.6)',
+    labelColor: 'rgba(181,204,255,0.40)',
     background: 'rgba(209,230,255,0.04)',
     cursor: 'not-allowed',
   },
   iconStyle: { width: 12, height: 12, rightGap: 6, offsetX: 0, offsetY: 0 },
   badgeStyle: { width: 16, height: 16, gap: 6, rightGap: 10 },
-  separatorStyle: { width: 1, color: 'rgba(138,204,255,0.2)', cap: 'round', padding: [8, 20] },
+  separatorStyle: { width: 0.8, color: 'rgba(145,175,255,0.30)', cap: 'round', padding: [8, 20, 8, 20] },
   titleStyle: {
-    color: '#5bb5f9',
+    color: 'rgb(164,190,222)',
     indent: 0,
     rowHeight: 40,
-    background: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
+    background: 'linear-gradient(180deg, rgba(191,233,255,0.20) 0%, rgba(178,219,255,0.12) 8%, rgba(168,200,255,0.10) 90%, rgba(56,64,105,0.20) 100%)',
   },
   emptyStyle: { image: 'drawing.emptyList', width: 130, height: 135 },
-  rowDragStyle: { cursor: 'move', draggingRowOpacity: 0.5, dropLineColor: '#5bb5f9' },
+  rowDragStyle: { cursor: 'move', draggingRowOpacity: 0.5, dropLineColor: 'rgb(63,131,255)' },
   scrollbarStyle: {
-    scrollbarColor: 'rgba(255,255,255,0.1)',
+    scrollbarColor: 'rgba(91,181,249,0.2)',
     scrollbarGap: 0,
     scrollbarWidth: 4,
     scrollbarWidthAbsolute: false,
@@ -793,21 +801,9 @@ export function runMultiSelectHandleEvent(
   node: Node2D,
   event: { type: string; nativeEvent?: unknown; value?: string; oldValue?: string; option?: MultiSelectOption },
 ) {
-  const code = (node.widgetConfig?.inputHandleEventCode ?? '').trim()
-  if (!code) return
-  try {
-    const data = {
-      id: node.id,
-      name: node.name,
-      value: event.value ?? node.selectedOption ?? '',
-      selectedValues: getSelectedMultiSelectValues(node),
-      options: getMultiSelectOptions(node),
-      disabled: Boolean(node.disabled),
-    }
-    const view = { width: node.width, height: node.height, id: node.id, name: node.name }
-    const fn = new Function('event', 'data', 'view', code)
-    fn(event, data, view)
-  } catch (error) {
-    console.warn('[multi-select] handleEvent failed:', error)
-  }
+  runNodeComponentEvent(
+    node,
+    { kind: event.type, ...event, selectedValues: getSelectedMultiSelectValues(node) },
+    { width: node.width, height: node.height, id: node.id, name: node.name },
+  )
 }

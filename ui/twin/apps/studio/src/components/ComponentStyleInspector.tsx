@@ -12,10 +12,9 @@ import {
   compactSelectClass,
 } from '@/components/inspector/common'
 import {
+  CommonFunctionField,
   ComponentEventFunctionField,
-  SelectableFunctionField,
   isComponentEventFunctionKey,
-  isSelectableFunctionKey,
 } from '@/components/inspector/ComponentFunctionFields'
 import { DIALOG_STYLE_PAGES, getDialogBoxSections, type DialogStylePageId } from '@/components/inspector/dialogBoxSections'
 import { getLegendSections, LEGEND_STYLE_PAGES, type LegendStylePageId } from '@/components/inspector/legendSections'
@@ -25,14 +24,25 @@ import { getSearchBoxSections, getSearchStylePages, type SearchStylePageId } fro
 import { getInputLabelShadowFields, getInputNumberSections, getInputNumberStyleTables, getInputPasswordSections, getInputPasswordStyleTables, getInputSections, getInputStyleTables, getInputTransitionFields } from '@/components/inspector/inputSections'
 import { getTextareaSections, getTextareaStyleTables } from '@/components/inspector/textareaSections'
 import { getTemplateSelectSections, getTemplateSelectStyleTables } from '@/components/inspector/templateSelectSections'
+import { getTemplateMultiSelectSections } from '@/components/inspector/templateMultiSelectSections'
 import { TemplateSelectDropdownIconEditor, TemplateSelectDropdownPropertiesEditor } from '@/components/inspector/TemplateSelectStyleTables'
+import { TemplateSelectTransitionFields } from '@/components/inspector/TemplateSelectTransitionFields'
 import { getMultiSelectSections } from '@/components/inspector/multiSelectSections'
-import { MultiSelectStyleTables } from '@/components/inspector/MultiSelectStyleTables'
+import {
+  CheckboxButtonComponentFields,
+  CheckboxButtonControlFields,
+  CheckboxButtonFunctionFields,
+  CheckboxButtonStyleTables,
+  CheckboxButtonTooltipFields,
+} from '@/components/inspector/CheckboxButtonStyleTables'
+import { getCheckboxButtonSections } from '@/components/inspector/checkboxButtonSections'
+import { MultiSelectDropdownOptionsFields, MultiSelectStyleTables } from '@/components/inspector/MultiSelectStyleTables'
 import { MultiSelectTransitionFields } from '@/components/inspector/MultiSelectTransitionFields'
 import { MultiSelectValueField } from '@/components/inspector/MultiSelectValueField'
 import { ImagePickerField, ImageUploadControl } from '@/components/inspector/ImagePickerModal'
 import { AudioPickerField } from '@/components/inspector/AudioPickerModal'
 import { getAreaSelectSections, getAreaSelectStylePages, type AreaSelectStylePageId } from '@/components/inspector/areaSelectSections'
+import { AreaSelectDropdownOptionsFields } from '@/components/inspector/AreaSelectDropdownOptionsFields'
 import { getCountCardSections, getCountCardStyleTables, getCountCardTransitionFields } from '@/components/inspector/countCardSections'
 import { getVideoSections } from '@/components/inspector/videoSections'
 import { getButtonSections, getButtonStylePages, type ButtonStylePageId } from '@/components/inspector/buttonSections'
@@ -62,6 +72,7 @@ import { PerspectiveBaseTables } from '@/components/inspector/PerspectiveBaseTab
 import { CalendarBaseTables, CalendarStyleTables } from '@/components/inspector/CalendarTables'
 import { CalendarImageUpload } from '@/components/inspector/CalendarImageUpload'
 import { TopMenuStyleTables } from '@/components/inspector/TopMenuStyleTables'
+import { TopMenuDropdownOptionsFields } from '@/components/inspector/TopMenuDropdownOptionsFields'
 import { TopMenuImageUpload } from '@/components/inspector/TopMenuImageUpload'
 import { RotatePanelStyleTables } from '@/components/inspector/RotatePanelStyleTables'
 import { RotatePanelImageUpload } from '@/components/inspector/RotatePanelImageUpload'
@@ -79,6 +90,77 @@ import { CategoryNavComponentFields, CategoryNavFunctionFields, CategoryNavStyle
 import { getButtonGroupSections } from '@/components/inspector/buttonGroupSections'
 import { ButtonGroupComponentFields, ButtonGroupControlFields, ButtonGroupFunctionFields, ButtonGroupStyleTables, ButtonGroupTooltipFields } from '@/components/inspector/ButtonGroupStyleTables'
 import { getSelectSections } from '@/components/inspector/selectSections'
+import { getDatePickerSections } from '@/components/inspector/datePickerSections'
+import { DatePickerBaseFields, DatePickerControlFields, DatePickerStyleTables } from '@/components/inspector/DatePickerStyleTables'
+import { getColorPickerSections } from '@/components/inspector/colorPickerSections'
+import { getSliderSections } from '@/components/inspector/sliderSections'
+import { SliderBaseFields, SliderControlFields, SliderFunctionFields, SliderStyleFields, SliderTooltipFields } from '@/components/inspector/SliderStyleTables'
+import { getRangeSliderSections } from '@/components/inspector/rangeSliderSections'
+import { getMultiSliderSections } from '@/components/inspector/multiSliderSections'
+import { getArcSliderSections } from '@/components/inspector/arcSliderSections'
+import { getArcRangeSliderSections } from '@/components/inspector/arcRangeSliderSections'
+import { ArcRangeSliderBaseFields, ArcRangeSliderControlFields, ArcSliderBaseFields, ArcSliderControlFields, MultiSliderBaseFields, MultiSliderControlFields, RangeSliderBaseFields, RangeSliderControlFields } from '@/components/inspector/SliderFamilyTables'
+import { getListSections } from '@/components/inspector/listSections'
+import { getTreeSections } from '@/components/inspector/treeSections'
+import { getTableSections } from '@/components/inspector/tableSections'
+import { getTreeTableSections } from '@/components/inspector/treeTableSections'
+import { getIconGroupSections } from '@/components/inspector/iconGroupSections'
+import { getFormBoxSections } from '@/components/inspector/formBoxSections'
+import { getFormInputSections } from '@/components/inspector/formInputSections'
+import { getProgressSections } from '@/components/inspector/progressSections'
+import { getGaugeSections } from '@/components/inspector/gaugeSections'
+import { getPieSections } from '@/components/inspector/pieSections'
+import { getRoseSections } from '@/components/inspector/roseSections'
+import { getTreeMapSections } from '@/components/inspector/treeMapSections'
+import { getSunburstSections } from '@/components/inspector/sunburstSections'
+import { getCirclePackSections } from '@/components/inspector/circlePackSections'
+import { getButterflyChartSections } from '@/components/inspector/butterflyChartSections'
+import { getRankChartSections } from '@/components/inspector/rankChartSections'
+import { getSankeyChartSections } from '@/components/inspector/sankeyChartSections'
+import { getWordCloudSections } from '@/components/inspector/wordCloudSections'
+import { getFunnelSections } from '@/components/inspector/funnelSections'
+import { getChordSections } from '@/components/inspector/chordSections'
+import { ChordBaseFields, ChordControlFields, ChordFunctionFields, ChordLayoutFields, ChordStyleFields, ChordTooltipFields } from '@/components/inspector/ChordFields'
+import { FunnelBaseFields, FunnelControlFields, FunnelFunctionFields, FunnelStyleFields, FunnelTooltipFields } from '@/components/inspector/FunnelFields'
+import { WordCloudBaseFields, WordCloudControlFields, WordCloudFunctionFields, WordCloudStyleFields, WordCloudTooltipFields } from '@/components/inspector/WordCloudFields'
+import { getAxisChartSections } from '@/components/inspector/axisChartSections'
+import { AxisComponentFields, AxisConfigFields, AxisFunctionFields, AxisTooltipFields } from '@/components/inspector/AxisChartFields'
+import { RoseAngleFields, RoseBaseFields, RoseControlFields, RoseFunctionFields, RoseRingFields, RoseShapeFields, RoseStyleFields, RoseTooltipFields } from '@/components/inspector/RoseFields'
+import { TreeMapBaseFields, TreeMapControlFields, TreeMapFunctionFields, TreeMapStyleFields, TreeMapTooltipFields } from '@/components/inspector/TreeMapFields'
+import { SunburstAngleFields, SunburstBaseFields, SunburstControlFields, SunburstFunctionFields, SunburstRingFields, SunburstShapeFields, SunburstStyleFields, SunburstTooltipFields } from '@/components/inspector/SunburstFields'
+import { CirclePackBaseFields, CirclePackControlFields, CirclePackFunctionFields, CirclePackStyleFields, CirclePackTooltipFields } from '@/components/inspector/CirclePackFields'
+import { ButterflyChartBaseFields, ButterflyChartControlFields, ButterflyChartFocusFields, ButterflyChartFunctionFields, ButterflyChartStyleFields, ButterflyChartTooltipFields, ButterflyChartVisualMapFields } from '@/components/inspector/ButterflyChartFields'
+import { RankChartBaseFields, RankChartControlFields, RankChartFunctionFields, RankChartStyleFields } from '@/components/inspector/RankChartFields'
+import { SankeyBaseFields, SankeyControlFields, SankeyFunctionFields, SankeyLayoutFields, SankeyStyleFields, SankeyTooltipFields } from '@/components/inspector/SankeyChartFields'
+import { getPie3DSections } from '@/components/inspector/pie3dSections'
+import { getRingSections } from '@/components/inspector/ringSections'
+import { getRadarSections } from '@/components/inspector/radarSections'
+import { getTidyTreeSections } from '@/components/inspector/tidyTreeSections'
+import { getLineChartSections } from '@/components/inspector/lineChartSections'
+import { getAreaChartSections } from '@/components/inspector/areaChartSections'
+import { getDotChartSections } from '@/components/inspector/dotChartSections'
+import { getBubbleChartSections } from '@/components/inspector/bubbleChartSections'
+import { getBarChartSections } from '@/components/inspector/barChartSections'
+import { getCandlestickChartSections } from '@/components/inspector/candlestickChartSections'
+import { getBoxplotChartSections } from '@/components/inspector/boxplotChartSections'
+import { getHBarChartSections } from '@/components/inspector/hbarChartSections'
+import { LineChartBaseFields, LineChartFocusFields, LineChartFunctionFields, LineChartTooltipFields, LineChartVisualMapFields } from '@/components/inspector/LineChartFields'
+import { LineChartStyleFields } from '@/components/inspector/LineChartStyleFields'
+import { AreaChartBaseFields, AreaChartFocusFields, AreaChartFunctionFields, AreaChartStyleFields, AreaChartTooltipFields, AreaChartVisualMapFields } from '@/components/inspector/AreaChartFields'
+import { DotChartBaseFields, DotChartControlFields, DotChartFunctionFields, DotChartStyleFields, DotChartTooltipFields } from '@/components/inspector/DotChartFields'
+import { BubbleChartBaseFields, BubbleChartControlFields, BubbleChartFunctionFields, BubbleChartStyleFields, BubbleChartTooltipFields } from '@/components/inspector/BubbleChartFields'
+import { BarChartBaseFields, BarChartFocusFields, BarChartFunctionFields, BarChartStyleFields, BarChartTooltipFields, BarChartVisualMapFields } from '@/components/inspector/BarChartFields'
+import { HBarChartBaseFields, HBarChartFocusFields, HBarChartFunctionFields, HBarChartStyleFields, HBarChartTooltipFields, HBarChartVisualMapFields } from '@/components/inspector/HBarChartFields'
+import { CandlestickChartBaseFields, CandlestickChartFocusFields, CandlestickChartFunctionFields, CandlestickChartStyleFields, CandlestickChartTooltipFields, CandlestickChartVisualMapFields } from '@/components/inspector/CandlestickChartFields'
+import { BoxplotChartBaseFields, BoxplotChartFocusFields, BoxplotChartFunctionFields, BoxplotChartStyleFields, BoxplotChartTooltipFields, BoxplotChartVisualMapFields } from '@/components/inspector/BoxplotChartFields'
+import { TidyTreeControlFields, TidyTreeFunctionFields, TidyTreeLayoutFields, TidyTreeSelectionFields, TidyTreeStyleFields, TidyTreeTooltipFields } from '@/components/inspector/TidyTreeFields'
+import { RadarBaseFields, RadarControlFields, RadarCoordinateFields, RadarFunctionFields, RadarStyleFields, RadarTooltipFields } from '@/components/inspector/RadarFields'
+import { RingAngleFields, RingBackgroundFields, RingBaseFields, RingControlFields, RingFunctionFields, RingShapeFields, RingStyleFields, RingTooltipFields } from '@/components/inspector/RingFields'
+import { getLiquidSections } from '@/components/inspector/liquidSections'
+import { LiquidComponentFields, LiquidControlFields, LiquidStyleTables } from '@/components/inspector/LiquidFields'
+import { getPaginationSections } from '@/components/inspector/paginationSections'
+import { FormBoxAttachFields, FormBoxConfigFields, FormBoxFunctionFields, FormBoxGridFields, FormBoxScrollFields, FormInputBaseFields, FormInputControlFields, FormInputErrorFields, FormInputFormFields, FormInputFunctionFields, FormInputStyleFields, GaugeBaseFields, GaugeControlFields, GaugePointerFields, GaugeValueLineFields, Pie3DAngleFields, Pie3DBaseFields, Pie3DControlFields, Pie3DFunctionFields, Pie3DShapeFields, Pie3DStyleFields, Pie3DTooltipFields, PieAngleFields, PieBaseFields, PieControlFields, PieFunctionFields, PieRingFields, PieShapeFields, PieStyleFields, PieTooltipFields, ProgressBaseFields, ProgressFunctionFields, ProgressStyleFields, IconGroupBaseFields, IconGroupControlFields, IconGroupFunctionFields, IconGroupStyleFields, IconGroupTooltipFields, ListBaseFields, ListControlFields, ListEditFields, ListFunctionFields, ListSelectionFields, ListStyleFields, ListTooltipFields, PaginationBaseFields, PaginationBorderFields, PaginationButtonFields, PaginationControlFields, PaginationFunctionFields, PaginationIconFields, PaginationStyleFields, TableBodyFields, TableFunctionFields, TableHeadFields, TableSelectionFields, TableStyleFields, TableTooltipFields, TreeBaseFields, TreeControlFields, TreeEditFields, TreeFunctionFields, TreeSelectionFields, TreeStyleFields, TreeTableBaseFields, TreeTableControlFields, TreeTableFunctionFields, TreeTableHeadFields, TreeTableSelectionFields, TreeTableStyleFields, TreeTableTooltipFields, TreeTooltipFields } from '@/components/inspector/CollectionStyleTables'
+import { ColorPickerBaseFields, ColorPickerControlFields, ColorPickerStyleTables } from '@/components/inspector/ColorPickerStyleTables'
 import { SelectBaseFields, SelectControlFields, SelectFunctionFields, SelectStyleTables } from '@/components/inspector/SelectStyleTables'
 import { SideMenuComponentFields, SideMenuControlFields, SideMenuFunctionFields, SideMenuStyleTables, SideMenuTooltipFields } from '@/components/inspector/SideMenuStyleTables'
 import { FlowTrackStyleEditor } from '@/components/inspector/FlowTrackStyleEditor'
@@ -95,10 +177,17 @@ import { DataSourceBindingDialog, formatBindingSlotSummary } from '@/components/
 import { PropertyBindingDialog } from '@/components/PropertyBindingDialog'
 import { useI18n } from '@/providers/I18nProvider'
 import { useResourceStore } from '@/store/resource-store'
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 import { useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
-import { GradientColorPicker, formatPaintDisplay, getWidgetCustomInspectorSections, getWidgetDef } from '@twin-studio/engine-2d'
+import {
+  buildNodeComponentEventPatch,
+  formatPaintDisplay,
+  getWidgetCustomInspectorSections,
+  getWidgetDef,
+  GradientColorPicker,
+  resolveNodeComponentEventCode,
+} from '@twin-studio/engine-2d'
 
 import { isDataBindingDisabledType, type BindingSlot, type CustomProperty, type Node2D, type Node2DType, type SceneLayer } from '@twin-studio/schema'
 
@@ -179,7 +268,6 @@ const SLIDER_TYPES = new Set<Node2DType>([
   'rate',
 ])
 const TEXT_TYPES = new Set<Node2DType>(['text', 'text-box', 'count-card', 'flop'])
-const TABLE_TYPES = new Set<Node2DType>(['table', 'tree-table', 'data-list', 'data-tree'])
 const BUTTON_TYPES = new Set<Node2DType>(['button', 'toggle-button', 'button-group', 'switch', 'switch-group', 'hotspot'])
 const INPUT_TYPES = new Set<Node2DType>([
   'input',
@@ -207,8 +295,7 @@ const OPTION_INPUT_TYPES = new Set<Node2DType>([
   'multi-select',
   'tpl-select',
   'tpl-multi-select',
-  'radio-group',
-  'checkbox-group',
+  'checkbox-button',
   'cascader',
   'list-select',
   'button-group',
@@ -229,24 +316,39 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
   const sections: ComponentStyleSection[] = []
   if (t === 'text') return sections
 
+  if (t === 'chart-pie') return getPieSections(node, locale)
+  if (t === 'chart-pie3d') return getPie3DSections(node, locale)
+  if (t === 'chart-ring') return getRingSections(node, locale)
+  if (t === 'chart-rose') return getRoseSections(node, locale)
+  if (t === 'chart-treemap') return getTreeMapSections(node, locale)
+  if (t === 'chart-radar') return getRadarSections(node, locale)
+  if (t === 'chart-tree') return getTidyTreeSections(node, locale)
+  if (t === 'chart-line') return getLineChartSections(node, locale)
+  if (t === 'chart-area' || t === 'chart-stacked-area') return getAreaChartSections(node, locale)
+  if (t === 'chart-bar' || t === 'chart-stacked-column' || t === 'chart-histogram') return getBarChartSections(node, locale)
+  if (t === 'chart-candlestick') return getCandlestickChartSections(node, locale)
+  if (t === 'chart-boxplot') return getBoxplotChartSections(node, locale)
+  if (t === 'chart-hbar' || t === 'chart-stacked-hbar' || t === 'chart-percent-hbar') return getHBarChartSections(node, locale)
+  if (t === 'chart-dot') return getDotChartSections(node, locale)
+  if (t === 'chart-bubble') return getBubbleChartSections(node, locale)
+  if (t === 'chart-sunburst') return getSunburstSections(node, locale)
+  if (t === 'chart-circle-pack') return getCirclePackSections(node, locale)
+  if (t === 'chart-butterfly') return getButterflyChartSections(node, locale)
+  if (t === 'chart-rank') return getRankChartSections(node, locale)
+  if (t === 'chart-sankey') return getSankeyChartSections(node, locale)
+  if (t === 'chart-axis') return getAxisChartSections(node, locale)
+  if (t === 'chart-wordcloud') return getWordCloudSections(node, locale)
+  if (t === 'chart-funnel') return getFunnelSections(node, locale)
+  if (t === 'chart-chord') return getChordSections(node, locale)
+
   // 1. ECharts 图表组件 (32 类：按图表类型细分专属配置，1:1 对标 CDP)
   if (t.startsWith('chart-')) {
-    const isLineLike = t === 'chart-line' || t === 'chart-area' || t === 'chart-stacked-area'
-    const isBarLike =
-      t === 'chart-bar' ||
-      t === 'chart-stacked-column' ||
-      t === 'chart-hbar' ||
-      t === 'chart-stacked-hbar' ||
-      t === 'chart-percent-hbar' ||
-      t === 'chart-histogram'
-    const isPieLike = t === 'chart-pie' || t === 'chart-pie3d' || t === 'chart-rose'
-    const isScatterLike = t === 'chart-scatter' || t === 'chart-dot' || t === 'chart-bubble'
-    const isRadar = t === 'chart-radar'
-    const isFunnel = t === 'chart-funnel'
-    const isCandle = t === 'chart-candlestick'
-    const isHeatmap = t === 'chart-heatmap'
-    const isTreeOrSankey = t === 'chart-tree' || t === 'chart-sankey'
-    const isSunburst = t === 'chart-sunburst'
+    const isLineLike = false
+    const isBarLike = false
+    const isPieLike = false
+    const isScatterLike = t === 'chart-scatter'
+    const isCandle = false
+    const isTreeOrSankey = false
 
     sections.push({
       id: 'chart-title-bg',
@@ -294,7 +396,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
             ]
           : []),
         { kind: 'cfgBoolean', key: 'tooltipEnabled', label: '开启悬浮提示', fallback: true },
-        ...(node.chartConfig?.tooltipEnabled !== false && (isLineLike || isBarLike || isScatterLike || isCandle || t === 'chart-boxplot' || t === 'chart-butterfly')
+        ...(node.chartConfig?.tooltipEnabled !== false && (isLineLike || isBarLike || isScatterLike || isCandle)
           ? [
               {
                 kind: 'cfgSelect' as const,
@@ -326,7 +428,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
       const showLbl = Boolean(node.chartConfig?.showLabel)
       sections.push({
         id: 'chart-line-cfg',
-        title: t === 'chart-line' ? '折线系列配置' : t === 'chart-stacked-area' ? '堆叠面积配置' : '面积折线配置',
+        title: '面积折线配置',
         fields: [
           { kind: 'boolean', key: 'chartSmooth', label: '平滑曲线' },
           {
@@ -368,9 +470,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
                 { kind: 'cfgRange' as const, key: 'symbolSize' as const, label: '拐点大小', min: 2, max: 16, step: 1, fallback: 6, suffix: 'px' },
               ]
             : []),
-          ...(t !== 'chart-line'
-            ? [{ kind: 'cfgRange' as const, key: 'areaOpacity' as const, label: '面积透明度', min: 0.05, max: 0.9, step: 0.05, fallback: 0.4 }]
-            : []),
+          { kind: 'cfgRange' as const, key: 'areaOpacity' as const, label: '面积透明度', min: 0.05, max: 0.9, step: 0.05, fallback: 0.4 },
           { kind: 'cfgBoolean', key: 'showLabel', label: '显示数值标签', fallback: false },
           ...(showLbl
             ? [
@@ -397,28 +497,25 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
       sections.push({
         id: 'chart-bar-cfg',
         title:
-          t === 'chart-percent-hbar'
+          (t as string) === 'chart-percent-hbar'
             ? '百分比条形配置'
-            : t === 'chart-histogram'
+            : (t as string) === 'chart-histogram'
               ? '直方图配置'
-              : t === 'chart-hbar' || t === 'chart-stacked-hbar'
+              : (t as string) === 'chart-stacked-hbar'
                 ? '条形图配置'
                 : '柱状图配置',
         fields: [
-          { kind: 'cfgRange', key: 'barWidth', label: t === 'chart-percent-hbar' ? '条形粗细' : '柱条宽度', min: 6, max: 48, step: 2, fallback: 14, suffix: 'px' },
+          { kind: 'cfgRange', key: 'barWidth', label: (t as string) === 'chart-percent-hbar' ? '条形粗细' : '柱条宽度', min: 6, max: 48, step: 2, fallback: 14, suffix: 'px' },
           { kind: 'cfgRange', key: 'barRadius', label: '柱条圆角', min: 0, max: 16, step: 1, fallback: 4, suffix: 'px' },
-          ...(t === 'chart-percent-hbar'
+          ...((t as string) === 'chart-percent-hbar'
             ? [
                 { kind: 'cfgRange' as const, key: 'percentBarGap' as const, label: '分段间隙', min: 0, max: 12, step: 1, fallback: 0, suffix: 'px' },
                 { kind: 'cfgBoolean' as const, key: 'showPercentSign' as const, label: '显示百分号 (%)', fallback: true },
               ]
-            : [{ kind: 'cfgRange' as const, key: 'barGap' as const, label: '柱条间距', min: 0, max: 60, step: 4, fallback: t === 'chart-histogram' ? 4 : 24, suffix: '%' }]),
-          ...(t === 'chart-histogram'
-            ? [{ kind: 'cfgRange' as const, key: 'histogramBins' as const, label: '分箱数量', min: 3, max: 15, step: 1, fallback: 5 }]
-            : []),
+            : [{ kind: 'cfgRange' as const, key: 'barGap' as const, label: '柱条间距', min: 0, max: 60, step: 4, fallback: (t as string) === 'chart-histogram' ? 4 : 24, suffix: '%' }]),
           { kind: 'cfgColor', key: 'barBorderColor', label: '边框颜色', fallback: '#ffffff' },
           { kind: 'cfgRange', key: 'barBorderWidth', label: '边框宽度', min: 0, max: 6, step: 1, fallback: 0, suffix: 'px' },
-          ...(t !== 'chart-percent-hbar'
+          ...((t as string) !== 'chart-percent-hbar'
             ? [
                 { kind: 'cfgBoolean' as const, key: 'showBarBackground' as const, label: '显示背景槽', fallback: false },
                 ...(showBg ? [{ kind: 'cfgColor' as const, key: 'barBackgroundColor' as const, label: '背景槽颜色', fallback: '#1e293b' }] : []),
@@ -444,78 +541,17 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
             : []),
         ],
       })
-    } else if (t === 'chart-ring') {
-      const showBgRing = node.chartConfig?.pieShowRing !== false
-      const showLbl = node.chartConfig?.showLabel !== false
-      const showValLbl = node.chartConfig?.ringValueLabelVisible !== false
-      sections.push({
-        id: 'chart-ring-layout',
-        title: '同心环图布局',
-        fields: [
-          { kind: 'cfgRange', key: 'centerX', label: '圆心 X', min: 15, max: 85, step: 2, fallback: 50, suffix: '%' },
-          { kind: 'cfgRange', key: 'centerY', label: '圆心 Y', min: 15, max: 85, step: 2, fallback: 52, suffix: '%' },
-          { kind: 'cfgRange', key: 'innerRadius', label: '最内环半径', min: 8, max: 60, step: 2, fallback: 22, suffix: '%' },
-          { kind: 'cfgRange', key: 'outerRadius', label: '最外环半径', min: 40, max: 94, step: 2, fallback: 84, suffix: '%' },
-          { kind: 'cfgRange', key: 'ringMaxValue', label: '满环基准值', min: 10, max: 500, step: 10, fallback: 100 },
-          { kind: 'cfgRange', key: 'ringLevelGap', label: '环间距', min: 0, max: 50, step: 2, fallback: 24, suffix: '%' },
-          {
-            kind: 'cfgSelect',
-            key: 'ringSortType',
-            label: '环排序',
-            options: [
-              { value: 'none', label: '按数据顺序' },
-              { value: 'ascending', label: '由内向外升序' },
-              { value: 'descending', label: '由内向外降序' },
-            ],
-          },
-          { kind: 'cfgBoolean', key: 'pieClockwise', label: '顺时针绘制', fallback: true },
-          { kind: 'cfgRange', key: 'startAngle', label: '起始角度', min: 0, max: 360, step: 5, fallback: 90, suffix: '°' },
-          { kind: 'cfgRange', key: 'pieTotalAngle', label: '总跨度角', min: 90, max: 360, step: 15, fallback: 270, suffix: '°' },
-          { kind: 'cfgBoolean', key: 'pieShowZero', label: '显示零值环', fallback: true },
-          { kind: 'cfgText', key: 'ringCenterTitle', label: '中心汇总文案', placeholder: '如：综合能效' },
-        ],
-      })
-      sections.push({
-        id: 'chart-ring-style',
-        title: '环轨与底环样式',
-        fields: [
-          { kind: 'cfgBoolean', key: 'ringRoundCap', label: '圆角端点', fallback: true },
-          { kind: 'cfgBoolean', key: 'pieShowRing', label: '显示底环轨道', fallback: true },
-          ...(showBgRing ? [{ kind: 'cfgColor' as const, key: 'pieRingBgColor' as const, label: '底环颜色', fallback: '#1e293b' }] : []),
-          { kind: 'cfgColor', key: 'pieBorderColor', label: '环边框色', fallback: '#ffffff' },
-          { kind: 'cfgRange', key: 'pieBorderWidth', label: '环边框宽', min: 0, max: 6, step: 0.5, fallback: 0, suffix: 'px' },
-        ],
-      })
-      sections.push({
-        id: 'chart-ring-labels',
-        title: '环名称与数值标签',
-        fields: [
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示环名称', fallback: true },
-          { kind: 'cfgBoolean', key: 'ringValueLabelVisible', label: '显示环数值', fallback: true },
-          ...(showLbl || showValLbl
-            ? [
-                { kind: 'cfgColor' as const, key: 'labelColor' as const, label: '标签颜色', fallback: '#cbd5e1' },
-                { kind: 'cfgRange' as const, key: 'labelFontSize' as const, label: '标签字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
-              ]
-            : []),
-        ],
-      })
     } else if (isPieLike) {
       const showOuterLbl = node.chartConfig?.showLabel !== false
       const showInnerLbl = Boolean(node.chartConfig?.pieInnerLabelVisible)
       const showBgRing = Boolean(node.chartConfig?.pieShowRing)
       sections.push({
         id: 'chart-pie-layout',
-        title:
-          t === 'chart-rose'
-            ? '玫瑰图布局'
-            : t === 'chart-pie3d'
-              ? '三维饼图布局'
-              : '饼图布局',
+        title: '饼图布局',
         fields: [
           { kind: 'cfgRange', key: 'centerX', label: '圆心 X', min: 15, max: 85, step: 2, fallback: 50, suffix: '%' },
           { kind: 'cfgRange', key: 'centerY', label: '圆心 Y', min: 15, max: 85, step: 2, fallback: 52, suffix: '%' },
-          { kind: 'cfgRange', key: 'innerRadius', label: '内半径', min: 0, max: 80, step: 2, fallback: t === 'chart-rose' ? 22 : t === 'chart-pie3d' ? 18 : 0, suffix: '%' },
+          { kind: 'cfgRange', key: 'innerRadius', label: '内半径', min: 0, max: 80, step: 2, fallback: 0, suffix: '%' },
           { kind: 'cfgRange', key: 'outerRadius', label: '外半径', min: 25, max: 92, step: 2, fallback: 70, suffix: '%' },
           { kind: 'cfgBoolean', key: 'pieClockwise', label: '顺时针绘制', fallback: true },
           { kind: 'cfgRange', key: 'startAngle', label: '起始角度', min: 0, max: 360, step: 5, fallback: 90, suffix: '°' },
@@ -523,27 +559,6 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
           { kind: 'cfgRange', key: 'pieMinAngle', label: '最小扇区角', min: 0, max: 24, step: 1, fallback: 0, suffix: '°' },
           { kind: 'cfgRange', key: 'padAngle', label: '扇区间隙角', min: 0, max: 15, step: 1, fallback: 0, suffix: '°' },
           { kind: 'cfgBoolean', key: 'pieShowZero', label: '显示零值项', fallback: true },
-          ...(t === 'chart-rose'
-            ? [
-                {
-                  kind: 'cfgSelect' as const,
-                  key: 'roseType' as const,
-                  label: '玫瑰模式',
-                  options: [
-                    { value: 'radius', label: '半径模式' },
-                    { value: 'area', label: '面积模式' },
-                  ],
-                },
-              ]
-            : []),
-          ...(t === 'chart-pie3d'
-            ? [
-                { kind: 'cfgRange' as const, key: 'pieDepth' as const, label: '3D 厚度', min: 2, max: 40, step: 1, fallback: 20, suffix: 'px' },
-                { kind: 'cfgRange' as const, key: 'pie3dScale' as const, label: '透视压扁比', min: 0.35, max: 0.95, step: 0.05, fallback: 0.58 },
-                { kind: 'cfgRange' as const, key: 'pie3dOffset' as const, label: '扇区偏移', min: 0, max: 24, step: 1, fallback: 0, suffix: 'px' },
-                { kind: 'cfgBoolean' as const, key: 'pie3dBottomVisible' as const, label: '显示底面厚度层', fallback: true },
-              ]
-            : []),
         ],
       })
       sections.push({
@@ -552,13 +567,9 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
         fields: [
           { kind: 'cfgColor', key: 'pieBorderColor', label: '扇区边框色', fallback: '#ffffff' },
           { kind: 'cfgRange', key: 'pieBorderWidth', label: '扇区边框宽', min: 0, max: 8, step: 0.5, fallback: 0, suffix: 'px' },
-          { kind: 'cfgRange', key: 'pieBorderRadius', label: '扇区圆角', min: 0, max: 16, step: 1, fallback: t === 'chart-rose' ? 5 : 2, suffix: 'px' },
-          ...(t !== 'chart-pie3d'
-            ? [
-                { kind: 'cfgBoolean' as const, key: 'pieShowRing' as const, label: '显示背景底环', fallback: false },
-                ...(showBgRing ? [{ kind: 'cfgColor' as const, key: 'pieRingBgColor' as const, label: '底环背景色', fallback: '#1e293b' }] : []),
-              ]
-            : []),
+          { kind: 'cfgRange', key: 'pieBorderRadius', label: '扇区圆角', min: 0, max: 16, step: 1, fallback: 2, suffix: 'px' },
+          { kind: 'cfgBoolean' as const, key: 'pieShowRing' as const, label: '显示背景底环', fallback: false },
+          ...(showBgRing ? [{ kind: 'cfgColor' as const, key: 'pieRingBgColor' as const, label: '底环背景色', fallback: '#1e293b' }] : []),
         ],
       })
       sections.push({
@@ -585,74 +596,11 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
             : []),
         ],
       })
-    } else if (isRadar) {
-      const showAxisName = node.chartConfig?.radarShowAxisName !== false
-      const showSplitArea = node.chartConfig?.radarShowSplitArea !== false
-      const showSym = node.chartConfig?.showSymbol !== false
-      sections.push({
-        id: 'chart-radar-cfg',
-        title: '雷达图布局与网格',
-        fields: [
-          {
-            kind: 'cfgSelect',
-            key: 'radarShape',
-            label: '雷达形状',
-            options: [
-              { value: 'polygon', label: '多边形' },
-              { value: 'circle', label: '圆形' },
-            ],
-          },
-          { kind: 'cfgRange', key: 'centerX', label: '圆心 X', min: 15, max: 85, step: 2, fallback: 50, suffix: '%' },
-          { kind: 'cfgRange', key: 'centerY', label: '圆心 Y', min: 15, max: 85, step: 2, fallback: 52, suffix: '%' },
-          { kind: 'cfgRange', key: 'outerRadius', label: '外半径', min: 30, max: 88, step: 2, fallback: 62, suffix: '%' },
-          { kind: 'cfgRange', key: 'startAngle', label: '起始角度', min: 0, max: 360, step: 5, fallback: 90, suffix: '°' },
-          { kind: 'cfgBoolean', key: 'radarClockwise', label: '顺时针方向', fallback: false },
-          { kind: 'cfgRange', key: 'splitNumber', label: '分割圈数', min: 2, max: 10, step: 1, fallback: 4 },
-          { kind: 'cfgColor', key: 'radarAxisLineColor', label: '径向轴线色', fallback: '#475569' },
-          { kind: 'cfgColor', key: 'splitLineColor', label: '网格线颜色', fallback: '#38bdf8' },
-          { kind: 'cfgBoolean', key: 'radarShowSplitArea', label: '显示交替底纹', fallback: true },
-          ...(showSplitArea ? [{ kind: 'cfgColor' as const, key: 'radarSplitAreaColor' as const, label: '底纹主色', fallback: '#38bdf8' }] : []),
-          { kind: 'cfgBoolean', key: 'radarShowAxisName', label: '显示维度名称', fallback: true },
-          ...(showAxisName
-            ? [
-                { kind: 'cfgRange' as const, key: 'radarNameGap' as const, label: '名称间距', min: 2, max: 28, step: 1, fallback: 8, suffix: 'px' },
-                { kind: 'cfgColor' as const, key: 'radarAxisNameColor' as const, label: '维度名颜色', fallback: '#cbd5e1' },
-                { kind: 'cfgRange' as const, key: 'axisFontSize' as const, label: '维度名字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
-              ]
-            : []),
-        ],
-      })
-      sections.push({
-        id: 'chart-radar-series',
-        title: '雷达系列样式',
-        fields: [
-          { kind: 'cfgRange', key: 'lineWidth', label: '线条宽度', min: 1, max: 6, step: 0.5, fallback: 2, suffix: 'px' },
-          { kind: 'cfgRange', key: 'areaOpacity', label: '区域填充透明度', min: 0, max: 0.9, step: 0.05, fallback: 0.35 },
-          { kind: 'cfgBoolean', key: 'showSymbol', label: '显示拐点标记', fallback: true },
-          ...(showSym
-            ? [
-                {
-                  kind: 'cfgSelect' as const,
-                  key: 'symbolType' as const,
-                  label: '拐点形状',
-                  options: [
-                    { value: 'circle', label: '圆形' },
-                    { value: 'rect', label: '方形' },
-                    { value: 'triangle', label: '三角形' },
-                    { value: 'diamond', label: '菱形' },
-                  ],
-                },
-                { kind: 'cfgRange' as const, key: 'symbolSize' as const, label: '拐点大小', min: 2, max: 14, step: 1, fallback: 5, suffix: 'px' },
-              ]
-            : []),
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示数值标签', fallback: false },
-        ],
-      })
     } else if (isScatterLike) {
       const showLbl = Boolean(node.chartConfig?.showLabel)
       sections.push({
         id: 'chart-scatter-cfg',
-        title: t === 'chart-bubble' ? '气泡图配置' : '散点 / 点图配置',
+        title: '散点 / 点图配置',
         fields: [
           {
             kind: 'cfgSelect',
@@ -665,12 +613,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
               { value: 'diamond', label: '菱形' },
             ],
           },
-          ...(t === 'chart-bubble'
-            ? [
-                { kind: 'cfgRange' as const, key: 'bubbleMinSize' as const, label: '最小气泡直径', min: 4, max: 28, step: 2, fallback: 10, suffix: 'px' },
-                { kind: 'cfgRange' as const, key: 'bubbleMaxSize' as const, label: '最大气泡直径', min: 20, max: 72, step: 2, fallback: 44, suffix: 'px' },
-              ]
-            : [{ kind: 'cfgRange' as const, key: 'symbolSize' as const, label: '标记大小', min: 4, max: 24, step: 1, fallback: t === 'chart-dot' ? 7 : 11, suffix: 'px' }]),
+          { kind: 'cfgRange' as const, key: 'symbolSize' as const, label: '标记大小', min: 4, max: 24, step: 1, fallback: 11, suffix: 'px' },
           { kind: 'cfgBoolean', key: 'showLabel', label: '显示数值标签', fallback: false },
           ...(showLbl
             ? [
@@ -678,35 +621,6 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
                 { kind: 'cfgRange' as const, key: 'labelFontSize' as const, label: '标签字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
               ]
             : []),
-        ],
-      })
-    } else if (isFunnel) {
-      sections.push({
-        id: 'chart-funnel-cfg',
-        title: '漏斗图配置',
-        fields: [
-          {
-            kind: 'cfgSelect',
-            key: 'funnelSort',
-            label: '排序方式',
-            options: [
-              { value: 'descending', label: '降序 (上大下小)' },
-              { value: 'ascending', label: '升序 (上小下大)' },
-              { value: 'none', label: '按数据顺序' },
-            ],
-          },
-          {
-            kind: 'cfgSelect',
-            key: 'funnelAlign',
-            label: '对齐方式',
-            options: [
-              { value: 'center', label: '居中' },
-              { value: 'left', label: '左对齐' },
-              { value: 'right', label: '右对齐' },
-            ],
-          },
-          { kind: 'cfgRange', key: 'funnelGap', label: '块间距', min: 0, max: 14, step: 1, fallback: 2, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示标签', fallback: true },
         ],
       })
     } else if (isCandle) {
@@ -719,20 +633,10 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
           { kind: 'cfgBoolean', key: 'candleShowMA', label: '显示均线 (MA5)', fallback: false },
         ],
       })
-    } else if (isHeatmap) {
-      sections.push({
-        id: 'chart-heat-cfg',
-        title: '矩阵热力图配置',
-        fields: [
-          { kind: 'cfgColor', key: 'lowColor', label: '低温色', fallback: '#1e3a8a' },
-          { kind: 'cfgColor', key: 'highColor', label: '高温色', fallback: '#ef4444' },
-          { kind: 'cfgBoolean', key: 'showLabel', label: '单元格显示数值', fallback: true },
-        ],
-      })
     } else if (isTreeOrSankey) {
       sections.push({
         id: 'chart-flow-cfg',
-        title: t === 'chart-tree' ? '架构图配置' : '桑基图配置',
+        title: '桑基图配置',
         fields: [
           {
             kind: 'cfgSelect',
@@ -746,131 +650,6 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
             ],
           },
           { kind: 'cfgBoolean', key: 'showLabel', label: '显示节点标签', fallback: true },
-        ],
-      })
-    } else if (isSunburst) {
-      sections.push({
-        id: 'chart-sunburst-cfg',
-        title: '旭日图配置',
-        fields: [
-          { kind: 'cfgRange', key: 'innerRadius', label: '内半径', min: 0, max: 50, step: 2, fallback: 16, suffix: '%' },
-          { kind: 'cfgRange', key: 'outerRadius', label: '外半径', min: 40, max: 90, step: 2, fallback: 78, suffix: '%' },
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示标签', fallback: true },
-        ],
-      })
-    } else if (t === 'chart-map') {
-      const showLbl = node.chartConfig?.showLabel !== false
-      const showLines = node.chartConfig?.mapShowLines !== false
-      sections.push({
-        id: 'chart-map-cfg',
-        title: '地图配置',
-        fields: [
-          {
-            kind: 'cfgSelect',
-            key: 'mapRegion',
-            label: '地图范围',
-            options: [
-              { value: 'china', label: '中国区域' },
-              { value: 'world', label: '世界地图' },
-              { value: 'park', label: '园区平面' },
-            ],
-          },
-          { kind: 'cfgColor', key: 'lowColor', label: '节点低值色', fallback: '#fbbf24' },
-          { kind: 'cfgColor', key: 'highColor', label: '连线/高亮色', fallback: '#38bdf8' },
-          { kind: 'cfgRange', key: 'mapPointSize', label: '标点大小', min: 4, max: 22, step: 1, fallback: 11, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'mapShowLines', label: '显示枢纽飞线', fallback: true },
-          ...(showLines
-            ? [
-                { kind: 'cfgColor' as const, key: 'mapBorderColor' as const, label: '飞线颜色', fallback: '#ffffff' },
-                { kind: 'cfgRange' as const, key: 'mapBorderWidth' as const, label: '飞线线宽', min: 0, max: 5, step: 0.5, fallback: 0, suffix: 'px' },
-              ]
-            : []),
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示区域名称', fallback: true },
-          ...(showLbl
-            ? [
-                { kind: 'cfgColor' as const, key: 'labelColor' as const, label: '名称颜色', fallback: '#e2e8f0' },
-                { kind: 'cfgRange' as const, key: 'labelFontSize' as const, label: '名称字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
-              ]
-            : []),
-        ],
-      })
-    } else if (t === 'chart-rank') {
-      const showLbl = node.chartConfig?.showLabel !== false
-      const showBg = node.chartConfig?.showBarBackground !== false
-      sections.push({
-        id: 'chart-rank-cfg',
-        title: '排行图配置',
-        fields: [
-          { kind: 'cfgRange', key: 'rankTopN', label: '最大展示条数', min: 3, max: 15, step: 1, fallback: 6 },
-          { kind: 'cfgRange', key: 'barWidth', label: '排行条高度', min: 6, max: 28, step: 1, fallback: 12, suffix: 'px' },
-          { kind: 'cfgRange', key: 'barRadius', label: '条形圆角', min: 0, max: 14, step: 1, fallback: 6, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'rankIgnoreZero', label: '忽略零值项', fallback: false },
-          { kind: 'cfgBoolean', key: 'rankShowIndex', label: '显示排名序号', fallback: true },
-          { kind: 'cfgBoolean', key: 'showBarBackground', label: '显示轨道背景', fallback: true },
-          ...(showBg ? [{ kind: 'cfgColor' as const, key: 'barBackgroundColor' as const, label: '轨道背景色', fallback: '#1e293b' }] : []),
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示右侧数值', fallback: true },
-          ...(showLbl
-            ? [
-                { kind: 'cfgText' as const, key: 'rankUnit' as const, label: '数值单位后缀', placeholder: '如：kWh / 台' },
-                { kind: 'wRange' as const, key: 'unitFontSize' as const, label: '单位字体大小', min: 8, max: 48, step: 1, fallback: 11, suffix: 'px' },
-                { kind: 'cfgColor' as const, key: 'rankNumColor' as const, label: '数值颜色', fallback: '#f8fafc' },
-                { kind: 'cfgRange' as const, key: 'labelFontSize' as const, label: '数值字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
-              ]
-            : []),
-        ],
-      })
-    } else if (t === 'chart-circle-pack') {
-      const showLbl = node.chartConfig?.showLabel !== false
-      sections.push({
-        id: 'chart-circle-pack-cfg',
-        title: '圆堆积图配置',
-        fields: [
-          { kind: 'cfgRange', key: 'bubbleMinSize', label: '最小圆直径', min: 6, max: 30, step: 2, fallback: 18, suffix: 'px' },
-          { kind: 'cfgRange', key: 'bubbleMaxSize', label: '最大圆直径', min: 24, max: 80, step: 2, fallback: 58, suffix: 'px' },
-          { kind: 'cfgRange', key: 'circlePackGap', label: '圆间距', min: 0, max: 20, step: 1, fallback: 4, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'circlePackColorsByLevel', label: '按层级着色', fallback: false },
-          { kind: 'cfgColor', key: 'circlePackBorderColor', label: '描边颜色', fallback: '#ffffff' },
-          { kind: 'cfgRange', key: 'circlePackBorderWidth', label: '描边宽度', min: 0, max: 6, step: 0.5, fallback: 0, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'showLabel', label: '圆内显示标签', fallback: true },
-          ...(showLbl
-            ? [
-                { kind: 'cfgColor' as const, key: 'labelColor' as const, label: '标签颜色', fallback: '#f8fafc' },
-                { kind: 'cfgRange' as const, key: 'labelFontSize' as const, label: '标签字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
-              ]
-            : []),
-        ],
-      })
-    } else if (t === 'chart-boxplot') {
-      sections.push({
-        id: 'chart-boxplot-cfg',
-        title: '箱线图配置',
-        fields: [
-          { kind: 'cfgColor', key: 'upColor', label: '箱体描边色', fallback: '#ffffff' },
-          { kind: 'cfgColor', key: 'downColor', label: '填充主色', fallback: '#38bdf8' },
-          { kind: 'cfgRange', key: 'boxBorderWidth', label: '箱体线宽', min: 0, max: 5, step: 0.5, fallback: 0, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'boxShowOutliers', label: '显示异常离群点', fallback: false },
-        ],
-      })
-    } else if (t === 'chart-butterfly') {
-      const showLbl = Boolean(node.chartConfig?.showLabel)
-      sections.push({
-        id: 'chart-butterfly-cfg',
-        title: '蝴蝶图配置',
-        fields: [
-          { kind: 'cfgText', key: 'butterflyRightTitle', label: '正向系列标题', placeholder: '用电' },
-          { kind: 'cfgColor', key: 'upColor', label: '正向柱色', fallback: '#38bdf8' },
-          { kind: 'cfgText', key: 'butterflyLeftTitle', label: '反向系列标题', placeholder: '发电' },
-          { kind: 'cfgColor', key: 'downColor', label: '反向柱色', fallback: '#34d399' },
-          { kind: 'cfgRange', key: 'barWidth', label: '条形宽度', min: 6, max: 32, step: 1, fallback: 14, suffix: 'px' },
-          { kind: 'cfgRange', key: 'barRadius', label: '条形圆角', min: 0, max: 16, step: 1, fallback: 5, suffix: 'px' },
-          { kind: 'cfgBoolean', key: 'showBarBackground', label: '显示背景槽', fallback: false },
-          { kind: 'cfgBoolean', key: 'showLabel', label: '显示两侧数值', fallback: true },
-          ...(showLbl
-            ? [
-                { kind: 'cfgColor' as const, key: 'labelColor' as const, label: '标签颜色', fallback: '#e2e8f0' },
-                { kind: 'cfgRange' as const, key: 'labelFontSize' as const, label: '标签字号', min: 8, max: 18, step: 1, fallback: 10, suffix: 'px' },
-              ]
-            : []),
         ],
       })
     } else {
@@ -889,10 +668,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
       isLineLike ||
       isBarLike ||
       isScatterLike ||
-      isCandle ||
-      t === 'chart-boxplot' ||
-      t === 'chart-butterfly' ||
-      t === 'chart-rank'
+      isCandle
     if (isCartesian) {
       sections.push({
         id: 'chart-padding',
@@ -919,8 +695,10 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
   if (t === 'input-number') return getInputNumberSections(locale)
   if (t === 'input-password') return getInputPasswordSections(locale)
   if (t === 'textarea') return getTextareaSections(locale)
+  if (t === 'checkbox-button') return getCheckboxButtonSections(locale)
   if (t === 'multi-select') return getMultiSelectSections(locale)
   if (t === 'tpl-select') return getTemplateSelectSections(node, locale)
+  if (t === 'tpl-multi-select') return getTemplateMultiSelectSections(node, locale)
   if (t === 'area-select') return getAreaSelectSections(node, locale)
   if (t === 'count-card') return getCountCardSections(node, locale)
   if (t === 'video2d') return getVideoSections(node, locale)
@@ -944,6 +722,21 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
   if (t === 'category-nav') return getCategoryNavSections(node, locale)
   if (t === 'button-group') return getButtonGroupSections(node, locale)
   if (t === 'select') return getSelectSections(node, locale)
+  if (t === 'date-picker') return getDatePickerSections(node, locale)
+  if (t === 'color-picker') return getColorPickerSections(node, locale)
+  if (t === 'slider') return getSliderSections(node, locale)
+  if (t === 'range-slider') return getRangeSliderSections(node, locale)
+  if (t === 'multi-slider') return getMultiSliderSections(node, locale)
+  if (t === 'arc-slider') return getArcSliderSections(node, locale)
+  if (t === 'arc-range-slider') return getArcRangeSliderSections(node, locale)
+  if (t === 'data-list') return getListSections(node, locale)
+  if (t === 'data-tree') return getTreeSections(node, locale)
+  if (t === 'table') return getTableSections(node, locale)
+  if (t === 'tree-table') return getTreeTableSections(node, locale)
+  if (t === 'icon-group') return getIconGroupSections(node, locale)
+  if (t === 'pagination') return getPaginationSections(node, locale)
+  if (t === 'form-box') return getFormBoxSections(node, locale)
+  if (t === 'form-input') return getFormInputSections(node, locale)
   if (t === 'h-box') return getHBoxSections(node, locale)
   if (t === 'flow-box') return getFlowBoxSections(node, locale)
 
@@ -1081,19 +874,6 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
       title: '样式',
       fields: [
         { kind: 'color', key: 'fill', label: '背景', fallback: '#9c9c9c' },
-        { kind: 'range', key: 'clipPercentage', label: '裁切', min: 0, max: 1, step: 0.01 },
-        {
-          kind: 'select',
-          key: 'clipDirection',
-          label: '裁切方向',
-          options: [
-            { value: 'none', label: '无' },
-            { value: 'left', label: '左侧' },
-            { value: 'right', label: '右侧' },
-            { value: 'top', label: '顶部' },
-            { value: 'bottom', label: '底部' },
-          ],
-        },
       ],
     })
     sections.push({
@@ -1141,19 +921,6 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
       title: '样式',
       fields: [
         { kind: 'color', key: 'fill', label: '背景', fallback: '#ffffff' },
-        { kind: 'range', key: 'clipPercentage', label: '裁切', min: 0, max: 1, step: 0.01 },
-        {
-          kind: 'select',
-          key: 'clipDirection',
-          label: '裁切方向',
-          options: [
-            { value: 'none', label: '无' },
-            { value: 'left', label: '左' },
-            { value: 'right', label: '右' },
-            { value: 'top', label: '上' },
-            { value: 'bottom', label: '下' },
-          ],
-        },
         ...(t === 'arc'
           ? [
               { kind: 'number' as const, key: 'startAngle' as const, label: '起始角度', min: -360, max: 360, step: 1 },
@@ -1182,7 +949,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
           ? [{ kind: 'number' as const, key: 'sides' as const, label: '边数', min: 3, max: 24, step: 1 }]
           : []),
         ...(t === 'n-star'
-          ? [{ kind: 'number' as const, key: 'starRatio' as const, label: '内径比例', min: 0.1, max: 0.9, step: 0.01 }]
+          ? [{ kind: 'number' as const, key: 'starRatio' as const, label: '内径比例', min: 0.05, max: 0.95, step: 0.01 }]
           : []),
         {
           kind: 'select',
@@ -1299,7 +1066,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
         fields: [
           { kind: 'range', key: 'strokeWidth', label: '宽度', min: 1, max: 40, step: 1, suffix: 'px' },
           { kind: 'boolean', key: 'borderWidthAbsolute', label: '绝对宽度' },
-          { kind: 'color', key: 'stroke', label: '颜色', fallback: '#38bdf8' },
+          { kind: 'color', key: 'stroke', label: '颜色', fallback: '#979797' },
           {
             kind: 'select',
             key: 'borderPattern',
@@ -1386,8 +1153,11 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
     return sections
   }
 
+  if (t === 'progress') return getProgressSections(node, locale)
+  if (t === 'liquid') return getLiquidSections(node, locale)
+
   // 3. 进度条(统一支持线型 / 环形 / 仪表盘缺口，1:1 对标 CDP progress 完整属性)
-  if (t === 'progress' || t === 'ring-progress') {
+  if (t === 'ring-progress') {
     const effectiveType = node.chartConfig?.progressType ?? (t === 'ring-progress' ? 'dashboard' : 'line')
     const isLine = effectiveType === 'line'
     const isRing = effectiveType === 'circle'
@@ -1544,138 +1314,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
     return sections
   }
 
-  // 3.4 水波图(1:1 对标 CDP liquid 完整 4 组属性)
-  if (t === 'liquid') {
-    sections.push({
-      id: 'liquid-base',
-      title: '基础与数值',
-      badge: '水波图',
-      fields: [
-        { kind: 'range', key: 'value', label: '当前数值', min: node.minValue ?? 0, max: node.maxValue ?? 100, step: 1 },
-        { kind: 'number', key: 'minValue', label: '最小值', step: 1 },
-        { kind: 'number', key: 'maxValue', label: '最大值', step: 1 },
-        {
-          kind: 'cfgSelect',
-          key: 'liquidShape',
-          label: '裁剪形状',
-          options: [
-            { value: 'circle', label: '圆形' },
-            { value: 'rect', label: '矩形' },
-            { value: 'roundRect', label: '圆角矩形' },
-            { value: 'diamond', label: '菱形' },
-          ],
-        },
-        { kind: 'cfgColor', key: 'liquidBgColor', label: '容器内部背景', fallback: '#0c4a6e' },
-        { kind: 'cfgBoolean', key: 'liquidReverse', label: '波浪反向流动', fallback: false },
-        { kind: 'text', key: 'text', label: '指标名称', placeholder: '可选标题' },
-        { kind: 'color', key: 'fill', label: '外框底板色', fallback: '#0f172a' },
-      ],
-    })
-    sections.push({
-      id: 'liquid-border',
-      title: '边框样式',
-      fields: [
-        { kind: 'cfgBoolean', key: 'showLiquidBorder', label: '显示边框', fallback: true },
-        { kind: 'cfgRange', key: 'liquidBorderWidth', label: '边框宽度', min: 0, max: 10, step: 1, fallback: 0, suffix: 'px' },
-        { kind: 'cfgColor', key: 'liquidBorderColor', label: '边框颜色', fallback: '#ffffff' },
-      ],
-    })
-    sections.push({
-      id: 'liquid-label',
-      title: '标签样式',
-      fields: [
-        { kind: 'cfgBoolean', key: 'showValueLabel', label: '显示数值标签', fallback: true },
-        { kind: 'cfgRange', key: 'liquidPrecision', label: '小数位数', min: 0, max: 4, step: 1, fallback: 0 },
-        { kind: 'cfgText', key: 'valueFormatter', label: '格式化模板', placeholder: '{b}%({a}原值 {b}百分比)' },
-        { kind: 'cfgColor', key: 'labelColor', label: '文字颜色', fallback: '#f8fafc' },
-        { kind: 'cfgRange', key: 'labelFontSize', label: '文字字号', min: 10, max: 36, step: 1, fallback: 18, suffix: 'px' },
-      ],
-    })
-    return sections
-  }
-
-  // 3.5 仪表图(1:1 对标 CDP ht.drawing.gauge 完整属性集)
-  if (t === 'gauge') {
-    const showReadout = node.chartConfig?.gaugeShowReadout !== false
-    const showValLine = node.chartConfig?.gaugeValueLineVisible !== false
-    const showPointer = node.chartConfig?.gaugeShowPointer !== false
-
-    sections.push({
-      id: 'gauge-base',
-      title: '基础与数值',
-      badge: '仪表图',
-      fields: [
-        { kind: 'range', key: 'value', label: '当前数值', min: node.minValue ?? 0, max: node.maxValue ?? 100, step: 1, suffix: node.unit ?? '%' },
-        { kind: 'number', key: 'minValue', label: '最小值', step: 1 },
-        { kind: 'number', key: 'maxValue', label: '最大值', step: 1 },
-        { kind: 'cfgRange', key: 'startAngle', label: '起始角度', min: -360, max: 360, step: 5, fallback: 150, suffix: '°' },
-        { kind: 'cfgRange', key: 'endAngle', label: '结束角度', min: -360, max: 720, step: 5, fallback: 390, suffix: '°' },
-        { kind: 'cfgBoolean', key: 'gaugeClockwise', label: '顺时针方向', fallback: true },
-        { kind: 'cfgBoolean', key: 'gaugeShowReadout', label: '显示底部读数', fallback: true },
-        ...(showReadout
-          ? [
-              { kind: 'text' as const, key: 'unit' as const, label: '单位符号', placeholder: '% / kW / ℃' },
-              { kind: 'wRange' as const, key: 'unitFontSize' as const, label: '单位字体大小', min: 8, max: 64, step: 1, fallback: 13, suffix: 'px' },
-              { kind: 'text' as const, key: 'text' as const, label: '指标名称', placeholder: '可选标题' },
-            ]
-          : []),
-        { kind: 'color', key: 'fill', label: '外框底板色', fallback: '#0f172a' },
-      ],
-    })
-    sections.push({
-      id: 'gauge-value-line',
-      title: '数值进度弧',
-      fields: [
-        { kind: 'cfgBoolean', key: 'gaugeValueLineVisible', label: '显示数值进度弧', fallback: true },
-        ...(showValLine
-          ? [
-              { kind: 'cfgRange' as const, key: 'gaugeValueLineRadius' as const, label: '进度弧半径', min: 30, max: 100, step: 2, fallback: 100, suffix: '%' },
-              { kind: 'cfgRange' as const, key: 'gaugeValueLineWidth' as const, label: '进度弧粗细', min: 2, max: 24, step: 1, fallback: 10, suffix: 'px' },
-              {
-                kind: 'cfgSelect' as const,
-                key: 'gaugeValueLineCap' as const,
-                label: '端点样式',
-                options: [
-                  { value: 'round', label: '圆头' },
-                  { value: 'butt', label: '平头' },
-                  { value: 'square', label: '方头' },
-                ],
-              },
-              { kind: 'cfgColor' as const, key: 'gaugeValueLineColor' as const, label: '进度弧颜色', fallback: node.stroke || '#38bdf8' },
-              { kind: 'cfgBoolean' as const, key: 'gaugeFitValueColor' as const, label: '颜色跟随分段区间', fallback: false },
-            ]
-          : []),
-      ],
-    })
-    sections.push({
-      id: 'gauge-pointer',
-      title: '指针配置',
-      fields: [
-        { kind: 'cfgBoolean', key: 'gaugeShowPointer', label: '显示指针', fallback: true },
-        ...(showPointer
-          ? [
-              {
-                kind: 'cfgSelect' as const,
-                key: 'gaugePointerStyle' as const,
-                label: '指针样式',
-                options: [
-                  { value: 'taper', label: '锥形指针' },
-                  { value: 'needle', label: '细长指针' },
-                  { value: 'triangle', label: '外圈三角游标' },
-                  { value: 'arrow', label: '箭头指针' },
-                ],
-              },
-              { kind: 'cfgRange' as const, key: 'gaugePointerLength' as const, label: '指针长度', min: 10, max: 100, step: 2, fallback: 68, suffix: '%' },
-              { kind: 'cfgRange' as const, key: 'gaugePointerWidth' as const, label: '指针宽度', min: 2, max: 20, step: 1, fallback: 4, suffix: 'px' },
-              { kind: 'cfgRange' as const, key: 'gaugePointerOffsetX' as const, label: '径向偏移 X', min: -100, max: 100, step: 2, fallback: 0, suffix: '%' },
-              { kind: 'cfgRange' as const, key: 'gaugePointerOffsetY' as const, label: '切向偏移 Y', min: -40, max: 40, step: 1, fallback: 0, suffix: 'px' },
-              { kind: 'cfgColor' as const, key: 'gaugePointerColor' as const, label: '指针颜色', fallback: '#f8fafc' },
-            ]
-          : []),
-      ],
-    })
-    return sections
-  }
+  if (t === 'gauge') return getGaugeSections(node, locale)
 
   // 4. 文本 / 数字牌 / 翻牌器 / 时钟
   if (TEXT_TYPES.has(t)) {
@@ -1727,29 +1366,6 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
         { kind: 'color', key: 'fill', label: '背景', fallback: '#0f172a' },
         { kind: 'color', key: 'stroke', label: '边框色', fallback: '#ffffff' },
         { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 24, step: 1, suffix: 'px' },
-      ],
-    })
-    return sections
-  }
-
-  // 5. 表格 / 树 / 列表 / 分页
-  if (TABLE_TYPES.has(t)) {
-    sections.push({
-      id: 'table-style',
-      title: '表格与列表外观',
-      badge: '数据展示',
-      fields: [
-        { kind: 'text', key: 'text', label: '标题', placeholder: '实时告警明细' },
-        ...(t === 'table' || t === 'tree-table'
-          ? [
-              { kind: 'tags' as const, key: 'tableColumns' as const, label: '列标题(逗号分隔)', placeholder: '设备,状态,温度,负载' },
-              { kind: 'color' as const, key: 'tableHeaderColor' as const, label: '表头背景色', fallback: '#1e293b' },
-            ]
-          : []),
-        { kind: 'color', key: 'fill', label: '表体背景色', fallback: '#0f172a' },
-        { kind: 'color', key: 'stroke', label: '边框 / 强调色', fallback: '#ffffff' },
-        { kind: 'range', key: 'fontSize', label: '字号', min: 10, max: 24, step: 1, suffix: 'px' },
-        { kind: 'range', key: 'cornerRadius', label: '圆角', min: 0, max: 20, step: 1, suffix: 'px' },
       ],
     })
     return sections
@@ -2070,19 +1686,21 @@ function WidgetImageDropField({
   value,
   onChange,
   locale = 'zh-CN',
+  category = 'image',
 }: {
   label: string
   value: string
   onChange: (next: string) => void
   locale?: string
+  category?: 'icon' | 'image'
 }) {
   const en = locale === 'en-US'
   const L = (zh: string, enText: string) => (en ? enText : zh)
   const [dragOver, setDragOver] = useState(false)
   const uploadFile = async (file: File | undefined) => {
     if (!file) return
-    const blobKey = `widget-img-${Date.now().toString(36)}`
-    const url = await saveBlobFile(blobKey, file)
+    const url = await uploadToBackend(file, category)
+    if (!url) return
     onChange(url)
   }
   return (
@@ -2831,6 +2449,7 @@ export function ComponentStyleInspector({
           label={field.label}
           value={String(wc[field.key] ?? '')}
           locale={locale}
+          category={isIconUpload || /Icon(?:Image)?$/i.test(String(field.key)) ? 'icon' : 'image'}
           onChange={(next) =>
             onChange({
               widgetConfig: { ...wc, [field.key]: next || undefined },
@@ -2842,16 +2461,8 @@ export function ComponentStyleInspector({
 
     if (field.kind === 'wCode') {
       const wc = node.widgetConfig ?? {}
-      const storesLegacyEventHandler =
-        field.key === 'areaSelectEventHandler' ||
-        field.key === 'vBoxEventHandler' ||
-        field.key === 'hBoxEventHandler' ||
-        field.key === 'collapseEventHandler' ||
-        field.key === 'flowBoxEventHandler'
       if (isComponentEventFunctionKey(field.key)) {
-        const value = storesLegacyEventHandler
-          ? String(node.eventHandlers?.handleDrawingEvent ?? '')
-          : String((wc as Record<string, unknown>)[field.key] ?? '')
+        const value = resolveNodeComponentEventCode(node)
         return (
           <ComponentEventFunctionField
             key={field.key}
@@ -2859,26 +2470,8 @@ export function ComponentStyleInspector({
             value={value}
             locale={locale}
             onChange={(next) => {
-              if (storesLegacyEventHandler) {
-                const handlers = { ...(node.eventHandlers ?? {}) }
-                if (next.trim()) handlers.handleDrawingEvent = next
-                else delete handlers.handleDrawingEvent
-                onChange({ eventHandlers: handlers })
-              } else {
-                onChange({ widgetConfig: { ...wc, [field.key]: next } })
-              }
+              onChange(buildNodeComponentEventPatch(node, next))
             }}
-          />
-        )
-      }
-      if (isSelectableFunctionKey(field.key)) {
-        return (
-          <SelectableFunctionField
-            key={field.key}
-            label={field.label}
-            value={String((wc as Record<string, unknown>)[field.key] ?? '')}
-            locale={locale}
-            onChange={(next) => onChange({ widgetConfig: { ...wc, [field.key]: next } })}
           />
         )
       }
@@ -2958,6 +2551,21 @@ export function ComponentStyleInspector({
                           : isClockFunction
                             ? `  // 自定义时间格式化函数(info.date 为当前日期)\n  return info.date.toLocaleString();`
                             : `  // IFRAME / HTML 文档加载完成后触发\n  console.log('文档已加载:', iframe, data);`
+
+      if (!isHtml) {
+        return (
+          <CommonFunctionField
+            key={field.key}
+            fieldKey={field.key}
+            label={field.label}
+            value={val}
+            locale={locale}
+            functionArgs={functionArgs}
+            sampleCode={sampleCode}
+            onChange={(next) => onChange({ widgetConfig: { ...wc, [field.key]: next } })}
+          />
+        )
+      }
 
       return (
         <div key={field.key} className="flex items-center justify-between gap-2">
@@ -3182,12 +2790,11 @@ export function ComponentStyleInspector({
                 )
                 if (fileList.length === 0) return
                 const added: string[] = []
-                const stamp = Date.now().toString(36)
                 for (let i = 0; i < fileList.length; i++) {
-                  const url = await saveBlobFile(`frame-img-${stamp}-${i}`, fileList[i]!)
-                  added.push(url)
+                  const url = await uploadToBackend(fileList[i]!, 'image')
+                  if (url) added.push(url)
                 }
-                updateImgs([...imgs, ...added])
+                if (added.length > 0) updateImgs([...imgs, ...added])
                 e.target.value = ''
               }}
             />
@@ -3243,8 +2850,8 @@ export function ComponentStyleInspector({
     if (field.kind === 'videoUpload') {
       const applyVideoFile = async (file: File | undefined) => {
         if (!file || !file.type.startsWith('video/')) return
-        const blobKey = `video-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-        const url = await saveBlobFile(blobKey, file)
+        const url = await uploadToBackend(file, 'resource')
+        if (!url) return
         onChange({ mediaUrl: url })
       }
       return (
@@ -4265,6 +3872,442 @@ export function ComponentStyleInspector({
           )
         }
       }
+      if (node.type === 'checkbox-button') {
+        if (section.id === 'checkbox-button-component') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CheckboxButtonComponentFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'checkbox-button-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CheckboxButtonControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'checkbox-button-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CheckboxButtonStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'checkbox-button-tooltip') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CheckboxButtonTooltipFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'checkbox-button-function') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <CheckboxButtonFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'date-picker') {
+        if (section.id === 'date-picker-base') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <DatePickerBaseFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'date-picker-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <DatePickerControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'date-picker-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <DatePickerStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'color-picker') {
+        if (section.id === 'color-picker-base') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ColorPickerBaseFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'color-picker-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ColorPickerControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'color-picker-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <ColorPickerStyleTables node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      if (node.type === 'slider') {
+        if (section.id === 'slider-base') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderBaseFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'slider-style') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderStyleFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'slider-tooltip') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderTooltipFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'slider-control') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderControlFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === 'slider-function') {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
+      const sliderFamilyConfig = node.type === 'range-slider'
+        ? { id: 'range-slider', Base: RangeSliderBaseFields, Control: RangeSliderControlFields }
+        : node.type === 'multi-slider'
+          ? { id: 'multi-slider', Base: MultiSliderBaseFields, Control: MultiSliderControlFields }
+          : node.type === 'arc-slider'
+            ? { id: 'arc-slider', Base: ArcSliderBaseFields, Control: ArcSliderControlFields }
+            : node.type === 'arc-range-slider'
+              ? { id: 'arc-range-slider', Base: ArcRangeSliderBaseFields, Control: ArcRangeSliderControlFields }
+              : null
+      if (node.type === 'data-list' || node.type === 'data-tree') {
+        const c = node.type === 'data-tree'
+          ? { id: 'data-tree', base: TreeBaseFields, style: TreeStyleFields, tooltip: TreeTooltipFields, control: TreeControlFields, selection: TreeSelectionFields, edit: TreeEditFields, fn: TreeFunctionFields }
+          : { id: 'data-list', base: ListBaseFields, style: ListStyleFields, tooltip: ListTooltipFields, control: ListControlFields, selection: ListSelectionFields, edit: ListEditFields, fn: ListFunctionFields }
+        if (section.id === `${c.id}-base`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.base node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-style`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.style node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-tooltip`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.tooltip node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-control`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.control node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-selection`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.selection node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-edit`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.edit node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-function`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.fn node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'table') {
+        if (section.id === 'table-head') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TableHeadFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'table-body') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TableBodyFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'table-selection') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TableSelectionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'table-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TableStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'table-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TableTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'table-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TableFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'tree-table') {
+        const c = { id: 'tree-table', base: TreeTableBaseFields, head: TreeTableHeadFields, style: TreeTableStyleFields, tooltip: TreeTableTooltipFields, control: TreeTableControlFields, selection: TreeTableSelectionFields, fn: TreeTableFunctionFields }
+        if (section.id === `${c.id}-base`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.base node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-head`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.head node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-style`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.style node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-tooltip`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.tooltip node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-control`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.control node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-selection`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.selection node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === `${c.id}-function`) return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><c.fn node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'icon-group') {
+        if (section.id === 'icon-group-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><IconGroupBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'icon-group-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><IconGroupStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'icon-group-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><IconGroupTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'icon-group-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><IconGroupControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'icon-group-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><IconGroupFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'pagination') {
+        if (section.id === 'pagination-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pagination-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pagination-button') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationButtonFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pagination-icon') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationIconFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pagination-border') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationBorderFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pagination-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pagination-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PaginationFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'form-box') {
+        if (section.id === 'form-box-config') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormBoxConfigFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-box-grid') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormBoxGridFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-box-scroll') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormBoxScrollFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-box-attach') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormBoxAttachFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-box-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormBoxFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'form-input') {
+        if (section.id === 'form-input-form') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormInputFormFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-input-error') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormInputErrorFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-input-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormInputBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-input-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormInputStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-input-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormInputControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'form-input-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><FormInputFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'progress') {
+        if (section.id === 'progress-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ProgressBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'progress-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ProgressStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'progress-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ProgressFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'gauge') {
+        if (section.id === 'gauge-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><GaugeBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'gauge-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><GaugeControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'gauge-pointer') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><GaugePointerFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'gauge-value-line') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><GaugeValueLineFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-pie') {
+        if (section.id === 'pie-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-shape') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieShapeFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-angle') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieAngleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-ring') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieRingFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><PieFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-pie3d') {
+        if (section.id === 'pie3d-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie3d-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie3d-shape') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DShapeFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie3d-angle') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DAngleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie3d-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie3d-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'pie3d-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><Pie3DFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-treemap') {
+        if (section.id === 'treemap-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TreeMapBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'treemap-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TreeMapControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'treemap-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TreeMapStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'treemap-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TreeMapTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'treemap-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TreeMapFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-sunburst') {
+        if (section.id === 'sunburst-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-shape') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstShapeFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-angle') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstAngleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-ring') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstRingFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sunburst-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SunburstFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-axis') {
+        if (section.id === 'axis-component') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AxisComponentFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'axis-x') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><AxisConfigFields node={node} axis="x" onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'axis-y') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><AxisConfigFields node={node} axis="y" onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'axis-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><AxisFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'axis-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><AxisTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-chord') {
+        if (section.id === 'chord-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><ChordBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'chord-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><ChordControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'chord-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><ChordStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'chord-layout') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><ChordLayoutFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'chord-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><ChordTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'chord-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><ChordFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-funnel') {
+        if (section.id === 'funnel-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><FunnelBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'funnel-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><FunnelControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'funnel-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><FunnelStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'funnel-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><FunnelTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'funnel-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><FunnelFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-wordcloud') {
+        if (section.id === 'wordcloud-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><WordCloudBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'wordcloud-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><WordCloudControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'wordcloud-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><WordCloudStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'wordcloud-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><WordCloudTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'wordcloud-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} defaultOpen><WordCloudFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-sankey') {
+        if (section.id === 'sankey-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SankeyBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sankey-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SankeyControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sankey-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SankeyStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sankey-layout') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SankeyLayoutFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sankey-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SankeyTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'sankey-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><SankeyFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-rank') {
+        if (section.id === 'rank-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RankChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rank-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RankChartControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rank-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RankChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rank-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RankChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-butterfly') {
+        if (section.id === 'butterfly-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'butterfly-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'butterfly-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'butterfly-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'butterfly-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'butterfly-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'butterfly-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><ButterflyChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-circle-pack') {
+        if (section.id === 'circle-pack-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CirclePackBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'circle-pack-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CirclePackControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'circle-pack-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CirclePackStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'circle-pack-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CirclePackTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'circle-pack-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CirclePackFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-rose') {
+        if (section.id === 'rose-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-shape') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseShapeFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-angle') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseAngleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-ring') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseRingFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'rose-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RoseFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-candlestick') {
+        if (section.id === 'candlestick-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CandlestickChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'candlestick-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CandlestickChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'candlestick-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CandlestickChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'candlestick-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CandlestickChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'candlestick-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CandlestickChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'candlestick-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><CandlestickChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-boxplot') {
+        if (section.id === 'boxplot-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BoxplotChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'boxplot-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BoxplotChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'boxplot-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BoxplotChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'boxplot-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BoxplotChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'boxplot-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BoxplotChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'boxplot-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BoxplotChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' || node.type === 'chart-percent-hbar') {
+        if (section.id === 'hbar-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><HBarChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'hbar-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><HBarChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'hbar-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><HBarChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'hbar-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><HBarChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'hbar-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><HBarChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'hbar-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><HBarChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-histogram') {
+        if (section.id === 'bar-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BarChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bar-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BarChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bar-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BarChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bar-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BarChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bar-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BarChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bar-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BarChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-area' || node.type === 'chart-stacked-area') {
+        if (section.id === 'area-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AreaChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'area-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AreaChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'area-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AreaChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'area-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AreaChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'area-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AreaChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'area-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><AreaChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-dot') {
+        if (section.id === 'dot-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><DotChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'dot-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><DotChartControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'dot-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><DotChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'dot-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><DotChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'dot-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><DotChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-bubble') {
+        if (section.id === 'bubble-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BubbleChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bubble-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BubbleChartControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bubble-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BubbleChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bubble-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BubbleChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'bubble-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><BubbleChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-line') {
+        if (section.id === 'line-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LineChartBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'line-focus') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LineChartFocusFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'line-visual-map') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LineChartVisualMapFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'line-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LineChartStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'line-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LineChartTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'line-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LineChartFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-tree') {
+        if (section.id === 'tidy-tree-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TidyTreeControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'tidy-tree-selection') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TidyTreeSelectionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'tidy-tree-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TidyTreeStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'tidy-tree-layout') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TidyTreeLayoutFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'tidy-tree-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TidyTreeTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'tidy-tree-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><TidyTreeFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-radar') {
+        if (section.id === 'radar-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RadarBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'radar-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RadarControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'radar-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RadarStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'radar-coordinate') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RadarCoordinateFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'radar-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RadarTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'radar-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RadarFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'chart-ring') {
+        if (section.id === 'ring-base') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingBaseFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-shape') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingShapeFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-angle') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingAngleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingStyleFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-background') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingBackgroundFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-tooltip') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingTooltipFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'ring-function') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><RingFunctionFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (node.type === 'liquid') {
+        if (section.id === 'liquid-component') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LiquidComponentFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'liquid-control') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LiquidControlFields node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+        if (section.id === 'liquid-style') return <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen><LiquidStyleTables node={node} onChange={onChange} locale={locale} /></CollapsibleInspectorGroup>
+      }
+      if (sliderFamilyConfig) {
+        if (section.id === `${sliderFamilyConfig.id}-base`) {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <sliderFamilyConfig.Base node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === `${sliderFamilyConfig.id}-style`) {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderStyleFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === `${sliderFamilyConfig.id}-tooltip`) {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderTooltipFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === `${sliderFamilyConfig.id}-control`) {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <sliderFamilyConfig.Control node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+        if (section.id === `${sliderFamilyConfig.id}-function`) {
+          return (
+            <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+              <SliderFunctionFields node={node} onChange={onChange} locale={locale} />
+            </CollapsibleInspectorGroup>
+          )
+        }
+      }
       if (node.type === 'button-group') {
         if (section.id === 'button-group-base') {
           return (
@@ -4571,7 +4614,8 @@ export function ComponentStyleInspector({
           <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
             <div className="space-y-2">
               {section.fields.map(renderField)}
-              <TopMenuStyleTables node={node} onChange={onChange} locale={locale} part="control" />
+              <TopMenuStyleTables node={node} onChange={onChange} locale={locale} part="control" showDropdownOptions={false} />
+              <TopMenuDropdownOptionsFields node={node} onChange={onChange} locale={locale} />
             </div>
           </CollapsibleInspectorGroup>
         )
@@ -4917,6 +4961,16 @@ export function ComponentStyleInspector({
           </CollapsibleInspectorGroup>
         )
       }
+      if (node.type === 'area-select' && section.id === 'area-select-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <AreaSelectDropdownOptionsFields node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
       if (node.type === 'area-select' && section.id === 'area-select-styles') {
         return (
           <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
@@ -5051,6 +5105,17 @@ export function ComponentStyleInspector({
           </CollapsibleInspectorGroup>
         )
       }
+      if (node.type === 'tpl-select' && section.id === 'tpl-select-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <TemplateSelectTransitionFields node={node} onChange={onChange} locale={locale} />
+              <TemplateSelectDropdownPropertiesEditor node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
       if (node.type === 'tpl-select' && section.id === 'tpl-select-style') {
         return (
           <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
@@ -5059,14 +5124,30 @@ export function ComponentStyleInspector({
                 <CollapsibleInspectorGroup key={table.id} title={table.title} defaultOpen={false}>
                   {table.id === 'tpl-select-dropdown-icon-style' ? (
                     <TemplateSelectDropdownIconEditor node={node} onChange={onChange} locale={locale} />
-                  ) : table.id === 'tpl-select-dropdown-properties' ? (
-                    <TemplateSelectDropdownPropertiesEditor node={node} onChange={onChange} locale={locale} />
                   ) : (
                     <div className="space-y-2">{table.fields.map(renderField)}</div>
                   )}
                 </CollapsibleInspectorGroup>
               ))}
             </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'tpl-multi-select' && section.id === 'tpl-multi-select-control') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <div className="space-y-2">
+              {section.fields.map(renderField)}
+              <MultiSelectDropdownOptionsFields node={node} onChange={onChange} locale={locale} />
+              <MultiSelectTransitionFields node={node} onChange={onChange} locale={locale} />
+            </div>
+          </CollapsibleInspectorGroup>
+        )
+      }
+      if (node.type === 'tpl-multi-select' && section.id === 'tpl-multi-select-style') {
+        return (
+          <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
+            <MultiSelectStyleTables node={node} onChange={onChange} locale={locale} part="style" />
           </CollapsibleInspectorGroup>
         )
       }
@@ -5106,7 +5187,7 @@ export function ComponentStyleInspector({
           <CollapsibleInspectorGroup key={section.id} title={section.title} badge={section.badge} defaultOpen>
             <div className="space-y-2">
               {section.fields.map(renderField)}
-              <MultiSelectStyleTables node={node} onChange={onChange} locale={locale} part="dropdown" />
+              <MultiSelectDropdownOptionsFields node={node} onChange={onChange} locale={locale} />
               <MultiSelectTransitionFields node={node} onChange={onChange} locale={locale} />
             </div>
           </CollapsibleInspectorGroup>
@@ -5663,7 +5744,7 @@ export function ComponentStyleInspector({
         </label>
         {renderField({ kind: 'fontFamilyToggle', key: 'fontFamily', label: '字体', options: fontToggleOptions })}
         <div className="grid grid-cols-2 gap-1.5">
-          {commonNumField('字体大小', 'fontSize', 14, { min: 6, max: 200 })}
+          <div className="min-w-0">{renderField({ kind: 'range', key: 'fontSize', label: '字体大小', min: 6, max: 200, step: 1, suffix: 'px' })}</div>
           {commonColorField('文本颜色', 'textColor', '#e2e8f0')}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -5730,7 +5811,7 @@ export function ComponentStyleInspector({
 
   return (
     <div className="space-y-3.5">
-      {!iconMode ? <NodeBasicSection node={node} componentTypeLabel={componentTypeLabel} onChange={onChange} locale={locale} /> : null}
+      {!iconMode ? <NodeBasicSection node={node} layers={layers} componentTypeLabel={componentTypeLabel} onChange={onChange} locale={locale} /> : null}
 
       {iconMode && isImageLike ? (
         <CollapsibleInspectorGroup title="图片" defaultOpen>
@@ -5832,9 +5913,28 @@ export function ComponentStyleInspector({
       ) : null}
 
       {node.type.startsWith('chart-') &&
+      node.type !== 'chart-pie' &&
+      node.type !== 'chart-pie3d' &&
+      node.type !== 'chart-area' &&
+      node.type !== 'chart-line' &&
+      node.type !== 'chart-dot' &&
+      node.type !== 'chart-bubble' &&
       node.type !== 'chart-candlestick' &&
       node.type !== 'chart-boxplot' &&
-      node.type !== 'chart-map' ? (
+      node.type !== 'chart-butterfly' &&
+      node.type !== 'chart-rank' &&
+      node.type !== 'chart-sankey' &&
+      node.type !== 'chart-treemap' &&
+      node.type !== 'chart-bar' &&
+      node.type !== 'chart-stacked-column' &&
+      node.type !== 'chart-hbar' &&
+      node.type !== 'chart-stacked-hbar' &&
+      node.type !== 'chart-percent-hbar' &&
+      node.type !== 'chart-histogram' &&
+      node.type !== 'chart-axis' &&
+      node.type !== 'chart-wordcloud' &&
+      node.type !== 'chart-funnel' &&
+      node.type !== 'chart-chord' ? (
         <CollapsibleInspectorGroup
           title="配色方案"
           badge={`${(node.chartConfig?.colors && node.chartConfig.colors.length > 0 ? node.chartConfig.colors : ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee']).length} 色`}
@@ -5846,16 +5946,32 @@ export function ComponentStyleInspector({
 
       {node.type.startsWith('chart-') &&
       node.type !== 'chart-pie' &&
-      node.type !== 'chart-ring' &&
       node.type !== 'chart-pie3d' &&
+      node.type !== 'chart-area' &&
+      node.type !== 'chart-line' &&
+      node.type !== 'chart-dot' &&
+      node.type !== 'chart-bubble' &&
+      node.type !== 'chart-treemap' &&
+      node.type !== 'chart-bar' &&
+      node.type !== 'chart-stacked-column' &&
+      node.type !== 'chart-hbar' &&
+      node.type !== 'chart-stacked-hbar' &&
+      node.type !== 'chart-percent-hbar' &&
+      node.type !== 'chart-histogram' &&
+      node.type !== 'chart-candlestick' &&
+      node.type !== 'chart-boxplot' &&
+      node.type !== 'chart-butterfly' &&
+      node.type !== 'chart-rank' &&
+      node.type !== 'chart-sankey' &&
+      node.type !== 'chart-ring' &&
       node.type !== 'chart-rose' &&
       node.type !== 'chart-radar' &&
       node.type !== 'chart-circle-pack' &&
-      node.type !== 'chart-map' &&
       node.type !== 'chart-funnel' &&
-      node.type !== 'chart-sunburst' &&
       node.type !== 'chart-tree' &&
-      node.type !== 'chart-sankey' ? (
+      node.type !== 'chart-axis' &&
+      node.type !== 'chart-wordcloud' &&
+      node.type !== 'chart-chord' ? (
         <>
           <CollapsibleInspectorGroup
             title="横轴列表"
@@ -5864,12 +5980,10 @@ export function ComponentStyleInspector({
           >
             {(() => {
               const isHoriz =
-                node.type === 'chart-hbar' ||
-                node.type === 'chart-stacked-hbar' ||
-                node.type === 'chart-percent-hbar' ||
-                node.type === 'chart-butterfly' ||
-                node.type === 'chart-rank'
-              const isValueX = isHoriz || node.type === 'chart-dot' || node.type === 'chart-scatter' || node.type === 'chart-bubble'
+                (node.type as string) === 'chart-hbar' ||
+                (node.type as string) === 'chart-stacked-hbar' ||
+                (node.type as string) === 'chart-percent-hbar'
+              const isValueX = isHoriz || node.type === 'chart-scatter'
               const defaultXAxis: NonNullable<NonNullable<Node2D['chartConfig']>['xAxisList']>[number] = {
                 name: node.chartConfig?.xAxisName ?? '',
                 type: (isValueX ? 'value' : 'category') as 'category' | 'value' | 'time' | 'log',
@@ -5877,7 +5991,7 @@ export function ComponentStyleInspector({
                 visible: node.chartConfig?.showXAxis !== false,
                 reverse: false,
                 offset: 0,
-                boundaryGap: node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-histogram',
+                boundaryGap: (node.type as string) === 'chart-bar' || (node.type as string) === 'chart-stacked-column' || (node.type as string) === 'chart-histogram',
                 showAxisLine: true,
                 axisLineColor: '#475569',
                 showAxisTick: false,
@@ -6113,11 +6227,9 @@ export function ComponentStyleInspector({
           >
             {(() => {
               const isHoriz =
-                node.type === 'chart-hbar' ||
-                node.type === 'chart-stacked-hbar' ||
-                node.type === 'chart-percent-hbar' ||
-                node.type === 'chart-butterfly' ||
-                node.type === 'chart-rank'
+                (node.type as string) === 'chart-hbar' ||
+                (node.type as string) === 'chart-stacked-hbar' ||
+                (node.type as string) === 'chart-percent-hbar'
               const defaultYAxis: NonNullable<NonNullable<Node2D['chartConfig']>['yAxisList']>[number] = {
                 name: node.chartConfig?.yAxisName ?? '',
                 type: (isHoriz ? 'category' : 'value') as 'value' | 'category' | 'time' | 'log',
@@ -6360,633 +6472,7 @@ export function ComponentStyleInspector({
         </>
       ) : null}
 
-      {node.type === 'gauge' ? (
-        <>
-          <CollapsibleInspectorGroup
-            title="表盘弧线列表"
-            badge={`${(node.chartConfig?.gaugeLines !== undefined ? node.chartConfig.gaugeLines : [{ radius: 100, width: node.chartConfig?.lineWidth ?? 10, color: node.chartConfig?.gaugeTrackColor ?? '#334155', cap: 'round' as const, fitValueColor: Boolean(node.chartConfig?.gaugeFitValueColor), splitSegments: node.chartConfig?.gaugeSplitSegments ?? [] }]).length} 条`}
-            defaultOpen={false}
-          >
-            {(() => {
-              const defaultLines = [
-                {
-                  radius: 100,
-                  width: node.chartConfig?.lineWidth ?? 10,
-                  color: node.chartConfig?.gaugeTrackColor ?? '#334155',
-                  cap: 'round' as const,
-                  fitValueColor: Boolean(node.chartConfig?.gaugeFitValueColor),
-                  splitSegments: node.chartConfig?.gaugeSplitSegments ?? [],
-                },
-              ]
-              const lines = node.chartConfig?.gaugeLines !== undefined ? node.chartConfig.gaugeLines : defaultLines
-              const setLines = (next: typeof lines) =>
-                onChange({ chartConfig: { ...(node.chartConfig ?? {}), gaugeLines: next } })
-              return (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">支持多层同心环与分段告警色</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLines([
-                          ...lines,
-                          {
-                            radius: Math.max(40, 100 - lines.length * 14),
-                            width: 6,
-                            color: '#334155',
-                            cap: 'round',
-                            fitValueColor: false,
-                            splitSegments: [],
-                          },
-                        ])
-                      }
-                      className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
-                    >
-                      + 添加弧线
-                    </button>
-                  </div>
-                  {lines.length === 0 ? (
-                    <p className="text-[10px] text-slate-500">已隐藏所有表盘弧线，点击「+ 添加弧线」新增。</p>
-                  ) : (
-                    lines.map((ln, idx) => {
-                      const segs = ln.splitSegments ?? []
-                      const updateLine = (patch: Partial<typeof ln>) =>
-                        setLines(lines.map((item, i) => (i === idx ? { ...item, ...patch } : item)))
-                      return (
-                        <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1.5">
-                              <GradientColorPicker
-                                value={ln.color}
-                                fallback="#334155"
-                                onChange={(next) => updateLine({ color: next })}
-                                className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
-                              />
-                              <select
-                                value={ln.cap ?? 'round'}
-                                onChange={(e) => updateLine({ cap: e.target.value as 'butt' | 'round' | 'square' })}
-                                className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] text-slate-200"
-                              >
-                                <option value="butt">平头</option>
-                                <option value="round">圆头</option>
-                                <option value="square">方头</option>
-                              </select>
-                              <label className="flex items-center gap-1 text-[10px] text-slate-400">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(ln.fitValueColor)}
-                                  onChange={(e) => updateLine({ fitValueColor: e.target.checked })}
-                                  className="accent-sky-400"
-                                />
-                                随值变色
-                              </label>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setLines(lines.filter((_, i) => i !== idx))}
-                              className="text-[10px] text-rose-400 hover:underline"
-                            >
-                              删
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-2 gap-1 text-[10px]">
-                            <label className="space-y-0.5">
-                              <span className="text-slate-400">半径%</span>
-                              <DraftNumberInput
-                                min={20}
-                                max={110}
-                                value={ln.radius}
-                                onValueChange={(next) => updateLine({ radius: next })}
-                                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right text-slate-100"
-                              />
-                            </label>
-                            <label className="space-y-0.5">
-                              <span className="text-slate-400">线宽px</span>
-                              <DraftNumberInput
-                                min={1}
-                                max={32}
-                                value={ln.width}
-                                onValueChange={(next) => updateLine({ width: next })}
-                                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right text-slate-100"
-                              />
-                            </label>
-                          </div>
-                          <div className="space-y-1 border-t border-slate-800/80 pt-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-slate-400">分段色带</span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateLine({
-                                    splitSegments:
-                                      segs.length === 0
-                                        ? [
-                                            { to: 30, color: '#22c55e' },
-                                            { to: 75, color: '#38bdf8' },
-                                            { to: node.maxValue ?? 100, color: '#ef4444' },
-                                          ]
-                                        : [...segs, { to: node.maxValue ?? 100, color: '#f59e0b' }],
-                                  })
-                                }
-                                className="text-[10px] text-sky-400 hover:underline"
-                              >
-                                + 分段
-                              </button>
-                            </div>
-                            {segs.map((seg, sIdx) => (
-                              <div key={sIdx} className="flex items-center gap-1">
-                                <GradientColorPicker
-                                  value={seg.color}
-                                  onChange={(next) =>
-                                    updateLine({ splitSegments: segs.map((s, si) => (si === sIdx ? { ...s, color: next } : s)) })
-                                  }
-                                  className="h-4 w-5 cursor-pointer rounded border border-slate-700 bg-transparent"
-                                />
-                                <span className="text-[10px] text-slate-500">至</span>
-                                <DraftNumberInput
-                                  value={seg.to}
-                                  onValueChange={(next) =>
-                                    updateLine({ splitSegments: segs.map((s, si) => (si === sIdx ? { ...s, to: next } : s)) })
-                                  }
-                                  className="w-14 flex-1 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-[10px] text-slate-100"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => updateLine({ splitSegments: segs.filter((_, si) => si !== sIdx) })}
-                                  className="text-[10px] text-rose-400 hover:underline"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )
-                    })
-                  )}
-                </div>
-              )
-            })()}
-          </CollapsibleInspectorGroup>
-
-          <CollapsibleInspectorGroup
-            title="刻度线列表"
-            badge={`${(node.chartConfig?.gaugeTicks !== undefined ? node.chartConfig.gaugeTicks : [{ position: 'inside' as const, radius: 86, interval: 20, length: 9, width: 1.8, color: '#cbd5e1' }, { position: 'inside' as const, radius: 86, interval: 5, length: 5, width: 1, color: '#64748b' }]).length} 层`}
-            defaultOpen={false}
-          >
-            {(() => {
-              const defaultTicks = [
-                { position: 'inside' as const, radius: 86, interval: 20, length: 9, width: 1.8, color: '#cbd5e1' },
-                { position: 'inside' as const, radius: 86, interval: 5, length: 5, width: 1, color: '#64748b' },
-              ]
-              const ticks = node.chartConfig?.gaugeTicks !== undefined ? node.chartConfig.gaugeTicks : defaultTicks
-              const setTicks = (next: typeof ticks) =>
-                onChange({ chartConfig: { ...(node.chartConfig ?? {}), gaugeTicks: next } })
-              return (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">主刻度 / 次刻度多层叠加</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setTicks([...ticks, { position: 'inside', radius: 86, interval: 10, length: 6, width: 1.2, color: '#94a3b8' }])
-                      }
-                      className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
-                    >
-                      + 添加刻度层
-                    </button>
-                  </div>
-                  {ticks.length === 0 ? (
-                    <p className="text-[10px] text-slate-500">已隐藏刻度线，点击「+ 添加刻度层」新增。</p>
-                  ) : (
-                    ticks.map((tk, idx) => (
-                      <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <GradientColorPicker
-                              value={tk.color}
-                              fallback="#cbd5e1"
-                              onChange={(next) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, color: next } : item)))}
-                              className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
-                            />
-                            <select
-                              value={tk.position}
-                              onChange={(e) =>
-                                setTicks(ticks.map((item, i) => (i === idx ? { ...item, position: e.target.value as 'inside' | 'outside' } : item)))
-                              }
-                              className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] text-slate-200"
-                            >
-                              <option value="inside">内侧</option>
-                              <option value="outside">外侧</option>
-                            </select>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setTicks(ticks.filter((_, i) => i !== idx))}
-                            className="text-[10px] text-rose-400 hover:underline"
-                          >
-                            删除
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-4 gap-1 text-[10px]">
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">步长</span>
-                            <DraftNumberInput
-                              min={1}
-                              value={tk.interval}
-                              onValueChange={(next) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, interval: next } : item)))}
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">长度</span>
-                            <DraftNumberInput
-                              min={2}
-                              max={24}
-                              value={tk.length}
-                              onValueChange={(next) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, length: next } : item)))}
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">粗细</span>
-                            <DraftNumberInput
-                              min={0.5}
-                              max={6}
-                              step={0.5}
-                              value={tk.width}
-                              onValueChange={(next) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, width: next } : item)))}
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">半径%</span>
-                            <DraftNumberInput
-                              min={30}
-                              max={110}
-                              value={tk.radius}
-                              onValueChange={(next) => setTicks(ticks.map((item, i) => (i === idx ? { ...item, radius: next } : item)))}
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )
-            })()}
-          </CollapsibleInspectorGroup>
-
-          <CollapsibleInspectorGroup
-            title="图标刻度列表"
-            badge={`${(node.chartConfig?.gaugeIconTicks ?? []).length} 层`}
-            defaultOpen={false}
-          >
-            {(() => {
-              const iconTicks = node.chartConfig?.gaugeIconTicks ?? []
-              const setIconTicks = (next: typeof iconTicks) =>
-                onChange({ chartConfig: { ...(node.chartConfig ?? {}), gaugeIconTicks: next } })
-              return (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">沿表盘圆弧分布的图标刻度</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setIconTicks([
-                          ...iconTicks,
-                          { icon: 'circle', color: '#38bdf8', radius: 92, interval: 20, size: 6, autoRotate: true },
-                        ])
-                      }
-                      className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
-                    >
-                      + 添加图标刻度
-                    </button>
-                  </div>
-                  {iconTicks.length === 0 ? (
-                    <p className="text-[10px] text-slate-500">未配置图标刻度，点击「+ 添加图标刻度」新增圆点/三角/菱形刻度。</p>
-                  ) : (
-                    iconTicks.map((it, idx) => (
-                      <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
-                        <div className="flex items-center justify-between gap-1">
-                          <div className="flex items-center gap-1.5">
-                            <GradientColorPicker
-                              value={it.color}
-                              fallback="#38bdf8"
-                              onChange={(next) => setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, color: next } : item)))}
-                              className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
-                            />
-                            <select
-                              value={it.icon}
-                              onChange={(e) =>
-                                setIconTicks(
-                                  iconTicks.map((item, i) =>
-                                    i === idx ? { ...item, icon: e.target.value as 'circle' | 'diamond' | 'triangle' | 'rect' | 'star' } : item,
-                                  ),
-                                )
-                              }
-                              className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] text-slate-200"
-                            >
-                              <option value="circle">圆点</option>
-                              <option value="diamond">菱形</option>
-                              <option value="triangle">三角</option>
-                              <option value="rect">方块</option>
-                              <option value="star">星形</option>
-                            </select>
-                            <label className="flex items-center gap-1 text-[10px] text-slate-400">
-                              <input
-                                type="checkbox"
-                                checked={it.autoRotate !== false}
-                                onChange={(e) =>
-                                  setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, autoRotate: e.target.checked } : item)))
-                                }
-                                className="accent-sky-400"
-                              />
-                              旋转
-                            </label>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setIconTicks(iconTicks.filter((_, i) => i !== idx))}
-                            className="text-[10px] text-rose-400 hover:underline"
-                          >
-                            删除
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 text-[10px]">
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">步长</span>
-                            <DraftNumberInput
-                              min={1}
-                              value={it.interval}
-                              onValueChange={(next) =>
-                                setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, interval: next } : item)))
-                              }
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">尺寸px</span>
-                            <DraftNumberInput
-                              min={2}
-                              max={24}
-                              value={it.size}
-                              onValueChange={(next) =>
-                                setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, size: next } : item)))
-                              }
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">半径%</span>
-                            <DraftNumberInput
-                              min={20}
-                              max={115}
-                              value={it.radius}
-                              onValueChange={(next) =>
-                                setIconTicks(iconTicks.map((item, i) => (i === idx ? { ...item, radius: next } : item)))
-                              }
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )
-            })()}
-          </CollapsibleInspectorGroup>
-
-          <CollapsibleInspectorGroup
-            title="刻度数字列表"
-            badge={`${(node.chartConfig?.gaugeLabels !== undefined ? node.chartConfig.gaugeLabels : node.chartConfig?.gaugeShowScaleLabels === false ? [] : [{ radius: node.chartConfig?.gaugeLabelRadius ?? 64, interval: node.chartConfig?.gaugeLabelInterval ?? 20, color: node.chartConfig?.labelColor ?? '#94a3b8', fontSize: node.chartConfig?.labelFontSize ?? 10, formatter: node.chartConfig?.gaugeLabelFormatter ?? '{value}' }]).length} 层`}
-            defaultOpen={false}
-          >
-            {(() => {
-              const defaultLabels =
-                node.chartConfig?.gaugeShowScaleLabels === false
-                  ? []
-                  : [
-                      {
-                        radius: node.chartConfig?.gaugeLabelRadius ?? 64,
-                        interval: node.chartConfig?.gaugeLabelInterval ?? 20,
-                        color: node.chartConfig?.labelColor ?? '#94a3b8',
-                        fontSize: node.chartConfig?.labelFontSize ?? 10,
-                        formatter: node.chartConfig?.gaugeLabelFormatter ?? '{value}',
-                      },
-                    ]
-              const labels = node.chartConfig?.gaugeLabels !== undefined ? node.chartConfig.gaugeLabels : defaultLabels
-              const setLabels = (next: typeof labels) =>
-                onChange({ chartConfig: { ...(node.chartConfig ?? {}), gaugeLabels: next } })
-              return (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">支持多层数字与 {'{value}'} 模板</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLabels([
-                          ...labels,
-                          { radius: 64, interval: 20, color: '#94a3b8', fontSize: 10, formatter: '{value}' },
-                        ])
-                      }
-                      className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
-                    >
-                      + 添加数字层
-                    </button>
-                  </div>
-                  {labels.length === 0 ? (
-                    <p className="text-[10px] text-slate-500">已隐藏圆弧刻度数字，点击「+ 添加数字层」新增。</p>
-                  ) : (
-                    labels.map((lb, idx) => (
-                      <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <GradientColorPicker
-                              value={lb.color}
-                              fallback="#94a3b8"
-                              onChange={(next) => setLabels(labels.map((item, i) => (i === idx ? { ...item, color: next } : item)))}
-                              className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
-                            />
-                            <input
-                              type="text"
-                              value={lb.formatter ?? '{value}'}
-                              placeholder="{value}"
-                              onChange={(e) => setLabels(labels.map((item, i) => (i === idx ? { ...item, formatter: e.target.value } : item)))}
-                              className="w-24 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-100"
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setLabels(labels.filter((_, i) => i !== idx))}
-                            className="text-[10px] text-rose-400 hover:underline"
-                          >
-                            删除
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 text-[10px]">
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">步长</span>
-                            <DraftNumberInput
-                              min={1}
-                              value={lb.interval}
-                              onValueChange={(next) =>
-                                setLabels(labels.map((item, i) => (i === idx ? { ...item, interval: next } : item)))
-                              }
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">字号px</span>
-                            <DraftNumberInput
-                              min={8}
-                              max={24}
-                              value={lb.fontSize}
-                              onValueChange={(next) =>
-                                setLabels(labels.map((item, i) => (i === idx ? { ...item, fontSize: next } : item)))
-                              }
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                          <label className="space-y-0.5">
-                            <span className="text-slate-400">半径%</span>
-                            <DraftNumberInput
-                              min={20}
-                              max={115}
-                              value={lb.radius}
-                              onValueChange={(next) =>
-                                setLabels(labels.map((item, i) => (i === idx ? { ...item, radius: next } : item)))
-                              }
-                              className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-right text-slate-100"
-                            />
-                          </label>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )
-            })()}
-          </CollapsibleInspectorGroup>
-        </>
-      ) : null}
-
-      {node.type === 'liquid' ? (
-        <CollapsibleInspectorGroup
-          title="波浪配置"
-          badge={`${(node.chartConfig?.liquidWaves && node.chartConfig.liquidWaves.length > 0 ? node.chartConfig.liquidWaves : [{ color: node.stroke || '#38bdf8', length: 56, height: 6, speed: 1, opacity: 0.8 }, { color: '#0ea5e9', length: 44, height: 5, speed: 1.5, opacity: 0.42 }]).length} 层`}
-          defaultOpen
-        >
-          {(() => {
-            const defaultWaves = [
-              { color: node.stroke || '#38bdf8', length: 56, height: 6, speed: 1, opacity: 0.8 },
-              { color: node.chartConfig?.liquidBackWaveColor ?? '#0ea5e9', length: 44, height: 5, speed: 1.5, opacity: 0.42 },
-            ]
-            const waves =
-              node.chartConfig?.liquidWaves && node.chartConfig.liquidWaves.length > 0
-                ? node.chartConfig.liquidWaves
-                : defaultWaves
-            const wavePalette = ['#38bdf8', '#0ea5e9', '#22d3ee', '#34d399', '#818cf8']
-            const setWaves = (next: typeof waves) => {
-              onChange({ chartConfig: { ...(node.chartConfig ?? {}), liquidWaves: next } })
-            }
-            return (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-slate-400">支持叠加多层独立水波</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWaves([
-                        ...waves,
-                        {
-                          color: wavePalette[waves.length % wavePalette.length]!,
-                          length: Math.max(24, 56 - waves.length * 8),
-                          height: 5,
-                          speed: Number((1 + waves.length * 0.4).toFixed(1)),
-                          opacity: 0.5,
-                        },
-                      ])
-                    }
-                    className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15"
-                  >
-                    + 添加水波
-                  </button>
-                </div>
-                {waves.map((wave, idx) => (
-                  <div key={idx} className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <GradientColorPicker
-                          value={wave.color}
-                          fallback="#38bdf8"
-                          onChange={(next) =>
-                            setWaves(waves.map((wItem, i) => (i === idx ? { ...wItem, color: next } : wItem)))
-                          }
-                          className="h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
-                        />
-                        <span className="text-[11px] font-medium text-slate-200">水波 #{idx + 1}</span>
-                      </div>
-                      {waves.length > 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => setWaves(waves.filter((_, i) => i !== idx))}
-                          className="text-[10px] text-rose-400 hover:underline"
-                        >
-                          删除
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-[10px]">
-                      <label className="space-y-0.5">
-                        <span className="text-slate-400">波长</span>
-                        <DraftNumberInput
-                          min={12}
-                          max={200}
-                          value={wave.length}
-                          onValueChange={(next) =>
-                            setWaves(waves.map((wItem, i) => (i === idx ? { ...wItem, length: next } : wItem)))
-                          }
-                          className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right text-slate-100"
-                        />
-                      </label>
-                      <label className="space-y-0.5">
-                        <span className="text-slate-400">波高</span>
-                        <DraftNumberInput
-                          min={1}
-                          max={24}
-                          value={wave.height}
-                          onValueChange={(next) =>
-                            setWaves(waves.map((wItem, i) => (i === idx ? { ...wItem, height: next } : wItem)))
-                          }
-                          className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right text-slate-100"
-                        />
-                      </label>
-                      <label className="space-y-0.5">
-                        <span className="text-slate-400">流速</span>
-                        <DraftNumberInput
-                          min={0.1}
-                          max={6}
-                          step={0.1}
-                          value={wave.speed}
-                          onValueChange={(next) =>
-                            setWaves(waves.map((wItem, i) => (i === idx ? { ...wItem, speed: next } : wItem)))
-                          }
-                          className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right text-slate-100"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )
-          })()}
-        </CollapsibleInspectorGroup>
-      ) : null}
-
-      {iconMode ? (
+            {iconMode ? (
         <>
           <CollapsibleInspectorGroup title="控制" defaultOpen>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
@@ -7133,10 +6619,7 @@ export function ComponentStyleInspector({
           onClose={() => setCodeModal(null)}
           onSave={(nextVal) => {
             if (codeModal.storage === 'eventHandlers') {
-              const next = { ...(node.eventHandlers ?? {}) }
-              if (nextVal.trim()) next.handleDrawingEvent = nextVal
-              else delete next.handleDrawingEvent
-              onChange({ eventHandlers: next })
+              onChange(buildNodeComponentEventPatch(node, nextVal))
             } else if (codeModal.key === 'mediaUrl') {
               onChange({ mediaUrl: nextVal })
             } else {

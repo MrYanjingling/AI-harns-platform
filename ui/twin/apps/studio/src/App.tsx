@@ -14,10 +14,12 @@ import {
 } from '@/api/resource-api'
 import type { DatasourceType } from '@/api/datasource-api'
 import { getDataset, testDatasetById } from '@/api/dataset-api'
+import { openDatasetStream } from '@/api/dataset-stream'
 import { AnimationTimeline } from '@/components/AnimationTimeline'
 import { AssetVault } from '@/components/AssetVault'
 import { type AssetDragPayload, IconAssetPanel } from '@/components/IconAssetPanel'
 import { IconConfigPanel } from '@/components/IconConfigPanel'
+import { IconPanelEditor } from '@/components/IconPanelEditor'
 import { IconScenePanel } from '@/components/IconScenePanel'
 import { LoginPage } from '@/components/LoginPage'
 import { NodeMaterialModal } from '@/components/NodeMaterialModal'
@@ -36,6 +38,7 @@ import { WorldOutliner } from '@/components/WorldOutliner'
 import { useI18n } from '@/providers/I18nProvider'
 import { useTheme } from '@/providers/ThemeProvider'
 import { useResourceStore } from '@/store/resource-store'
+import { runConnectionHandlers } from '@/store/connection-handlers'
 import { resolveSceneCategory, useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
 
@@ -360,8 +363,11 @@ export function App() {
         }
       }
     }
+    for (const connection of doc.connections ?? []) {
+      if (connection.datasetId) ids.add(connection.datasetId)
+    }
     return Array.from(ids).sort()
-  }, [doc.nodes2d, studioMode])
+  }, [doc.nodes2d, doc.connections, studioMode])
   const boundDatasetKey = boundDatasetIds.join(',')
 
   useEffect(() => {
@@ -371,6 +377,7 @@ export function App() {
     }
     let cancelled = false
     const timers: number[] = []
+    const closeStreams: Array<() => void> = []
     const loadOne = async (id: string) => {
       try {
         const res = await testDatasetById(id)
@@ -386,15 +393,29 @@ export function App() {
         boundDatasetIds.map(async (id) => {
           try {
             const dataset = await getDataset(id)
-            return { id, interval: dataset.refreshIntervalMs ?? 1000 }
+            return { id, type: dataset.type, interval: dataset.refreshIntervalMs ?? 1000 }
           } catch {
-            return { id, interval: 1000 }
+            return { id, type: '', interval: 1000 }
           }
         }),
       )
       if (cancelled) return
       setDatasetRuntimeData({})
       for (const meta of metas) {
+        if (meta.type === 'websocket' || meta.type === 'mqtt' || meta.type === 'kafka') {
+          closeStreams.push(
+            openDatasetStream(meta.id, {
+              onOpen: () => runConnectionHandlers(meta.id, 'open', { datasetId: meta.id }),
+              onData: (data) => {
+                if (cancelled) return
+                setDatasetRuntimeData((prev) => ({ ...prev, [meta.id]: data }))
+                runConnectionHandlers(meta.id, 'message', data)
+              },
+              onClose: () => runConnectionHandlers(meta.id, 'close', { datasetId: meta.id }),
+            }),
+          )
+          continue
+        }
         void loadOne(meta.id)
         const interval = meta.interval > 0 ? Math.max(50, meta.interval) : 0
         if (interval > 0) {
@@ -406,6 +427,7 @@ export function App() {
     return () => {
       cancelled = true
       timers.forEach((timer) => window.clearInterval(timer))
+      closeStreams.forEach((close) => close())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studioMode, boundDatasetKey])
@@ -415,6 +437,9 @@ export function App() {
   const copiedStyle = useStudioStore((s) => s.copiedStyle)
   const copiedNodeId = useStudioStore((s) => s.copiedNodeId)
   const copiedNodes2d = useStudioStore((s) => s.copiedNodes2d)
+  const maskText = useStudioStore((s) => s.maskText)
+  const aloneShowIds = useStudioStore((s) => s.aloneShowIds)
+  const frozenOtherIds = useStudioStore((s) => s.frozenOtherIds)
   const lastSavedAt = useStudioStore((s) => s.lastSavedAt)
   const transformMode = useStudioStore((s) => s.transformMode)
   const transformSpace = useStudioStore((s) => s.transformSpace)
@@ -427,17 +452,38 @@ export function App() {
   const animationPlaying = useStudioStore((s) => s.animationPlaying)
   const animationTime = useStudioStore((s) => s.animationTime)
   const triggerNodeEvents = useStudioStore((s) => s.triggerNodeEvents)
+  const triggerCanvas2DEvent = useStudioStore((s) => s.triggerCanvas2DEvent)
+  const runtimeVariables = useStudioStore((s) => s.runtimeVariables)
+  const runtimeQueries = useStudioStore((s) => s.runtimeQueries)
+  const runtimeDialog = useStudioStore((s) => s.runtimeDialog)
+  const closeRuntimeDialog = useStudioStore((s) => s.closeRuntimeDialog)
+  const mergedDatasetRuntimeData = useMemo(
+    () => ({
+      ...datasetRuntimeData,
+      ...runtimeQueries,
+      ...runtimeVariables,
+      variables: runtimeVariables,
+      queries: runtimeQueries,
+    }),
+    [datasetRuntimeData, runtimeQueries, runtimeVariables],
+  )
 
   const setSelectedId = useStudioStore((s) => s.setSelectedId)
   const setSelectedIds = useStudioStore((s) => s.setSelectedIds)
   const groupSelected = useStudioStore((s) => s.groupSelected)
   const ungroupSelected = useStudioStore((s) => s.ungroupSelected)
+  const convertSelectedToSymbol = useStudioStore((s) => s.convertSelectedToSymbol)
   const copySelectedNode = useStudioStore((s) => s.copySelectedNode)
   const pasteCopiedNode = useStudioStore((s) => s.pasteCopiedNode)
   const focusSelectedNode = useStudioStore((s) => s.focusSelectedNode)
   const reorderNode2D = useStudioStore((s) => s.reorderNode2D)
   const copyStyle = useStudioStore((s) => s.copyStyle)
   const pasteStyle = useStudioStore((s) => s.pasteStyle)
+  const toggleTextMask = useStudioStore((s) => s.toggleTextMask)
+  const toggleAloneShow = useStudioStore((s) => s.toggleAloneShow)
+  const toggleFreezeOthers = useStudioStore((s) => s.toggleFreezeOthers)
+  const invertSelection = useStudioStore((s) => s.invertSelection)
+  const extractVariable = useStudioStore((s) => s.extractVariable)
   const setTransformMode = useStudioStore((s) => s.setTransformMode)
   const updateNodeTransform = useStudioStore((s) => s.updateNodeTransform)
   const updateNodeMaterial = useStudioStore((s) => s.updateNodeMaterial)
@@ -456,6 +502,8 @@ export function App() {
   const setNodeMaterialOpen = useStudioStore((s) => s.setNodeMaterialOpen)
   const replaceDocument = useStudioStore((s) => s.replaceDocument)
   const instantiateResourceAsset = useStudioStore((s) => s.instantiateResourceAsset)
+  const previewingNodeAnim = useStudioStore((s) => s.previewingNodeAnim)
+  const runtimeNodeAnims = useStudioStore((s) => s.runtimeNodeAnims)
   const beginAssetDesign = useResourceStore((s) => s.beginAssetDesign)
   const finishAssetDesign = useResourceStore((s) => s.finishAssetDesign)
   const saveEditingAssetToBackend = useResourceStore((s) => s.saveEditingAssetToBackend)
@@ -477,6 +525,23 @@ export function App() {
     return map
   }, [scenesByCategory])
   const isIconDesign = editingAsset?.kind === 'symbol' || editingAsset?.kind === 'panel'
+  const viewportNodes = useMemo(() => {
+    if (!frozenOtherIds) return doc.nodes2d
+    const allowed = new Set(frozenOtherIds)
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const n of doc.nodes2d) {
+        if (n.parentId && allowed.has(n.parentId) && !allowed.has(n.id)) {
+          allowed.add(n.id)
+          changed = true
+        }
+      }
+    }
+    return doc.nodes2d.map((n) =>
+      allowed.has(n.id) ? n : { ...n, selectable: false, locked: true },
+    )
+  }, [doc.nodes2d, frozenOtherIds])
   const panelLabel = (key: FloatingPanelKey) => (locale === 'en-US' ? PANEL_LABELS[key].en : PANEL_LABELS[key].zh)
   const renderPanelIcon = (key: FloatingPanelKey) => {
     if (key === 'asset') return <Package className="size-3.5 shrink-0" />
@@ -644,7 +709,19 @@ export function App() {
         setSelectedIds(allIds)
         return
       }
-      if (studioMode !== 'edit') return
+      if (studioMode !== 'edit') {
+        if (studioMode === 'preview' && doc.mode === '2d') {
+          triggerCanvas2DEvent('keyboard', {
+            key: event.key,
+            code: event.code,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            shiftKey: event.shiftKey,
+            metaKey: event.metaKey,
+          })
+        }
+        return
+      }
       if (event.key.toLowerCase() === 'w') setTransformMode('translate')
       if (event.key.toLowerCase() === 'e') setTransformMode('rotate')
       if (event.key.toLowerCase() === 'r') setTransformMode('scale')
@@ -674,6 +751,7 @@ export function App() {
     groupSelected,
     ungroupSelected,
     focusSelectedNode,
+    triggerCanvas2DEvent,
   ])
 
   useEffect(() => {
@@ -829,6 +907,25 @@ export function App() {
     )
   }
 
+  if (editingAsset && (editingAsset.kind === 'symbol' || editingAsset.kind === 'panel')) {
+    return (
+      <IconPanelEditor
+        onDropAsset={handleDropAsset2D}
+        datasetData={mergedDatasetRuntimeData}
+        onExit={() => {
+          const restored = finishAssetDesign(false, doc)
+          if (restored) replaceDocument(restored)
+          if (assetOriginRef.current === 'platform') {
+            setActiveMenu('resources')
+            setWorkspaceView('platform')
+          } else {
+            toast.info('已退出资产设计模式')
+          }
+        }}
+      />
+    )
+  }
+
   return (
     <div className="designer-shell flex h-dvh w-screen flex-col overflow-hidden bg-bg text-fg">
       <AppToaster />
@@ -958,14 +1055,14 @@ export function App() {
               </>
             ) : doc.mode === '2d' ? (
               <Viewport2D
-                nodes={doc.nodes2d}
+                nodes={viewportNodes}
                 selectedId={selectedId}
                 selectedIds={selectedIds}
                 layers={doc.layers}
                 customSymbols={doc.customSymbols}
                 resourceAssets={resourceAssets}
-                backgroundColor={isIconDesign ? iconCanvas.backgroundColor : doc.canvas2d?.backgroundColor}
-                gridVisible={isIconDesign ? iconCanvas.showGrid : (doc.canvas2d?.showGrid ?? true)}
+                backgroundColor={isIconDesign ? iconCanvas.backgroundColor : (doc.canvas2d?.backgroundColor ?? '#ffffff')}
+                gridVisible={isIconDesign ? iconCanvas.showGrid : (doc.canvas2d?.showGrid ?? false)}
                 gridSize={isIconDesign ? iconCanvas.gridSize : (doc.canvas2d?.gridSize ?? 28)}
                 iconCanvas={
                   isIconDesign
@@ -996,17 +1093,23 @@ export function App() {
                 }
                 activeState={isIconDesign ? activeIconState : undefined}
                 activeAnimations={activeIconAnimations}
+                previewingNodeAnim={previewingNodeAnim}
+                runtimeNodeAnims={runtimeNodeAnims}
                 sceneProperties={isIconDesign && editingAsset ? editingAsset.dataBindings : []}
-                datasetData={datasetRuntimeData}
+                datasetData={mergedDatasetRuntimeData}
                 theme={theme}
                 mode={studioMode}
+                maskText={maskText}
+                aloneShowIds={aloneShowIds}
                 onSelect={setSelectedId}
                 onSelectMany={setSelectedIds}
                 onUpdateNode={updateNode2D}
                 onAlign={alignNodes2D}
                 onAutoLayout={autoLayout2D}
                 onNodeEvent={triggerNodeEvents}
+                onCanvasEvent={triggerCanvas2DEvent}
                 onNodeContextMenu={(nodeId, x, y) => {
+                  if (frozenOtherIds && !frozenOtherIds.includes(nodeId)) return
                   if (!selectedIds.includes(nodeId)) setSelectedId(nodeId)
                   setCanvasCtxMenu({ nodeId, x, y })
                 }}
@@ -1085,6 +1188,90 @@ export function App() {
                 </div>
               </div>
             ) : null}
+            {studioMode === 'preview' && runtimeDialog?.open ? (() => {
+              const dialogScene = runtimeDialog.sceneId ? embeddedScenes[runtimeDialog.sceneId] : undefined
+              const panelAsset = runtimeDialog.panelAssetId
+                ? resourceAssets.find((a) => a.id === runtimeDialog.panelAssetId)
+                : undefined
+              return (
+                <div
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+                  onClick={closeRuntimeDialog}
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      width: Math.max(260, runtimeDialog.width || 640),
+                      height: Math.max(180, runtimeDialog.height || 420),
+                      maxWidth: '94%',
+                      maxHeight: '92%',
+                      background: runtimeDialog.background || '#0f172a',
+                    }}
+                    className="flex flex-col overflow-hidden rounded-xl border border-slate-700 shadow-2xl"
+                  >
+                    <div
+                      style={{
+                        background: runtimeDialog.titleBackground || '#1e293b',
+                      }}
+                      className="flex h-9 shrink-0 items-center justify-between border-b border-slate-700/80 px-3 text-xs font-medium text-slate-100"
+                    >
+                      <span className="truncate">{runtimeDialog.title || '弹窗'}</span>
+                      <button
+                        type="button"
+                        onClick={closeRuntimeDialog}
+                        className="rounded p-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                    <div className="relative min-h-0 flex-1 overflow-hidden">
+                      {runtimeDialog.url ? (
+                        <iframe
+                          src={runtimeDialog.url}
+                          title={runtimeDialog.title || '弹窗'}
+                          className="h-full w-full border-0 bg-white"
+                        />
+                      ) : dialogScene && dialogScene.mode === '2d' ? (
+                        <Viewport2D
+                          nodes={dialogScene.nodes2d}
+                          selectedId={null}
+                          layers={dialogScene.layers}
+                          customSymbols={dialogScene.customSymbols}
+                          resourceAssets={resourceAssets}
+                          canvas2d={dialogScene.canvas2d}
+                          artboardSize={{
+                            width: dialogScene.canvas2d?.width ?? 1920,
+                            height: dialogScene.canvas2d?.height ?? 1080,
+                          }}
+                          datasetData={mergedDatasetRuntimeData}
+                          theme={theme}
+                          mode="preview"
+                          onSelect={() => undefined}
+                          embeddedScenes={embeddedScenes}
+                        />
+                      ) : panelAsset && panelAsset.nodes2d.length > 0 ? (
+                        <Viewport2D
+                          nodes={panelAsset.nodes2d}
+                          selectedId={null}
+                          resourceAssets={resourceAssets}
+                          artboardSize={{ width: panelAsset.width, height: panelAsset.height }}
+                          sceneProperties={panelAsset.dataBindings}
+                          datasetData={mergedDatasetRuntimeData}
+                          theme={theme}
+                          mode="preview"
+                          onSelect={() => undefined}
+                          embeddedScenes={embeddedScenes}
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
+                          {runtimeDialog.title || '弹窗内容已打开'}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })() : null}
           </main>
           <AnimationTimeline />
         </div>
@@ -1182,6 +1369,13 @@ export function App() {
               return Boolean(n && (n.type === 'group2d' || n.parentId))
             })),
         )
+        const reorderSelection = (dir: 'up' | 'down' | 'front' | 'back') => {
+          const ids = activeIds.length > 0 ? activeIds : ctxNode ? [ctxNode.id] : []
+          for (const id of ids) reorderNode2D(id, dir)
+          setCanvasCtxMenu(null)
+        }
+        const itemClass =
+          'flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-slate-800 disabled:pointer-events-none disabled:opacity-40'
         return (
           <>
             <div
@@ -1196,7 +1390,7 @@ export function App() {
               key={`${canvasCtxMenu.nodeId ?? 'canvas'}:${canvasCtxMenu.x}:${canvasCtxMenu.y}`}
               x={canvasCtxMenu.x}
               y={canvasCtxMenu.y}
-              className="fixed z-50 w-44 rounded-lg border border-slate-700 bg-slate-900 py-1 text-xs text-slate-200 shadow-2xl"
+              className="fixed z-50 w-52 rounded-lg border border-slate-700 bg-slate-900 py-1 text-xs text-slate-200 shadow-2xl"
             >
               {ctxNode ? (
                 <>
@@ -1206,7 +1400,7 @@ export function App() {
                       copySelectedNode()
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-slate-800"
+                    className={itemClass}
                   >
                     <span>复制{activeIds.length > 1 ? ` (${activeIds.length})` : ''}</span>
                     <span className="text-[10px] text-slate-500">Ctrl+C</span>
@@ -1218,10 +1412,46 @@ export function App() {
                       pasteCopiedNode()
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-slate-800 disabled:opacity-40"
+                    className={itemClass}
                   >
                     <span>粘贴</span>
                     <span className="text-[10px] text-slate-500">Ctrl+V</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-800" />
+                  <div className="px-3 pb-0.5 pt-1 text-[10px] text-slate-500">层级</div>
+                  <button type="button" onClick={() => reorderSelection('up')} className={`${itemClass} pl-5`}>
+                    <span>上移一层</span>
+                  </button>
+                  <button type="button" onClick={() => reorderSelection('down')} className={`${itemClass} pl-5`}>
+                    <span>下移一层</span>
+                  </button>
+                  <button type="button" onClick={() => reorderSelection('front')} className={`${itemClass} pl-5`}>
+                    <span>移至顶层</span>
+                  </button>
+                  <button type="button" onClick={() => reorderSelection('back')} className={`${itemClass} pl-5`}>
+                    <span>移至底层</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-800" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      copyStyle(ctxNode.id)
+                      setCanvasCtxMenu(null)
+                    }}
+                    className={itemClass}
+                  >
+                    <span>复制样式</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!copiedStyle}
+                    onClick={() => {
+                      pasteStyle(ctxNode.id)
+                      setCanvasCtxMenu(null)
+                    }}
+                    className={itemClass}
+                  >
+                    <span>粘贴样式</span>
                   </button>
                   <div className="my-1 border-t border-slate-800" />
                   <button
@@ -1231,7 +1461,7 @@ export function App() {
                       groupSelected()
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-slate-800 disabled:opacity-40"
+                    className={itemClass}
                   >
                     <span>组合</span>
                     <span className="text-[10px] text-slate-500">Ctrl+G</span>
@@ -1243,53 +1473,74 @@ export function App() {
                       ungroupSelected()
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-slate-800 disabled:opacity-40"
+                    className={itemClass}
                   >
                     <span>解组合</span>
                     <span className="text-[10px] text-slate-500">Ctrl+Shift+G</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeIds.length === 0}
+                    onClick={() => {
+                      convertSelectedToSymbol(`自定义图标 ${(doc.customSymbols?.length ?? 0) + 1}`)
+                      setCanvasCtxMenu(null)
+                    }}
+                    className={itemClass}
+                  >
+                    <span>转为图标</span>
                   </button>
                   <div className="my-1 border-t border-slate-800" />
                   <button
                     type="button"
                     onClick={() => {
-                      reorderNode2D(ctxNode.id, 'front')
+                      toggleTextMask()
                       setCanvasCtxMenu(null)
                     }}
-                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                    className={itemClass}
                   >
-                    置于顶层
+                    <span>{maskText ? '恢复文本' : '文本脱敏'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      reorderNode2D(ctxNode.id, 'back')
+                      extractVariable()
                       setCanvasCtxMenu(null)
                     }}
-                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                    className={itemClass}
                   >
-                    置于底层
+                    <span>提取变量</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      copyStyle(ctxNode.id)
+                      toggleAloneShow(activeIds)
                       setCanvasCtxMenu(null)
                     }}
-                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                    className={itemClass}
                   >
-                    复制样式
+                    <span>{aloneShowIds ? '恢复显示' : '独立显示'}</span>
                   </button>
                   <button
                     type="button"
-                    disabled={!copiedStyle}
                     onClick={() => {
-                      pasteStyle(ctxNode.id)
+                      toggleFreezeOthers(activeIds)
                       setCanvasCtxMenu(null)
                     }}
-                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-800 disabled:opacity-40"
+                    className={itemClass}
                   >
-                    粘贴样式
+                    <span>{frozenOtherIds ? '冻结还原' : '冻结其他'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      invertSelection()
+                      setCanvasCtxMenu(null)
+                    }}
+                    className={itemClass}
+                  >
+                    <span>反选</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-800" />
                   <button
                     type="button"
                     onClick={() => {
@@ -1297,18 +1548,17 @@ export function App() {
                       activeIds.forEach((id) => updateNode2D(id, { locked: nextLocked }))
                       setCanvasCtxMenu(null)
                     }}
-                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                    className={itemClass}
                   >
-                    {ctxNode.locked ? '解锁节点' : '锁定节点'}
+                    <span>{ctxNode.locked ? '解锁节点' : '锁定节点'}</span>
                   </button>
-                  <div className="my-1 border-t border-slate-800" />
                   <button
                     type="button"
                     onClick={() => {
                       activeIds.forEach((id) => deleteNode2D(id))
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left text-red-400 hover:bg-slate-800"
+                    className={`${itemClass} text-red-400`}
                   >
                     <span>删除{activeIds.length > 1 ? ` (${activeIds.length})` : '节点'}</span>
                     <span className="text-[10px] text-red-400/70">Del</span>
@@ -1323,7 +1573,7 @@ export function App() {
                       pasteCopiedNode(canvasCtxMenu.canvasPos)
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-slate-800 disabled:opacity-40"
+                    className={itemClass}
                   >
                     <span>粘贴到此位置</span>
                     <span className="text-[10px] text-slate-500">Ctrl+V</span>
@@ -1337,11 +1587,56 @@ export function App() {
                       setSelectedIds(allIds)
                       setCanvasCtxMenu(null)
                     }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-slate-800"
+                    className={itemClass}
                   >
                     <span>全选节点</span>
                     <span className="text-[10px] text-slate-500">Ctrl+A</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      invertSelection()
+                      setCanvasCtxMenu(null)
+                    }}
+                    className={itemClass}
+                  >
+                    <span>反选</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-800" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleTextMask()
+                      setCanvasCtxMenu(null)
+                    }}
+                    className={itemClass}
+                  >
+                    <span>{maskText ? '恢复文本' : '文本脱敏'}</span>
+                  </button>
+                  {aloneShowIds ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleAloneShow()
+                        setCanvasCtxMenu(null)
+                      }}
+                      className={itemClass}
+                    >
+                      <span>恢复显示</span>
+                    </button>
+                  ) : null}
+                  {frozenOtherIds ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleFreezeOthers()
+                        setCanvasCtxMenu(null)
+                      }}
+                      className={itemClass}
+                    >
+                      <span>冻结还原</span>
+                    </button>
+                  ) : null}
                 </>
               )}
             </ContextMenuPositioner>

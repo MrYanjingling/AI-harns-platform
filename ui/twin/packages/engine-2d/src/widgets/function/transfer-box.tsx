@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { paintToKonvaProps } from '../../weatherStyle'
 import type { WidgetCanvasContext, WidgetDefinition } from '../types'
 
@@ -160,6 +161,7 @@ function TransferBoxCanvas(ctx: WidgetCanvasContext) {
   const [selDst, setSelDst] = useState<number[]>([])
   const [hoverBtn, setHoverBtn] = useState<'right' | 'left' | null>(null)
   const [hoverPanel, setHoverPanel] = useState<'source' | 'target' | null>(null)
+  const [hoverScroll, setHoverScroll] = useState<'source' | 'target' | null>(null)
 
   useEffect(() => {
     setSelSrc((arr) => arr.filter((i) => i < srcItems.length))
@@ -188,18 +190,11 @@ function TransferBoxCanvas(ctx: WidgetCanvasContext) {
     else setSelDst(selDst.length === dstItems.length ? [] : dstItems.map((_, i) => i))
   }
   const fireTransferEvent = (type: 'transfer' | 'selectChange', detail: Record<string, unknown>) => {
-    const code = String(wc.transferEventHandler ?? '').trim()
-    if (!code) return
-    try {
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { type, ...detail },
-        { items: srcItems, states: dstItems },
-        { width: w, height: h, id: node.id, name: node.name, type: node.type },
-      )
-    } catch (error) {
-      console.warn('[transfer-box] event handler failed:', error)
-    }
+    runNodeComponentEvent(
+      node,
+      { kind: type, type, ...detail },
+      { width: w, height: h, id: node.id, name: node.name, type: node.type },
+    )
   }
 
   const move = (dir: 'right' | 'left') => {
@@ -477,9 +472,9 @@ function TransferBoxCanvas(ctx: WidgetCanvasContext) {
           const trackW = scrollCfg.width + scrollCfg.trackExtend * 2
           const trackX = panelW - scrollCfg.gap - trackW
           const thumbH = Math.max(16, bodyH * (maxRows / Math.max(1, list.length)))
-          const thumbColor = scrollCfg.hoverColor || scrollCfg.scrollColor
+          const thumbColor = hoverScroll === side ? (scrollCfg.hoverColor || scrollCfg.scrollColor) : scrollCfg.scrollColor
           return (
-            <Group listening={false}>
+            <Group listening={mode === 'preview'} onMouseEnter={() => setHoverScroll(side)} onMouseLeave={() => setHoverScroll(null)}>
               <Rect x={trackX} y={bodyY} width={trackW} height={bodyH} cornerRadius={scrollCfg.trackRadius} fill={scrollCfg.trackColor} />
               <Rect x={trackX + scrollCfg.trackExtend} y={bodyY} width={scrollCfg.width} height={thumbH} cornerRadius={scrollCfg.trackRadius} fill={thumbColor} />
             </Group>

@@ -1,5 +1,6 @@
 import { Group, Line, Text } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const diamondWidget: WidgetDefinition = {
   type: 'diamond',
@@ -15,9 +16,9 @@ export const diamondWidget: WidgetDefinition = {
     const pts = [w / 2, 0, w, h / 2, w / 2, h, 0, h / 2]
     return (
       <Group {...commonProps}>
-        <Line points={pts} closed fill={effectiveFill} {...strokeProps} />
+        <Line points={pts} closed {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
         {dash3dProps ? <Line points={pts} closed fill="transparent" {...dash3dProps} /> : null}
-        {node.text ? <Text width={w} height={h} align="center" verticalAlign="middle" text={node.text} fill={effectiveTextColor} fontSize={node.fontSize} /> : null}
+        {node.text ? <Text width={w} height={h} align="center" verticalAlign="middle" text={node.text} {...paintToKonvaProps(effectiveTextColor, '#e2e8f0', w, h, 'fill')} fontSize={node.fontSize} /> : null}
         {renderInsetShadow()}
       </Group>
     )

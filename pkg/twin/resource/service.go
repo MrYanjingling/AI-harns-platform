@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"path"
 	"strings"
 	"time"
 
@@ -172,6 +173,16 @@ func (s *Service) CreateAsset(ctx context.Context, req CreateAssetRequest, opera
 	if name == "" {
 		return nil, response.ErrBadRequest("资源名称不能为空")
 	}
+	imageFilePath, err := normalizeImageFilePath(req.ImageFilePath)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "image" && imageFilePath == "" {
+		return nil, response.ErrBadRequest("请上传图片文件")
+	}
+	if kind != "image" {
+		imageFilePath = ""
+	}
 	mode := normalizeCanvasMode(req.CanvasMode, kind)
 	catID, catName, err := s.resolveOrCreateCategory(ctx, req.CategoryID, req.CategoryName)
 	if err != nil {
@@ -180,23 +191,25 @@ func (s *Service) CreateAsset(ctx context.Context, req CreateAssetRequest, opera
 
 	now := time.Now().UTC()
 	asset := &Asset{
-		ID:           apis.NewID(),
-		Kind:         kind,
-		Name:         name,
-		CategoryID:   catID,
-		CategoryName: catName,
-		Description:  strings.TrimSpace(req.Description),
-		Tags:         nonNilSlice(req.Tags),
-		Fonts:        nonNilSlice(req.Fonts),
-		CanvasMode:   mode,
-		CreatedBy:    operator,
-		UpdatedBy:    operator,
-		CreatedAt:    now,
-		UpdatedAt:    now,
+		ID:            apis.NewID(),
+		Kind:          kind,
+		Name:          name,
+		CategoryID:    catID,
+		CategoryName:  catName,
+		Description:   strings.TrimSpace(req.Description),
+		Tags:          nonNilSlice(req.Tags),
+		Fonts:         nonNilSlice(req.Fonts),
+		CanvasMode:    mode,
+		ImageFilePath: imageFilePath,
+		CreatedBy:     operator,
+		UpdatedBy:     operator,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	if err := s.store.CreateAsset(ctx, asset); err != nil {
 		return nil, err
 	}
+	populateAssetURLs(asset)
 	return asset, nil
 }
 
@@ -226,6 +239,15 @@ func (s *Service) UpdateAsset(ctx context.Context, id string, req UpdateAssetReq
 	}
 	if strings.TrimSpace(req.CanvasMode) != "" {
 		existing.CanvasMode = normalizeCanvasMode(req.CanvasMode, existing.Kind)
+	}
+	if strings.TrimSpace(req.ImageFilePath) != "" {
+		imageFilePath, err := normalizeImageFilePath(req.ImageFilePath)
+		if err != nil {
+			return nil, err
+		}
+		if imageFilePath != "" {
+			existing.ImageFilePath = imageFilePath
+		}
 	}
 	existing.UpdatedBy = operator
 	existing.UpdatedAt = time.Now().UTC()
@@ -360,6 +382,27 @@ func (s *Service) DuplicateAsset(ctx context.Context, id string, req DuplicateAs
 		}
 	}
 
+	var newImageFilePath string
+	if src.ImageFilePath != "" && s.objStore != nil {
+		if rc, ct, _, err := s.objStore.Get(ctx, src.ImageFilePath); err == nil {
+			data, readErr := io.ReadAll(rc)
+			_ = rc.Close()
+			if readErr == nil && len(data) > 0 {
+				ext := path.Ext(src.ImageFilePath)
+				if ext == "" {
+					ext = ".png"
+				}
+				newImageFilePath = "images/" + apis.NewID() + ext
+				if ct == "" {
+					ct = "application/octet-stream"
+				}
+				if putErr := s.objStore.Put(ctx, newImageFilePath, data, ct); putErr != nil {
+					return nil, response.ErrInternal("复制图片文件失败")
+				}
+			}
+		}
+	}
+
 	now := time.Now().UTC()
 	dup := &Asset{
 		ID:               apis.NewID(),
@@ -373,6 +416,7 @@ func (s *Service) DuplicateAsset(ctx context.Context, id string, req DuplicateAs
 		CanvasMode:       src.CanvasMode,
 		DocFileID:        newDocFileID,
 		ThumbnailFileID:  newThumbFileID,
+		ImageFilePath:    newImageFilePath,
 		StateCount:       src.StateCount,
 		DataBindingCount: src.DataBindingCount,
 		AnimBindingCount: src.AnimBindingCount,
@@ -402,6 +446,9 @@ func (s *Service) DeleteAsset(ctx context.Context, id string) error {
 		}
 		if existing.ThumbnailFileID != "" {
 			_ = s.objStore.Delete(ctx, thumbObjectKey(existing.ThumbnailFileID))
+		}
+		if existing.ImageFilePath != "" {
+			_ = s.objStore.Delete(ctx, existing.ImageFilePath)
 		}
 	}
 	return nil
@@ -444,4 +491,20 @@ func populateAssetURLs(a *Asset) {
 	} else {
 		a.ThumbnailURL = ""
 	}
+	if a.ImageFilePath != "" {
+		a.ImageURL = "/api/v1/files/" + a.ImageFilePath
+	} else {
+		a.ImageURL = ""
+	}
+}
+
+func normalizeImageFilePath(raw string) (string, error) {
+	p := strings.TrimPrefix(strings.TrimSpace(raw), "/")
+	if p == "" {
+		return "", nil
+	}
+	if !strings.HasPrefix(p, "images/") || len(p) <= len("images/") || strings.Contains(p, "..") || strings.Contains(p, "\\") {
+		return "", response.ErrBadRequest("无效的图片文件路径")
+	}
+	return p, nil
 }

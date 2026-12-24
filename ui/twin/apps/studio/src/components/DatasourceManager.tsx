@@ -56,7 +56,7 @@ const DATASOURCE_TYPE_OPTIONS: Array<{
   { value: 'harnsIot', label: 'Harns IoT', supported: false },
   { value: 'database', label: 'Database', supported: false },
   { value: 'websocket', label: 'WebSocket', supported: false },
-  { value: 'mqtt', label: 'MQTT', supported: false },
+  { value: 'mqtt', label: 'MQTT', supported: true },
   { value: 'redis', label: 'Redis', supported: false },
   { value: 'kafka', label: 'Kafka', supported: false },
 ]
@@ -182,6 +182,50 @@ function buildHarnsGatewayConfig(form: {
   return cfg
 }
 
+function parseMQTTConfig(raw: Record<string, unknown> | undefined): {
+  brokerUrl: string
+  clientId: string
+  username: string
+  password: string
+  keepAliveSec: number
+  cleanSession: boolean
+  qos: number
+  skipTlsVerify: boolean
+} {
+  const brokerUrl = typeof raw?.brokerUrl === 'string' ? raw.brokerUrl : ''
+  const clientId = typeof raw?.clientId === 'string' ? raw.clientId : ''
+  const username = typeof raw?.username === 'string' ? raw.username : ''
+  const password = typeof raw?.password === 'string' ? raw.password : ''
+  const keepAliveSec = typeof raw?.keepAliveSec === 'number' && raw.keepAliveSec > 0 ? raw.keepAliveSec : 60
+  const cleanSession = raw?.cleanSession !== false
+  const qos = raw?.qos === 1 || raw?.qos === 2 ? raw.qos : 0
+  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
+  return { brokerUrl, clientId, username, password, keepAliveSec, cleanSession, qos, skipTlsVerify }
+}
+
+function buildMQTTConfig(form: {
+  brokerUrl: string
+  clientId: string
+  username: string
+  password: string
+  keepAliveSec: number
+  cleanSession: boolean
+  qos: number
+  skipTlsVerify: boolean
+}): Record<string, unknown> {
+  const cfg: Record<string, unknown> = {
+    brokerUrl: form.brokerUrl.trim(),
+    keepAliveSec: form.keepAliveSec > 0 ? form.keepAliveSec : 60,
+    cleanSession: form.cleanSession,
+    qos: form.qos,
+    skipTlsVerify: form.skipTlsVerify,
+  }
+  if (form.clientId.trim()) cfg.clientId = form.clientId.trim()
+  if (form.username.trim()) cfg.username = form.username.trim()
+  if (form.password) cfg.password = form.password
+  return cfg
+}
+
 export function DatasourceManager({
   onOpenDatasets,
   onCreateDataset,
@@ -221,6 +265,14 @@ export function DatasourceManager({
   const [timeoutMs, setTimeoutMs] = useState(10000)
   const [skipTlsVerify, setSkipTlsVerify] = useState(false)
   const [headers, setHeaders] = useState<HeaderRow[]>([])
+  const [mqttBrokerUrl, setMqttBrokerUrl] = useState('')
+  const [mqttClientId, setMqttClientId] = useState('')
+  const [mqttUsername, setMqttUsername] = useState('')
+  const [mqttPassword, setMqttPassword] = useState('')
+  const [mqttKeepAliveSec, setMqttKeepAliveSec] = useState(60)
+  const [mqttCleanSession, setMqttCleanSession] = useState(true)
+  const [mqttQos, setMqttQos] = useState(0)
+  const [mqttSkipTlsVerify, setMqttSkipTlsVerify] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testingForm, setTestingForm] = useState(false)
   const [testFeedback, setTestFeedback] = useState<DatasourceTestResult | null>(null)
@@ -283,6 +335,14 @@ export function DatasourceManager({
     setTimeoutMs(10000)
     setSkipTlsVerify(false)
     setHeaders([])
+    setMqttBrokerUrl('')
+    setMqttClientId('')
+    setMqttUsername('')
+    setMqttPassword('')
+    setMqttKeepAliveSec(60)
+    setMqttCleanSession(true)
+    setMqttQos(0)
+    setMqttSkipTlsVerify(false)
     setTestFeedback(null)
     setModalOpen(true)
   }
@@ -293,7 +353,25 @@ export function DatasourceManager({
     setName(item.name)
     setIdInput(item.id)
     setDescription(item.description ?? '')
-    if (item.type === 'harnsGateway') {
+    if (item.type === 'mqtt') {
+      const parsed = parseMQTTConfig(item.config)
+      setMqttBrokerUrl(parsed.brokerUrl)
+      setMqttClientId(parsed.clientId)
+      setMqttUsername(parsed.username)
+      setMqttPassword(parsed.password)
+      setMqttKeepAliveSec(parsed.keepAliveSec)
+      setMqttCleanSession(parsed.cleanSession)
+      setMqttQos(parsed.qos)
+      setMqttSkipTlsVerify(parsed.skipTlsVerify)
+      setBaseUrl('')
+      setHealthPath('')
+      setServerUrl('')
+      setHealthUrl('/api/v1/health')
+      setAutoSyncDataset(true)
+      setTimeoutMs(10000)
+      setSkipTlsVerify(false)
+      setHeaders([])
+    } else if (item.type === 'harnsGateway') {
       const parsed = parseHarnsGatewayConfig(item.config)
       setServerUrl(parsed.serverUrl)
       setHealthUrl(parsed.healthUrl)
@@ -334,6 +412,18 @@ export function DatasourceManager({
   }
 
   const buildCurrentConfig = (): Record<string, unknown> => {
+    if (dsType === 'mqtt') {
+      return buildMQTTConfig({
+        brokerUrl: mqttBrokerUrl,
+        clientId: mqttClientId,
+        username: mqttUsername,
+        password: mqttPassword,
+        keepAliveSec: mqttKeepAliveSec,
+        cleanSession: mqttCleanSession,
+        qos: mqttQos,
+        skipTlsVerify: mqttSkipTlsVerify,
+      })
+    }
     if (dsType === 'harnsGateway') {
       return buildHarnsGatewayConfig({
         serverUrl,
@@ -360,6 +450,10 @@ export function DatasourceManager({
     }
     if (dsType === 'harnsGateway' && !serverUrl.trim()) {
       toast.error('请先填写 Harns Gateway 服务地址')
+      return
+    }
+    if (dsType === 'mqtt' && !mqttBrokerUrl.trim()) {
+      toast.error('请先填写 MQTT Broker 地址')
       return
     }
     setTestingForm(true)
@@ -392,6 +486,10 @@ export function DatasourceManager({
     }
     if (dsType === 'harnsGateway' && !serverUrl.trim()) {
       toast.error('请填写 Harns Gateway 服务地址')
+      return
+    }
+    if (dsType === 'mqtt' && !mqttBrokerUrl.trim()) {
+      toast.error('请填写 MQTT Broker 地址')
       return
     }
     setSaving(true)
@@ -1033,6 +1131,108 @@ export function DatasourceManager({
                         </label>
                       </div>
 
+                    </div>
+                  ) : null}
+
+                  {/* MQTT 专属配置 */}
+                  {dsType === 'mqtt' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">MQTT 连接配置</div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">
+                          Broker 地址 <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          value={mqttBrokerUrl}
+                          onChange={(e) => {
+                            setMqttBrokerUrl(e.target.value)
+                            setTestFeedback(null)
+                          }}
+                          placeholder="tcp://127.0.0.1:1883"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">Client ID</label>
+                          <input
+                            value={mqttClientId}
+                            onChange={(e) => setMqttClientId(e.target.value)}
+                            placeholder="留空自动生成"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">Keep Alive (秒)</label>
+                          <NumberInput
+                            min={1}
+                            max={3600}
+                            step={1}
+                            value={mqttKeepAliveSec}
+                            onChange={(e) => setMqttKeepAliveSec(Number(e.target.value) || 60)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">用户名</label>
+                          <input
+                            value={mqttUsername}
+                            onChange={(e) => setMqttUsername(e.target.value)}
+                            placeholder="可选"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">密码</label>
+                          <input
+                            type="password"
+                            value={mqttPassword}
+                            onChange={(e) => setMqttPassword(e.target.value)}
+                            placeholder="可选"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">QoS</label>
+                          <select
+                            value={mqttQos}
+                            onChange={(e) => setMqttQos(Number(e.target.value) || 0)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          >
+                            <option value={0}>0</option>
+                            <option value={1}>1</option>
+                            <option value={2}>2</option>
+                          </select>
+                        </div>
+                        <div className="flex flex-col justify-end gap-1.5 pb-1 text-[11px] text-fg">
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={mqttCleanSession}
+                              onChange={(e) => setMqttCleanSession(e.target.checked)}
+                              className="accent-primary"
+                            />
+                            <span>Clean Session</span>
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={mqttSkipTlsVerify}
+                              onChange={(e) => setMqttSkipTlsVerify(e.target.checked)}
+                              className="accent-primary"
+                            />
+                            <span>忽略 TLS 证书校验</span>
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   ) : null}
 

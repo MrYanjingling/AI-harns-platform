@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Group, Rect } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { isGradientPaint } from '../../GradientColorPicker'
 import { normalizeHBoxScrollStateStyle } from '../../hBoxStyle'
 import { normalizeVBoxAutoScrollStyle, normalizeVBoxSpacing } from '../../vBoxStyle'
@@ -106,7 +107,7 @@ function HBoxCanvas(ctx: WidgetCanvasContext) {
           ? innerH - slotOuterH
           : 0
       : 0
-  const scrollSpeed = Math.max(0.1, Number(wc.scrollSpeed ?? 1))
+  const scrollSpeed = Math.max(0, Number(wc.scrollSpeed ?? 1))
 
   useEffect(() => {
     setScrollX((prev) => clamp(prev, 0, rangeX))
@@ -296,7 +297,7 @@ function HBoxCanvas(ctx: WidgetCanvasContext) {
             context.rect(0, 0, w, h)
           }
         }}
-        listening={false}
+        listening={mode === 'preview'}
       >
         <Rect
           x={frameX}
@@ -320,7 +321,16 @@ function HBoxCanvas(ctx: WidgetCanvasContext) {
             fill="rgba(0,108,255,0.2)"
             stroke="rgba(0,106,255,0.48)"
             strokeWidth={1}
-            listening={false}
+            listening={mode === 'preview'}
+            onClick={(e) => {
+              if (mode !== 'preview') return
+              callCommon('onClick', e)
+              runNodeComponentEvent(
+                node,
+                { kind: 'clickData', type: 'clickData', index, data: { index } },
+                { width: w, height: h, id: node.id, name: node.name, type: node.type },
+              )
+            }}
           />
         ))}
       </Group>
@@ -400,7 +410,7 @@ export const hBoxWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 320, height: 140 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="3" y="5" width="6" height="18" rx="1.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.3" /><rect x="11" y="5" width="6" height="18" rx="1.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.3" /><rect x="19" y="5" width="6" height="18" rx="1.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.3" /></svg>
   ),

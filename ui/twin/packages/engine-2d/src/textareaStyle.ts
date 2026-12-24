@@ -1,5 +1,7 @@
 import type { Node2D } from '@twin-studio/schema'
 
+import { runNodeComponentEvent } from './component-event'
+
 import { paintToCss } from './GradientColorPicker'
 import { DEFAULT_INPUT_CLEAR_ICON } from './inputStyle'
 
@@ -121,20 +123,26 @@ export function resolveTextareaVisual(
   const baseBorderColor = paintToCss(node.stroke, 'rgba(91,181,249,0.2)')
   const baseTextColor = paintToCss(node.textColor, 'rgb(255,255,255)')
 
+  const wcRecord = wc as unknown as Record<string, unknown>
+  const legacyNode = node as unknown as Record<string, unknown>
+  const stateRaw = (key: string): string | undefined => {
+    const value = wcRecord[key] !== undefined ? wcRecord[key] : legacyNode[key]
+    return typeof value === 'string' ? value : undefined
+  }
   const disabledBg =
-    wc.disabledBgColor ??
+    stateRaw('disabledBgColor') ??
     'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)'
-  const warnBg = wc.warnBgColor ?? 'rgba(255,190,184,0.08)'
-  const focusBg = wc.focusBgColor ?? 'rgba(99,164,255,0.20)'
-  const hoverBg = wc.hoverBgColor ?? baseBackground
-  const disabledBorder = wc.disabledBorderColor ?? 'rgba(120,128,136,0.2)'
-  const warnBorder = wc.warnBorderColor ?? 'rgb(255,120,80)'
-  const focusBorder = wc.focusBorderColor ?? 'rgba(91,181,249,0.6)'
-  const hoverBorder = wc.hoverBorderColor ?? 'rgba(91,181,249,0.6)'
-  const disabledText = wc.disabledTextColor ?? 'rgba(120,128,136,0.6)'
-  const focusText = wc.focusTextColor ?? baseTextColor
-  const warnText = wc.warnTextColor ?? baseTextColor
-  const hoverText = wc.hoverTextColor ?? baseTextColor
+  const warnBg = stateRaw('warnBgColor') ?? 'rgba(255,190,184,0.08)'
+  const focusBg = stateRaw('focusBgColor') ?? 'rgba(99,164,255,0.20)'
+  const hoverBg = stateRaw('hoverBgColor') ?? baseBackground
+  const disabledBorder = stateRaw('disabledBorderColor') ?? 'rgba(120,128,136,0.2)'
+  const warnBorder = stateRaw('warnBorderColor') ?? 'rgb(255,120,80)'
+  const focusBorder = stateRaw('focusBorderColor') ?? 'rgba(91,181,249,0.6)'
+  const hoverBorder = stateRaw('hoverBorderColor') ?? 'rgba(91,181,249,0.6)'
+  const disabledText = stateRaw('disabledTextColor') ?? 'rgba(120,128,136,0.6)'
+  const focusText = stateRaw('focusTextColor') ?? baseTextColor
+  const warnText = stateRaw('warnTextColor') ?? baseTextColor
+  const hoverText = stateRaw('hoverTextColor') ?? baseTextColor
 
   let background = baseBackground
   let backgroundImage = baseBgImage
@@ -265,21 +273,9 @@ export function runTextareaHandleEvent(
   node: Node2D,
   event: { type: string; nativeEvent?: unknown; value?: string; oldValue?: string },
 ) {
-  const code = (node.widgetConfig?.inputHandleEventCode ?? '').trim()
-  if (!code) return
-  try {
-    const data = {
-      id: node.id,
-      name: node.name,
-      value: node.text ?? '',
-      placeholder: node.placeholder ?? '',
-      disabled: Boolean(node.disabled),
-      readonly: Boolean(node.widgetConfig?.readonly),
-    }
-    const view = { width: node.width, height: node.height, id: node.id, name: node.name }
-    const fn = new Function('event', 'data', 'view', code)
-    fn(event, data, view)
-  } catch (error) {
-    console.warn('[textarea] handleEvent failed:', error)
-  }
+  runNodeComponentEvent(
+    node,
+    { kind: event.type, ...event },
+    { width: node.width, height: node.height, id: node.id, name: node.name },
+  )
 }

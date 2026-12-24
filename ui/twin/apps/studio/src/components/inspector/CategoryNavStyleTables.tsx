@@ -1,15 +1,16 @@
-import { Bold, Code2, Italic } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Bold, Italic } from 'lucide-react'
+import { type ReactNode } from 'react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
 import { CollapseImageDropField, CollapseSpacingField } from '@/components/inspector/CollapseStyleTables'
-import { ComponentEventFunctionField, SelectableFunctionField, isComponentEventFunctionKey, isSelectableFunctionKey } from '@/components/inspector/ComponentFunctionFields'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import {
+  buildNodeComponentEventPatch,
   cloneCategoryValue,
   parseCategoryFont,
   resolveCategoryConfig,
+  resolveNodeComponentEventCode,
   serializeCategoryFont,
 } from '@twin-studio/engine-2d'
 import { GradientColorPicker, formatPaintDisplay, normalizeCategoryColumnStyle } from '@twin-studio/engine-2d'
@@ -106,24 +107,6 @@ function MultiRow({ label, value, placeholder, rows = 3, onChange }: { label: st
     </label>
   )
 }
-function FunctionRow({ label, value, locale, functionArgs, sampleCode, onChange }: { label: string; value: string; locale: string; functionArgs: string; sampleCode?: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const en = locale === 'en-US'
-  const hasValue = value.trim().length > 0
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="min-w-0 flex-1 whitespace-normal break-words text-[10px] leading-tight text-slate-300" title={label}>{label}</span>
-      <div className="flex shrink-0 items-center gap-1">
-        <button type="button" onClick={() => setOpen(true)} className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${hasValue ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25' : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'}`}>
-          <Code2 className="size-3" />
-          {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-        </button>
-        {hasValue ? <button type="button" title={en ? 'Clear' : '清空'} onClick={() => onChange('')} className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400">×</button> : null}
-      </div>
-      <CodeEditorModal open={open} title={label} mode="function" functionArgs={functionArgs} value={value} sampleCode={sampleCode} onClose={() => setOpen(false)} onSave={(next) => { onChange(next); setOpen(false) }} />
-    </div>
-  )
-}
 function FontRow({ label, value, locale, fallback = '14px arial, sans-serif', onChange }: { label: string; value: string; locale: string; fallback?: string; onChange: (v: string) => void }) {
   const en = locale === 'en-US'
   const parts = parseCategoryFont(value || fallback, 14)
@@ -174,13 +157,15 @@ function StyleFields({ value, fields, locale, onChange }: { value: Record<string
         if (field.kind === 'function') {
           return (
             <Row key={key}>
-              {isComponentEventFunctionKey(key) ? (
-                <ComponentEventFunctionField label={field.label} value={str(raw, '')} locale={locale} sampleCode={field.sample} onChange={(next) => set(next || undefined)} />
-              ) : isSelectableFunctionKey(key) ? (
-                <SelectableFunctionField label={field.label} value={str(raw, '')} locale={locale} sampleCode={field.sample} onChange={(next) => set(next || undefined)} />
-              ) : (
-                <FunctionRow label={field.label} value={str(raw, '')} locale={locale} functionArgs={field.args} sampleCode={field.sample} onChange={(next) => set(next || undefined)} />
-              )}
+              <CommonFunctionField
+                fieldKey={key}
+                label={field.label}
+                value={str(raw, '')}
+                locale={locale}
+                functionArgs={field.args}
+                sampleCode={field.sample}
+                onChange={(next) => set(next || undefined)}
+              />
             </Row>
           )
         }
@@ -530,16 +515,25 @@ export function CategoryNavFunctionFields({ node, onChange, locale = 'zh-CN' }: 
   const en = locale === 'en-US'
   const L = (zh: string, enText: string) => (en ? enText : zh)
   const wc = (node.widgetConfig ?? {}) as Record<string, any>
-  const config = resolveCategoryConfig(wc)
+  const config = {
+    ...resolveCategoryConfig(wc),
+    handleEvent: resolveNodeComponentEventCode(node),
+  }
   const patchConfig = useConfigPatch(node, onChange)
   return (
     <StyleFields
       value={config}
       fields={[
-        { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view', sample: "if (event.kind === 'clickData') return;" },
+        { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view, rt', sample: "if (event.kind === 'clickData') return;" },
       ]}
       locale={locale}
-      onChange={(patch) => patchConfig((cfg) => Object.assign(cfg, patch))}
+      onChange={(patch) => {
+        if ('handleEvent' in patch) {
+          onChange(buildNodeComponentEventPatch(node, String(patch.handleEvent ?? '')))
+          return
+        }
+        patchConfig((cfg) => Object.assign(cfg, patch))
+      }}
     />
   )
 }

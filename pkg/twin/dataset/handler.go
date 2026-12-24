@@ -25,6 +25,7 @@ func operatorFromContext(c *gin.Context) string {
 func InstallHandler(group *gin.RouterGroup, svc *Service) {
 	group.GET("", svc.ListHandler)
 	group.POST("/test", svc.TestConfigHandler)
+	group.POST("/sync-mqtt-schema", svc.SyncMQTTSchemaHandler)
 	group.GET("/:id", svc.GetHandler)
 	group.POST("", svc.CreateHandler)
 	group.PUT("/:id", svc.UpdateHandler)
@@ -158,6 +159,20 @@ func (s *Service) TestByIDHandler(c *gin.Context) {
 		}
 	}
 	res, err := s.TestByID(c.Request.Context(), c.Param("id"), req, operatorFromContext(c))
+	if err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	response.WriteOK(c, res)
+}
+
+// SyncMQTTSchemaHandler handles POST /api/v1/datasets/sync-mqtt-schema.
+func (s *Service) SyncMQTTSchemaHandler(c *gin.Context) {
+	var req MQTTSchemaSyncRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	res, err := s.SyncMQTTSchema(c.Request.Context(), req)
 	if err != nil {
 		response.WriteError(c, err)
 		return

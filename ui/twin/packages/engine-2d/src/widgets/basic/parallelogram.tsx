@@ -1,5 +1,6 @@
 import { Group, Line } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const parallelogramWidget: WidgetDefinition = {
   type: 'parallelogram',
@@ -15,7 +16,7 @@ export const parallelogramWidget: WidgetDefinition = {
     const pts = [w * 0.2, 0, w, 0, w * 0.8, h, 0, h]
     return (
       <Group {...commonProps}>
-        <Line points={pts} closed fill={effectiveFill} {...strokeProps} />
+        <Line points={pts} closed {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
         {dash3dProps ? <Line points={pts} closed fill="transparent" {...dash3dProps} /> : null}
         {renderInsetShadow()}
       </Group>

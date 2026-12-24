@@ -26,15 +26,6 @@ const (
 	MaxBatchFiles = 50
 )
 
-var allowedDirs = map[string]string{
-	"assets":   "assets",
-	"images":   "assets",
-	"textures": "assets",
-	"models":   "assets",
-	"symbols":  "symbols",
-	"scenes":   "scenes",
-}
-
 // FileInfo is returned for each uploaded file.
 type FileInfo struct {
 	FileID       string `json:"fileId"`
@@ -63,8 +54,8 @@ func (h *Handler) UploadHandler(c *gin.Context) {
 		response.WriteError(c, response.ErrBadRequest("请上传文件（字段名 file）"))
 		return
 	}
-	dir := resolveUploadDir(c.PostForm("type"))
-	info, err := h.saveFileHeader(c, fh, dir)
+	category := ParseUploadCategory(c.PostForm("type"))
+	info, err := h.saveFileHeader(c, fh, category.Dir())
 	if err != nil {
 		response.WriteError(c, err)
 		return
@@ -92,7 +83,8 @@ func (h *Handler) BatchUploadHandler(c *gin.Context) {
 		return
 	}
 
-	dir := resolveUploadDir(c.PostForm("type"))
+	category := ParseUploadCategory(c.PostForm("type"))
+	dir := category.Dir()
 	results := make([]FileInfo, 0, len(headers))
 	for _, fh := range headers {
 		info, saveErr := h.saveFileHeader(c, fh, dir)
@@ -184,19 +176,11 @@ func (h *Handler) saveFileHeader(c *gin.Context, fh *multipart.FileHeader, dir s
 		FileName:     fileName,
 		OriginalName: filepath.Base(fh.Filename),
 		Path:         objectKey,
-		URL:          "/api/v1/files/" + objectKey,
+		URL:          h.store.AccessURL(objectKey),
 		SizeBytes:    int64(len(data)),
 		SHA256:       shaHex,
 		MimeType:     mimeType,
 	}, nil
-}
-
-func resolveUploadDir(rawType string) string {
-	key := strings.ToLower(strings.TrimSpace(rawType))
-	if dir, ok := allowedDirs[key]; ok {
-		return dir
-	}
-	return "assets"
 }
 
 func sanitizeObjectKey(raw string) (string, bool) {
@@ -210,7 +194,7 @@ func sanitizeObjectKey(raw string) (string, bool) {
 		return "", false
 	}
 	switch parts[0] {
-	case "assets", "symbols", "scenes":
+	case storageDirFiles, storageDirImages, storageDirSymbols, storageDirScenes, "assets":
 		return cleaned, true
 	default:
 		return "", false

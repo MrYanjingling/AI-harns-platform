@@ -1,5 +1,6 @@
 import { Circle, Ellipse, Group, Text } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const circleWidget: WidgetDefinition = {
   type: 'circle',
@@ -17,22 +18,24 @@ export const circleWidget: WidgetDefinition = {
       const ry = h / 2
       return (
         <Group {...commonProps}>
-          <Ellipse x={rx} y={ry} radiusX={rx} radiusY={ry} fill={effectiveFill} {...strokeProps} />
+          <Ellipse x={rx} y={ry} radiusX={rx} radiusY={ry} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
           {dash3dProps ? <Ellipse x={rx} y={ry} radiusX={rx} radiusY={ry} fill="transparent" {...dash3dProps} /> : null}
           {node.text ? (
-            <Text text={node.text} width={w} height={h} align="center" verticalAlign="middle" fill={effectiveTextColor} fontSize={node.fontSize} />
+            <Text text={node.text} width={w} height={h} align="center" verticalAlign="middle" {...paintToKonvaProps(effectiveTextColor, '#e2e8f0', w, h, 'fill')} fontSize={node.fontSize} />
           ) : null}
           {renderInsetShadow(Math.min(rx, ry))}
         </Group>
       )
     }
     const r = Math.min(w, h) / 2
+    const cx = w / 2
+    const cy = h / 2
     return (
       <Group {...commonProps}>
-        <Circle x={r} y={r} radius={r} fill={effectiveFill} {...strokeProps} />
-        {dash3dProps ? <Circle x={r} y={r} radius={r} fill="transparent" {...dash3dProps} /> : null}
+        <Circle x={cx} y={cy} radius={r} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
+        {dash3dProps ? <Circle x={cx} y={cy} radius={r} fill="transparent" {...dash3dProps} /> : null}
         {node.text ? (
-          <Text text={node.text} width={r * 2} height={r * 2} align="center" verticalAlign="middle" fill={effectiveTextColor} fontSize={node.fontSize} />
+            <Text x={cx - r} y={cy - r} text={node.text} width={r * 2} height={r * 2} align="center" verticalAlign="middle" {...paintToKonvaProps(effectiveTextColor, '#e2e8f0', r * 2, r * 2, 'fill')} fontSize={node.fontSize} />
         ) : null}
         {renderInsetShadow(r)}
       </Group>

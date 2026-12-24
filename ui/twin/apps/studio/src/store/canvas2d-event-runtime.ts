@@ -1,0 +1,1676 @@
+import {
+  collectNode2DAnimations,
+  invokeFlexibleComponentScript,
+  makeRuntimeAnimKey,
+  type RuntimeNodeAnimPlayState,
+} from '@twin-studio/engine-2d'
+import {
+  NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY,
+  NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY,
+  type Canvas2DEventAction,
+  type Canvas2DSceneEventKey,
+  type Node2D,
+  type NodeAnimation,
+  type NodeEventTrigger,
+  type ResourceAsset,
+  type SceneDocument,
+  type SceneLayer,
+} from '@twin-studio/schema'
+
+import { normalizeActionType } from '@/components/canvas2d-events'
+import { useSceneListStore } from '@/store/scene-list-store'
+
+export interface RuntimeDialogState {
+  open: boolean
+  title: string
+  width: number
+  height: number
+  background?: string
+  titleBackground?: string
+  sceneId?: string
+  url?: string
+  panelAssetId?: string
+}
+
+export interface StudioRuntimeHost {
+  getDocument: () => SceneDocument
+  getStudioMode: () => 'edit' | 'preview'
+  getSelectedIds: () => string[]
+  setSelectedIds: (ids: string[]) => void
+  updateNode2D: (id: string, patch: Partial<Node2D>) => void
+  updateCanvas2D: (patch: Record<string, unknown>) => void
+  updateLayer: (id: string, patch: Partial<SceneLayer>) => void
+  replaceDocumentInCurrentMode: (doc: SceneDocument) => void
+  setAnimationPlaying: (playing: boolean) => void
+  getAnimationPlaying: () => boolean
+  showToast: (msg: string) => void
+  getVariables: () => Record<string, unknown>
+  setVariableValue: (key: string, value: unknown) => void
+  getQueriesCache: () => Record<string, unknown>
+  setQueryCacheValue: (key: string, value: unknown) => void
+  openRuntimeDialog: (dialog: Omit<RuntimeDialogState, 'open'>) => void
+  closeRuntimeDialog: () => void
+  pushSceneHistory: (doc: SceneDocument) => void
+  popSceneHistory: () => SceneDocument | undefined
+  getResourceAssets?: () => ResourceAsset[]
+  getRuntimeNodeAnims?: () => Record<string, RuntimeNodeAnimPlayState>
+  controlRuntimeNodeAnimation?: (opts: {
+    nodeIdOrTag: string
+    animNameOrId?: string
+    status: 'play' | 'pause' | 'stop' | 'backward' | 'speed'
+    speed?: number
+    seekToEnd?: boolean
+    seriesId?: string
+  }) => void
+  controlRuntimeSeriesAnimation?: (opts: {
+    seriesId: string
+    status: 'play' | 'pause' | 'stop' | 'backward' | 'speed'
+    speed?: number
+    seekToEnd?: boolean
+  }) => void
+}
+
+function getNodeTag(node: Node2D): string {
+  const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+  if (typeof wc.tag === 'string' && wc.tag.trim()) return wc.tag.trim()
+  return node.name || node.id
+}
+
+function matchNodeByKey(node: Node2D, key: string): boolean {
+  const trimmed = key.trim()
+  if (!trimmed) return false
+  if (node.id === trimmed || node.name === trimmed) return true
+  const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+  return typeof wc.tag === 'string' && wc.tag.trim() === trimmed
+}
+
+function readNodeAttr(node: Node2D, key: string): unknown {
+  const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+  if (key in wc) return wc[key]
+  const custom = (node.customProperties ?? []).find((p) => p.key === key)
+  if (custom) return custom.value
+  return (node as unknown as Record<string, unknown>)[key]
+}
+
+function buildNodeAttrPatch(node: Node2D, key: string, value: unknown): Partial<Node2D> {
+  const topLevelKeys = new Set([
+    'text',
+    'value',
+    'checked',
+    'selectedOption',
+    'visible',
+    'disabled',
+    'opacity',
+    'fill',
+    'stroke',
+    'strokeWidth',
+    'blendColor',
+    'x',
+    'y',
+    'width',
+    'height',
+    'rotation',
+    'scaleX',
+    'scaleY',
+    'state',
+    'mediaUrl',
+    'imageUrl',
+    'dashFlow',
+  ])
+  if (topLevelKeys.has(key)) {
+    return { [key]: value } as Partial<Node2D>
+  }
+  const existingCustomIdx = (node.customProperties ?? []).findIndex((p) => p.key === key)
+  const nextWc = { ...(node.widgetConfig ?? {}), [key]: value } as Node2D['widgetConfig']
+  if (existingCustomIdx >= 0) {
+    const nextProps = [...(node.customProperties ?? [])]
+    const cur = nextProps[existingCustomIdx]!
+    nextProps[existingCustomIdx] = {
+      ...cur,
+      value:
+        cur.type === 'number'
+          ? Number(value) || 0
+          : cur.type === 'boolean'
+            ? Boolean(value)
+            : String(value ?? ''),
+    }
+    return { customProperties: nextProps, widgetConfig: nextWc }
+  }
+  return { widgetConfig: nextWc }
+}
+
+function buildNodeStylePatch(node: Node2D, key: string, value: unknown): Partial<Node2D> {
+  if (key === '2d.visible' || key === 'visible') return { visible: Boolean(value) }
+  if (key === 'opacity' || key === 'shape.opacity') return { opacity: Math.max(0, Math.min(1, Number(value) || 0)) }
+  if (key === 'body.color' || key === 'blendColor') return { blendColor: String(value ?? '') }
+  if (key === 'background' || key === 'shape.background' || key === 'fill') return { fill: String(value ?? '') }
+  if (key === 'borderColor' || key === 'shape.border.color' || key === 'stroke') return { stroke: String(value ?? '') }
+  if (key === 'flow' || key === 'dashFlow') return { dashFlow: Boolean(value) }
+  if (key === '2d.gray' || key === 'gray') return { gray: Boolean(value) }
+  if (key === 'state') return { state: String(value ?? '') }
+  return buildNodeAttrPatch(node, key, value)
+}
+
+export function createNode2DDataProxy(node: Node2D, host: StudioRuntimeHost): Record<string, unknown> {
+  const getFresh = (): Node2D => host.getDocument().nodes2d.find((n) => n.id === node.id) ?? node
+  return new Proxy(node as unknown as Record<string, unknown>, {
+    get(_target, prop) {
+      const cur = getFresh()
+      if (prop === 'getId') return () => cur.id
+      if (prop === 'getName') return () => cur.name
+      if (prop === 'getDisplayName') return () => cur.text || cur.name
+      if (prop === 'getTag') return () => getNodeTag(cur)
+      if (prop === 'setTag') {
+        return (tag: string) => {
+          host.updateNode2D(cur.id, {
+            widgetConfig: { ...(cur.widgetConfig ?? {}), tag } as Node2D['widgetConfig'],
+          })
+        }
+      }
+      if (prop === 'iv') return () => undefined
+      if (prop === 'getRotation') return () => ((cur.rotation ?? 0) * Math.PI) / 180
+      if (prop === 'setRotation') {
+        return (rad: number) => {
+          const deg = (Number(rad) * 180) / Math.PI
+          if (Number.isFinite(deg)) host.updateNode2D(cur.id, { rotation: deg })
+        }
+      }
+      if (prop === 'getX') return () => cur.x
+      if (prop === 'setX') return (nx: number) => host.updateNode2D(cur.id, { x: Number(nx) || 0 })
+      if (prop === 'getY') return () => cur.y
+      if (prop === 'setY') return (ny: number) => host.updateNode2D(cur.id, { y: Number(ny) || 0 })
+      if (prop === 'p') {
+        return (nx?: number | { x: number; y: number }, ny?: number) => {
+          if (nx === undefined) return { x: cur.x, y: cur.y }
+          if (typeof nx === 'object' && nx !== null) {
+            host.updateNode2D(cur.id, { x: Number(nx.x) || 0, y: Number(nx.y) || 0 })
+            return undefined
+          }
+          host.updateNode2D(cur.id, { x: Number(nx) || 0, y: Number(ny ?? cur.y) || 0 })
+          return undefined
+        }
+      }
+      if (prop === 'getScaleX') return () => cur.scaleX ?? 1
+      if (prop === 'setScaleX') return (sx: number) => host.updateNode2D(cur.id, { scaleX: Number(sx) || 1 })
+      if (prop === 'getScaleY') return () => cur.scaleY ?? 1
+      if (prop === 'setScaleY') return (sy: number) => host.updateNode2D(cur.id, { scaleY: Number(sy) || 1 })
+      if (prop === '_anims' || prop === '_symbolAnims') {
+        const assets = host.getResourceAssets?.() ?? []
+        const ownAnims = cur.animations ?? []
+        const allMerged = collectNode2DAnimations(cur, assets, true)
+        const ownIds = new Set(ownAnims.map((a) => a.id))
+        const list: NodeAnimation[] =
+          prop === '_anims' ? ownAnims : allMerged.filter((a) => !ownIds.has(a.id))
+        return list.map((anim) => {
+          const invoke = (
+            status: 'play' | 'pause' | 'stop' | 'backward' | 'speed',
+            speed?: number,
+          ) => {
+            if (host.controlRuntimeNodeAnimation) {
+              host.controlRuntimeNodeAnimation({
+                nodeIdOrTag: cur.id,
+                animNameOrId: anim.id,
+                status,
+                speed,
+              })
+            } else {
+              const nextAnims = (cur.animations ?? []).map((a) =>
+                a.id === anim.id ? { ...a, enabled: status === 'play' || status === 'backward' } : a,
+              )
+              host.updateNode2D(cur.id, { animations: nextAnims })
+            }
+          }
+          return {
+            id: anim.id,
+            name: anim.name,
+            animType: anim.type,
+            type: anim.type,
+            get isRunning() {
+              const states = host.getRuntimeNodeAnims?.()
+              const st = states?.[makeRuntimeAnimKey(cur.id, anim.id)]
+              if (st) return st.status === 'playing'
+              return anim.enabled !== false && anim.triggerMode === 'auto'
+            },
+            play: () => invoke('play'),
+            clear: () => invoke('stop'),
+            stop: () => invoke('stop'),
+            pause: () => invoke('pause'),
+            backward: () => invoke('backward'),
+            setSpeed: (spd: number) => invoke('speed', Number(spd) || 1),
+          }
+        })
+      }
+      if (prop === 'a' || prop === 'ca') {
+        return (key?: string | Record<string, unknown>, val?: unknown) => {
+          const latest = getFresh()
+          if (key === undefined) return latest.widgetConfig ?? {}
+          if (typeof key === 'object' && key !== null) {
+            let merged: Partial<Node2D> = {}
+            for (const [k, v] of Object.entries(key)) {
+              const patch = buildNodeAttrPatch({ ...latest, ...merged } as Node2D, k, v)
+              merged = {
+                ...merged,
+                ...patch,
+                ...(patch.widgetConfig ? { widgetConfig: { ...(merged.widgetConfig ?? {}), ...patch.widgetConfig } } : {}),
+              }
+            }
+            host.updateNode2D(latest.id, merged)
+            return undefined
+          }
+          if (val !== undefined) {
+            host.updateNode2D(latest.id, buildNodeAttrPatch(latest, key, val))
+            return undefined
+          }
+          return readNodeAttr(latest, key)
+        }
+      }
+      if (prop === 's') {
+        return (key?: string | Record<string, unknown>, val?: unknown) => {
+          const latest = getFresh()
+          if (key === undefined) return latest
+          if (typeof key === 'object' && key !== null) {
+            let merged: Partial<Node2D> = {}
+            for (const [k, v] of Object.entries(key)) {
+              merged = { ...merged, ...buildNodeStylePatch({ ...latest, ...merged } as Node2D, k, v) }
+            }
+            host.updateNode2D(latest.id, merged)
+            return undefined
+          }
+          if (val !== undefined) {
+            host.updateNode2D(latest.id, buildNodeStylePatch(latest, key, val))
+            return undefined
+          }
+          if (key === '2d.visible') return latest.visible
+          if (key === 'body.color') return latest.blendColor
+          return (latest as unknown as Record<string, unknown>)[key]
+        }
+      }
+      return (cur as unknown as Record<string, unknown>)[prop as string]
+    },
+    set(_target, prop, value) {
+      if (typeof prop === 'string') {
+        const cur = getFresh()
+        host.updateNode2D(cur.id, buildNodeAttrPatch(cur, prop, value))
+        return true
+      }
+      return false
+    },
+  })
+}
+
+function wrapDataList(items: Array<Record<string, unknown>>) {
+  return Object.assign([...items], {
+    toArray: () => [...items],
+    size: () => items.length,
+    get: (idx: number) => items[idx],
+    each: (cb: (item: Record<string, unknown>, idx: number) => void) => items.forEach(cb),
+  })
+}
+
+export function createDataModel2DProxy(host: StudioRuntimeHost) {
+  const getProxies = () => host.getDocument().nodes2d.map((n) => createNode2DDataProxy(n, host))
+  return {
+    size: () => host.getDocument().nodes2d.length,
+    getDatas: () => wrapDataList(getProxies()),
+    toDatas: (filterFn?: (data: Record<string, unknown>) => boolean) => {
+      const all = getProxies()
+      return wrapDataList(filterFn ? all.filter((d) => Boolean(filterFn(d))) : all)
+    },
+    each: (cb: (data: Record<string, unknown>, index: number) => void) => {
+      getProxies().forEach(cb)
+    },
+    getDataById: (id: string) => {
+      const found = host.getDocument().nodes2d.find((n) => n.id === id)
+      return found ? createNode2DDataProxy(found, host) : null
+    },
+    getDataByTag: (tag: string) => {
+      const found = host.getDocument().nodes2d.find((n) => matchNodeByKey(n, tag))
+      return found ? createNode2DDataProxy(found, host) : null
+    },
+    contains: (dataOrId: unknown) => {
+      const id =
+        typeof dataOrId === 'string'
+          ? dataOrId
+          : dataOrId && typeof dataOrId === 'object' && 'id' in dataOrId
+            ? String((dataOrId as { id: unknown }).id)
+            : ''
+      return host.getDocument().nodes2d.some((n) => n.id === id)
+    },
+    sm: () => ({
+      getSelection: () => {
+        const sel = new Set(host.getSelectedIds())
+        return wrapDataList(
+          host
+            .getDocument()
+            .nodes2d.filter((n) => sel.has(n.id))
+            .map((n) => createNode2DDataProxy(n, host)),
+        )
+      },
+      ss: (target: unknown) => {
+        if (!target) {
+          host.setSelectedIds([])
+          return
+        }
+        const list = Array.isArray(target) ? target : [target]
+        const ids = list
+          .map((item) =>
+            typeof item === 'string'
+              ? item
+              : item && typeof item === 'object' && 'id' in item
+                ? String((item as { id: unknown }).id)
+                : '',
+          )
+          .filter(Boolean)
+        host.setSelectedIds(ids)
+      },
+      cs: () => host.setSelectedIds([]),
+    }),
+  }
+}
+
+export function createView2DProxy(host: StudioRuntimeHost, node?: Node2D) {
+  const dm = createDataModel2DProxy(host)
+  const doc = host.getDocument()
+  return {
+    id: node?.id ?? doc.id,
+    name: node?.name ?? doc.name,
+    type: node?.type ?? 'canvas2d',
+    width: node?.width ?? doc.canvas2d?.width ?? 1920,
+    height: node?.height ?? doc.canvas2d?.height ?? 1080,
+    dm: () => dm,
+    getDataModel: () => dm,
+    getZoom: () => 1,
+    redraw: () => undefined,
+    iv: () => undefined,
+  }
+}
+
+export function createScadaRuntime(host: StudioRuntimeHost) {
+  const view = createView2DProxy(host)
+  const findTargetNode = (tagOrId: string): Node2D | undefined =>
+    host.getDocument().nodes2d.find((n) => matchNodeByKey(n, tagOrId))
+
+  const rt = {
+    g2d: view,
+    top2d: view,
+    g3d: null,
+    dm: view.dm(),
+    getVariable: (name: string) => host.getVariables()[name],
+    setVariable: (name: string, value: unknown) => {
+      if (!name) return
+      host.setVariableValue(name, value)
+    },
+    getAttr: (tagOrId: string, key: string) => {
+      const target = findTargetNode(tagOrId)
+      return target ? readNodeAttr(target, key) : undefined
+    },
+    setAttr: (tagOrId: string, key: string | Record<string, unknown>, value?: unknown) => {
+      const target = findTargetNode(tagOrId)
+      if (!target) return
+      const proxy = createNode2DDataProxy(target, host) as { a: (k: unknown, v?: unknown) => void }
+      proxy.a(key, value)
+    },
+    getStyle: (tagOrId: string, key: string) => {
+      const target = findTargetNode(tagOrId)
+      if (!target) return undefined
+      const proxy = createNode2DDataProxy(target, host) as { s: (k: string) => unknown }
+      return proxy.s(key)
+    },
+    setStyle: (tagOrId: string, key: string | Record<string, unknown>, value?: unknown) => {
+      const target = findTargetNode(tagOrId)
+      if (!target) return
+      const proxy = createNode2DDataProxy(target, host) as { s: (k: unknown, v?: unknown) => void }
+      proxy.s(key, value)
+    },
+    getQueryData: (queryName: string) => host.getQueriesCache()[queryName],
+    triggerQuery: async (queryNameOrUrl: string, params?: Record<string, unknown>) => {
+      const key = (queryNameOrUrl || '').trim()
+      if (!key) return null
+      if (/^(https?:\/\/|\/)/.test(key) && typeof fetch === 'function') {
+        try {
+          const urlObj = new URL(key, typeof window !== 'undefined' ? window.location.origin : 'http://localhost')
+          if (params && typeof params === 'object') {
+            for (const [k, v] of Object.entries(params)) {
+              if (v !== undefined && v !== null) urlObj.searchParams.set(k, String(v))
+            }
+          }
+          const resp = await fetch(urlObj.toString())
+          const json = (await resp.json()) as unknown
+          const payload =
+            json && typeof json === 'object' && 'data' in (json as Record<string, unknown>)
+              ? (json as Record<string, unknown>).data
+              : json
+          host.setQueryCacheValue(key, payload)
+          return payload
+        } catch (err) {
+          host.showToast(`接口请求失败 (${key})：${err instanceof Error ? err.message : String(err)}`)
+          return null
+        }
+      }
+      const record = { ...(params ?? {}), _triggeredAt: Date.now() }
+      host.setQueryCacheValue(key, record)
+      return record
+    },
+    sendMessage: (topic: string, params?: unknown) => {
+      fireCanvas2DNotifier(host, topic, params)
+    },
+    fireEvent: (eventName: string, params?: unknown) => {
+      fireCanvas2DNotifier(host, eventName, params)
+    },
+    showMessage: (msg: string) => {
+      host.showToast(String(msg ?? ''))
+    },
+    openDialog: (opts: { sceneId?: string; url?: string; title?: string; width?: number; height?: number }) => {
+      host.openRuntimeDialog({
+        title: opts.title ?? '详情窗口',
+        width: opts.width ?? 800,
+        height: opts.height ?? 600,
+        sceneId: opts.sceneId,
+        url: opts.url,
+      })
+    },
+    closeDialog: () => {
+      host.closeRuntimeDialog()
+    },
+    switchPage: (sceneId: string, filterParams?: Record<string, unknown>) => {
+      return switchToTargetScene(host, sceneId, filterParams)
+    },
+    goBack: () => {
+      const prev = host.popSceneHistory()
+      if (prev) {
+        host.replaceDocumentInCurrentMode(prev)
+        return true
+      }
+      return false
+    },
+    connect: () => undefined,
+    disconnect: () => undefined,
+    subscribe: () => undefined,
+    unSubscribe: () => undefined,
+    playAnimation: (tagOrId: string, animName?: string, seriesId?: string) => {
+      host.controlRuntimeNodeAnimation?.({
+        nodeIdOrTag: tagOrId,
+        animNameOrId: animName,
+        status: 'play',
+        seriesId,
+      })
+    },
+    pauseAnimation: (tagOrId: string, animName?: string) => {
+      host.controlRuntimeNodeAnimation?.({
+        nodeIdOrTag: tagOrId,
+        animNameOrId: animName,
+        status: 'pause',
+      })
+    },
+    stopAnimation: (tagOrId: string, animName?: string, seekToEnd = false) => {
+      host.controlRuntimeNodeAnimation?.({
+        nodeIdOrTag: tagOrId,
+        animNameOrId: animName,
+        status: 'stop',
+        seekToEnd,
+      })
+    },
+    setAnimationSpeed: (tagOrId: string, animName: string, speed: number) => {
+      host.controlRuntimeNodeAnimation?.({
+        nodeIdOrTag: tagOrId,
+        animNameOrId: animName,
+        status: 'speed',
+        speed: Number(speed) || 1,
+      })
+    },
+    getI18nType: () =>
+      typeof window !== 'undefined' ? window.localStorage.getItem('twin-studio:locale') || 'zh-CN' : 'zh-CN',
+    getI18nValue: (key: string) => key,
+  }
+  return rt
+}
+
+function findSceneByIdOrName(sceneId: string): SceneDocument | undefined {
+  const trimmed = sceneId.trim()
+  if (!trimmed) return undefined
+  const { scenesByCategory } = useSceneListStore.getState()
+  for (const list of Object.values(scenesByCategory)) {
+    const hit = list.find((s) => s.id === trimmed || s.name === trimmed)
+    if (hit) return hit
+  }
+  return undefined
+}
+
+function switchToTargetScene(
+  host: StudioRuntimeHost,
+  targetSceneId: string,
+  filterParams?: Record<string, unknown>,
+): boolean {
+  const target = findSceneByIdOrName(targetSceneId)
+  if (!target) {
+    host.showToast(`未找到目标场景：${targetSceneId}`)
+    return false
+  }
+  if (filterParams) {
+    for (const [k, v] of Object.entries(filterParams)) {
+      host.setVariableValue(k, v)
+    }
+  }
+  executeCanvas2DSceneEvent(host, 'leave')
+  host.pushSceneHistory(host.getDocument())
+  host.replaceDocumentInCurrentMode(structuredClone(target))
+  executeCanvas2DSceneEvent(host, 'enter')
+  return true
+}
+
+function normalizeKeyCombo(evt: KeyboardEvent | Record<string, unknown>): string {
+  const key = String(evt.key ?? '')
+  if (!key) return ''
+  const parts: string[] = []
+  if (evt.ctrlKey) parts.push('Ctrl')
+  if (evt.altKey) parts.push('Alt')
+  if (evt.shiftKey) parts.push('Shift')
+  if (evt.metaKey) parts.push('Meta')
+  parts.push(key.length === 1 ? key.toUpperCase() : key)
+  return parts.join('+')
+}
+
+function evalInlineExpression(
+  exprOrBody: string,
+  ctx: {
+    rt: ReturnType<typeof createScadaRuntime>
+    view: ReturnType<typeof createView2DProxy>
+    dm: ReturnType<typeof createDataModel2DProxy>
+    data: Record<string, unknown> | null
+    event: Record<string, unknown>
+    params?: unknown
+  },
+): unknown {
+  const trimmed = exprOrBody.trim()
+  if (!trimmed) return undefined
+  const unwrapped = trimmed.replace(/^\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim()
+  const hasReturnOrStmt = /\breturn\b|;|\n/.test(unwrapped)
+  const body = hasReturnOrStmt ? unwrapped : `return (${unwrapped});`
+  const fn = new Function('rt', 'view', 'data', 'event', 'dm', 'params', body)
+  return fn(ctx.rt, ctx.view, ctx.data, ctx.event, ctx.dm, ctx.params)
+}
+
+function expandNodesByRelation(allNodes: Node2D[], seeds: Node2D[], relations: string[]): Node2D[] {
+  const relSet = new Set(relations.length > 0 ? relations : ['self'])
+  const out = new Map<string, Node2D>()
+  const byId = new Map(allNodes.map((n) => [n.id, n]))
+
+  for (const seed of seeds) {
+    if (relSet.has('self')) out.set(seed.id, seed)
+    if (relSet.has('parent') && seed.parentId) {
+      const p = byId.get(seed.parentId)
+      if (p) out.set(p.id, p)
+    }
+    if (relSet.has('children')) {
+      for (const n of allNodes) {
+        if (n.parentId === seed.id) out.set(n.id, n)
+      }
+    }
+    if (relSet.has('siblings')) {
+      for (const n of allNodes) {
+        if (n.id !== seed.id && (n.parentId ?? null) === (seed.parentId ?? null)) {
+          out.set(n.id, n)
+        }
+      }
+    }
+    if (relSet.has('descendants') || relSet.has('allChildren')) {
+      const queue = [seed.id]
+      while (queue.length > 0) {
+        const cur = queue.shift()!
+        for (const n of allNodes) {
+          if (n.parentId === cur && !out.has(n.id)) {
+            out.set(n.id, n)
+            queue.push(n.id)
+          }
+        }
+      }
+    }
+  }
+  return Array.from(out.values())
+}
+
+function resolveDataControlTargets(
+  action: Canvas2DEventAction,
+  host: StudioRuntimeHost,
+  sourceNode: Node2D | undefined,
+  rt: ReturnType<typeof createScadaRuntime>,
+  dm: ReturnType<typeof createDataModel2DProxy>,
+): Node2D[] {
+  const allNodes = host.getDocument().nodes2d
+  const params = action.params ?? {}
+  const dataFrom = typeof params.dataFrom === 'string' ? params.dataFrom : ''
+  let seeds: Node2D[] = []
+
+  if (dataFrom === 'event') {
+    if (sourceNode) seeds = [sourceNode]
+  } else if (dataFrom === 'filterFunc') {
+    const code = typeof params.filterFunc === 'string' ? params.filterFunc.trim() : ''
+    if (code) {
+      try {
+        const fnMatch = /^(?:async\s+)?function\s*\w*\s*\(([^)]*)\)|^\(([^)]*)\)\s*=>/.exec(code)
+        const argList = (fnMatch?.[1] ?? fnMatch?.[2] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+        if (argList[0] === 'rt' || (argList.length >= 2 && argList[1] === 'dm')) {
+          const fn = fnMatch
+            ? ((new Function(`return (${code})`)() as (...a: unknown[]) => unknown))
+            : (new Function('rt', 'dm', 'data', code) as (...a: unknown[]) => unknown)
+          const res = fn(rt, dm, sourceNode ? createNode2DDataProxy(sourceNode, host) : null)
+          const arr = Array.isArray(res) ? res : res ? [res] : []
+          const matchedIds = new Set(
+            arr
+              .map((item) =>
+                typeof item === 'string'
+                  ? item
+                  : item && typeof item === 'object' && 'id' in item
+                    ? String((item as { id: unknown }).id)
+                    : '',
+              )
+              .filter(Boolean),
+          )
+          seeds = allNodes.filter((n) => matchedIds.has(n.id))
+        } else {
+          // 兼容单参谓词形式 function(data) { return boolean; }
+          const pred = fnMatch
+            ? ((new Function(`return (${code})`)() as (d: unknown, r?: unknown, m?: unknown) => unknown))
+            : (new Function('data', 'rt', 'dm', code) as (d: unknown, r?: unknown, m?: unknown) => unknown)
+          const probe = sourceNode ? pred(createNode2DDataProxy(sourceNode, host), rt, dm) : undefined
+          if (Array.isArray(probe)) {
+            const ids = new Set(
+              probe.map((x) => (x && typeof x === 'object' && 'id' in x ? String((x as { id: unknown }).id) : String(x))),
+            )
+            seeds = allNodes.filter((n) => ids.has(n.id))
+          } else {
+            seeds = allNodes.filter((n) => Boolean(pred(createNode2DDataProxy(n, host), rt, dm)))
+          }
+        }
+      } catch (err) {
+        host.showToast(`筛选函数执行异常：${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+  } else {
+    const targetId = (action.targetNodeId ?? '').trim()
+    if (targetId) {
+      const hit = allNodes.find((n) => matchNodeByKey(n, targetId))
+      if (hit) seeds = [hit]
+    } else if (sourceNode) {
+      seeds = [sourceNode]
+    }
+  }
+
+  const rawRel = Array.isArray((action as unknown as Record<string, unknown>).targetRelation)
+    ? ((action as unknown as Record<string, unknown>).targetRelation as unknown[])
+    : Array.isArray(params.targetRelation)
+      ? params.targetRelation
+      : ['self']
+  const relations = rawRel.filter((x): x is string => typeof x === 'string')
+  return expandNodesByRelation(allNodes, seeds, relations.length > 0 ? relations : ['self'])
+}
+
+function resolveNotifierPayload(
+  action: Canvas2DEventAction,
+  sourceNode: Node2D | undefined,
+  eventPayload: Record<string, unknown>,
+): unknown {
+  const params = action.params ?? {}
+  const pType = typeof params.notifierParamsType === 'string' ? params.notifierParamsType : 'string'
+  const raw =
+    action.propertyValue ??
+    (typeof params.notifierParams === 'string' ? params.notifierParams : '')
+  if (pType === 'number') return Number(raw) || 0
+  if (pType === 'boolean') return raw === 'true'
+  if (pType === 'object') {
+    if (!raw.trim()) return {}
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return { value: raw }
+    }
+  }
+  if (pType === 'event') {
+    const key = raw.trim()
+    if (!key) return eventPayload
+    const cat = typeof params.paramsType === 'string' ? params.paramsType : 'property'
+    if (sourceNode) {
+      if (cat === 'attr') return readNodeAttr(sourceNode, key)
+      if (cat === 'style') return (sourceNode as unknown as Record<string, unknown>)[key]
+      if (key === 'tag') return getNodeTag(sourceNode)
+      if (key in sourceNode) return (sourceNode as unknown as Record<string, unknown>)[key]
+    }
+    return eventPayload[key]
+  }
+  return raw
+}
+
+export function executeCanvas2DActions(
+  actions: Canvas2DEventAction[] | undefined,
+  host: StudioRuntimeHost,
+  options: {
+    scope: 'node' | 'scene' | 'notifier' | 'timer' | 'multiscreen'
+    sourceNode?: Node2D
+    eventPayload?: Record<string, unknown>
+    notifierParams?: unknown
+    isKeyboard?: boolean
+  },
+): void {
+  if (!actions || actions.length === 0) return
+
+  const rt = createScadaRuntime(host)
+  const dm = createDataModel2DProxy(host)
+  const view = createView2DProxy(host, options.sourceNode)
+  const dataProxy = options.sourceNode ? createNode2DDataProxy(options.sourceNode, host) : null
+  const eventObj = options.eventPayload ?? {}
+
+  for (const action of actions) {
+    // 1. 键盘快捷键匹配
+    if (options.isKeyboard && action.keybinding?.trim()) {
+      const actualCombo = normalizeKeyCombo(eventObj)
+      if (actualCombo.toLowerCase() !== action.keybinding.trim().toLowerCase()) {
+        continue
+      }
+    }
+
+    // 2. 自定义触发条件
+    if (action.conditionType === 'custom' && action.conditionFunc?.trim()) {
+      try {
+        const ok = evalInlineExpression(action.conditionFunc, {
+          rt,
+          view,
+          dm,
+          data: dataProxy,
+          event: eventObj,
+          params: options.notifierParams,
+        })
+        if (!ok) continue
+      } catch (err) {
+        host.showToast(`条件函数异常：${err instanceof Error ? err.message : String(err)}`)
+        continue
+      }
+    }
+
+    // 3. 二次确认 dbCheck
+    if (action.dbCheck && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      const title = action.dbCheckTitle?.trim() || '二次确认'
+      const msg = action.dbCheckMessage?.trim() || '确定执行该操作吗？'
+      if (!window.confirm(`${title}\n\n${msg}`)) continue
+    }
+
+    const type = normalizeActionType(action.type)
+    const params = action.params ?? {}
+
+    try {
+      switch (type) {
+        case 'customEvent':
+        case 'execScript': {
+          const code = (action.script ?? '').trim()
+          if (!code) break
+          if (options.scope === 'scene') {
+            const fn = new Function('rt', 'view', 'dm', 'json', 'event', code)
+            fn(rt, view, dm, host.getDocument(), eventObj)
+          } else if (options.scope === 'notifier' || options.scope === 'multiscreen') {
+            const fn = new Function('rt', 'params', 'view', 'event', code)
+            fn(rt, options.notifierParams, view, eventObj)
+          } else if (options.scope === 'timer') {
+            const fn = new Function('rt', 'view', 'dm', code)
+            fn(rt, view, dm)
+          } else {
+            const fn = new Function('rt', 'view', 'data', 'event', 'dm', code)
+            fn(rt, view, dataProxy, eventObj, dm)
+          }
+          break
+        }
+
+        case 'dataControl': {
+          const targets = resolveDataControlTargets(action, host, options.sourceNode, rt, dm)
+          const propKind = typeof params.dataProperty === 'string' ? params.dataProperty : 'isVisible'
+          for (const t of targets) {
+            if (propKind === 'isVisible') {
+              const rawVal = action.propertyValue ?? (action.visibleAction === 'show' ? 'true' : action.visibleAction === 'hide' ? 'false' : 'invert')
+              const nextVis = rawVal === 'true' ? true : rawVal === 'false' ? false : !t.visible
+              host.updateNode2D(t.id, { visible: nextVis })
+            } else if (propKind === 'blendColor') {
+              host.updateNode2D(t.id, { blendColor: action.propertyValue ?? '#38bdf8' })
+            } else if (propKind === 'changeOpacity') {
+              const op = Number(action.propertyValue ?? 1)
+              host.updateNode2D(t.id, { opacity: Number.isFinite(op) ? Math.max(0, Math.min(1, op)) : 1 })
+            } else if (propKind === 'customProperty') {
+              const key = (action.propertyKey ?? '').trim()
+              if (!key) continue
+              const valType = typeof params.customPropertyValueType === 'string' ? params.customPropertyValueType : 'string'
+              const cat = typeof params.customPropertyType === 'string' ? params.customPropertyType : 'attr'
+              const curVal = cat === 'style' ? (t as unknown as Record<string, unknown>)[key] : readNodeAttr(t, key)
+              let parsedVal: unknown = action.propertyValue ?? ''
+              if (valType === 'number') {
+                parsedVal = Number(action.propertyValue ?? 0) || 0
+              } else if (valType === 'boolean') {
+                parsedVal =
+                  action.propertyValue === 'true'
+                    ? true
+                    : action.propertyValue === 'false'
+                      ? false
+                      : !curVal
+              }
+              const patch = cat === 'style' ? buildNodeStylePatch(t, key, parsedVal) : buildNodeAttrPatch(t, key, parsedVal)
+              host.updateNode2D(t.id, patch)
+            }
+          }
+          break
+        }
+
+        case 'layerControl':
+        case 'businessControl': {
+          const rawNames =
+            type === 'layerControl'
+              ? [typeof params.layerName === 'string' ? params.layerName : '']
+              : String(params.businessTargets ?? '')
+                  .split(',')
+                  .map((s) => s.trim())
+          const targetNames = rawNames.filter(Boolean)
+          const layers = host.getDocument().layers ?? []
+          const explicitVisible =
+            typeof params.propertyValue === 'boolean'
+              ? params.propertyValue
+              : action.visibleAction === 'show'
+                ? true
+                : action.visibleAction === 'hide'
+                  ? false
+                  : undefined
+          for (const nameOrId of targetNames) {
+            const hitLayer = layers.find((l) => l.id === nameOrId || l.name === nameOrId)
+            if (hitLayer) {
+              host.updateLayer(hitLayer.id, {
+                visible: explicitVisible !== undefined ? explicitVisible : !hitLayer.visible,
+              })
+            } else {
+              for (const n of host.getDocument().nodes2d) {
+                if (n.layerId === nameOrId) {
+                  host.updateNode2D(n.id, {
+                    visible: explicitVisible !== undefined ? explicitVisible : !n.visible,
+                  })
+                }
+              }
+            }
+          }
+          break
+        }
+
+        case 'switchPage': {
+          const targetSceneId = (action.targetSceneId ?? '').trim()
+          if (!targetSceneId) break
+          let filter: Record<string, unknown> | undefined
+          if (params.biFilterEnabled && typeof params.biFilterField === 'string' && params.biFilterField.trim()) {
+            const field = params.biFilterField.trim()
+            if (params.biFilterSource === 'event') {
+              const srcField = typeof params.biSourceField === 'string' ? params.biSourceField.trim() : ''
+              const val = srcField
+                ? (eventObj[srcField] ?? (options.sourceNode ? readNodeAttr(options.sourceNode, srcField) : undefined))
+                : eventObj.value
+              filter = { [field]: val }
+            } else {
+              filter = { [field]: params.biFilterValue }
+            }
+          }
+          switchToTargetScene(host, targetSceneId, filter)
+          break
+        }
+
+        case 'openDialog': {
+          const actRec = action as unknown as Record<string, unknown>
+          const rawTitle =
+            (typeof params.dialogTitle === 'string' && params.dialogTitle.trim()) ||
+            (typeof actRec.dialogTitle === 'string' && actRec.dialogTitle.trim()) ||
+            action.label ||
+            '详情弹窗'
+          const rawWidth =
+            typeof params.dialogWidth === 'number'
+              ? params.dialogWidth
+              : typeof actRec.dialogWidth === 'number'
+                ? actRec.dialogWidth
+                : 800
+          const rawHeight =
+            typeof params.dialogHeight === 'number'
+              ? params.dialogHeight
+              : typeof actRec.dialogHeight === 'number'
+                ? actRec.dialogHeight
+                : 600
+          host.openRuntimeDialog({
+            title: rawTitle,
+            width: rawWidth,
+            height: rawHeight,
+            background: typeof params.background === 'string' ? params.background : '#0f172a',
+            titleBackground: typeof params.titleBackground === 'string' ? params.titleBackground : '#1e293b',
+            sceneId: action.targetSceneId?.trim() || undefined,
+          })
+          break
+        }
+
+        case 'openLink': {
+          const linkType = typeof params.linkType === 'string' ? params.linkType : 'link'
+          const linkOpen = typeof params.linkOpen === 'string' ? params.linkOpen : 'newPage'
+          if (linkType === 'scene' && action.targetSceneId) {
+            if (linkOpen === 'dialog') {
+              host.openRuntimeDialog({
+                title: typeof params.dialogTitle === 'string' && params.dialogTitle ? params.dialogTitle : '场景预览',
+                width: typeof params.dialogWidth === 'number' ? params.dialogWidth : 800,
+                height: typeof params.dialogHeight === 'number' ? params.dialogHeight : 600,
+                sceneId: action.targetSceneId,
+              })
+            } else {
+              switchToTargetScene(host, action.targetSceneId)
+            }
+          } else if (action.url?.trim()) {
+            const url = action.url.trim()
+            if (linkOpen === 'dialog') {
+              host.openRuntimeDialog({
+                title: typeof params.dialogTitle === 'string' && params.dialogTitle ? params.dialogTitle : url,
+                width: typeof params.dialogWidth === 'number' ? params.dialogWidth : 800,
+                height: typeof params.dialogHeight === 'number' ? params.dialogHeight : 600,
+                url,
+              })
+            } else if (typeof window !== 'undefined') {
+              window.open(url, '_blank', 'noopener,noreferrer')
+            }
+          }
+          break
+        }
+
+        case 'showPanel2d': {
+          const actType = typeof params.actionType === 'string' ? params.actionType : (action.visibleAction ?? 'show')
+          if (actType === 'hide') {
+            host.closeRuntimeDialog()
+          } else {
+            const panelRef = typeof params.panel === 'string' ? params.panel.trim() : ''
+            const hitNode = panelRef ? host.getDocument().nodes2d.find((n) => matchNodeByKey(n, panelRef)) : undefined
+            if (hitNode) {
+              host.updateNode2D(hitNode.id, { visible: true })
+            } else {
+              host.openRuntimeDialog({
+                title: panelRef.replace(/^panel:/, '') || '信息面板',
+                width: 460,
+                height: 320,
+                panelAssetId: panelRef.startsWith('panel:') ? panelRef.slice(6) : panelRef,
+              })
+            }
+          }
+          break
+        }
+
+        case 'showMessage': {
+          let content: unknown = action.message ?? ''
+          if (params.contentOriginScript && typeof content === 'string' && content.trim()) {
+            content = evalInlineExpression(content, { rt, view, dm, data: dataProxy, event: eventObj })
+          }
+          const title = typeof params.title === 'string' && params.title.trim() ? `【${params.title.trim()}】` : ''
+          host.showToast(`${title}${String(content ?? '') || '操作已触发'}`)
+          break
+        }
+
+        case 'variableControl': {
+          if (typeof params.condition === 'string' && params.condition.trim()) {
+            const pass = evalInlineExpression(params.condition, { rt, view, dm, data: dataProxy, event: eventObj })
+            if (!pass) break
+          }
+          const legacyVarName = (action as unknown as Record<string, unknown>).variableName
+          const varName = String(
+            action.propertyKey ??
+              (typeof legacyVarName === 'string' ? legacyVarName : '') ??
+              (typeof params.variableName === 'string' ? params.variableName : ''),
+          ).trim()
+          if (!varName) break
+          let val: unknown = action.propertyValue ?? ''
+          if (params.valueScript && typeof val === 'string' && val.trim()) {
+            val = evalInlineExpression(val, { rt, view, dm, data: dataProxy, event: eventObj })
+          }
+          rt.setVariable(varName, val)
+          break
+        }
+
+        case 'queryControl': {
+          const qType = typeof params.type === 'string' ? params.type : 'query'
+          const act = typeof params.action === 'string' ? params.action : 'trigger'
+          if (act === 'stop') break
+          const targetKey = qType === 'connection' ? String(params.connectionId ?? '') : (action.url ?? '')
+          const pairs = Array.isArray(params.extraParams)
+            ? (params.extraParams as Array<{ key?: string; value?: string; isScript?: boolean }>)
+            : []
+          const queryParams: Record<string, unknown> = {}
+          for (const pair of pairs) {
+            const k = (pair.key ?? '').trim()
+            if (!k) continue
+            queryParams[k] = pair.isScript
+              ? evalInlineExpression(pair.value ?? '', { rt, view, dm, data: dataProxy, event: eventObj })
+              : (pair.value ?? '')
+          }
+          void rt.triggerQuery(targetKey, queryParams)
+          break
+        }
+
+        case 'notifierFire': {
+          const topic = String(
+            action.eventName ??
+              (typeof params.eventKey === 'string' ? params.eventKey : '') ??
+              (typeof params.topic === 'string' ? params.topic : ''),
+          ).trim()
+          if (!topic) break
+          const payload = resolveNotifierPayload(action, options.sourceNode, eventObj)
+          fireCanvas2DNotifier(host, topic, payload)
+          break
+        }
+
+        case 'multiScreenEventFire': {
+          const channelName = String(
+            action.eventName ??
+              (typeof params.channel === 'string' ? params.channel : ''),
+          ).trim()
+          if (!channelName) break
+          const targetScreen = typeof params.targetScreen === 'string' ? params.targetScreen.trim() : ''
+          const payload = resolveNotifierPayload(action, options.sourceNode, eventObj)
+          fireCanvas2DMultiScreen(host, channelName, targetScreen, payload)
+          break
+        }
+
+        case 'flowControl': {
+          const targetId = (action.targetNodeId ?? '').trim()
+          const seeds = targetId
+            ? host.getDocument().nodes2d.filter((n) => matchNodeByKey(n, targetId))
+            : options.sourceNode
+              ? [options.sourceNode]
+              : []
+          const relations = Array.isArray(params.targetRelation)
+            ? params.targetRelation.filter((x): x is string => typeof x === 'string')
+            : ['self']
+          const targets = expandNodesByRelation(host.getDocument().nodes2d, seeds, relations)
+          const flowOn = typeof params.flowState === 'boolean' ? params.flowState : action.visibleAction !== 'hide'
+          for (const t of targets) {
+            host.updateNode2D(t.id, { dashFlow: flowOn })
+          }
+          break
+        }
+
+        case 'animControl':
+        case 'seriesAnimControl': {
+          const rawStatus = typeof params.animStatus === 'string' ? params.animStatus : 'play'
+          const status = (
+            ['play', 'pause', 'stop', 'backward', 'speed'].includes(rawStatus) ? rawStatus : 'play'
+          ) as 'play' | 'pause' | 'stop' | 'backward' | 'speed'
+          const animType = typeof params.animType === 'string' ? params.animType : 'global2d'
+          const seekToEnd = Boolean(params.seekToEnd)
+          const seriesId =
+            typeof params.seriesId === 'string' && params.seriesId.trim() ? params.seriesId.trim() : undefined
+          let speedVal: number | undefined
+          if (status === 'speed') {
+            if (params.speedScript && typeof params.speed === 'string') {
+              const evaluated = evalInlineExpression(params.speed, {
+                rt,
+                view,
+                dm,
+                data: dataProxy,
+                event: eventObj,
+                params: options.notifierParams,
+              })
+              speedVal = Math.max(0.05, Number(evaluated) || 1)
+            } else {
+              speedVal = Math.max(0.05, Number(params.speed) || 1)
+            }
+          }
+
+          if (type === 'seriesAnimControl') {
+            if (seriesId && host.controlRuntimeSeriesAnimation) {
+              host.controlRuntimeSeriesAnimation({
+                seriesId,
+                status,
+                speed: speedVal,
+                seekToEnd,
+              })
+            }
+            host.setAnimationPlaying(status === 'play' || status === 'backward')
+            break
+          }
+
+          if (animType === 'data2d' || Boolean(action.targetNodeId) || Boolean(params.dataName)) {
+            const targetKey =
+              (action.targetNodeId ?? '').trim() ||
+              (typeof params.dataName === 'string' ? params.dataName.trim() : '') ||
+              options.sourceNode?.id ||
+              ''
+            const animName = typeof params.animName === 'string' ? params.animName.trim() : ''
+            if (targetKey && host.controlRuntimeNodeAnimation) {
+              host.controlRuntimeNodeAnimation({
+                nodeIdOrTag: targetKey,
+                animNameOrId: animName || undefined,
+                status,
+                speed: speedVal,
+                seekToEnd,
+                seriesId,
+              })
+            } else if (targetKey) {
+              const hit = host.getDocument().nodes2d.find((n) => matchNodeByKey(n, targetKey))
+              if (hit && hit.animations && hit.animations.length > 0) {
+                const nextAnims = hit.animations.map((a) =>
+                  !animName || a.name === animName || a.id === animName
+                    ? { ...a, enabled: status === 'play' || status === 'backward' }
+                    : a,
+                )
+                host.updateNode2D(hit.id, { animations: nextAnims })
+              }
+            }
+          } else {
+            host.setAnimationPlaying(status === 'play' || status === 'backward')
+          }
+          break
+        }
+
+        case 'videoControl':
+        case 'audioControl': {
+          const targetId = (action.targetNodeId ?? '').trim() || options.sourceNode?.id
+          const hit = targetId ? host.getDocument().nodes2d.find((n) => matchNodeByKey(n, targetId)) : undefined
+          const statusKey = type === 'videoControl' ? 'videoStatus' : 'audioStatus'
+          const status = typeof params[statusKey] === 'string' ? String(params[statusKey]) : 'play'
+          if (hit) {
+            host.updateNode2D(hit.id, {
+              widgetConfig: {
+                ...(hit.widgetConfig ?? {}),
+                autoPlay: status === 'play',
+                mediaControlState: status,
+              } as Node2D['widgetConfig'],
+            })
+          }
+          break
+        }
+
+        case 'graphControl': {
+          const targetId = (action.targetNodeId ?? '').trim() || options.sourceNode?.id
+          const hit = targetId ? host.getDocument().nodes2d.find((n) => matchNodeByKey(n, targetId)) : undefined
+          if (hit && action.targetSceneId) {
+            host.updateNode2D(hit.id, {
+              widgetConfig: {
+                ...(hit.widgetConfig ?? {}),
+                embedSceneId: action.targetSceneId,
+              } as Node2D['widgetConfig'],
+            })
+          }
+          break
+        }
+
+        case 'updateProjectConfig': {
+          const cfgType = typeof params.actionType === 'string' ? params.actionType : 'theme'
+          const val = typeof params.configValue === 'string' ? params.configValue.trim() : ''
+          if (cfgType === 'theme' && val) {
+            if (['深蓝', '深绿', '浅蓝', '浅绿'].includes(val)) {
+              host.updateCanvas2D({ componentStyle: val })
+            }
+            host.showToast(`已切换主题配置：${val}`)
+          } else if (cfgType === 'i18n' && val) {
+            if (typeof window !== 'undefined') window.localStorage.setItem('twin-studio:locale', val)
+            host.showToast(`已切换语言配置：${val}`)
+          }
+          break
+        }
+
+        case 'issuingControl': {
+          const transport = typeof params.transport === 'string' ? params.transport : 'ws'
+          let controlPayload: unknown = {
+            equipUuid: params.equipUuid,
+            controlCode: params.controlCode,
+            value: action.propertyValue ?? params.controlValue,
+          }
+          if (transport === 'http') {
+            const pairs = Array.isArray(params.httpParams)
+              ? (params.httpParams as Array<{ key?: string; value?: string; isScript?: boolean }>)
+              : []
+            const map: Record<string, unknown> = {}
+            for (const p of pairs) {
+              const k = (p.key ?? '').trim()
+              if (!k) continue
+              map[k] = p.isScript
+                ? evalInlineExpression(p.value ?? '', { rt, view, dm, data: dataProxy, event: eventObj })
+                : (p.value ?? '')
+            }
+            controlPayload = map
+          }
+          if (typeof params.paramsFilterAction === 'string' && params.paramsFilterAction.trim()) {
+            const filterFn = new Function('rt', 'view', 'data', 'controlParams', params.paramsFilterAction)
+            controlPayload = filterFn(rt, view, dataProxy, controlPayload)
+          }
+          if (transport === 'http' && typeof params.httpQueryId === 'string' && params.httpQueryId.trim()) {
+            void rt.triggerQuery(
+              params.httpQueryId.trim(),
+              controlPayload && typeof controlPayload === 'object'
+                ? (controlPayload as Record<string, unknown>)
+                : { value: controlPayload },
+            )
+          }
+          host.showToast(`控制指令已下发`)
+          break
+        }
+
+        case 'validateForm': {
+          const formId = (action.targetNodeId ?? '').trim()
+          const allNodes = host.getDocument().nodes2d
+          const formChildren = formId
+            ? expandNodesByRelation(
+                allNodes,
+                allNodes.filter((n) => matchNodeByKey(n, formId)),
+                ['self', 'descendants'],
+              )
+            : allNodes
+          const invalid = formChildren.find((n) => {
+            const wc = (n.widgetConfig ?? {}) as Record<string, unknown>
+            if (!wc.required) return false
+            if (n.type === 'input-number') return n.value === undefined || Number.isNaN(Number(n.value))
+            const v = n.text ?? n.selectedOption ?? ''
+            return String(v).trim().length === 0
+          })
+          if (invalid) {
+            host.showToast(`表单校验未通过：「${invalid.name}」为必填项`)
+          } else {
+            const successQuery = typeof params.formValidateSuccess === 'string' ? params.formValidateSuccess.trim() : ''
+            if (successQuery) void rt.triggerQuery(successQuery)
+            host.showToast('表单校验通过')
+          }
+          break
+        }
+
+        case 'switchPageDevice': {
+          const deviceCode =
+            params.dataFrom === 'event'
+              ? String(eventObj[String(params.paramsProperty || 'deviceId')] ?? '')
+              : params.contentOriginScript
+                ? String(evalInlineExpression(String(params.device ?? ''), { rt, view, dm, data: dataProxy, event: eventObj }) ?? '')
+                : String(params.device ?? '')
+          if (deviceCode) {
+            rt.setVariable('currentDevice', deviceCode)
+            host.showToast(`已切换当前设备：${deviceCode}`)
+          }
+          break
+        }
+
+        case 'updateDevicePoint': {
+          const raw = String(params.params ?? '')
+          const val =
+            params.dataFrom === 'event'
+              ? eventObj
+              : params.contentOriginScript && raw.trim()
+                ? evalInlineExpression(raw, { rt, view, dm, data: dataProxy, event: eventObj })
+                : raw
+          rt.setVariable('lastDevicePointPatch', val)
+          host.showToast('设备点位已更新')
+          break
+        }
+
+        case 'actionControl': {
+          const kind = typeof params.actionControlType === 'string' ? params.actionControlType : 'device'
+          const targetLabel = kind === 'rule' ? String(params.flowChainUuid || '规则链') : String(params.actionCode || '设备动作')
+          host.showToast(`已触发动作控制：${targetLabel}`)
+          break
+        }
+      }
+    } catch (err) {
+      host.showToast(`交互动作执行异常 (${action.label || type})：${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+}
+
+export function fireCanvas2DNotifier(host: StudioRuntimeHost, topic: string, payload?: unknown): void {
+  const c2d = host.getDocument().canvas2d
+  if (!c2d) return
+  const matched = (c2d.notifierEvents ?? []).filter((n) => n.topic === topic || n.name === topic)
+  if (matched.length === 0) return
+
+  const rt = createScadaRuntime(host)
+  const view = createView2DProxy(host)
+  for (const item of matched) {
+    if (item.script?.trim()) {
+      try {
+        const fn = new Function('rt', 'params', 'view', item.script)
+        fn(rt, payload, view)
+      } catch (err) {
+        host.showToast(`订阅事件脚本异常 (${item.name})：${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    if (item.actions?.length) {
+      executeCanvas2DActions(item.actions, host, {
+        scope: 'notifier',
+        notifierParams: payload,
+        eventPayload: { kind: 'notifier', topic, params: payload },
+      })
+    }
+  }
+}
+
+const MULTISCREEN_CHANNEL = 'twin-studio:multiscreen:v1'
+
+export function fireCanvas2DMultiScreen(
+  host: StudioRuntimeHost,
+  channelName: string,
+  targetScreen: string,
+  payload?: unknown,
+): void {
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const bc = new BroadcastChannel(MULTISCREEN_CHANNEL)
+      bc.postMessage({ channel: channelName, targetScreen, payload })
+      bc.close()
+    } catch {
+      // ignore sandbox errors
+    }
+  }
+  handleIncomingMultiScreenMessage(host, { channel: channelName, targetScreen, payload })
+}
+
+function handleIncomingMultiScreenMessage(
+  host: StudioRuntimeHost,
+  msg: { channel: string; targetScreen?: string; payload?: unknown },
+): void {
+  const doc = host.getDocument()
+  const c2d = doc.canvas2d
+  if (!c2d) return
+  const matched = (c2d.multiScreenEvents ?? []).filter((m) => {
+    const chMatch = m.channel === msg.channel || m.name === msg.channel
+    if (!chMatch) return false
+    if (msg.targetScreen && m.targetScreen && m.targetScreen !== msg.targetScreen && doc.name !== msg.targetScreen) {
+      return false
+    }
+    return true
+  })
+  const rt = createScadaRuntime(host)
+  const view = createView2DProxy(host)
+  for (const item of matched) {
+    if (item.script?.trim()) {
+      try {
+        const fn = new Function('rt', 'params', 'view', item.script)
+        fn(rt, msg.payload, view)
+      } catch (err) {
+        host.showToast(`多屏联动脚本异常 (${item.name})：${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    if (item.actions?.length) {
+      executeCanvas2DActions(item.actions, host, {
+        scope: 'multiscreen',
+        notifierParams: msg.payload,
+        eventPayload: { kind: 'multiscreen', channel: msg.channel, params: msg.payload },
+      })
+    }
+  }
+}
+
+export function executeCanvas2DSceneEvent(
+  host: StudioRuntimeHost,
+  eventKey: Canvas2DSceneEventKey,
+  eventPayload?: Record<string, unknown>,
+): void {
+  const doc = host.getDocument()
+  if (doc.mode !== '2d') return
+  const c2d = doc.canvas2d
+  if (!c2d) return
+
+  const legacyScript = c2d.sceneEvents?.[eventKey]?.trim()
+  if (legacyScript) {
+    try {
+      const rt = createScadaRuntime(host)
+      const view = createView2DProxy(host)
+      const dm = createDataModel2DProxy(host)
+      const fn = new Function('rt', 'view', 'dm', 'json', 'event', legacyScript)
+      fn(rt, view, dm, doc, eventPayload ?? { kind: eventKey })
+    } catch (err) {
+      host.showToast(`场景事件脚本异常 (${eventKey})：${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  const actions = c2d.sceneEventActions?.[eventKey]
+  if (actions && actions.length > 0) {
+    executeCanvas2DActions(actions, host, {
+      scope: 'scene',
+      eventPayload: eventPayload ?? { kind: eventKey },
+      isKeyboard: eventKey === 'keyboard',
+    })
+  }
+}
+
+export function executeCanvas2DNodeTrigger(
+  host: StudioRuntimeHost,
+  node: Node2D,
+  trigger: NodeEventTrigger,
+  payload?: Record<string, unknown>,
+): void {
+  const COMPONENT_DATA_INTERACTIVE_FALLBACK: Partial<Record<NodeEventTrigger, string>> = {
+    clickData: 'onClick',
+    doubleClickData: 'onDoubleClick',
+    enterData: 'onEnter',
+    leaveData: 'onLeave',
+    selectionChange: 'onValueChange',
+  }
+  const interactiveKey = NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY[trigger]
+  const fallbackInteractiveKey = interactiveKey ? undefined : COMPONENT_DATA_INTERACTIVE_FALLBACK[trigger]
+  const displayNodeKey = NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY[trigger]
+  const c2d = host.getDocument().canvas2d
+
+  const mappedActions = interactiveKey
+    ? node.interactiveActions?.[interactiveKey]
+    : fallbackInteractiveKey
+      ? node.interactiveActions?.[fallbackInteractiveKey]
+      : undefined
+  const directActions = interactiveKey !== trigger && fallbackInteractiveKey !== undefined
+    ? node.interactiveActions?.[trigger]
+    : interactiveKey !== trigger
+      ? node.interactiveActions?.[trigger]
+      : undefined
+  const globalNodeScript = displayNodeKey ? c2d?.nodeEvents?.[displayNodeKey]?.trim() : undefined
+  const globalNodeActions = displayNodeKey ? c2d?.nodeEventActions?.[displayNodeKey] : undefined
+
+  if (
+    (!mappedActions || mappedActions.length === 0) &&
+    (!directActions || directActions.length === 0) &&
+    !globalNodeScript &&
+    (!globalNodeActions || globalNodeActions.length === 0)
+  ) {
+    return
+  }
+
+  const payloadKind = (payload?.kind as string | undefined) ?? trigger
+  const eventPayload: Record<string, unknown> = {
+    ...(payload ?? {}),
+    trigger,
+    kind: interactiveKey ?? payloadKind,
+    type: trigger,
+    nodeId: node.id,
+  }
+
+  if (mappedActions && mappedActions.length > 0) {
+    executeCanvas2DActions(mappedActions, host, {
+      scope: 'node',
+      sourceNode: node,
+      eventPayload: {
+        ...eventPayload,
+        kind: interactiveKey ?? fallbackInteractiveKey ?? payloadKind,
+      },
+    })
+  }
+
+  if (directActions && directActions.length > 0) {
+    executeCanvas2DActions(directActions, host, {
+      scope: 'node',
+      sourceNode: node,
+      eventPayload: {
+        ...eventPayload,
+        kind: payloadKind,
+      },
+    })
+  }
+
+  if (globalNodeScript) {
+    try {
+      const rt = createScadaRuntime(host)
+      const view = createView2DProxy(host, node)
+      const dataProxy = createNode2DDataProxy(node, host)
+      const fn = new Function('rt', 'view', 'data', 'event', globalNodeScript)
+      fn(rt, view, dataProxy, eventPayload)
+    } catch (err) {
+      host.showToast(`全局节点事件脚本异常 (${displayNodeKey})：${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  if (globalNodeActions && globalNodeActions.length > 0) {
+    executeCanvas2DActions(globalNodeActions, host, {
+      scope: 'node',
+      sourceNode: node,
+      eventPayload,
+    })
+  }
+}
+
+export function executeCanvas2DDrawingEvent(
+  host: StudioRuntimeHost,
+  node: Node2D,
+  eventPayload: Record<string, unknown>,
+  code: string,
+  fallbackView?: Record<string, unknown>,
+): void {
+  if (!code.trim()) return
+  try {
+    const rt = createScadaRuntime(host)
+    const baseView = createView2DProxy(host, node)
+    const mergedView = fallbackView ? Object.assign(Object.create(baseView), fallbackView, baseView) : baseView
+    const dataProxy = createNode2DDataProxy(node, host)
+    invokeFlexibleComponentScript(code, eventPayload, dataProxy, mergedView, rt)
+  } catch (err) {
+    host.showToast(`组件事件执行异常 (${node.name})：${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+const VALUE_WATCH_TOP_KEYS: Array<keyof Node2D> = ['value', 'text', 'checked', 'selectedOption']
+const VALUE_WATCH_WC_KEYS = [
+  'value',
+  'current',
+  'activeIndex',
+  'selectedRowIndex',
+  'selectedValues',
+  'dates',
+  'activeKey',
+  'roamState',
+]
+
+export function detectNode2DValueChange(
+  prev: Node2D,
+  patch: Partial<Node2D>,
+): { property: string; oldValue: unknown; newValue: unknown } | null {
+  for (const key of VALUE_WATCH_TOP_KEYS) {
+    if (key in patch && !Object.is(prev[key], patch[key])) {
+      return { property: `a:${key}`, oldValue: prev[key], newValue: patch[key] }
+    }
+  }
+  if (patch.widgetConfig) {
+    const prevWc = (prev.widgetConfig ?? {}) as Record<string, unknown>
+    const nextWc = patch.widgetConfig as Record<string, unknown>
+    for (const key of VALUE_WATCH_WC_KEYS) {
+      if (key in nextWc && !Object.is(prevWc[key], nextWc[key])) {
+        const sameJson =
+          typeof prevWc[key] === 'object' &&
+          typeof nextWc[key] === 'object' &&
+          JSON.stringify(prevWc[key]) === JSON.stringify(nextWc[key])
+        if (!sameJson) {
+          return { property: `a:${key}`, oldValue: prevWc[key], newValue: nextWc[key] }
+        }
+      }
+    }
+  }
+  if (patch.customProperties) {
+    const prevProps = prev.customProperties ?? []
+    for (const nextProp of patch.customProperties) {
+      const prevProp = prevProps.find((p) => p.key === nextProp.key)
+      if (!prevProp || !Object.is(prevProp.value, nextProp.value)) {
+        return {
+          property: `a:${nextProp.key}`,
+          oldValue: prevProp?.value,
+          newValue: nextProp.value,
+        }
+      }
+    }
+  }
+  return null
+}
+
+export class Canvas2DPreviewSession {
+  private timers: number[] = []
+  private channel: BroadcastChannel | null = null
+  private active = false
+
+  start(host: StudioRuntimeHost): void {
+    this.stop(host, false)
+    const doc = host.getDocument()
+    if (doc.mode !== '2d') return
+    this.active = true
+
+    executeCanvas2DSceneEvent(host, 'enter')
+
+    const timerDefs = doc.canvas2d?.timerEvents ?? []
+    for (const t of timerDefs) {
+      const runOnce = () => {
+        if (!this.active || host.getStudioMode() !== 'preview') return
+        if (t.script?.trim()) {
+          try {
+            const rt = createScadaRuntime(host)
+            const view = createView2DProxy(host)
+            const fn = new Function('rt', 'view', t.script)
+            fn(rt, view)
+          } catch (err) {
+            host.showToast(`定时器脚本异常 (${t.name})：${err instanceof Error ? err.message : String(err)}`)
+          }
+        }
+        if (t.actions?.length) {
+          executeCanvas2DActions(t.actions, host, {
+            scope: 'timer',
+            eventPayload: { kind: 'timer', timerId: t.id, timerName: t.name },
+          })
+        }
+      }
+
+      const interval = Math.max(100, t.intervalMs || 3000)
+      const delay = Math.max(0, t.delayMs || 0)
+      if (t.mode === 'duration' || !t.loop) {
+        if (typeof window !== 'undefined') {
+          this.timers.push(window.setTimeout(runOnce, delay > 0 ? delay : interval))
+        }
+      } else if (typeof window !== 'undefined') {
+        const startLoop = () => {
+          runOnce()
+          this.timers.push(window.setInterval(runOnce, interval))
+        }
+        if (delay > 0) {
+          this.timers.push(window.setTimeout(startLoop, delay))
+        } else {
+          this.timers.push(window.setInterval(runOnce, interval))
+        }
+      }
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this.channel = new BroadcastChannel(MULTISCREEN_CHANNEL)
+        this.channel.onmessage = (e) => {
+          if (e.data && typeof e.data === 'object' && 'channel' in e.data) {
+            handleIncomingMultiScreenMessage(host, e.data as { channel: string; targetScreen?: string; payload?: unknown })
+          }
+        }
+      } catch {
+        this.channel = null
+      }
+    }
+  }
+
+  stop(host: StudioRuntimeHost, fireLeave = true): void {
+    if (this.active && fireLeave) {
+      executeCanvas2DSceneEvent(host, 'leave')
+    }
+    this.active = false
+    if (typeof window !== 'undefined') {
+      for (const id of this.timers) {
+        window.clearTimeout(id)
+        window.clearInterval(id)
+      }
+    }
+    this.timers = []
+    if (this.channel) {
+      this.channel.close()
+      this.channel = null
+    }
+  }
+}

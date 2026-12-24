@@ -2,6 +2,7 @@ import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, Group, Image as KonvaImage, Line, Rect, Shape, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import {
   CATEGORY_FALLBACK_COLUMN_STYLE,
@@ -404,7 +405,7 @@ function CategoryNavCanvas(ctx: WidgetCanvasContext) {
       const seen = new Set<string>()
       while (current.length > 0 && depth <= tree.maxDepth) {
         levelsData.push({ depth, nodes: current })
-        const source = current.find((item) => item.childVisible !== false)
+        const source = current.find((item) => selectedSet.has(item.id) && item.childVisible !== false) ?? current.find((item) => item.childVisible !== false)
         if (!source || seen.has(source.id)) break
         seen.add(source.id)
         current = tree.children.get(source.id) ?? []
@@ -561,7 +562,7 @@ function CategoryNavCanvas(ctx: WidgetCanvasContext) {
       rowY += rowHeight + vGap
     }
     return result
-  }, [tree, columnStyles, resolvedWidths, config.hGap, config.vGap, config.paddingTop])
+  }, [tree, columnStyles, resolvedWidths, config.hGap, config.vGap, config.paddingTop, selectedSet])
 
   const contentHeight =
     rows.reduce((sum, row) => sum + row.height, 0) +
@@ -687,15 +688,7 @@ function CategoryNavCanvas(ctx: WidgetCanvasContext) {
   }
 
   const fireCategoryEvent = (event: Record<string, any>) => {
-    const code = textOf(config.handleEvent, '')
-    if (!code.trim()) return
-    const eventData = event.data
-    callUserFunction(
-      fnCache.current,
-      code,
-      ['event', 'data', 'view'],
-      [event, eventData, viewApi],
-    )
+    runNodeComponentEvent(node, event, viewApi as unknown as Record<string, unknown>)
   }
 
   const fireClickEvent = (item: CategoryDataNode, selected: boolean) => {
@@ -714,7 +707,7 @@ function CategoryNavCanvas(ctx: WidgetCanvasContext) {
   const handleItemClick = (item: ItemGeometry, column: CategoryColumnStyle) => {
     if (mode !== 'preview') return
     const itemNode = item.node
-    const disabled = Boolean(itemNode.disabled)
+    const disabled = Boolean(itemNode.disabled || node.disabled)
     const wasSelected = selectedSet.has(itemNode.id)
     if (disabled || !column.selectable) {
       const trigger = !disabled || bool(config.disabledStyle?.triggerEvent, false)
@@ -748,7 +741,7 @@ function CategoryNavCanvas(ctx: WidgetCanvasContext) {
   ) => {
     if (mode !== 'preview') return
     if (hoverId !== item.node.id) setHoverId(item.node.id)
-    const disabled = Boolean(item.node.disabled)
+    const disabled = Boolean(item.node.disabled || node.disabled)
     const stage = event.target.getStage()
     if (disabled) {
       if (stage) stage.container().style.cursor = textOf(config.disabledStyle?.cursor, 'not-allowed') || 'not-allowed'
@@ -763,16 +756,14 @@ function CategoryNavCanvas(ctx: WidgetCanvasContext) {
 
   const renderItem = (item: ItemGeometry, column: CategoryColumnStyle): ReactNode => {
     const itemNode = item.node
-    const isDisabled = Boolean(itemNode.disabled)
+    const isDisabled = Boolean(itemNode.disabled || node.disabled)
     const isSelected = selectedSet.has(itemNode.id)
     const isHover = hoverId === itemNode.id && !isDisabled && column.selectable
     const stateKey = isDisabled ? 'disabledStyle' : isSelected ? 'selectStyle' : isHover ? 'hoverStyle' : ''
     const stateConfig = stateKey ? asRecord(config[stateKey]) : {}
     const stateColumns = Array.isArray(stateConfig.column) ? stateConfig.column : []
     const stateColumn = asRecord(stateColumns[item.depth])
-    const itemBackground = stateKey
-      ? textOf(stateColumn.itemBackground, '')
-      : textOf(column.itemBackground, '')
+    const itemBackground = (stateKey ? textOf(stateColumn.itemBackground, '') : '') || textOf(column.itemBackground, '')
     const baseLabelColor = textOf(item.labelStyle.color, 'rgb(130,138,161)')
     const labelColor = stateColumn.labelColor
       ? textOf(stateColumn.labelColor, baseLabelColor)

@@ -2,6 +2,7 @@ import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, Group, Image as KonvaImage, Line, Rect, Shape, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import {
   DEFAULT_SIDE_MENU_DROPDOWN_PROPERTIES,
@@ -31,6 +32,7 @@ type RowState = {
   hasChildren: boolean
   collapsed: boolean
   isTitle: boolean
+  isSeparator?: boolean
   index: number
   level: number
 }
@@ -390,6 +392,7 @@ function SideMenuRowVisual({
   customData,
   defaultBgFallback,
   rowClipRadius,
+  onExpandClick,
 }: {
   width: number
   height: number
@@ -429,6 +432,7 @@ function SideMenuRowVisual({
   customData: Record<string, any>
   defaultBgFallback: string
   rowClipRadius: number
+  onExpandClick?: (event: Konva.KonvaEventObject<MouseEvent>) => void
 }) {
   const bgImage = useHtmlImage(backgroundImage)
   const expW = Math.max(1, num(expandStyle.width, 8))
@@ -544,10 +548,19 @@ function SideMenuRowVisual({
       ) : (
         renderDefaultBackground()
       )}
-      {!state.isTitle ? (
+      {!state.isSeparator ? (
         <>
-          {!collapseMode && showExpand ? (
-            <Group x={width - paddingRight - expW + expOffsetX} y={(height - expH) / 2 + expOffsetY} listening={false}>
+          {!state.isTitle && !collapseMode && showExpand ? (
+            <Group
+              x={width - paddingRight - expW + expOffsetX}
+              y={(height - expH) / 2 + expOffsetY}
+              listening={Boolean(onExpandClick)}
+              onClick={(e) => {
+                e.cancelBubble = true
+                onExpandClick?.(e)
+              }}
+            >
+              <Rect width={expW} height={expH} fill="rgba(0,0,0,0.001)" />
               <SideMenuIconView
                 icon={expIcon}
                 blendColor={expColor}
@@ -558,12 +571,12 @@ function SideMenuRowVisual({
               />
             </Group>
           ) : null}
-          {icon && !collapseMode ? (
+          {!state.isTitle && icon && !collapseMode ? (
             <Group x={iconX} y={iconY} listening={false}>
               <SideMenuIconView icon={icon} blendColor={iconBlend} width={iconWidth} height={iconHeight} fallbackColor={labelColor} />
             </Group>
           ) : null}
-          {!collapseMode && labelText ? (
+          {labelText ? (
             <Text
               x={textX}
               y={paddingTop}
@@ -798,7 +811,7 @@ function SideMenuCanvas(ctx: WidgetCanvasContext) {
   const indent = Math.max(0, num(config.indent, 14))
   const ariaView = { node, width: w, height: h }
 
-  const dataKey = data.map((n) => `${n.id}:${n.parentId ?? ''}:${n.displayName}:${n.expand ? 1 : 0}`).join('|')
+  const dataKey = data.map((n) => `${n.id}:${n.parentId ?? ''}:${n.displayName}`).join('|')
   useEffect(() => {
     const next: Record<string, boolean> = {}
     for (const item of data) {
@@ -1074,16 +1087,7 @@ function SideMenuCanvas(ctx: WidgetCanvasContext) {
   }
 
   const fireEvent = (event: Record<string, any>) => {
-    const code = textOf(config.handleEvent, '')
-    if (!code.trim()) return
-    const eventData = event.rowData ?? event.data
-    const value = callUserFunction(
-      fnCache.current,
-      code,
-      ['event', 'data', 'view'],
-      [event, eventData, viewApi],
-    )
-    void value
+    runNodeComponentEvent(node, event, viewApi as unknown as Record<string, unknown>)
   }
 
   const toggleExpand = (row: VisibleRow) => {
@@ -1117,7 +1121,7 @@ function SideMenuCanvas(ctx: WidgetCanvasContext) {
   const handleRowClick = (row: VisibleRow, event: Konva.KonvaEventObject<MouseEvent>, fromExpandIcon = false) => {
     if (mode !== 'preview') return
     event.cancelBubble = true
-    if (row.disabled) {
+    if (row.disabled || node.disabled) {
       if (bool(config.disabledStyle?.triggerEvent, false)) {
         fireEvent({ kind: 'clickData', rowData: makeDataApi(row.nodeItem), index: row.index, data: makeDataApi(row.nodeItem) })
       }
@@ -1226,11 +1230,12 @@ function SideMenuCanvas(ctx: WidgetCanvasContext) {
     const state: RowState = {
       hovered: hoverId === row.nodeItem.id,
       selected: row.selected,
-      disabled: row.disabled,
+      disabled: row.disabled || Boolean(node.disabled),
       expanded: row.expanded,
       hasChildren: row.hasChildren,
       collapsed,
       isTitle: row.isTitle,
+      isSeparator: row.isSeparator,
       index: row.index,
       level: row.level,
     }
@@ -1372,6 +1377,7 @@ function SideMenuCanvas(ctx: WidgetCanvasContext) {
             customData={makeDataApi(row.nodeItem)}
             defaultBgFallback="rgba(99,164,255,0.30)"
             rowClipRadius={Math.max(0, num(config.rowClipRadius, 0))}
+            onExpandClick={mode === 'preview' ? (e) => handleRowClick(row, e, true) : undefined}
           />
         )}
       </Group>

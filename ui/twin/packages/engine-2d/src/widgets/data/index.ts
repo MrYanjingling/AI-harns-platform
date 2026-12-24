@@ -11,8 +11,7 @@ import { tplSelectWidget } from './tpl-select'
 import { tplMultiSelectWidget } from './tpl-multi-select'
 import { datePickerWidget } from './date-picker'
 import { colorPickerWidget } from './color-picker'
-import { checkboxGroupWidget } from './checkbox-group'
-import { radioGroupWidget } from './radio-group'
+import { checkboxButtonWidget } from './checkbox-button'
 import { sliderWidget } from './slider'
 import { rangeSliderWidget } from './range-slider'
 import { multiSliderWidget } from './multi-slider'
@@ -37,8 +36,7 @@ export const DATA_WIDGETS: WidgetDefinition[] = [
   tplMultiSelectWidget,
   datePickerWidget,
   colorPickerWidget,
-  checkboxGroupWidget,
-  radioGroupWidget,
+  checkboxButtonWidget,
   sliderWidget,
   rangeSliderWidget,
   multiSliderWidget,

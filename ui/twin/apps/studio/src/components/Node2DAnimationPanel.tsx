@@ -1,8 +1,9 @@
 import { NumberInput } from '@/components/NumberInput'
+import { useStudioStore } from '@/store/studio-store'
 import type { CustomProperty, Node2D, NodeAnimation, NodeAnimationType } from '@twin-studio/schema'
-import { GradientColorPicker } from '@twin-studio/engine-2d'
+import { GradientColorPicker, PATH_CANDIDATE_NODE_2D_TYPES } from '@twin-studio/engine-2d'
 import { Plus, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 const INPUT_CLS =
@@ -35,10 +36,10 @@ const BASE_KEYFRAME_ATTRS: Array<{ value: string; label: string }> = [
   { value: 'y_size', label: '高' },
 ]
 
-function makeDefaultAnimation(type: NodeAnimationType = 'blink'): NodeAnimation {
+function makeDefaultAnimation(type: NodeAnimationType = 'blink', index = 1): NodeAnimation {
   const base: NodeAnimation = {
     id: `anim-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    name: '未命名',
+    name: `动画${index}`,
     type,
     triggerMode: 'auto',
     loop: 'infinite',
@@ -68,25 +69,55 @@ function makeDefaultAnimation(type: NodeAnimationType = 'blink'): NodeAnimation 
 }
 
 export function Node2DAnimationPanel({
+  nodeId,
   animations,
+  inheritedAnimations = [],
   nodes2d,
   customProperties = [],
   onChange,
 }: {
+  nodeId: string
   animations: NodeAnimation[]
+  /** 2D 图标/面板资源自带的只读动画（对齐 CDP _symbolAnims，支持预览与事件控制） */
+  inheritedAnimations?: NodeAnimation[]
   nodes2d: Node2D[]
   customProperties?: CustomProperty[]
   onChange: (next: NodeAnimation[]) => void
 }) {
   const [editing, setEditing] = useState<{ index: number | null; draft: NodeAnimation } | null>(null)
-  const [previewId, setPreviewId] = useState<string | null>(null)
+  const previewingNodeAnim = useStudioStore((s) => s.previewingNodeAnim)
+  const setPreviewingNodeAnim = useStudioStore((s) => s.setPreviewingNodeAnim)
 
-  const pathCandidates = nodes2d.filter((n) =>
-    ['line', 'polyline', 'pipe', 'pipe-elbow', 'pipe-tee', 'arrow', 'two-way-arrow'].includes(n.type),
+  const previewId =
+    previewingNodeAnim && previewingNodeAnim.nodeId === nodeId ? previewingNodeAnim.animId : null
+
+  useEffect(() => {
+    return () => {
+      const current = useStudioStore.getState().previewingNodeAnim
+      if (current && current.nodeId === nodeId) {
+        useStudioStore.getState().setPreviewingNodeAnim(null)
+      }
+    }
+  }, [nodeId])
+
+  const readOnlyInherited = useMemo(() => {
+    if (!inheritedAnimations.length) return []
+    const ownIds = new Set(animations.map((a) => a.id))
+    const ownNames = new Set(animations.map((a) => a.name.trim()).filter(Boolean))
+    return inheritedAnimations.filter(
+      (a) => !ownIds.has(a.id) && !(a.name && ownNames.has(a.name.trim())),
+    )
+  }, [animations, inheritedAnimations])
+
+  const pathCandidates = nodes2d.filter(
+    (n) => n.id !== nodeId && PATH_CANDIDATE_NODE_2D_TYPES.has(n.type),
   )
 
   const openAdd = () => {
-    setEditing({ index: null, draft: makeDefaultAnimation('blink') })
+    setEditing({
+      index: null,
+      draft: makeDefaultAnimation('blink', animations.length + readOnlyInherited.length + 1),
+    })
   }
 
   const openEdit = (idx: number) => {
@@ -131,6 +162,48 @@ export function Node2DAnimationPanel({
 
   return (
     <div className="space-y-2.5">
+      {/* 图标资源自带动画（只读，支持预览 / 重置） */}
+      {readOnlyInherited.length > 0 ? (
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-medium text-slate-400">图标内置动画</div>
+          {readOnlyInherited.map((anim) => {
+            const isPreviewing = previewId === anim.id
+            return (
+              <div
+                key={`inherited-${anim.id}`}
+                className="flex items-center justify-between gap-1 rounded-md border border-slate-800/80 bg-slate-950/40 px-2 py-1.5 text-[11px]"
+              >
+                <span className="min-w-0 flex-1 truncate font-medium text-slate-300" title={anim.name}>
+                  {anim.name || '未命名'}
+                  <span className="ml-1.5 rounded bg-slate-800 px-1 py-0.5 text-[9px] text-slate-400">
+                    内置
+                  </span>
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewingNodeAnim(isPreviewing ? null : { nodeId, animId: anim.id })
+                    }
+                    className={`${isPreviewing ? 'font-medium text-emerald-300' : 'text-sky-400'} hover:underline`}
+                  >
+                    {isPreviewing ? '播放中' : '预览'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isPreviewing}
+                    onClick={() => setPreviewingNodeAnim(null)}
+                    className="text-sky-400 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    重置
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+
       {/* 动画列表：每行 名称 / 编辑 / 删除 / 预览 / 重置 */}
       {animations.length > 0 ? (
         <div className="space-y-1.5">
@@ -155,7 +228,7 @@ export function Node2DAnimationPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      if (previewId === anim.id) setPreviewId(null)
+                      if (previewId === anim.id) setPreviewingNodeAnim(null)
                       onChange(animations.filter((_, i) => i !== idx))
                     }}
                     className="text-sky-400 hover:text-rose-400 hover:underline"
@@ -164,7 +237,9 @@ export function Node2DAnimationPanel({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPreviewId(isPreviewing ? null : anim.id)}
+                    onClick={() =>
+                      setPreviewingNodeAnim(isPreviewing ? null : { nodeId, animId: anim.id })
+                    }
                     className={`${isPreviewing ? 'font-medium text-emerald-300' : 'text-sky-400'} hover:underline`}
                   >
                     {isPreviewing ? '播放中' : '预览'}
@@ -172,7 +247,7 @@ export function Node2DAnimationPanel({
                   <button
                     type="button"
                     disabled={!isPreviewing}
-                    onClick={() => setPreviewId(null)}
+                    onClick={() => setPreviewingNodeAnim(null)}
                     className="text-sky-400 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     重置
@@ -182,11 +257,11 @@ export function Node2DAnimationPanel({
             )
           })}
         </div>
-      ) : (
+      ) : readOnlyInherited.length === 0 ? (
         <div className="rounded-md border border-dashed border-slate-800 px-2.5 py-3 text-center text-[11px] text-slate-500">
           暂无动画配置
         </div>
-      )}
+      ) : null}
 
       {/* + 添加动画 按钮 */}
       <button
@@ -250,14 +325,26 @@ export function Node2DAnimationPanel({
                     <label className="space-y-1 text-[11px] text-slate-400">
                       <span>触发方式</span>
                       <select
-                        value={draft.triggerMode === 'auto' ? 'auto' : 'manual'}
+                        value={
+                          draft.triggerMode === 'datasource' || draft.triggerMode === 'expression'
+                            ? draft.triggerMode
+                            : draft.triggerMode === 'auto'
+                              ? 'auto'
+                              : 'manual'
+                        }
                         onChange={(e) =>
-                          updateDraft({ triggerMode: e.target.value as 'auto' | 'manual' })
+                          updateDraft({ triggerMode: e.target.value as NodeAnimation['triggerMode'] })
                         }
                         className={INPUT_CLS}
                       >
                         <option value="manual">无</option>
                         <option value="auto">自动播放</option>
+                        {draft.triggerMode === 'datasource' ? (
+                          <option value="datasource">数据驱动</option>
+                        ) : null}
+                        {draft.triggerMode === 'expression' ? (
+                          <option value="expression">表达式驱动</option>
+                        ) : null}
                       </select>
                     </label>
                     <label className="space-y-1 text-[11px] text-slate-400">

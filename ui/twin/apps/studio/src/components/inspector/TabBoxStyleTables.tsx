@@ -23,7 +23,7 @@ import {
 } from '@twin-studio/engine-2d'
 import { FontFamilySelect, CollapsibleInspectorGroup } from '@/components/inspector/common'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 
 type StyleKey =
   | 'tabBoxItemStyle'
@@ -78,8 +78,8 @@ function TabBoxImageDropField(props: {
   const [dragOver, setDragOver] = useState(false)
   const upload = async (file: File | undefined) => {
     if (!file) return
-    const key = `tabbox-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-    const url = await saveBlobFile(key, file)
+    const url = await uploadToBackend(file, isIconKind ? 'icon' : 'image')
+    if (!url) return
     props.onChange(url)
   }
   return (

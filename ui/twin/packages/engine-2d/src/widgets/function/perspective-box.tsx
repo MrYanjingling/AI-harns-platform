@@ -507,7 +507,7 @@ function PerspectiveBoxCanvas({
             }}
           />
         ) : null}
-        {editEnable
+        {editEnable && mode === 'edit'
           ? handles.map((handle, idx) => {
               const active = hoverHandle === idx || dragHandle === idx
               return (
@@ -551,7 +551,7 @@ export const perspectiveBoxWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 100, height: 100 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}>
       <polygon

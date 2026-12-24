@@ -1,5 +1,6 @@
 import { Group, Rect } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const roundRectWidget: WidgetDefinition = {
   type: 'round-rect',
@@ -15,7 +16,7 @@ export const roundRectWidget: WidgetDefinition = {
     const cr = Math.max(0, node.cornerRadius ?? 16)
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill} {...strokeProps} />
+        <Rect width={w} height={h} cornerRadius={cr} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
         {dash3dProps ? <Rect width={w} height={h} cornerRadius={cr} fill="transparent" {...dash3dProps} /> : null}
         {renderInsetShadow(cr)}
       </Group>

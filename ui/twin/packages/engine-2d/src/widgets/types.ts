@@ -70,7 +70,16 @@ export type WidgetDataEditorKind =
   | 'range-scalar'
   | 'category-series'
   | 'pie'
+  | 'tree-map'
+  | 'sunburst'
+  | 'circle-pack'
+  | 'rank-snapshots'
+  | 'sankey'
   | 'radar'
+  | 'word-cloud'
+  | 'funnel'
+  | 'chord'
+  | 'tree'
   | 'scatter'
   | 'ohlc'
   | 'boxplot'
@@ -127,7 +136,7 @@ export interface WidgetCanvasContext {
   /** 当前节点是否处于选中态，供自绘组件显示选中反馈 */
   selected?: boolean
   onToggleSwitch: () => void
-  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
+  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger, eventData?: Record<string, unknown>) => void
   applyCursor: (e: Konva.KonvaEventObject<MouseEvent>, entering: boolean) => void
   onSelect: (multi: boolean) => void
   registerRef: (id: string, ref: Konva.Node | null) => void

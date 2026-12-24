@@ -1,11 +1,9 @@
-import { Code2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { NumberInput } from '@/components/NumberInput'
 import { DataBindingFontField } from '@/components/DataBindingFontField'
 import { CollapseImageDropField, CollapseSpacingField } from '@/components/inspector/CollapseStyleTables'
-import { ComponentEventFunctionField, SelectableFunctionField, isComponentEventFunctionKey, isSelectableFunctionKey } from '@/components/inspector/ComponentFunctionFields'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import { GradientColorPicker, formatPaintDisplay } from '@twin-studio/engine-2d'
 
 export type ButtonGroupFieldDef =
@@ -43,71 +41,6 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="rounded border border-slate-800/70 bg-slate-950/35 p-1.5">{children}</div>
 }
 
-function FunctionRow({
-  label,
-  value,
-  locale,
-  functionArgs,
-  sampleCode,
-  onChange,
-}: {
-  label: string
-  value: string
-  locale: string
-  functionArgs: string
-  sampleCode?: string
-  onChange: (v: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const en = locale === 'en-US'
-  const hasValue = value.trim().length > 0
-  return (
-    <div className="space-y-1">
-      <span className="block whitespace-normal break-words text-[10px] leading-tight text-slate-300" title={label}>
-        {label}
-      </span>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${
-              hasValue
-                ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'
-            }`}
-          >
-            <Code2 className="size-3" />
-            {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-          </button>
-          {hasValue ? (
-            <button
-              type="button"
-              title={en ? 'Clear' : '清空'}
-              onClick={() => onChange('')}
-              className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400"
-            >
-              ×
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <CodeEditorModal
-        open={open}
-        title={label}
-        mode="function"
-        functionArgs={functionArgs}
-        value={value}
-        sampleCode={sampleCode}
-        onClose={() => setOpen(false)}
-        onSave={(next) => {
-          onChange(next)
-          setOpen(false)
-        }}
-      />
-    </div>
-  )
-}
 
 const DASH_PRESETS = [
   { value: '', label: '' },
@@ -334,32 +267,15 @@ export function ButtonGroupStyleFields({
         if (field.kind === 'function') {
           return (
             <Row key={key}>
-              {isComponentEventFunctionKey(key) ? (
-                <ComponentEventFunctionField
-                  label={field.label}
-                  value={str(raw, '')}
-                  locale={locale}
-                  sampleCode={field.sample}
-                  onChange={(next) => set(next || undefined)}
-                />
-              ) : isSelectableFunctionKey(key) ? (
-                <SelectableFunctionField
-                  label={field.label}
-                  value={str(raw, '')}
-                  locale={locale}
-                  sampleCode={field.sample}
-                  onChange={(next) => set(next || undefined)}
-                />
-              ) : (
-                <FunctionRow
-                  label={field.label}
-                  value={str(raw, '')}
-                  locale={locale}
-                  functionArgs={field.args}
-                  sampleCode={field.sample}
-                  onChange={(next) => set(next || undefined)}
-                />
-              )}
+              <CommonFunctionField
+                fieldKey={key}
+                label={field.label}
+                value={str(raw, '')}
+                locale={locale}
+                functionArgs={field.args}
+                sampleCode={field.sample}
+                onChange={(next) => set(next || undefined)}
+              />
             </Row>
           )
         }

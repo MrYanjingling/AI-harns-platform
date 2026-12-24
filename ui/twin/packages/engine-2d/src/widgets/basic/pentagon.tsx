@@ -1,5 +1,6 @@
 import { Group, RegularPolygon } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const pentagonWidget: WidgetDefinition = {
   type: 'pentagon',
@@ -15,7 +16,7 @@ export const pentagonWidget: WidgetDefinition = {
     const r = Math.min(w, h) / 2
     return (
       <Group {...commonProps}>
-        <RegularPolygon x={w / 2} y={h / 2} sides={5} radius={r} fill={effectiveFill} {...strokeProps} />
+        <RegularPolygon x={w / 2} y={h / 2} sides={5} radius={r} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
         {dash3dProps ? <RegularPolygon x={w / 2} y={h / 2} sides={5} radius={r} fill="transparent" {...dash3dProps} /> : null}
         {renderInsetShadow()}
       </Group>

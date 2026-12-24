@@ -49,7 +49,8 @@ AI-harns-twin/
 │       ├── build.sh                # 编译二进制 _output/bin/harns-twin
 │       └── package.sh              # 构建前端并打包跨平台发布 zip
 ├── docs/
-│   └── backend-api-spec.md         # 云端设计态 + 边缘运行态后端接口与加密存储设计规范
+│   ├── backend-api-spec.md         # 云端设计态 + 边缘运行态后端接口与加密存储设计规范
+│   └── 知识库.md                    # 2D/3D 画布属性、组件配置函数（JS 签名/入参/范围）与交互规范知识库
 ├── _output/                        # 构建输出目录（bin/ 与 release/，不提交源码）
 └── ui/                             # 前端 pnpm monorepo（ai-harns-twin-ui）
     ├── package.json

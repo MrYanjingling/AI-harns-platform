@@ -223,6 +223,7 @@ func (s *Server) installHandlers() error {
 
 	dsetGroup := v1.Group("/datasets", authSvc.Auth())
 	dataset.InstallHandler(dsetGroup, dsetSvc)
+	dsetGroup.GET("/:id/stream", dsetSvc.StreamHandler)
 
 	return nil
 }

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 import { useResourceStore } from '@/store/resource-store'
 
 import type { Node2D } from '@twin-studio/schema'
@@ -276,9 +276,9 @@ export function ImagePickerField({
 
   const uploadFile = async (file: File | undefined) => {
     if (!file) return
-    const blobKey = `icon-img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-    const url = await saveBlobFile(blobKey, file)
-    onSelect({ imageUrl: url, iconName: `idb:${blobKey}` })
+    const url = await uploadToBackend(file, 'image')
+    if (!url) return
+    onSelect({ imageUrl: url })
   }
 
   return (
@@ -377,9 +377,9 @@ export function ImageUploadControl({
   const [dragOver, setDragOver] = useState(false)
   const uploadFile = async (file: File | undefined) => {
     if (!file) return
-    const blobKey = `icon-img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-    const url = await saveBlobFile(blobKey, file)
-    onChange({ imageUrl: url, iconName: `idb:${blobKey}` })
+    const url = await uploadToBackend(file, 'image')
+    if (!url) return
+    onChange({ imageUrl: url, iconName: undefined })
   }
   return (
     <div

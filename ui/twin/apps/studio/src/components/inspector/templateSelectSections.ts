@@ -35,10 +35,8 @@ export function getTemplateSelectSections(node: Node2D, locale: string = 'zh-CN'
           kind: 'select',
           key: 'selectedOption',
           label: L('当前值', 'Current Value'),
-          options: [{ value: '', label: L('未选中(显示占位)', 'None (show placeholder)') }, ...optionValues],
+          options: [{ value: '', label: L('未选中', 'Unselected') }, ...optionValues],
         }),
-        mk({ kind: 'text', key: 'placeholder', label: L('占位内容', 'Placeholder'), placeholder: L('请选择…', 'Select…') }),
-        mk({ kind: 'wColor', key: 'placeholderColor', label: L('占位颜色', 'Placeholder Color'), fallback: 'rgba(255,255,255,0.5)' }),
         mk({ kind: 'color', key: 'fill', label: L('背景', 'Background'), fallback: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)' }),
         mk({ kind: 'imageUpload', key: 'imageUrl', label: L('背景图片', 'Background Image') }),
       ],
@@ -244,6 +242,5 @@ export function getTemplateSelectStyleTables(locale: string = 'zh-CN'): Array<{ 
         mk({ kind: 'wNumber', key: 'prefixIconRightGap', label: L('图标右间距', 'Icon Right Gap'), min: 0, max: 48, step: 1, fallback: 6 }),
       ],
     },
-    { id: 'tpl-select-dropdown-properties', title: L('下拉选项', 'Drop-down Options'), fields: [] },
   ]
 }

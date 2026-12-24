@@ -8,7 +8,7 @@ export const zoneAreaWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 300, height: 180 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="4" y="6" width="20" height="16" rx="2.5" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" /><rect x="6" y="4" width="9" height="4" rx="1" fill="currentColor" /></svg>
   ),

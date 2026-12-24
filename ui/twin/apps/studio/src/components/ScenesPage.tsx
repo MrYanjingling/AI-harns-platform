@@ -2,9 +2,11 @@ import { Calendar, Copy, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, X
 import { useEffect, useState } from 'react'
 
 import { DefaultCardThumbnail, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
+import { CdpPagination } from '@/components/CdpPagination'
 import { toast } from '@/components/ToastHost'
 import { useI18n } from '@/providers/I18nProvider'
 import { useSceneListStore } from '@/store/scene-list-store'
+import { formatDateTime } from '@/utils/date-format'
 
 import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
 
@@ -53,6 +55,8 @@ export function ScenesPage({
 
   const [query, setQuery] = useState('')
   const [queryInput, setQueryInput] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
@@ -82,6 +86,17 @@ export function ScenesPage({
     if (query.trim() && !scene.name.toLowerCase().includes(query.trim().toLowerCase())) return false
     return true
   })
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  const pagedScenes = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+  useEffect(() => {
+    setPage(1)
+  }, [category, query, pageSize])
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage)
+  }, [page, safePage])
 
   const openCreateModal = () => {
     setNewName('')
@@ -174,12 +189,13 @@ export function ScenesPage({
       </div>
 
       {/* 场景卡片网格（与资源库卡片布局保持一致） */}
-      <div className="flex-1 overflow-y-auto p-5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {filtered.length === 0 ? (
           <div className="flex h-48 items-center justify-center text-xs text-muted">暂无数据</div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((scene) => {
+            {pagedScenes.map((scene) => {
               const nodeCount = is3d ? scene.nodes3d.length : scene.nodes2d.length
               return (
                 <div
@@ -206,7 +222,7 @@ export function ScenesPage({
                         <img
                           src={scene.thumbnailUrl}
                           alt={scene.name}
-                          style={{ backgroundColor: scene.canvas2d?.backgroundColor || '#0b1220' }}
+                          style={{ backgroundColor: scene.canvas2d?.backgroundColor || '#ffffff' }}
                           className="h-44 w-full object-contain p-1.5"
                         />
                       ) : !is3d && scene.nodes2d.length > 0 ? (
@@ -214,7 +230,7 @@ export function ScenesPage({
                           nodes={scene.nodes2d}
                           width={1200}
                           height={720}
-                          backgroundColor={scene.canvas2d?.backgroundColor || '#0b1220'}
+                          backgroundColor={scene.canvas2d?.backgroundColor || '#ffffff'}
                           className="h-44 w-full"
                         />
                       ) : (
@@ -235,9 +251,9 @@ export function ScenesPage({
                           {is3d ? t('scenes.nodes3d') : t('scenes.nodes2d')} {nodeCount}
                         </span>
                         {scene.updatedAt ? (
-                          <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted">
+                          <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted tabular-nums">
                             <Calendar className="size-2.5 text-sky-500" />
-                            {new Date(scene.updatedAt).toLocaleDateString()}
+                            {formatDateTime(scene.updatedAt)}
                           </span>
                         ) : null}
                       </div>
@@ -314,6 +330,17 @@ export function ScenesPage({
             })}
           </div>
         )}
+      </div>
+      <div className="flex shrink-0 items-center justify-end overflow-x-auto border-t border-border bg-surface px-5 py-2">
+        <CdpPagination
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          onChange={setPage}
+        />
+      </div>
       </div>
 
       {/* 新建弹框 */}

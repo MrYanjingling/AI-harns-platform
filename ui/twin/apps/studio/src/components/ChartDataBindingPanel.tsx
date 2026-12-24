@@ -1,6 +1,7 @@
 import { NumberInput } from '@/components/NumberInput'
 import type { BindingSlot, CustomProperty, Node2D } from '@twin-studio/schema'
-import { DEFAULT_TIMELINE_ITEMS, GradientColorPicker, normalizeCollapseDataModel, normalizeCompassAngle, normalizeTimelineData, parseTimelinePayload, resolveCollapseDataModel, serializeTimelineItem, timelineItemsToStrings, type CollapseDataNode } from '@twin-studio/engine-2d'
+import { DEFAULT_TIMELINE_ITEMS, GradientColorPicker, TIDY_TREE_DEFAULT_ITEMS, getRadarIndicators, normalizeTidyTreeItems, resolveRadarConfig, WORD_CLOUD_DEFAULT_ITEMS, mergeWordCloudBindingItems, resolveWordCloudConfig, FUNNEL_DEFAULT_ITEMS, mergeFunnelBindingItems, resolveFunnelConfig, resolveChordConfig, getListItems, getTreeItems, getAreaOptions, mergeAreaBindingOptions, mergeCollapseBindingData, getIconGroupItemData, mergeIconGroupBindingItems, listItemsToStorage, mergeListBindingItems, mergeTreeBindingItems, mergeTableBindingColumns, mergeTableBindingRows, buildNestedTableColumns, normalizeTreeTableColumns, serializeTableBindingColumns, serializeTableBindingRows, paginationPageCount, resolvePaginationConfig, resolveTreeTableLayout, resolveTableConfig, toTableCompatNode, serializeListItemsForBinding, serializeTreeItemsForBinding, treeItemsToStorage, normalizeCompassAngle, normalizeTimelineData, parseTimelinePayload, resolveCollapseDataModel, serializeTimelineItem, timelineItemsToStrings, type CollapseDataNode } from '@twin-studio/engine-2d'
+import { mergeChordBindingData, mergeSankeyBindingData, resolveSankeyChartConfig } from '@twin-studio/engine-2d'
 import { Code2, Link2, Plus, SlidersHorizontal, Table2, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -10,14 +11,31 @@ import { useI18n } from '@/providers/I18nProvider'
 import { useResourceStore } from '@/store/resource-store'
 import { LegendDataEditor, SideMenuTreeDataEditor, TopMenuTreeDataEditor } from '@/components/MenuTreeDataEditors'
 import { ButtonGroupDataEditor } from '@/components/ButtonGroupDataEditor'
+import { CheckboxButtonDataEditor } from '@/components/CheckboxButtonDataEditor'
 import { SelectDataEditor } from '@/components/SelectDataEditor'
 import { RotatePanelDataEditor } from '@/components/RotatePanelDataEditor'
 import { TimelineDataEditor } from '@/components/TimelineDataEditor'
 import { CarouselDataEditor } from '@/components/CarouselDataEditor'
 import { MultiSelectDataEditor } from '@/components/MultiSelectDataEditor'
 import { TemplateSelectDataEditor } from '@/components/TemplateSelectDataEditor'
+import { TemplateMultiSelectDataEditor } from '@/components/TemplateMultiSelectDataEditor'
+import { IconGroupDataEditor, ListDataEditor, TableDataEditor } from '@/components/CollectionDataEditor'
+import { PieDataItemsEditor } from '@/components/PieDataItemsEditor'
+import { TreeMapDataEditor } from '@/components/TreeMapDataEditor'
+import { SunburstDataEditor } from '@/components/SunburstDataEditor'
+import { CirclePackDataEditor } from '@/components/CirclePackDataEditor'
+import { RankChartDataEditor } from '@/components/RankChartDataEditor'
+import { SankeyDataEditor } from '@/components/SankeyDataEditor'
+import { LineChartCategorySeriesEditor } from '@/components/LineChartCategorySeriesEditor'
+import { paletteToString } from '@/components/inspector/PaletteField'
+import { RadarDataItemsEditor } from '@/components/RadarDataItemsEditor'
+import { WordCloudDataEditor } from '@/components/WordCloudDataEditor'
+import { FunnelDataEditor } from '@/components/FunnelDataEditor'
+import { ChordDataEditor } from '@/components/ChordDataEditor'
+import { TidyTreeDataItemsEditor } from '@/components/TidyTreeDataItemsEditor'
+import { MultiSliderDataEditor } from '@/components/MultiSliderDataEditor'
 import { CategoryTreeDataEditor } from '@/components/CategoryTreeDataEditor'
-import { buttonGroupDataToOptions, categoryDataToItems, createDefaultSelectData, normalizeSelectData, parseSelectPayload, resolveSelectConfig, resolveSelectValue, selectDataToOptions, categoryDataToTree, createDefaultButtonGroupData, createDefaultTopMenuData, getAreaOptions, getMultiSelectOptions, getTemplateSelectOptions, getWidgetDataEditorKind, normalizeAreaOptions, normalizeMultiSelectOptions, normalizeTemplateSelectOptions, normalizeButtonGroupData, normalizeCarouselItemStyle, normalizeCarouselLabelStyle, normalizeCategoryData, normalizeSideMenuData, normalizeTopMenuData, legendDataToItems, normalizeLegendData, normalizeWeatherKey, parseButtonGroupPayload, resolveButtonGroupConfig, resolveLegendData, sideMenuDataToItems, sideMenuDataToTree, topMenuDataToFlatLabels } from '@twin-studio/engine-2d'
+import { AREA_CHART_DEFAULT_CATEGORIES, AREA_CHART_DEFAULT_SERIES, STACKED_AREA_CHART_DEFAULT_CATEGORIES, STACKED_AREA_CHART_DEFAULT_SERIES, BAR_CHART_DEFAULT_CATEGORIES, BAR_CHART_DEFAULT_SERIES, HISTOGRAM_CHART_DEFAULT_CATEGORIES, HISTOGRAM_CHART_DEFAULT_SERIES, CANDLESTICK_CHART_DEFAULT_CATEGORIES, CANDLESTICK_CHART_DEFAULT_SERIES, BUTTERFLY_CHART_DEFAULT_CATEGORIES, BUTTERFLY_CHART_DEFAULT_SERIES, BOXPLOT_CHART_DEFAULT_CATEGORIES, BOXPLOT_CHART_DEFAULT_SERIES, STACKED_COLUMN_CHART_DEFAULT_CATEGORIES, STACKED_COLUMN_CHART_DEFAULT_SERIES, HBAR_CHART_DEFAULT_CATEGORIES, HBAR_CHART_DEFAULT_SERIES, STACKED_HBAR_CHART_DEFAULT_CATEGORIES, STACKED_HBAR_CHART_DEFAULT_SERIES, PERCENT_HBAR_CHART_DEFAULT_CATEGORIES, PERCENT_HBAR_CHART_DEFAULT_SERIES, DOT_CHART_DEFAULT_CATEGORIES, DOT_CHART_DEFAULT_SERIES, resolveDotChartConfig, BUBBLE_CHART_DEFAULT_CATEGORIES, BUBBLE_CHART_DEFAULT_SERIES, resolveBubbleChartConfig, SUNBURST_DEFAULT_ITEMS, mergeSunburstBindingData, CIRCLE_PACK_DEFAULT_ITEMS, parseCirclePackItemsPayload, RANK_CHART_DEFAULT_ITEMS, parseRankItemsPayload, mergeRankItemsPayload, buttonGroupDataToOptions, categoryDataToItems, mergeMultiSliderBindingData, resolveMultiSliderData, checkboxGroupDataToOptions, createDefaultSelectData, getCheckboxGroupData, getSelectedCheckboxValues, mergeCheckboxGroupBindingData, mergeCategorySeriesBindingData, normalizeSelectData, syncCheckboxGroupSelection, parseSelectPayload, resolveCheckboxGroupConfig, resolveFormBoxConfig, resolveFormInputConfig, resolveSelectConfig, resolveSelectValue, selectDataToOptions, categoryDataToTree, createDefaultButtonGroupData, createDefaultTopMenuData, getMultiSelectOptions, getTemplateSelectOptions, getTemplateMultiSelectOptions, getWidgetDataEditorKind, normalizeMultiSelectOptions, normalizeTemplateSelectOptions, normalizeTemplateMultiSelectOptions, normalizeButtonGroupData, normalizeCarouselItemStyle, normalizeCarouselLabelStyle, normalizeCategoryData, normalizeSideMenuData, normalizeTopMenuData, legendDataToItems, mergeLegendBindingData, normalizeWeatherKey, parseButtonGroupPayload, resolveButtonGroupConfig, resolveLegendData, sideMenuDataToItems, sideMenuDataToTree, topMenuDataToFlatLabels } from '@twin-studio/engine-2d'
 
 type ChartDataSpec = NonNullable<Node2D['chartData']>
 
@@ -26,7 +44,16 @@ type DataEditorKind =
   | 'range-scalar'
   | 'category-series'
   | 'pie'
+  | 'tree-map'
+  | 'sunburst'
+  | 'circle-pack'
+  | 'rank-snapshots'
+  | 'sankey'
   | 'radar'
+  | 'word-cloud'
+  | 'funnel'
+  | 'chord'
+  | 'tree'
   | 'scatter'
   | 'ohlc'
   | 'boxplot'
@@ -122,16 +149,13 @@ function normalizeRotatePanelItemPayload(value: unknown): string {
     if (!label) return ''
     const angleRaw = rec.offsetAngle ?? rec.angle
     const angle = Number(angleRaw)
-    const hasExtra = ['disabled', 'icon', 'iconStyle', 'selectStyle'].some(
+    const hasExtra = ['disabled', 'offsetAngle', 'angle'].some(
       (key) => rec[key] !== undefined && rec[key] !== '',
     )
     if (hasExtra) {
       const next: Record<string, unknown> = { displayName: label }
       if (rec.disabled !== undefined) next.disabled = Boolean(rec.disabled)
-      if (rec.icon !== undefined) next.icon = rec.icon
       if (angleRaw !== undefined && Number.isFinite(angle)) next.offsetAngle = angle
-      if (rec.iconStyle !== undefined) next.iconStyle = rec.iconStyle
-      if (rec.selectStyle !== undefined) next.selectStyle = rec.selectStyle
       return JSON.stringify(next)
     }
     return angleRaw !== undefined && Number.isFinite(angle) ? `${label}|${angle}` : label
@@ -145,35 +169,34 @@ const DEFAULT_SERIES: NonNullable<ChartDataSpec['series']> = [
   { name: '系列1', data: [42, 58, 65, 81, 74, 62] },
   { name: '系列2', data: [28, 42, 48, 56, 62, 50] },
 ]
-const DEFAULT_PIE = [
+const DEFAULT_PIE: NonNullable<ChartDataSpec['pieItems']> = [
   { name: '空调系统', value: 42 },
   { name: '算力机柜', value: 31 },
   { name: '配电储能', value: 19 },
   { name: '照明其他', value: 14 },
 ]
-const DEFAULT_RADAR = [
-  { name: '能效', max: 100, value: 86 },
-  { name: '负载', max: 100, value: 76 },
-  { name: '温控', max: 100, value: 82 },
-  { name: '安全', max: 100, value: 91 },
-  { name: '健康', max: 100, value: 84 },
+const DEFAULT_TREEMAP = [
+  { name: '1', children: [{ name: '1-1', value: 100 }, { name: '1-2', value: 100 }] },
+  { name: '2', children: [{ name: '2-1', value: 100 }, { name: '2-2', value: 100 }] },
+]
+const DEFAULT_ROSE: NonNullable<ChartDataSpec['pieItems']> = [1, 2, 3, 4, 5, 6, 7, 8].map((n, i) => ({ name: String(n), value: 100 - i * 10 }))
+const DEFAULT_RING: NonNullable<ChartDataSpec['pieItems']> = [
+  { name: '1', value: 65, maxValue: 100 },
+  { name: '2', value: 70, maxValue: 100 },
+  { name: '3', value: 75, maxValue: 100 },
+  { name: '4', value: 80, maxValue: 100 },
+]
+const DEFAULT_WORD_CLOUD: Array<Record<string, any>> = WORD_CLOUD_DEFAULT_ITEMS as Array<Record<string, any>>
+const DEFAULT_FUNNEL: Array<Record<string, any>> = FUNNEL_DEFAULT_ITEMS as Array<Record<string, any>>
+const DEFAULT_RADAR: Array<Record<string, any>> = [
+  { name: 'series1', item: ['item1', 'item2', 'item3', 'item4', 'item5', 'item6'], value: [9, 8, 5, 7, 5, 6] },
+  { name: 'series2', item: ['item1', 'item2', 'item3', 'item4', 'item5', 'item6'], value: [7, 4, 3, 5, 5, 7] },
 ]
 const DEFAULT_SCATTER = [
   { x: 18, y: 36, size: 12, label: '点1' },
   { x: 35, y: 64, size: 18, label: '点2' },
   { x: 58, y: 52, size: 24, label: '点3' },
   { x: 76, y: 84, size: 16, label: '点4' },
-]
-const DEFAULT_OHLC = [
-  { label: '周一', open: 20, close: 34, low: 15, high: 38 },
-  { label: '周二', open: 34, close: 28, low: 24, high: 36 },
-  { label: '周三', open: 28, close: 42, low: 26, high: 45 },
-  { label: '周四', open: 42, close: 39, low: 35, high: 48 },
-]
-const DEFAULT_BOXPLOT: NonNullable<ChartDataSpec['boxplotRows']> = [
-  { label: '机房A', values: [22, 30, 36, 44, 52] },
-  { label: '机房B', values: [26, 34, 42, 50, 58] },
-  { label: '机房C', values: [18, 28, 34, 40, 48] },
 ]
 const DEFAULT_MAP = [
   { name: '华北中心', x: 52, y: 54, value: 92 },
@@ -330,6 +353,31 @@ export function ChartDataBindingPanel({
     onChange({ chartData: { ...chartData, ...patch } })
   }
 
+  const withChordLinksConfig = (links: Record<string, any>[]) => {
+    const wc = (node.widgetConfig ?? {}) as Record<string, any>
+    const cfg = resolveChordConfig(wc, node)
+    return { ...wc, chordConfig: { ...cfg, links } } as unknown as Node2D['widgetConfig']
+  }
+  const patchChordLinks = (links: Record<string, any>[]) => {
+    const merged = mergeChordBindingData(node, { links })
+    onChange({
+      widgetConfig: withChordLinksConfig(links),
+      ...(merged?.nodes ? { chartData: { ...chartData, chordNodes: merged.nodes as ChartDataSpec['chordNodes'] } } : {}),
+    })
+  }
+  const withSankeyLinksConfig = (links: Record<string, any>[]) => {
+    const wc = (node.widgetConfig ?? {}) as Record<string, any>
+    const cfg = resolveSankeyChartConfig(wc, node)
+    return { ...wc, sankeyConfig: { ...cfg, links } } as unknown as Node2D['widgetConfig']
+  }
+  const patchSankeyLinks = (links: Record<string, any>[]) => {
+    const merged = mergeSankeyBindingData(node, { links })
+    onChange({
+      widgetConfig: withSankeyLinksConfig(links),
+      ...(merged?.nodes ? { chartData: { ...chartData, sankeyNodes: merged.nodes as ChartDataSpec['sankeyNodes'] } } : {}),
+    })
+  }
+
   const boundAttrs = chartData.boundAttr ? chartData.boundAttr.split(',').filter(Boolean) : []
   const wholeDsSummary = formatBindingSlotSummary(chartData.bindingSlot)
   const isBound = Boolean(wholeDsSummary) || boundAttrs.length > 0
@@ -339,13 +387,34 @@ export function ChartDataBindingPanel({
         .map((key) => availableIconProps.find((p) => p.key === key)?.label || key)
         .join(', ')
 
-  const categories = chartData.categories ?? DEFAULT_CATEGORIES
-  const seriesList = chartData.series && chartData.series.length > 0 ? chartData.series : DEFAULT_SERIES
-  const pieItems = chartData.pieItems ?? DEFAULT_PIE
-  const radarItems = chartData.radarItems ?? DEFAULT_RADAR
+  const dotChartConfig = node.type === 'chart-dot' ? resolveDotChartConfig(node.widgetConfig ?? {}, node) : null
+  const bubbleChartConfig = node.type === 'chart-bubble' ? resolveBubbleChartConfig(node.widgetConfig ?? {}, node) : null
+  const categories = chartData.categories ?? (node.type === 'chart-histogram' ? [...HISTOGRAM_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-percent-hbar' ? [...PERCENT_HBAR_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-stacked-hbar' ? [...STACKED_HBAR_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-hbar' ? [...HBAR_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-stacked-column' ? [...STACKED_COLUMN_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-bar' ? [...BAR_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-stacked-area' ? [...STACKED_AREA_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-area' ? [...AREA_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-dot' ? [...DOT_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-bubble' ? [...BUBBLE_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-candlestick' ? [...CANDLESTICK_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-boxplot' ? [...BOXPLOT_CHART_DEFAULT_CATEGORIES] : node.type === 'chart-butterfly' ? [...BUTTERFLY_CHART_DEFAULT_CATEGORIES] : DEFAULT_CATEGORIES)
+  const seriesList = chartData.series && chartData.series.length > 0 ? chartData.series : (node.type === 'chart-histogram' ? HISTOGRAM_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-percent-hbar' ? PERCENT_HBAR_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-stacked-hbar' ? STACKED_HBAR_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-hbar' ? HBAR_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-stacked-column' ? STACKED_COLUMN_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-bar' ? BAR_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-stacked-area' ? STACKED_AREA_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-area' ? AREA_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-dot' ? DOT_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-bubble' ? BUBBLE_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-candlestick' ? CANDLESTICK_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-boxplot' ? BOXPLOT_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : node.type === 'chart-butterfly' ? BUTTERFLY_CHART_DEFAULT_SERIES as unknown as NonNullable<ChartDataSpec['series']> : DEFAULT_SERIES)
+  const pieItems = chartData.pieItems ?? (node.type === 'chart-ring' ? DEFAULT_RING : node.type === 'chart-rose' ? DEFAULT_ROSE : DEFAULT_PIE)
+  const treeMapItems = (chartData.treeMapItems && chartData.treeMapItems.length > 0 ? chartData.treeMapItems : node.type === 'chart-treemap' ? DEFAULT_TREEMAP : []) as Record<string, any>[]
+  const sunburstItems = (Array.isArray(chartData.sunburstItems) ? chartData.sunburstItems : node.type === 'chart-sunburst' ? SUNBURST_DEFAULT_ITEMS : []) as Record<string, any>[]
+  const circlePackItems = (chartData.circlePackItems && chartData.circlePackItems.length > 0 ? chartData.circlePackItems : node.type === 'chart-circle-pack' ? CIRCLE_PACK_DEFAULT_ITEMS : []) as Record<string, any>[]
+  const rankItems = (parseRankItemsPayload(chartData.rankItems && chartData.rankItems.length > 0 ? chartData.rankItems : node.type === 'chart-rank' ? RANK_CHART_DEFAULT_ITEMS : []) ?? []) as Record<string, any>[]
+  const radarConfig = resolveRadarConfig(node.widgetConfig ?? {}, node)
+  const radarIndicators = getRadarIndicators(node, radarConfig)
+  const wordCloudConfig = node.type === 'chart-wordcloud' ? resolveWordCloudConfig(node.widgetConfig ?? {}, node) : null
+  const funnelConfig = node.type === 'chart-funnel' ? resolveFunnelConfig(node.widgetConfig ?? {}, node) : null
+  const chordConfig = node.type === 'chart-chord' ? resolveChordConfig(node.widgetConfig ?? {}, node) : null
+  const sankeyConfig = node.type === 'chart-sankey' ? resolveSankeyChartConfig(node.widgetConfig ?? {}, node) : null
+  const chordLinks = (Array.isArray(chordConfig?.links) ? chordConfig?.links : []) as Record<string, any>[]
+  const sankeyLinks = (Array.isArray(sankeyConfig?.links) ? sankeyConfig?.links : []) as Record<string, any>[]
+  const wordCloudItems = (node.type === 'chart-wordcloud' ? (Array.isArray(chartData.wordCloudItems) ? chartData.wordCloudItems : DEFAULT_WORD_CLOUD) : (chartData.wordCloudItems ?? [])) as Record<string, any>[]
+  const funnelItems = (node.type === 'chart-funnel' ? (Array.isArray(chartData.funnelItems) ? chartData.funnelItems : DEFAULT_FUNNEL) : (chartData.funnelItems ?? [])) as Record<string, any>[]
+  const radarItems: Array<Record<string, any>> = ((chartData.radarItems ?? DEFAULT_RADAR) as Array<Record<string, any>>).map((item, index) => ({
+    ...item,
+    name: String(item.name ?? item.displayName ?? `series${index + 1}`),
+    item: Array.isArray(item.item) ? item.item.map((v) => String(v ?? '')) : radarIndicators.map((ind) => ind.name),
+    value: Array.isArray(item.value) ? item.value.map((v) => Number(v) || 0) : typeof item.value === 'number' ? [item.value] : [],
+  }))
   const scatterPoints = chartData.scatterPoints ?? DEFAULT_SCATTER
-  const ohlcRows = chartData.ohlcRows ?? DEFAULT_OHLC
-  const boxplotRows = chartData.boxplotRows ?? DEFAULT_BOXPLOT
+  const ohlcRows = chartData.ohlcRows ?? []
+  const boxplotRows = chartData.boxplotRows ?? []
   const mapPoints = chartData.mapPoints ?? DEFAULT_MAP
 
   const optionItems =
@@ -395,12 +464,45 @@ export function ChartDataBindingPanel({
         ? ['名称', '运行指标/状态', '运行指标/功耗']
         : ['设备名称', '运行指标/状态', '运行指标/功率']
 
+  const paginationConfig = node.type === 'pagination' ? resolvePaginationConfig(node.widgetConfig ?? {}) : null
+  const paginationTotalPages = paginationConfig ? paginationPageCount(paginationConfig) : 1
+
   const getCurrentStaticPayload = () => {
     switch (kind) {
+      case 'tree-map':
+        return treeMapItems.map((item) => ({ ...item }))
+      case 'sunburst':
+        return JSON.parse(JSON.stringify(sunburstItems)) as Record<string, any>[]
+      case 'circle-pack':
+        return JSON.parse(JSON.stringify(circlePackItems)) as Record<string, any>[]
+      case 'rank-snapshots':
+        return JSON.parse(JSON.stringify(rankItems)) as Record<string, any>[]
+      case 'sankey':
+        return sankeyLinks.map((link) => ({ source: String(link.source ?? ''), target: String(link.target ?? ''), value: Number(link.value ?? 0) || 0 }))
+      case 'word-cloud':
+        return JSON.parse(JSON.stringify(wordCloudItems)) as Record<string, any>[]
+      case 'funnel':
+        return JSON.parse(JSON.stringify(funnelItems)) as Record<string, any>[]
+      case 'chord':
+        return chordLinks.map((link) => ({ source: String(link.source ?? ''), target: String(link.target ?? ''), value: Number(link.value ?? 0) || 0 }))
       case 'pie':
+        if (node.type === 'chart-rose') {
+          return pieItems.map((item) => ({ ...item }))
+        }
+        if (node.type === 'chart-ring') {
+          return pieItems.map((item) => ({
+            name: item.name,
+            value: item.value,
+            ...(item.maxValue !== undefined ? { maxValue: item.maxValue } : {}),
+            ...(item.color ? { color: item.color } : {}),
+            ...(item.visible !== undefined ? { visible: item.visible } : {}),
+          }))
+        }
         return pieItems.map(({ name, value }) => ({ name, value }))
       case 'radar':
         return radarItems
+      case 'tree':
+        return normalizeTidyTreeItems(chartData.treeItems ?? TIDY_TREE_DEFAULT_ITEMS)
       case 'scatter':
         return scatterPoints
       case 'ohlc':
@@ -410,25 +512,50 @@ export function ChartDataBindingPanel({
       case 'map':
         return mapPoints
       case 'category-series':
-        return { categories, series: seriesList.map(({ name, data }) => ({ name, data })) }
+        return node.type === 'chart-line' || node.type === 'chart-area' || node.type === 'chart-stacked-area' || node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' || node.type === 'chart-percent-hbar' || node.type === 'chart-histogram' || node.type === 'chart-dot' || node.type === 'chart-bubble' || node.type === 'chart-candlestick' || node.type === 'chart-boxplot' || node.type === 'chart-butterfly' ? { categories, series: seriesList.map((item) => ({ ...item })) } : { categories, series: seriesList.map(({ name, data }) => ({ name, data })) }
       case 'scalar':
+        if (node.type === 'pagination' && paginationConfig) {
+          return {
+            current: paginationConfig.current,
+            pageSize: paginationConfig.pageSize,
+            itemCount: paginationConfig.itemCount,
+            pageCount: paginationTotalPages,
+          }
+        }
         if (node.type === 'compass') {
           return { value: normalizeCompassAngle(node.widgetConfig?.angle) ?? 0 }
         }
         if (node.type === 'flop') {
           return { value: node.value }
         }
-        return node.type === 'count-card' || node.type === 'input-number' || node.type === 'button'
+        if (node.type === 'slider' || node.type === 'arc-slider') {
+          return { value: node.value, min: node.minValue ?? -10, max: node.maxValue ?? 10 }
+        }
+        if (node.type === 'liquid') {
+          return { value: node.value, min: node.minValue ?? 0, max: node.maxValue ?? 100 }
+        }
+        if (node.type === 'gauge' || node.type === 'progress') {
+          return { value: node.value, minValue: node.minValue ?? 0, maxValue: node.maxValue ?? 100 }
+        }
+        if (node.type === 'button') {
+          return { text: node.text ?? '', value: node.value }
+        }
+        return node.type === 'count-card' || node.type === 'input-number'
           ? { value: node.value }
           : { value: node.value, min: node.minValue ?? 0, max: node.maxValue ?? 100, unit: node.unit ?? '' }
       case 'range-scalar':
+        if (node.type === 'multi-slider') {
+          return {
+            min: node.minValue ?? -10,
+            max: node.maxValue ?? 10,
+            items: resolveMultiSliderData(node.widgetConfig, node.value),
+          }
+        }
         return {
-          min: node.minValue ?? 0,
-          max: node.maxValue ?? 100,
-          rangeMin: node.widgetConfig?.rangeMin ?? 20,
-          ...(node.type === 'multi-slider' ? { value: node.value } : {}),
-          rangeMax: node.widgetConfig?.rangeMax ?? 78,
-          unit: node.unit ?? '',
+          min: node.minValue ?? -10,
+          max: node.maxValue ?? 10,
+          rangeMin: node.widgetConfig?.rangeMin ?? 0,
+          rangeMax: node.widgetConfig?.rangeMax ?? 5,
         }
       case 'select-options': {
         const data = normalizeSelectData(node.dropdownData ?? node.options, createDefaultSelectData())
@@ -455,11 +582,34 @@ export function ChartDataBindingPanel({
         }
       }
       case 'options-list':
+        if (node.type === 'checkbox-button') {
+          const data = getCheckboxGroupData(node)
+          const cfg = resolveCheckboxGroupConfig(node.widgetConfig ?? {})
+          return {
+            options: data.map((item) => {
+              const option: Record<string, unknown> = {
+                name: item.name,
+                displayName: item.displayName,
+                checked: Boolean(item.checked),
+                disabled: Boolean(item.disabled),
+                visible: item.visible !== false,
+              }
+              if (item.tag && item.tag !== item.name) option.tag = item.tag
+              if (item.toolTip && String(item.toolTip).trim()) option.toolTip = item.toolTip
+              if (item.icon && String(item.icon).trim()) option.icon = item.icon
+              return option
+            }),
+            selectedOption: getSelectedCheckboxValues(node, data, cfg).join(','),
+          }
+        }
         if (node.type === 'multi-select') {
           return { options: getMultiSelectOptions(node), selectedOption: node.selectedOption ?? '' }
         }
         if (node.type === 'tpl-select') {
           return { options: getTemplateSelectOptions(node), selectedOption: node.selectedOption ?? '' }
+        }
+        if (node.type === 'tpl-multi-select') {
+          return { options: getTemplateMultiSelectOptions(node), selectedOption: node.selectedOption ?? '' }
         }
         if (node.type === 'area-select') {
           return {
@@ -504,6 +654,27 @@ export function ChartDataBindingPanel({
             target: dynamicStates,
           }
         }
+        if (node.type === 'data-list') {
+          const data = getListItems(node, false, locale)
+          return { items: serializeListItemsForBinding(data) }
+        }
+        if (node.type === 'data-tree') {
+          const data = getTreeItems(node, locale)
+          return { items: serializeTreeItemsForBinding(data) }
+        }
+        if (node.type === 'icon-group') {
+          const data = getIconGroupItemData(node)
+          return {
+            items: data.map((item) => ({
+              name: item.name,
+              ...(item.displayName && item.displayName !== item.name ? { displayName: item.displayName } : {}),
+              ...(item.tag ? { tag: item.tag } : {}),
+              ...(item.icon ? { icon: item.icon } : {}),
+              ...(item.prop?.toolTip ? { toolTip: item.prop.toolTip } : {}),
+            })),
+            selectedOption: node.selectedOption ?? '',
+          }
+        }
         if (node.type === 'carousel') {
           const itemStyles = node.widgetConfig?.carouselItemStyles ?? []
           const itemLabelStyles = node.widgetConfig?.carouselItemLabelStyles ?? []
@@ -524,18 +695,77 @@ export function ChartDataBindingPanel({
         return {
           dates: Array.isArray(node.widgetConfig?.dates) ? node.widgetConfig!.dates : [],
         }
-      case 'table-columns':
-        return { columns: tableCols }
+      case 'table-columns': {
+        if (node.type === 'tree-table' || node.type === 'table') {
+          const isTree = node.type === 'tree-table'
+          const targetNode = isTree ? node : toTableCompatNode(node, locale)
+          const layout = resolveTreeTableLayout(targetNode, { locale })
+          const wc = (node.widgetConfig ?? {}) as Record<string, any>
+          const cfgKey = isTree ? 'treeTableConfig' : 'tableConfig'
+          const rawCfg = wc[cfgKey] && typeof wc[cfgKey] === 'object' && !Array.isArray(wc[cfgKey])
+            ? wc[cfgKey] as Record<string, unknown>
+            : {}
+          const configuredColumns = Array.isArray(rawCfg.columns) && rawCfg.columns.length > 0
+            ? rawCfg.columns as unknown[]
+            : null
+          const rawColumns = configuredColumns ?? layout.columns
+          const defaultRaw = { name: '__default__', displayName: '__default__' }
+          const defaultConfig = {
+            ...resolveTableConfig(wc, isTree),
+            columns: [defaultRaw],
+          } as ReturnType<typeof resolveTableConfig>
+          const defaultNode = {
+            ...node,
+            tableColumns: ['__default__'],
+            widgetConfig: { ...wc, [cfgKey]: { ...rawCfg, columns: [defaultRaw] } },
+          } as Node2D
+          const defaultColumn = normalizeTreeTableColumns(defaultNode, defaultConfig, locale)[0] as Record<string, unknown> | undefined
+          const columnModel = serializeTableBindingColumns(rawColumns, { tree: isTree, defaultColumn })
+          const dataModel = serializeTableBindingRows(layout.rows, layout.columns, { tree: isTree })
+          return {
+            columnModel,
+            dataModel,
+            ...(node.selectedOption ? { selectedOption: node.selectedOption } : {}),
+          }
+        }
+        const tableCfg = (node.widgetConfig?.tableConfig as Record<string, unknown> | undefined) ?? {}
+        return { columns: tableCols, rows: Array.isArray(tableCfg.rows) ? tableCfg.rows : [] }
+      }
       case 'pipeline':
         return { flowEnabled: node.flowEnabled ?? false, flowSpeed: node.flowSpeed ?? 1 }
       default:
+        if (node.type === 'image-card') {
+          return { imageUrl: node.imageUrl ?? '', text: node.text ?? '' }
+        }
+        if (node.type === 'search-box') {
+          return { value: node.text ?? '', placeholder: node.placeholder ?? '' }
+        }
+        if (node.type === 'roam-panel') {
+          return { roamState: String((node.widgetConfig as Record<string, unknown> | undefined)?.roamState ?? 'pause') }
+        }
+        if (node.type === 'dialog-box') {
+          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+          return {
+            text: node.text ?? '',
+            dialogMessage: String(wc.dialogMessage ?? ''),
+            dialogCancelText: String(wc.dialogCancelText ?? ''),
+            dialogConfirmText: String(wc.dialogConfirmText ?? ''),
+          }
+        }
+        if (node.type === 'embed-view') {
+          return { embedSceneId: String((node.widgetConfig as Record<string, unknown> | undefined)?.embedSceneId ?? '') }
+        }
+        if (node.type === 'iframe2d' || node.type === 'html-box') {
+          return { mediaUrl: node.mediaUrl ?? '' }
+        }
         if (node.type === 'weather-ctrl') {
           return { code: node.widgetConfig?.activeWeather ?? 'sunny' }
         }
         if (node.type === 'toggle-button' || node.type === 'switch') {
           return { checked: Boolean(node.checked) }
         }
-        if (node.type === 'text-box') return { value: node.text ?? '' }
+        if (node.type === 'text-box' || node.type === 'textarea' || node.type === 'input-password') return { value: node.text ?? '' }
+        if (node.type === 'color-picker') return { value: node.stroke ?? '' }
         return { value: node.text ?? '', placeholder: node.placeholder ?? '' }
     }
   }
@@ -549,10 +779,60 @@ export function ChartDataBindingPanel({
   const applyJsonDraft = () => {
     try {
       const parsed = JSON.parse(jsonDraft) as unknown
-      if (kind === 'pie' && Array.isArray(parsed)) {
+      if (kind === 'tree-map' && Array.isArray(parsed)) {
+        patchChartData({ treeMapItems: parsed as ChartDataSpec['treeMapItems'] })
+      } else if (kind === 'sunburst') {
+        const merged = mergeSunburstBindingData(node, parsed)
+        if (merged) patchChartData({ sunburstItems: merged.items as ChartDataSpec['sunburstItems'] })
+        else { setJsonError(L('旭日图 JSON 需为层级节点数组', 'Sunburst JSON must be an array of hierarchical nodes')); return }
+      } else if (kind === 'circle-pack') {
+        const items = parseCirclePackItemsPayload(parsed)
+        if (items) patchChartData({ circlePackItems: items as ChartDataSpec['circlePackItems'] })
+        else { setJsonError(L('圆堆图 JSON 需为层级节点数组', 'Circle packing JSON must be an array of hierarchical nodes')); return }
+      } else if (kind === 'rank-snapshots') {
+        const items = mergeRankItemsPayload(rankItems as any, parsed, { acceptTimes: true })
+        if (items) patchChartData({ rankItems: items as ChartDataSpec['rankItems'] })
+        else { setJsonError(L('排行图 JSON 需为快照数组', 'Rank chart JSON must be an array of snapshots')); return }
+      } else if (kind === 'sankey') {
+        const merged = mergeSankeyBindingData(node, parsed)
+        if (merged?.nodes || merged?.links) {
+          onChange({
+            chartData: { ...chartData, ...(merged.nodes ? { sankeyNodes: merged.nodes as ChartDataSpec['sankeyNodes'] } : {}) },
+            ...(merged.links ? { widgetConfig: withSankeyLinksConfig(merged.links as Record<string, any>[]) } : {}),
+          })
+        } else { setJsonError(L('桑基图 JSON 需为连接数组，或包含 links 的对象', 'Sankey JSON must be a link array or an object with links')); return }
+      } else if (kind === 'chord') {
+        const parsedChord = mergeChordBindingData(node, parsed)
+        if (parsedChord?.nodes || parsedChord?.links) {
+          onChange({
+            chartData: { ...chartData, ...(parsedChord.nodes ? { chordNodes: parsedChord.nodes as ChartDataSpec['chordNodes'] } : {}) },
+            ...(parsedChord.links ? { widgetConfig: withChordLinksConfig(parsedChord.links as Record<string, any>[]) } : {}),
+          })
+        } else { setJsonError(L('和弦图 JSON 需为连接数组，或包含 links 的对象', 'Chord JSON must be a link array or an object with links')); return }
+      } else if (kind === 'funnel') {
+        const items = mergeFunnelBindingItems(node, parsed)
+        if (items) patchChartData({ funnelItems: items as ChartDataSpec['funnelItems'] })
+        else { setJsonError(L('漏斗图 JSON 需为数据项数组', 'Funnel JSON must be an array of funnel items')); return }
+      } else if (kind === 'word-cloud') {
+        const items = mergeWordCloudBindingItems(node, parsed)
+        if (items) patchChartData({ wordCloudItems: items as ChartDataSpec['wordCloudItems'] })
+        else { setJsonError(L('词云图 JSON 需为词条数组', 'Word cloud JSON must be an array of word items')); return }
+      } else if (kind === 'pie' && Array.isArray(parsed)) {
         patchChartData({ pieItems: parsed as ChartDataSpec['pieItems'] })
       } else if (kind === 'radar' && Array.isArray(parsed)) {
         patchChartData({ radarItems: parsed as ChartDataSpec['radarItems'] })
+      } else if (kind === 'tree') {
+        const rawTree = Array.isArray(parsed)
+          ? parsed
+          : parsed && typeof parsed === 'object'
+            ? ((parsed as Record<string, unknown>).treeItems ?? (parsed as Record<string, unknown>).dataModel ?? (parsed as Record<string, unknown>).data ?? (parsed as Record<string, unknown>).items)
+            : null
+        if (Array.isArray(rawTree)) {
+          patchChartData({ treeItems: normalizeTidyTreeItems(rawTree) as ChartDataSpec['treeItems'] })
+        } else {
+          setJsonError(L('架构图 JSON 需为树节点数组或包含 treeItems / dataModel 数组的对象', 'Architecture tree JSON must be an array of tree nodes or an object with treeItems / dataModel array'))
+          return
+        }
       } else if (kind === 'scatter' && Array.isArray(parsed)) {
         patchChartData({ scatterPoints: parsed as ChartDataSpec['scatterPoints'] })
       } else if (kind === 'ohlc' && Array.isArray(parsed)) {
@@ -562,10 +842,14 @@ export function ChartDataBindingPanel({
       } else if (kind === 'map' && Array.isArray(parsed)) {
         patchChartData({ mapPoints: parsed as ChartDataSpec['mapPoints'] })
       } else if (kind === 'category-series' && parsed && typeof parsed === 'object') {
-        const obj = parsed as { categories?: string[]; series?: ChartDataSpec['series'] }
+        const merged = mergeCategorySeriesBindingData(parsed, node.type, chartData.series, chartData.categories)
+        if (!merged) {
+          setJsonError(L('图表数据 JSON 需包含 categories 或 series 数组', 'Chart data JSON must include a categories or series array'))
+          return
+        }
         patchChartData({
-          categories: Array.isArray(obj.categories) ? obj.categories : chartData.categories,
-          series: Array.isArray(obj.series) ? obj.series : chartData.series,
+          ...(merged.categories ? { categories: merged.categories } : {}),
+          ...(merged.series ? { series: merged.series as ChartDataSpec['series'] } : {}),
         })
       } else if (kind === 'scalar' && typeof parsed === 'number' && !Number.isNaN(parsed)) {
         if (node.type === 'compass') {
@@ -581,6 +865,27 @@ export function ChartDataBindingPanel({
         }
       } else if (kind === 'scalar' && parsed && typeof parsed === 'object') {
         const obj = parsed as Record<string, unknown> & { value?: unknown; min?: number; max?: number; unit?: string }
+        if (node.type === 'pagination') {
+          const wc = (node.widgetConfig ?? {}) as Record<string, any>
+          const rawCfg = wc.paginationConfig && typeof wc.paginationConfig === 'object' ? { ...wc.paginationConfig } : {}
+          const nextCurrent = obj.current !== undefined ? Math.max(1, Math.round(Number(obj.current) || 1)) : Math.max(1, Math.round(Number(obj.value) || paginationConfig?.current || 1))
+          const nextPageSize = obj.pageSize !== undefined ? Math.max(1, Math.round(Number(obj.pageSize) || 1)) : paginationConfig?.pageSize ?? 10
+          const nextItemCount = obj.itemCount !== undefined ? Math.max(0, Math.round(Number(obj.itemCount) || 0)) : paginationConfig?.itemCount ?? 0
+          const nextPageCount = obj.pageCount !== undefined ? Math.max(1, Math.round(Number(obj.pageCount) || 1)) : (rawCfg.pageCount !== undefined && rawCfg.pageCount !== null && Number(rawCfg.pageCount) > 0 ? Math.round(Number(rawCfg.pageCount)) : null)
+          onChange({
+            value: nextCurrent,
+            ...(nextPageCount ? { maxValue: nextPageCount } : {}),
+            widgetConfig: {
+              ...wc,
+              pageSize: nextPageSize,
+              total: nextItemCount,
+              paginationConfig: { ...rawCfg, current: nextCurrent, pageSize: nextPageSize, itemCount: nextItemCount, ...(nextPageCount ? { pageCount: nextPageCount } : { pageCount: null }) },
+            } as Node2D['widgetConfig'],
+          })
+          setJsonError(null)
+          setEditFormat('table')
+          return
+        }
         if (node.type === 'compass') {
           const angle = normalizeCompassAngle(obj)
           if (angle === undefined) {
@@ -603,13 +908,43 @@ export function ChartDataBindingPanel({
               content: text,
             } as Node2D['widgetConfig'],
           })
-        } else if (node.type === 'count-card' || node.type === 'input-number' || node.type === 'button') {
+        } else if (node.type === 'liquid') {
+          const minRaw = obj.min ?? (obj as Record<string, unknown>).minValue
+          const maxRaw = obj.max ?? (obj as Record<string, unknown>).maxValue
+          onChange({
+            ...(typeof obj.value === 'number' && Number.isFinite(obj.value)
+              ? { value: obj.value }
+              : typeof obj.value === 'string' && obj.value.trim() !== '' && Number.isFinite(Number(obj.value))
+                ? { value: Number(obj.value) }
+                : {}),
+            ...(typeof minRaw === 'number' && Number.isFinite(minRaw) ? { minValue: minRaw } : {}),
+            ...(typeof maxRaw === 'number' && Number.isFinite(maxRaw) ? { maxValue: maxRaw } : {}),
+          })
+        } else if (node.type === 'button') {
+          const patch: Partial<Node2D> = {}
+          if (obj.text !== undefined) patch.text = obj.text === null ? '' : String(obj.text)
+          if (obj.value !== undefined) {
+            if (typeof obj.value === 'number' && Number.isFinite(obj.value)) patch.value = obj.value
+            else if (typeof obj.value === 'string' && obj.value.trim() !== '' && Number.isFinite(Number(obj.value))) patch.value = Number(obj.value)
+          }
+          if (Object.keys(patch).length === 0) {
+            setJsonError(L('动作按钮 JSON 需包含 text 或 value 字段', 'Action button JSON must contain a text or value field'))
+            return
+          }
+          onChange(patch)
+        } else if (node.type === 'count-card' || node.type === 'input-number') {
           onChange({ value: typeof obj.value === 'number' ? obj.value : node.value })
-        } else {
+        } else if (node.type === 'slider' || node.type === 'arc-slider') {
           onChange({
             value: typeof obj.value === 'number' ? obj.value : node.value,
             minValue: typeof obj.min === 'number' ? obj.min : node.minValue,
             maxValue: typeof obj.max === 'number' ? obj.max : node.maxValue,
+          })
+        } else {
+          onChange({
+            value: typeof obj.value === 'number' ? obj.value : node.value,
+            minValue: typeof obj.min === 'number' ? obj.min : typeof obj.minValue === 'number' ? obj.minValue : node.minValue,
+            maxValue: typeof obj.max === 'number' ? obj.max : typeof obj.maxValue === 'number' ? obj.maxValue : node.maxValue,
             unit: typeof obj.unit === 'string' ? obj.unit : node.unit,
           })
         }
@@ -620,13 +955,28 @@ export function ChartDataBindingPanel({
           rangeMin?: number
           rangeMax?: number
           value?: number
-          unit?: string
+          items?: unknown
+        }
+        if (node.type === 'multi-slider') {
+          const rawItems = Array.isArray(parsed) ? parsed : obj.items
+          const nextItems = mergeMultiSliderBindingData(rawItems, resolveMultiSliderData(node.widgetConfig, node.value))
+          if (!Array.isArray(rawItems) || nextItems.length === 0) {
+            setJsonError(L('多滑块 JSON 需为 [{ value, ... }] 数组或包含 items 数组的对象', 'Multi slider JSON must be an array of { value, ... } or an object containing an items array'))
+            return
+          }
+          onChange({
+            minValue: typeof obj.min === 'number' ? obj.min : node.minValue,
+            maxValue: typeof obj.max === 'number' ? obj.max : node.maxValue,
+            widgetConfig: { ...(node.widgetConfig ?? {}), multiSliderData: nextItems },
+          })
+          setJsonError(null)
+          setEditFormat('table')
+          return
         }
         onChange({
           ...(typeof obj.value === 'number' ? { value: obj.value } : {}),
           minValue: typeof obj.min === 'number' ? obj.min : node.minValue,
           maxValue: typeof obj.max === 'number' ? obj.max : node.maxValue,
-          unit: typeof obj.unit === 'string' ? obj.unit : node.unit,
           widgetConfig: {
             ...(node.widgetConfig ?? {}),
             ...(typeof obj.rangeMin === 'number' ? { rangeMin: obj.rangeMin } : {}),
@@ -634,7 +984,43 @@ export function ChartDataBindingPanel({
           },
         })
       } else if (kind === 'options-list') {
-        if (node.type === 'tpl-select') {
+        if (node.type === 'checkbox-button') {
+          const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as { checkboxGroupData?: unknown; options?: unknown; dropdownData?: unknown; dataModel?: unknown; datas?: unknown; selectedOption?: unknown; selected?: unknown; value?: unknown })
+            : null
+          const raw = Array.isArray(parsed)
+            ? parsed
+            : obj?.options ?? obj?.checkboxGroupData ?? obj?.dropdownData ?? obj?.dataModel ?? obj?.datas
+          const nextData = mergeCheckboxGroupBindingData(raw, getCheckboxGroupData(node))
+          if (!Array.isArray(raw) || (nextData.length === 0 && raw.length > 0)) {
+            setJsonError(L('复选按钮 JSON 需为选项对象数组或包含 options 数组的对象', 'Checkbox button JSON must be an array of option objects or an object containing an options array'))
+            return
+          }
+          const sel = obj?.selectedOption ?? obj?.selected ?? obj?.value
+          const selectedTokens = typeof sel === 'string'
+            ? sel.split(',').map((v) => v.trim()).filter(Boolean)
+            : Array.isArray(sel)
+              ? sel.map(String).map((v) => v.trim()).filter(Boolean)
+              : getSelectedCheckboxValues(node, nextData, resolveCheckboxGroupConfig(node.widgetConfig ?? {}))
+          const synced = syncCheckboxGroupSelection(nextData, selectedTokens)
+          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+          const rawCfg = wc.checkboxGroupConfig && typeof wc.checkboxGroupConfig === 'object' && !Array.isArray(wc.checkboxGroupConfig)
+            ? { ...(wc.checkboxGroupConfig as Record<string, unknown>) }
+            : {}
+          onChange({
+            selectedOption: selectedTokens.join(','),
+            options: checkboxGroupDataToOptions(synced),
+            widgetConfig: {
+              ...wc,
+              checkboxGroupData: synced,
+              checkboxGroupConfig: {
+                ...rawCfg,
+                ...(resolveCheckboxGroupConfig(wc).valueMode ? { datas: synced } : {}),
+                value: selectedTokens,
+              },
+            },
+          })
+        } else if (node.type === 'tpl-select') {
           const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
             ? (parsed as { options?: unknown; dropdownData?: unknown; selectedOption?: unknown })
             : null
@@ -648,6 +1034,27 @@ export function ChartDataBindingPanel({
             dropdownData: nextOpts,
             options: nextOpts.map((o) => o.label),
             ...(obj && typeof obj.selectedOption === 'string' ? { selectedOption: obj.selectedOption } : {}),
+          })
+        } else if (node.type === 'tpl-multi-select') {
+          const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as { options?: unknown; dropdownData?: unknown; selectedOption?: unknown; selected?: unknown })
+            : null
+          const raw = Array.isArray(parsed) ? parsed : obj?.options ?? obj?.dropdownData
+          const nextOpts = normalizeTemplateMultiSelectOptions(raw)
+          if (!Array.isArray(raw) || (nextOpts.length === 0 && raw.length > 0)) {
+            setJsonError(L('模板多选 JSON 需为 [{ label, value }] 数组或包含 options/dropdownData 数组的对象', 'Template multi-select JSON must be an array of { label, value } or an object with options/dropdownData'))
+            return
+          }
+          const sel = obj?.selectedOption ?? obj?.selected
+          const selectedOption = typeof sel === 'string'
+            ? sel
+            : Array.isArray(sel)
+              ? sel.map(String).join(',')
+              : undefined
+          onChange({
+            dropdownData: nextOpts,
+            options: nextOpts.map((o) => o.label),
+            ...(selectedOption !== undefined ? { selectedOption } : {}),
           })
         } else if (node.type === 'multi-select') {
           const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -673,7 +1080,7 @@ export function ChartDataBindingPanel({
             setJsonError(L('分区下拉 JSON 需为 [{ label, value }] 数组或包含 options/dropdownData 数组的对象', 'Area select JSON must be an array of { label, value } or an object with options/dropdownData'))
             return
           }
-          const nextOpts = normalizeAreaOptions(raw)
+          const nextOpts = mergeAreaBindingOptions(raw, getAreaOptions(node))
           if (nextOpts.length === 0 && raw.length > 0) {
             setJsonError(L('每项需包含 label 和 value', 'Each item needs label and value'))
             return
@@ -727,7 +1134,7 @@ export function ChartDataBindingPanel({
         setEditFormat('table')
         return
       } else if (kind === 'button-group-list') {
-        const model = parseButtonGroupPayload(parsed)
+        const model = parseButtonGroupPayload(parsed, normalizeButtonGroupData(node.widgetConfig?.buttonGroupData ?? node.options, []))
         if (!model) {
           setJsonError(
             L(
@@ -759,10 +1166,11 @@ export function ChartDataBindingPanel({
           setJsonError(L('折叠面板 JSON 需为数组或包含 dataModel 数组的对象', 'Collapse JSON must be an array or an object containing a dataModel array'))
           return
         }
+        const currentModel = (node.widgetConfig?.dataModel ?? node.widgetConfig?.items ?? []) as unknown
         onChange({
           widgetConfig: {
             ...(node.widgetConfig ?? {}),
-            dataModel: normalizeCollapseDataModel(raw, []),
+            dataModel: mergeCollapseBindingData(raw, Array.isArray(currentModel) ? currentModel as any : []),
           },
         })
       } else if (kind === 'category-nav-tree') {
@@ -866,7 +1274,7 @@ export function ChartDataBindingPanel({
             setJsonError(L('图例 JSON 需为数组或包含 items / dataModel 数组的对象', 'Legend JSON must be an array or an object with an items/dataModel array'))
             return
           }
-          const nextLegendData = normalizeLegendData(rawItems, [])
+          const nextLegendData = mergeLegendBindingData(rawItems, resolveLegendData(node.widgetConfig ?? {}))
           if (nextLegendData.length === 0) {
             setJsonError(L('图例数据不能为空', 'Legend data cannot be empty'))
             return
@@ -962,8 +1370,8 @@ export function ChartDataBindingPanel({
           onChange({
             widgetConfig: {
               ...(node.widgetConfig ?? {}),
-              ...(src ? { items: src.map((v) => String(v).trim()).filter(Boolean) } : {}),
-              ...(dst ? { states: dst.map((v) => String(v).trim()).filter(Boolean) } : {}),
+              ...(src ? { items: src.map((v) => (v && typeof v === 'object' ? String((v as Record<string, unknown>).label ?? (v as Record<string, unknown>).displayName ?? (v as Record<string, unknown>).title ?? (v as Record<string, unknown>).name ?? '') : String(v ?? '')).trim()).filter(Boolean) } : {}),
+              ...(dst ? { states: dst.map((v) => (v && typeof v === 'object' ? String((v as Record<string, unknown>).label ?? (v as Record<string, unknown>).displayName ?? (v as Record<string, unknown>).title ?? (v as Record<string, unknown>).name ?? '') : String(v ?? '')).trim()).filter(Boolean) } : {}),
             },
           })
           setJsonError(null)
@@ -984,6 +1392,8 @@ export function ChartDataBindingPanel({
         if (node.type === 'carousel' && carouselArray) {
           const nextNames: string[] = []
           const nextImages: string[] = []
+          const existingStyles = Array.isArray(node.widgetConfig?.carouselItemStyles) ? node.widgetConfig!.carouselItemStyles as unknown[] : []
+          const existingLabelStyles = Array.isArray(node.widgetConfig?.carouselItemLabelStyles) ? node.widgetConfig!.carouselItemLabelStyles as unknown[] : []
           const nextStyles: ReturnType<typeof normalizeCarouselItemStyle>[] = []
           const nextLabelStyles: ReturnType<typeof normalizeCarouselLabelStyle>[] = []
           for (let i = 0; i < carouselArray.length; i++) {
@@ -1013,15 +1423,15 @@ export function ChartDataBindingPanel({
                       ? rec.backgroundImage
                       : '',
               )
-              nextStyles.push(normalizeCarouselItemStyle(rec.itemStyle))
-              nextLabelStyles.push(normalizeCarouselLabelStyle(rec.labelStyle))
+              nextStyles.push(normalizeCarouselItemStyle(existingStyles[i] ?? {}))
+              nextLabelStyles.push(normalizeCarouselLabelStyle(existingLabelStyles[i] ?? {}))
             } else {
               const s = String(v).trim()
               if (s) {
                 nextNames.push(s)
                 nextImages.push('')
-                nextStyles.push({})
-                nextLabelStyles.push({})
+                nextStyles.push(normalizeCarouselItemStyle(existingStyles[i] ?? {}))
+                nextLabelStyles.push(normalizeCarouselLabelStyle(existingLabelStyles[i] ?? {}))
               }
             }
           }
@@ -1035,6 +1445,93 @@ export function ChartDataBindingPanel({
               frameImages: nextImages,
               carouselItemStyles: nextStyles,
               carouselItemLabelStyles: nextLabelStyles,
+            },
+          })
+          setJsonError(null)
+          setEditFormat('table')
+          return
+        }
+        if (node.type === 'icon-group') {
+          let rawItems: unknown[] | null = null
+          let selected: unknown
+          if (Array.isArray(parsed)) rawItems = parsed
+          else if (parsed && typeof parsed === 'object') {
+            const obj = parsed as Record<string, unknown>
+            if (Array.isArray(obj.items)) rawItems = obj.items
+            else if (Array.isArray(obj.dataModel)) rawItems = obj.dataModel
+            else if (Array.isArray(obj.data)) rawItems = obj.data
+            if (obj.selectedOption !== undefined) selected = obj.selectedOption
+            else if (obj.selected !== undefined) selected = obj.selected
+            else if (obj.value !== undefined) selected = obj.value
+          }
+          if (!rawItems) {
+            setJsonError(L('图标组 JSON 需为图标数组或包含 items 数组的对象', 'Icon group JSON must be an array of icons or an object containing an items array'))
+            return
+          }
+          const merged = mergeIconGroupBindingItems(rawItems, getIconGroupItemData(node))
+          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+          const rawCfg = wc.iconGroupConfig && typeof wc.iconGroupConfig === 'object' && !Array.isArray(wc.iconGroupConfig)
+            ? { ...(wc.iconGroupConfig as Record<string, unknown>) }
+            : {}
+          const selectedText = Array.isArray(selected)
+            ? selected.map((v) => String(v).trim()).filter(Boolean).join(',')
+            : selected !== undefined && selected !== null
+              ? String(selected)
+              : undefined
+          onChange({
+            ...(selectedText !== undefined ? { selectedOption: selectedText } : {}),
+            widgetConfig: {
+              ...wc,
+              items: merged.items,
+              iconGroupConfig: { ...rawCfg, itemProps: merged.itemProps },
+            },
+          })
+          setJsonError(null)
+          setEditFormat('table')
+          return
+        }
+        if (node.type === 'data-list' || node.type === 'data-tree') {
+          const isTree = node.type === 'data-tree'
+          const cfgKey = isTree ? 'treeConfig' : 'listConfig'
+          let rawItems: unknown[] | null = null
+          let selected: unknown
+          if (Array.isArray(parsed)) {
+            rawItems = parsed
+          } else if (parsed && typeof parsed === 'object') {
+            const obj = parsed as Record<string, unknown>
+            if (Array.isArray(obj.items)) rawItems = obj.items
+            else if (Array.isArray(obj.dataModel)) rawItems = obj.dataModel
+            else if (Array.isArray(obj.data)) rawItems = obj.data
+            else if (Array.isArray(obj.datas)) rawItems = obj.datas
+            if (obj.selectedOption !== undefined) selected = obj.selectedOption
+            else if (obj.selected !== undefined) selected = obj.selected
+            else if (obj.value !== undefined) selected = obj.value
+          }
+          if (!rawItems) {
+            setJsonError(isTree
+              ? L('树形列表 JSON 需为节点数组或包含 items 数组的对象', 'Tree JSON must be an array of node objects or an object containing an items array')
+              : L('数据列表 JSON 需为对象数组或包含 items 数组的对象', 'Data list JSON must be an array of item objects or an object containing an items array'))
+            return
+          }
+          const normalized = isTree
+            ? mergeTreeBindingItems(rawItems, getTreeItems(node, locale), locale)
+            : mergeListBindingItems(rawItems, getListItems(node, false, locale), locale)
+          const stored = isTree ? treeItemsToStorage(normalized as any) : listItemsToStorage(normalized)
+          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+          const rawCfg = wc[cfgKey] && typeof wc[cfgKey] === 'object' && !Array.isArray(wc[cfgKey])
+            ? { ...(wc[cfgKey] as Record<string, unknown>) }
+            : {}
+          const selectedText = Array.isArray(selected)
+            ? selected.map((v) => String(v).trim()).filter(Boolean).join(',')
+            : selected !== undefined && selected !== null
+              ? String(selected)
+              : undefined
+          onChange({
+            ...(selectedText !== undefined ? { selectedOption: selectedText } : {}),
+            widgetConfig: {
+              ...wc,
+              items: stored.items,
+              [cfgKey]: { ...rawCfg, itemProps: stored.itemProps },
             },
           })
           setJsonError(null)
@@ -1103,11 +1600,13 @@ export function ChartDataBindingPanel({
           if (Array.isArray(obj.dates)) datesRaw = obj.dates
           else if (Array.isArray(obj.value)) datesRaw = obj.value
         }
-        if (!datesRaw) {
+        const parsedCalendarObj = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null
+        const nextMultiple = parsedCalendarObj && typeof parsedCalendarObj.multiple === 'boolean' ? parsedCalendarObj.multiple : undefined
+        if (!datesRaw && nextMultiple === undefined) {
           setJsonError(L('日历 JSON 需为日期数组或包含 dates 数组的对象', 'Calendar JSON must be a date array or an object with dates array'))
           return
         }
-        const dates = datesRaw
+        const dates = (datesRaw ?? [])
           .map((v) => {
             if (typeof v === 'string') return v.trim()
             if (v instanceof Date && !Number.isNaN(v.getTime())) {
@@ -1119,13 +1618,82 @@ export function ChartDataBindingPanel({
         onChange({
           widgetConfig: {
             ...(node.widgetConfig ?? {}),
-            dates,
+            ...(datesRaw ? { dates } : {}),
+            ...(nextMultiple !== undefined ? { multiple: nextMultiple } : {}),
           },
         })
         setJsonError(null)
         setEditFormat('table')
         return
       } else if (kind === 'table-columns') {
+        if (node.type === 'table' || node.type === 'tree-table') {
+          const isTree = node.type === 'tree-table'
+          let rawCols: unknown[] | null = null
+          let rawRows: unknown[] | null = null
+          let selected: unknown
+          if (Array.isArray(parsed)) {
+            rawCols = parsed
+          } else if (parsed && typeof parsed === 'object') {
+            const obj = parsed as Record<string, unknown>
+            if (Array.isArray(obj.columnModel)) rawCols = obj.columnModel
+            else if (Array.isArray(obj.columns)) rawCols = obj.columns
+            if (Array.isArray(obj.dataModel)) rawRows = obj.dataModel
+            else if (Array.isArray(obj.rows)) rawRows = obj.rows
+            else if (Array.isArray(obj.data)) rawRows = obj.data
+            if (obj.selectedOption !== undefined) selected = obj.selectedOption
+            else if (obj.selected !== undefined) selected = obj.selected
+            else if (obj.value !== undefined) selected = obj.value
+          }
+          if (!rawCols && !rawRows) {
+            setJsonError(L('表格 JSON 需包含 columnModel 列模型数组或 dataModel 数据模型数组', 'Table JSON must contain a columnModel array or a dataModel array'))
+            return
+          }
+          const wc = (node.widgetConfig ?? {}) as Record<string, any>
+          const cfgKey = isTree ? 'treeTableConfig' : 'tableConfig'
+          const rawCfg = wc[cfgKey] && typeof wc[cfgKey] === 'object' && !Array.isArray(wc[cfgKey])
+            ? { ...(wc[cfgKey] as Record<string, unknown>) }
+            : {}
+          const fallbackCols = isTree ? ['名称', '运行指标/状态', '运行指标/功率'] : ['设备名称', '状态', '功率']
+          const staticLayout = isTree
+            ? resolveTreeTableLayout(node, { locale })
+            : resolveTreeTableLayout(toTableCompatNode(node, locale), { locale })
+          const staticColumns = Array.isArray(rawCfg.columns) && rawCfg.columns.length > 0
+            ? rawCfg.columns as unknown[]
+            : staticLayout.columns
+          const colsSource = rawCols
+            ? mergeTableBindingColumns(rawCols, staticColumns)
+            : (node.tableColumns && node.tableColumns.length ? node.tableColumns : fallbackCols)
+          const tempNode = {
+            ...node,
+            tableColumns: colsSource.map((v) => typeof v === 'object' && v !== null ? String((v as Record<string, unknown>).displayName ?? (v as Record<string, unknown>).label ?? (v as Record<string, unknown>).name ?? '') : String(v)),
+            widgetConfig: { ...wc, [cfgKey]: { ...rawCfg, columns: colsSource } },
+          } as Node2D
+          const tempCfg = resolveTableConfig({ ...wc, [cfgKey]: { ...rawCfg, columns: colsSource } }, isTree)
+          const normalizedCols = normalizeTreeTableColumns(tempNode, tempCfg, locale)
+          const storedCols = buildNestedTableColumns(normalizedCols)
+          const rowsOut = rawRows
+            ? mergeTableBindingRows(rawRows, normalizedCols, staticLayout.rows, locale, isTree)
+            : Array.isArray(rawCfg.rows)
+              ? rawCfg.rows
+              : []
+          const legacyCols = normalizedCols.map((c: any) => c.group ? `${c.group}/${c.displayName}` : String(c.displayName ?? c.name))
+          const selectedText = Array.isArray(selected)
+            ? selected.map((v) => String(v ?? '').trim()).filter(Boolean).join(',')
+            : selected !== undefined && selected !== null
+              ? String(selected)
+              : undefined
+          onChange({
+            tableColumns: legacyCols,
+            ...(selectedText !== undefined ? { selectedOption: selectedText } : {}),
+            widgetConfig: {
+              ...wc,
+              [cfgKey]: { ...rawCfg, columns: storedCols, rows: rowsOut },
+            } as Node2D['widgetConfig'],
+          })
+          setJsonError(null)
+          setEditFormat('table')
+          return
+        }
         if (Array.isArray(parsed)) {
           const nextCols = parsed.map((v) => String(v).trim()).filter(Boolean)
           onChange({ tableColumns: nextCols })
@@ -1136,7 +1704,13 @@ export function ChartDataBindingPanel({
             return
           }
           const nextCols = obj.columns.map((v) => String(v).trim()).filter(Boolean)
-          onChange({ tableColumns: nextCols })
+          const rows = Array.isArray((parsed as { rows?: unknown }).rows) ? (parsed as { rows: unknown[] }).rows : undefined
+          if (rows) {
+            const wc = (node.widgetConfig ?? {}) as Record<string, any>
+            onChange({ tableColumns: nextCols, widgetConfig: { ...wc, tableConfig: { ...(wc.tableConfig ?? {}), rows } } as Node2D['widgetConfig'] })
+          } else {
+            onChange({ tableColumns: nextCols })
+          }
         } else {
           setJsonError('JSON 结构与当前组件数据类型不匹配')
           return
@@ -1164,7 +1738,91 @@ export function ChartDataBindingPanel({
         }
         onChange(patch)
       } else if (kind === 'generic') {
-        if (node.type === 'weather-ctrl') {
+        if (node.type === 'image-card') {
+          const rec = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? parsed as Record<string, unknown>
+            : { text: parsed }
+          const patch: Partial<Node2D> = {}
+          if (rec.imageUrl !== undefined) patch.imageUrl = rec.imageUrl === null ? '' : String(rec.imageUrl)
+          if (rec.text !== undefined) patch.text = rec.text === null ? '' : String(rec.text)
+          else if (rec.value !== undefined) patch.text = rec.value === null ? '' : String(rec.value)
+          if (Object.keys(patch).length === 0) {
+            setJsonError(L('图像卡片 JSON 需包含 imageUrl 或 text 字段', 'Image card JSON must contain imageUrl or text fields'))
+            return
+          }
+          onChange(patch)
+        } else if (node.type === 'search-box') {
+          const rec = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? parsed as Record<string, unknown>
+            : { value: parsed }
+          const patch: Partial<Node2D> = {}
+          if ('value' in rec) patch.text = rec.value === null || rec.value === undefined ? '' : String(rec.value)
+          else if ('text' in rec) patch.text = rec.text === null || rec.text === undefined ? '' : String(rec.text)
+          if ('placeholder' in rec) patch.placeholder = rec.placeholder === null || rec.placeholder === undefined ? '' : String(rec.placeholder)
+          if (Object.keys(patch).length === 0) {
+            setJsonError(L('搜索框 JSON 需包含 value / text 或 placeholder 字段', 'Search box JSON must contain value / text or placeholder fields'))
+            return
+          }
+          onChange(patch)
+        } else if (node.type === 'roam-panel') {
+          const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>).roamState ?? (parsed as Record<string, unknown>).state
+            : parsed
+          if (raw === undefined || raw === null || typeof raw === 'object') {
+            setJsonError(L('漫游控制 JSON 需包含 roamState 字段', 'Roam panel JSON must contain a roamState field'))
+            return
+          }
+          const state = String(raw).trim()
+          if (!state) {
+            setJsonError(L('漫游控制 roamState 不能为空', 'Roam panel roamState cannot be empty'))
+            return
+          }
+          onChange({ widgetConfig: { ...(node.widgetConfig ?? {}), roamState: state } as Node2D['widgetConfig'] })
+        } else if (node.type === 'dialog-box') {
+          const allowedKeys = ['text', 'dialogMessage', 'dialogCancelText', 'dialogConfirmText'] as const
+          const rec = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? parsed as Record<string, unknown>
+            : { text: parsed }
+          const patch: Partial<Node2D> = {}
+          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+          const nextWc: Record<string, unknown> = { ...wc }
+          let touched = false
+          for (const key of allowedKeys) {
+            if (rec[key] === undefined) continue
+            const value = rec[key] === null ? '' : String(rec[key])
+            if (key === 'text') patch.text = value
+            else nextWc[key] = value
+            touched = true
+          }
+          if (!touched) {
+            setJsonError(L('弹框 JSON 需包含 text / dialogMessage / dialogCancelText / dialogConfirmText 字段', 'Dialog JSON must contain text / dialogMessage / dialogCancelText / dialogConfirmText fields'))
+            return
+          }
+          onChange({ ...patch, widgetConfig: nextWc as Node2D['widgetConfig'] })
+        } else if (node.type === 'embed-view') {
+          const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>).embedSceneId
+            : parsed
+          if (raw === undefined || raw === null || typeof raw === 'object') {
+            setJsonError(L('嵌入视图 JSON 需包含 embedSceneId 字段', 'Embed view JSON must contain an embedSceneId field'))
+            return
+          }
+          const nextId = String(raw)
+          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+          const nextWc: Record<string, unknown> = { ...wc, embedSceneId: nextId || undefined }
+          delete nextWc.embedSceneName
+          delete nextWc.embedSceneMode
+          onChange({ widgetConfig: nextWc as Node2D['widgetConfig'] })
+        } else if (node.type === 'iframe2d' || node.type === 'html-box') {
+          const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>).mediaUrl
+            : parsed
+          if (raw === undefined || raw === null || typeof raw === 'object') {
+            setJsonError(L('IFRAME / HTML JSON 需包含 mediaUrl 字段', 'IFrame / HTML JSON must contain a mediaUrl field'))
+            return
+          }
+          onChange({ mediaUrl: String(raw) })
+        } else if (node.type === 'weather-ctrl') {
           const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
             ? (parsed as { code?: unknown; activeWeather?: unknown; value?: unknown }).code ??
               (parsed as { activeWeather?: unknown }).activeWeather ??
@@ -1181,12 +1839,14 @@ export function ChartDataBindingPanel({
         } else if (node.type === 'toggle-button' || node.type === 'switch') {
           if (typeof parsed === 'boolean') {
             onChange({ checked: parsed })
-          } else if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'checked' in parsed) {
-            const raw = (parsed as { checked?: unknown }).checked
+          } else if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && ('checked' in parsed || 'value' in parsed)) {
+            const raw = 'checked' in parsed ? (parsed as { checked?: unknown }).checked : (parsed as { value?: unknown }).value
             const checked =
               typeof raw === 'boolean'
                 ? raw
-                : !['false', '0', '', 'off', 'no'].includes(String(raw ?? '').trim().toLowerCase())
+                : typeof raw === 'number'
+                  ? raw !== 0
+                  : !['false', '0', '', 'off', 'no'].includes(String(raw ?? '').trim().toLowerCase())
             onChange({ checked })
           } else {
             setJsonError(L('开关/切换按钮 JSON 需为 boolean 或包含 checked 布尔字段的对象', 'Switch JSON must be a boolean or an object with a boolean checked field'))
@@ -1206,19 +1866,25 @@ export function ChartDataBindingPanel({
           const obj = parsed as { value?: unknown; placeholder?: unknown }
           const patch: Partial<Node2D> = {}
           if ('value' in obj) {
-            patch.text = obj.value === null || obj.value === undefined ? '' : String(obj.value)
+            const value = obj.value === null || obj.value === undefined ? '' : String(obj.value)
+            if (node.type === 'color-picker') patch.stroke = value
+            else patch.text = value
           }
-          if ('placeholder' in obj) {
+          if ('placeholder' in obj && node.type !== 'textarea' && node.type !== 'input-password' && node.type !== 'color-picker' && node.type !== 'text') {
             patch.placeholder =
               obj.placeholder === null || obj.placeholder === undefined ? '' : String(obj.placeholder)
           }
           if (Object.keys(patch).length === 0) {
-            setJsonError('JSON 需包含 value 或 placeholder 字段')
+            setJsonError(
+              node.type === 'textarea' || node.type === 'input-password'
+                ? 'JSON 需包含 value 字段'
+                : 'JSON 需包含 value 或 placeholder 字段',
+            )
             return
           }
           onChange(patch)
         } else if (typeof parsed === 'string' || typeof parsed === 'number' || typeof parsed === 'boolean') {
-          onChange({ text: String(parsed) })
+          onChange(node.type === 'color-picker' ? { stroke: String(parsed) } : { text: String(parsed) })
         } else {
           setJsonError('JSON 结构与当前组件数据类型不匹配')
           return
@@ -1343,70 +2009,74 @@ export function ChartDataBindingPanel({
         ) : (
           <div className="space-y-2">
             {kind === 'scalar' ? (
-              node.type === 'pagination' ? (
+              node.type === 'pagination' && paginationConfig ? (
                 <div className="grid grid-cols-2 gap-1.5">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] text-slate-400">当前页</span>
-                      {renderFieldBindBtn('current', '当前页', 'number', node.value || 1)}
+                      <span className="text-[10px] text-slate-400">{L('当前页', 'Current Page')}</span>
+                      {renderFieldBindBtn('current', L('当前页', 'Current Page'), 'number', paginationConfig.current)}
                     </div>
                     <NumberInput
                       min={1}
-                      value={node.value || 1}
-                      onChange={(e) => onChange({ value: Math.max(1, Number(e.target.value) || 1) })}
-                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
-                        getFieldBinding('current') ? 'border-emerald-500/50' : 'border-slate-700'
-                      }`}
+                      value={paginationConfig.current}
+                      onChange={(e) => {
+                        const next = Math.max(1, Number(e.target.value) || 1)
+                        const wc = (node.widgetConfig ?? {}) as Record<string, any>
+                        const rawCfg = wc.paginationConfig && typeof wc.paginationConfig === 'object' ? { ...wc.paginationConfig } : {}
+                        onChange({ value: next, widgetConfig: { ...wc, paginationConfig: { ...rawCfg, current: next } } as Node2D['widgetConfig'] })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${getFieldBinding('current') ? 'border-emerald-500/50' : 'border-slate-700'}`}
                     />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] text-slate-400">每页条数</span>
-                      {renderFieldBindBtn('pageSize', '每页条数', 'number', node.widgetConfig?.pageSize ?? 10)}
+                      <span className="text-[10px] text-slate-400">{L('每页显示数量', 'Page Size')}</span>
+                      {renderFieldBindBtn('pageSize', L('每页显示数量', 'Page Size'), 'number', paginationConfig.pageSize)}
                     </div>
                     <NumberInput
                       min={1}
-                      value={node.widgetConfig?.pageSize ?? 10}
-                      onChange={(e) =>
-                        onChange({
-                          widgetConfig: { ...(node.widgetConfig ?? {}), pageSize: Math.max(1, Number(e.target.value) || 10) },
-                        })
-                      }
-                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
-                        getFieldBinding('pageSize') ? 'border-emerald-500/50' : 'border-slate-700'
-                      }`}
+                      value={paginationConfig.pageSize}
+                      onChange={(e) => {
+                        const next = Math.max(1, Number(e.target.value) || 1)
+                        const wc = (node.widgetConfig ?? {}) as Record<string, any>
+                        const rawCfg = wc.paginationConfig && typeof wc.paginationConfig === 'object' ? { ...wc.paginationConfig } : {}
+                        onChange({ widgetConfig: { ...wc, pageSize: next, paginationConfig: { ...rawCfg, pageSize: next } } as Node2D['widgetConfig'] })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${getFieldBinding('pageSize') ? 'border-emerald-500/50' : 'border-slate-700'}`}
                     />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] text-slate-400">总页数</span>
-                      {renderFieldBindBtn('pageCount', '总页数', 'number', node.maxValue ?? 10)}
-                    </div>
-                    <NumberInput
-                      min={1}
-                      value={node.maxValue ?? 10}
-                      onChange={(e) => onChange({ maxValue: Math.max(1, Number(e.target.value) || 1) })}
-                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
-                        getFieldBinding('pageCount') ? 'border-emerald-500/50' : 'border-slate-700'
-                      }`}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] text-slate-400">总条数</span>
-                      {renderFieldBindBtn('itemCount', '总条数', 'number', node.widgetConfig?.total ?? 100)}
+                      <span className="text-[10px] text-slate-400">{L('总条目数', 'Item Count')}</span>
+                      {renderFieldBindBtn('itemCount', L('总条目数', 'Item Count'), 'number', paginationConfig.itemCount)}
                     </div>
                     <NumberInput
                       min={0}
-                      value={node.widgetConfig?.total ?? 100}
-                      onChange={(e) =>
-                        onChange({
-                          widgetConfig: { ...(node.widgetConfig ?? {}), total: Math.max(0, Number(e.target.value) || 0) },
-                        })
-                      }
-                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
-                        getFieldBinding('itemCount') ? 'border-emerald-500/50' : 'border-slate-700'
-                      }`}
+                      value={paginationConfig.itemCount}
+                      onChange={(e) => {
+                        const next = Math.max(0, Number(e.target.value) || 0)
+                        const wc = (node.widgetConfig ?? {}) as Record<string, any>
+                        const rawCfg = wc.paginationConfig && typeof wc.paginationConfig === 'object' ? { ...wc.paginationConfig } : {}
+                        onChange({ widgetConfig: { ...wc, total: next, paginationConfig: { ...rawCfg, itemCount: next } } as Node2D['widgetConfig'] })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${getFieldBinding('itemCount') ? 'border-emerald-500/50' : 'border-slate-700'}`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('总页数', 'Page Count')}</span>
+                      {renderFieldBindBtn('pageCount', L('总页数', 'Page Count'), 'number', paginationTotalPages)}
+                    </div>
+                    <NumberInput
+                      min={1}
+                      value={paginationTotalPages}
+                      onChange={(e) => {
+                        const next = Math.max(1, Number(e.target.value) || 1)
+                        const wc = (node.widgetConfig ?? {}) as Record<string, any>
+                        const rawCfg = wc.paginationConfig && typeof wc.paginationConfig === 'object' ? { ...wc.paginationConfig } : {}
+                        onChange({ maxValue: next, widgetConfig: { ...wc, paginationConfig: { ...rawCfg, pageCount: next } } as Node2D['widgetConfig'] })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${getFieldBinding('pageCount') ? 'border-emerald-500/50' : 'border-slate-700'}`}
                     />
                   </div>
                 </div>
@@ -1449,6 +2119,98 @@ export function ChartDataBindingPanel({
                     </div>
                     <NumberInput
                       value={node.maxValue ?? 100}
+                      onChange={(e) => onChange({ maxValue: Number(e.target.value) })}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('maxValue') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                </div>
+              ) : node.type === 'liquid' ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="col-span-2 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('当前数值', 'Current Value')}</span>
+                      {renderFieldBindBtn('value', L('当前数值', 'Current Value'), 'number', node.value)}
+                    </div>
+                    <NumberInput
+                      step="any"
+                      value={node.value}
+                      onChange={(e) => {
+                        const next = Number(e.target.value)
+                        if (!Number.isNaN(next)) onChange({ value: next })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('最小值', 'Minimum')}</span>
+                      {renderFieldBindBtn('minValue', L('最小值', 'Minimum'), 'number', node.minValue ?? 0)}
+                    </div>
+                    <NumberInput
+                      value={node.minValue ?? 0}
+                      onChange={(e) => onChange({ minValue: Number(e.target.value) })}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('minValue') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('最大值', 'Maximum')}</span>
+                      {renderFieldBindBtn('maxValue', L('最大值', 'Maximum'), 'number', node.maxValue ?? 100)}
+                    </div>
+                    <NumberInput
+                      value={node.maxValue ?? 100}
+                      onChange={(e) => onChange({ maxValue: Number(e.target.value) })}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('maxValue') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                </div>
+              ) : node.type === 'slider' || node.type === 'arc-slider' ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="col-span-2 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('当前值', 'Current Value')}</span>
+                      {renderFieldBindBtn('value', L('当前值', 'Current Value'), 'number', node.value)}
+                    </div>
+                    <NumberInput
+                      step="any"
+                      value={node.value}
+                      onChange={(e) => {
+                        const next = Number(e.target.value)
+                        if (!Number.isNaN(next)) onChange({ value: next })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('最小值', 'Min')}</span>
+                      {renderFieldBindBtn('minValue', L('最小值', 'Min'), 'number', node.minValue ?? -10)}
+                    </div>
+                    <NumberInput
+                      value={node.minValue ?? -10}
+                      onChange={(e) => onChange({ minValue: Number(e.target.value) })}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('minValue') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">{L('最大值', 'Max')}</span>
+                      {renderFieldBindBtn('maxValue', L('最大值', 'Max'), 'number', node.maxValue ?? 10)}
+                    </div>
+                    <NumberInput
+                      value={Number((node.widgetConfig?.paginationConfig as Record<string, unknown> | undefined)?.pageCount ?? node.maxValue) || 10}
                       onChange={(e) => onChange({ maxValue: Number(e.target.value) })}
                       className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
                         getFieldBinding('maxValue') ? 'border-emerald-500/50' : 'border-slate-700'
@@ -1516,7 +2278,7 @@ export function ChartDataBindingPanel({
                     />
                   </div>
                 )
-              })() : node.type === 'count-card' || node.type === 'button' ? (
+              }              )() : node.type === 'count-card' || node.type === 'button' ? (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10px] text-slate-400">当前数值</span>
@@ -1533,6 +2295,52 @@ export function ChartDataBindingPanel({
                       getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
                     }`}
                   />
+                </div>
+              ) : node.type === 'gauge' || node.type === 'progress' ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="col-span-2 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">当前数值</span>
+                      {renderFieldBindBtn('value', '当前数值', 'number', node.value)}
+                    </div>
+                    <NumberInput
+                      step="any"
+                      value={node.value}
+                      onChange={(e) => {
+                        const next = Number(e.target.value)
+                        if (!Number.isNaN(next)) onChange({ value: next })
+                      }}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">最小值</span>
+                      {renderFieldBindBtn('minValue', '最小值', 'number', node.minValue ?? 0)}
+                    </div>
+                    <NumberInput
+                      value={node.minValue ?? 0}
+                      onChange={(e) => onChange({ minValue: Number(e.target.value) })}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('minValue') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400">最大值</span>
+                      {renderFieldBindBtn('maxValue', '最大值', 'number', node.maxValue ?? 100)}
+                    </div>
+                    <NumberInput
+                      value={node.maxValue ?? 100}
+                      onChange={(e) => onChange({ maxValue: Number(e.target.value) })}
+                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                        getFieldBinding('maxValue') ? 'border-emerald-500/50' : 'border-slate-700'
+                      }`}
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1595,6 +2403,9 @@ export function ChartDataBindingPanel({
             ) : null}
 
             {kind === 'range-scalar' ? (
+              node.type === 'multi-slider' ? (
+                <MultiSliderDataEditor node={node} onChange={onChange} locale={locale} renderBind={renderFieldBindBtn} />
+              ) : (
               <div className="grid grid-cols-2 gap-1.5">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-1">
@@ -1632,7 +2443,7 @@ export function ChartDataBindingPanel({
                     onChange={(e) =>
                       onChange({ widgetConfig: { ...(node.widgetConfig ?? {}), rangeMin: Number(e.target.value) } })
                     }
-                    className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-sky-200 ${
+                    className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
                       getFieldBinding('rangeMin') ? 'border-emerald-500/50' : 'border-slate-700'
                     }`}
                   />
@@ -1647,123 +2458,118 @@ export function ChartDataBindingPanel({
                     onChange={(e) =>
                       onChange({ widgetConfig: { ...(node.widgetConfig ?? {}), rangeMax: Number(e.target.value) } })
                     }
-                    className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-sky-200 ${
+                    className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
                       getFieldBinding('rangeMax') ? 'border-emerald-500/50' : 'border-slate-700'
                     }`}
                   />
                 </div>
-                {node.type === 'multi-slider' ? (
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] text-slate-400">中间滑块值</span>
-                      {renderFieldBindBtn('value', '中间滑块值', 'number', node.value)}
-                    </div>
-                    <NumberInput
-                      value={node.value}
-                      onChange={(e) => onChange({ value: Number(e.target.value) })}
-                      className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-emerald-200 ${
-                        getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
-                      }`}
-                    />
-                  </div>
-                ) : null}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] text-slate-400">单位</span>
-                    {renderFieldBindBtn('unit', '单位', 'string', node.unit ?? '')}
-                  </div>
-                  <input
-                    value={node.unit ?? ''}
-                    onChange={(e) => onChange({ unit: e.target.value })}
-                    placeholder="%"
-                    className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
-                      getFieldBinding('unit') ? 'border-emerald-500/50' : 'border-slate-700'
-                    }`}
-                  />
-                </div>
               </div>
+              )
+            ) : null}
+
+            {kind === 'tree-map' ? (
+              <TreeMapDataEditor
+                items={treeMapItems}
+                palette={Array.isArray((node.widgetConfig?.treeMapConfig as Record<string, any> | undefined)?.colors) && (node.widgetConfig!.treeMapConfig as Record<string, any>).colors.length > 0 ? ((node.widgetConfig!.treeMapConfig as Record<string, any>).colors as string[]) : DEFAULT_PALETTE}
+                locale={locale}
+                onChange={(items) => patchChartData({ treeMapItems: items as ChartDataSpec['treeMapItems'] })}
+              />
+            ) : null}
+
+            {kind === 'sunburst' ? (
+              <SunburstDataEditor
+                items={sunburstItems}
+                palette={Array.isArray((node.widgetConfig?.sunburstConfig as Record<string, any> | undefined)?.colors) && ((node.widgetConfig!.sunburstConfig as Record<string, any>).colors as string[]).length > 0 ? ((node.widgetConfig!.sunburstConfig as Record<string, any>).colors as string[]) : DEFAULT_PALETTE}
+                locale={locale}
+                onChange={(items) => patchChartData({ sunburstItems: items as ChartDataSpec['sunburstItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
+            ) : null}
+
+            {kind === 'circle-pack' ? (
+              <CirclePackDataEditor
+                items={circlePackItems}
+                locale={locale}
+                onChange={(items) => patchChartData({ circlePackItems: items as ChartDataSpec['circlePackItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
+            ) : null}
+
+            {kind === 'rank-snapshots' ? (
+              <RankChartDataEditor
+                items={rankItems}
+                locale={locale}
+                onChange={(items) => patchChartData({ rankItems: items as ChartDataSpec['rankItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
+            ) : null}
+
+            {kind === 'sankey' ? (
+              <SankeyDataEditor
+                links={sankeyLinks}
+                locale={locale}
+                onChangeLinks={patchSankeyLinks}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
+            ) : null}
+
+            {kind === 'chord' ? (
+              <ChordDataEditor
+                links={chordLinks}
+                locale={locale}
+                onChangeLinks={patchChordLinks}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
+            ) : null}
+
+            {kind === 'funnel' ? (
+              <FunnelDataEditor
+                items={funnelItems}
+                palette={funnelConfig?.colors ?? DEFAULT_PALETTE}
+                locale={locale}
+                onChange={(items) => patchChartData({ funnelItems: items as ChartDataSpec['funnelItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
+            ) : null}
+
+            {kind === 'word-cloud' ? (
+              <WordCloudDataEditor
+                items={wordCloudItems}
+                palette={wordCloudConfig?.colors ?? DEFAULT_PALETTE}
+                locale={locale}
+                onChange={(items) => patchChartData({ wordCloudItems: items as ChartDataSpec['wordCloudItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
             ) : null}
 
             {kind === 'pie' ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>名称 / 数值 ({pieItems.length})</span>
-                    {renderFieldBindBtn('pieItems', '数据项', 'object', JSON.stringify(pieItems))}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      patchChartData({
-                        pieItems: [
-                          ...pieItems,
-                          {
-                            name: `类别${pieItems.length + 1}`,
-                            value: 25,
-                          },
-                        ],
-                      })
-                    }
-                    className="flex items-center gap-0.5 rounded border border-slate-700 px-1.5 py-0.5 text-sky-400 hover:bg-slate-800"
-                  >
-                    <Plus className="size-3" /> 添加
-                  </button>
-                </div>
-                {pieItems.map((item, idx) => {
-                  const palette =
-                    node.chartConfig?.colors && node.chartConfig.colors.length > 0
-                      ? node.chartConfig.colors
-                      : DEFAULT_PALETTE
-                  const segColor = palette[idx % palette.length]!
-                  return (
-                    <div key={idx} className="flex items-center gap-1">
-                      <span
-                        title="颜色由「属性 → 配色方案」控制"
-                        className="size-2.5 shrink-0 rounded-full border border-slate-700"
-                        style={{ backgroundColor: segColor }}
-                      />
-                      <input
-                        value={item.name}
-                        onChange={(e) =>
-                          patchChartData({
-                            pieItems: pieItems.map((p, i) => (i === idx ? { ...p, name: e.target.value } : p)),
-                          })
-                        }
-                        className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-200"
-                      />
-                      <NumberInput
-                        value={item.value}
-                        onChange={(e) =>
-                          patchChartData({
-                            pieItems: pieItems.map((p, i) => (i === idx ? { ...p, value: Number(e.target.value) } : p)),
-                          })
-                        }
-                        className={`w-14 rounded border bg-slate-950 px-1.5 py-0.5 text-right text-[11px] text-sky-200 ${
-                          getFieldBinding(`pieItems[${idx}].value`) ? 'border-emerald-500/60' : 'border-slate-700'
-                        }`}
-                      />
-                      {renderFieldBindBtn(
-                        `pieItems[${idx}].value`,
-                        item.name || `第 ${idx + 1} 项`,
-                        'number',
-                        item.value,
-                      )}
-                      {pieItems.length > 2 ? (
-                        <button
-                          type="button"
-                          onClick={() => patchChartData({ pieItems: pieItems.filter((_, i) => i !== idx) })}
-                          className="rounded p-0.5 text-slate-500 hover:text-rose-400"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      ) : null}
-                    </div>
-                  )
-                })}
-              </div>
+              <PieDataItemsEditor
+                pieItems={pieItems as Record<string, any>[]}
+                palette={node.chartConfig?.colors && node.chartConfig.colors.length > 0 ? node.chartConfig.colors : DEFAULT_PALETTE}
+                locale={locale}
+                onChange={(items) => patchChartData({ pieItems: items as ChartDataSpec['pieItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+                showMaxValue={node.type === 'chart-ring'}
+              />
             ) : null}
 
             {kind === 'category-series' ? (
+              node.type === 'chart-line' || node.type === 'chart-area' || node.type === 'chart-stacked-area' || node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' || node.type === 'chart-percent-hbar' || node.type === 'chart-histogram' || node.type === 'chart-dot' || node.type === 'chart-bubble' || node.type === 'chart-candlestick' || node.type === 'chart-boxplot' || node.type === 'chart-butterfly' ? (
+                <LineChartCategorySeriesEditor
+                  categories={categories}
+                  seriesList={seriesList as any}
+                  palette={node.type === 'chart-bubble' ? (bubbleChartConfig?.colors && bubbleChartConfig.colors.length > 0 ? bubbleChartConfig.colors.map((c) => paletteToString(c)) : DEFAULT_PALETTE) : node.type === 'chart-dot' ? (dotChartConfig?.colors && dotChartConfig.colors.length > 0 ? dotChartConfig.colors : DEFAULT_PALETTE) : node.chartConfig?.colors && node.chartConfig.colors.length > 0 ? node.chartConfig.colors : DEFAULT_PALETTE}
+                  locale={locale}
+                  onPatch={patchChartData as any}
+                  renderFieldBindBtn={renderFieldBindBtn}
+                  showBarStyle={node.type === 'chart-area' || node.type === 'chart-stacked-area' || node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' || node.type === 'chart-percent-hbar' || node.type === 'chart-histogram' || node.type === 'chart-butterfly'}
+                  categoryStyles={chartData.categoryStyles}
+                  defaultSeriesType={node.type === 'chart-histogram' ? 'histogram' : node.type === 'chart-percent-hbar' ? 'percentBar' : node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' ? 'bar' : node.type === 'chart-dot' || node.type === 'chart-bubble' ? 'scatter' : node.type === 'chart-candlestick' ? 'candlestick' : node.type === 'chart-boxplot' ? 'boxplot' : node.type === 'chart-butterfly' ? 'bar' : 'line'}
+                  newSeriesDefaults={node.type === 'chart-bubble' ? { scatterStyle: { size: 5, maxSize: 50, borderWidth: 1 } } : undefined}
+                  defaultBarWidth={node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' || node.type === 'chart-percent-hbar' || node.type === 'chart-butterfly' ? 0.5 : 0}
+                  seriesEditorVariant={node.type === 'chart-butterfly' ? 'butterfly' : undefined}
+                />
+              ) : (
               <div className="space-y-2.5">
                 {/* 系列模型 */}
                 <div className="space-y-1">
@@ -1810,6 +2616,8 @@ export function ChartDataBindingPanel({
                               ? 'histogram'
                               : node.type === 'chart-area' || node.type === 'chart-stacked-area'
                                 ? 'area'
+                                : node.type === 'chart-dot'
+                                  ? 'scatter'
                                 : 'line'
                       const effType = s.seriesType ?? defaultSeriesKind
                       const isExpanded = expandedSeriesIdx === sIdx
@@ -2171,7 +2979,7 @@ export function ChartDataBindingPanel({
                           <NumberInput
                             key={`${s.name}-${sIdx}`}
                             title={s.name}
-                            value={s.data[rIdx] ?? 0}
+                            value={Number(s.data[rIdx] ?? 0)}
                             onChange={(e) => {
                               const val = Number(e.target.value)
                               const nextSeries = seriesList.map((ser, i) =>
@@ -2203,76 +3011,27 @@ export function ChartDataBindingPanel({
                   </div>
                 </div>
               </div>
+              )
+            ) : null}
+
+            {kind === 'tree' ? (
+              <TidyTreeDataItemsEditor
+                treeItems={normalizeTidyTreeItems(chartData.treeItems ?? TIDY_TREE_DEFAULT_ITEMS)}
+                locale={locale}
+                onChange={(items) => patchChartData({ treeItems: items as ChartDataSpec['treeItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
             ) : null}
 
             {kind === 'radar' ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>维度 / 上限 / 数值</span>
-                    {renderFieldBindBtn('radarItems', '雷达维度', 'object', JSON.stringify(radarItems))}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      patchChartData({ radarItems: [...radarItems, { name: `维度${radarItems.length + 1}`, max: 100, value: 75 }] })
-                    }
-                    className="flex items-center gap-0.5 rounded border border-slate-700 px-1.5 py-0.5 text-sky-400 hover:bg-slate-800"
-                  >
-                    <Plus className="size-3" /> 维度
-                  </button>
-                </div>
-                {radarItems.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-1">
-                    <input
-                      value={item.name}
-                      onChange={(e) =>
-                        patchChartData({
-                          radarItems: radarItems.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r)),
-                        })
-                      }
-                      className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-200"
-                    />
-                    <NumberInput
-                      title="上限"
-                      value={item.max}
-                      onChange={(e) =>
-                        patchChartData({
-                          radarItems: radarItems.map((r, i) => (i === idx ? { ...r, max: Number(e.target.value) } : r)),
-                        })
-                      }
-                      className="w-12 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-right text-[11px] text-slate-400"
-                    />
-                    <NumberInput
-                      title="数值"
-                      value={item.value}
-                      onChange={(e) =>
-                        patchChartData({
-                          radarItems: radarItems.map((r, i) => (i === idx ? { ...r, value: Number(e.target.value) } : r)),
-                        })
-                      }
-                      className={`w-12 rounded border bg-slate-950 px-1 py-0.5 text-right text-[11px] text-sky-200 ${
-                        getFieldBinding(`radarItems[${idx}].value`) ? 'border-emerald-500/60' : 'border-slate-700'
-                      }`}
-                    />
-                    {renderFieldBindBtn(
-                      `radarItems[${idx}].value`,
-                      item.name || `维度 ${idx + 1}`,
-                      'number',
-                      item.value,
-                    )}
-                    {radarItems.length > 3 ? (
-                      <button
-                        type="button"
-                        onClick={() => patchChartData({ radarItems: radarItems.filter((_, i) => i !== idx) })}
-                        className="rounded p-0.5 text-slate-500 hover:text-rose-400"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
+              <RadarDataItemsEditor
+                radarItems={radarItems}
+                indicators={radarIndicators}
+                palette={radarConfig.colors}
+                locale={locale}
+                onChange={(items) => patchChartData({ radarItems: items as ChartDataSpec['radarItems'] })}
+                renderFieldBindBtn={renderFieldBindBtn}
+              />
             ) : null}
 
             {kind === 'scatter' ? (
@@ -2567,6 +3326,16 @@ export function ChartDataBindingPanel({
                   />
                 )
               }
+              if (node.type === 'tpl-multi-select') {
+                return (
+                  <TemplateMultiSelectDataEditor
+                    node={node}
+                    onChange={onChange}
+                    locale={locale}
+                    renderBind={renderFieldBindBtn}
+                  />
+                )
+              }
               if (node.type === 'multi-select') {
                 return (
                   <MultiSelectDataEditor
@@ -2654,7 +3423,17 @@ export function ChartDataBindingPanel({
                   </div>
                 )
               }
-              const isMulti = Boolean(node.widgetConfig?.multiple || node.type === 'checkbox-group')
+              if (node.type === 'checkbox-button') {
+                return (
+                  <CheckboxButtonDataEditor
+                    node={node}
+                    onChange={onChange}
+                    locale={locale}
+                    renderBind={renderFieldBindBtn}
+                  />
+                )
+              }
+              const isMulti = Boolean(node.widgetConfig?.multiple)
               const cancelable = Boolean(node.widgetConfig?.cancelableWhenSingle)
               const selectedSet = new Set(
                 node.selectedOption === undefined
@@ -2875,6 +3654,15 @@ export function ChartDataBindingPanel({
             })() : null}
 
             {kind === 'items-list' ? (() => {
+              if (node.type === 'data-list') {
+                return <ListDataEditor node={node} onChange={onChange} locale={locale} renderBind={renderFieldBindBtn} />
+              }
+              if (node.type === 'data-tree') {
+                return <ListDataEditor node={node} onChange={onChange} locale={locale} renderBind={renderFieldBindBtn} tree />
+              }
+              if (node.type === 'icon-group') {
+                return <IconGroupDataEditor node={node} onChange={onChange} locale={locale} renderBind={renderFieldBindBtn} />
+              }
               if (node.type === 'legend') {
                 return (
                   <LegendDataEditor
@@ -3439,70 +4227,9 @@ export function ChartDataBindingPanel({
               )
             })() : null}
 
-            {kind === 'table-columns' ? (() => {
-              const parsedCols = tableCols.map((raw) => {
-                const idx = raw.indexOf('/')
-                return idx > 0
-                  ? { group: raw.slice(0, idx), label: raw.slice(idx + 1) }
-                  : { group: '', label: raw }
-              })
-              const commitCols = (next: Array<{ group: string; label: string }>) => {
-                onChange({
-                  tableColumns: next.map((c) => (c.group.trim() ? `${c.group.trim()}/${c.label}` : c.label)),
-                })
-              }
-              return (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span>分组表头（可选） / 列标题</span>
-                      {renderFieldBindBtn('tableColumns', '表头列定义', 'object', JSON.stringify(tableCols))}
-                      {renderFieldBindBtn('tableRows', '行数据', 'object', '[]')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => commitCols([...parsedCols, { group: '', label: `列${parsedCols.length + 1}` }])}
-                      className="flex items-center gap-0.5 rounded border border-slate-700 px-1.5 py-0.5 text-sky-400 hover:bg-slate-800"
-                    >
-                      <Plus className="size-3" /> 添加列
-                    </button>
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    相邻列填写相同「分组名」即自动合并为多级复合表头
-                  </div>
-                  {parsedCols.map((col, idx) => (
-                    <div key={idx} className="flex items-center gap-1">
-                      <input
-                        value={col.group}
-                        placeholder="分组(可选)"
-                        onChange={(e) =>
-                          commitCols(parsedCols.map((c, i) => (i === idx ? { ...c, group: e.target.value } : c)))
-                        }
-                        className="w-20 shrink-0 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-sky-300 placeholder:text-slate-600"
-                      />
-                      <input
-                        value={col.label}
-                        placeholder="列标题"
-                        onChange={(e) =>
-                          commitCols(parsedCols.map((c, i) => (i === idx ? { ...c, label: e.target.value } : c)))
-                        }
-                        className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-200"
-                      />
-                      {renderFieldBindBtn(`tableColumns[${idx}]`, col.label || `列 ${idx + 1}`, 'string', col.label)}
-                      {parsedCols.length > 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => commitCols(parsedCols.filter((_, i) => i !== idx))}
-                          className="rounded p-0.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              )
-            })() : null}
+            {kind === 'table-columns' ? (
+              <TableDataEditor node={node} onChange={onChange} locale={locale} renderBind={renderFieldBindBtn} tree={node.type === 'tree-table'} />
+            ) : null}
 
             {kind === 'pipeline' ? (
               <div className="space-y-2">
@@ -3544,7 +4271,56 @@ export function ChartDataBindingPanel({
             ) : null}
 
             {kind === 'generic' ? (
-              node.type === 'textarea' ? (
+              node.type === 'form-input' ? (() => {
+                const formInputConfig = resolveFormInputConfig(node.widgetConfig ?? {})
+                return (
+                  <div className="space-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] text-slate-400">{L('值', 'Value')}</span>
+                        {renderFieldBindBtn('value', L('值', 'Value'), 'string', formInputConfig.value ?? '')}
+                      </div>
+                      <input
+                        value={formInputConfig.value ?? ''}
+                        onChange={(e) => {
+                          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+                          const rawCfg = wc.formInputConfig && typeof wc.formInputConfig === 'object' ? { ...(wc.formInputConfig as Record<string, unknown>) } : {}
+                          onChange({ widgetConfig: { ...wc, formInputConfig: { ...rawCfg, value: e.target.value } } as Node2D['widgetConfig'] })
+                        }}
+                        placeholder={L('输入静态值，或点右侧单独绑定', 'Enter static value or bind on the right')}
+                        className={`w-full rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                          getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                )
+              })() : node.type === 'form-box' ? (() => {
+                const formBoxConfig = resolveFormBoxConfig(node.widgetConfig ?? {})
+                return (
+                  <div className="space-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] text-slate-400">{L('值', 'Value')}</span>
+                        {renderFieldBindBtn('value', L('值', 'Value'), 'string', formBoxConfig.value ?? '')}
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={formBoxConfig.value ?? ''}
+                        onChange={(e) => {
+                          const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+                          const rawCfg = wc.formBoxConfig && typeof wc.formBoxConfig === 'object' ? { ...(wc.formBoxConfig as Record<string, unknown>) } : {}
+                          onChange({ widgetConfig: { ...wc, formBoxConfig: { ...rawCfg, value: e.target.value } } as Node2D['widgetConfig'] })
+                        }}
+                        placeholder={L('输入静态值，或点右侧单独绑定', 'Enter static value or bind on the right')}
+                        className={`w-full resize-y rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
+                          getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                )
+              })() : node.type === 'textarea' ? (
                 <div className="space-y-2">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1">
@@ -3675,19 +4451,19 @@ export function ChartDataBindingPanel({
                           ? L('输入值', 'Value')
                           : L('当前值', 'Current Value')}
                     </span>
-                    {renderFieldBindBtn('value', node.type === 'search-box' ? L('输入值', 'Value') : L('当前值', 'Current Value'), 'string', node.text ?? '')}
+                    {renderFieldBindBtn('value', node.type === 'search-box' ? L('输入值', 'Value') : L('当前值', 'Current Value'), 'string', node.type === 'color-picker' ? (node.stroke ?? '') : (node.text ?? ''))}
                   </div>
                   {node.type === 'color-picker' ? (
                     <div className="flex items-center gap-1.5">
                       <GradientColorPicker
-                        value={node.text ?? '#38bdf8'}
+                        value={node.stroke ?? '#38bdf8'}
                         fallback="#38bdf8"
-                        onChange={(next) => onChange({ text: next })}
+                        onChange={(next) => onChange({ stroke: next })}
                         className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
                       />
                       <input
-                        value={node.text ?? '#38bdf8'}
-                        onChange={(e) => onChange({ text: e.target.value })}
+                        value={node.stroke ?? '#38bdf8'}
+                        onChange={(e) => onChange({ stroke: e.target.value })}
                         className={`min-w-0 flex-1 rounded border bg-slate-950 px-2 py-1 text-xs text-slate-100 ${
                           getFieldBinding('value') ? 'border-emerald-500/50' : 'border-slate-700'
                         }`}
@@ -3704,10 +4480,13 @@ export function ChartDataBindingPanel({
                     />
                   )}
                 </div>
+                {node.type !== 'color-picker' && node.type !== 'text' ? (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10px] text-slate-400">{L('占位提示', 'Placeholder')}</span>
-                    {renderFieldBindBtn('placeholder', L('占位提示', 'Placeholder'), 'string', node.placeholder ?? '')}
+                    {node.type !== 'input-password'
+                      ? renderFieldBindBtn('placeholder', L('占位提示', 'Placeholder'), 'string', node.placeholder ?? '')
+                      : null}
                   </div>
                   <input
                     value={node.placeholder ?? ''}
@@ -3718,6 +4497,7 @@ export function ChartDataBindingPanel({
                     }`}
                   />
                 </div>
+                ) : null}
               </div>
               )
             ) : null}
@@ -3770,11 +4550,11 @@ export function ChartDataBindingPanel({
             open
             title={`${node.name || '组件'} · 数据`}
             targetProperty={node.type === 'toggle-button' || node.type === 'switch' ? 'checked' : 'dataModel'}
-            valueType={node.type === 'toggle-button' || node.type === 'switch' ? 'boolean' : kind === 'scalar' ? 'number' : 'object'}
+            valueType={node.type === 'toggle-button' || node.type === 'switch' ? 'boolean' : kind === 'scalar' && node.type !== 'slider' && node.type !== 'arc-slider' ? 'number' : 'object'}
             defaultValue={
               node.type === 'toggle-button' || node.type === 'switch'
                 ? Boolean(node.checked)
-                : kind === 'scalar'
+                : kind === 'scalar' && node.type !== 'slider' && node.type !== 'arc-slider'
                   ? node.value
                   : JSON.stringify(getCurrentStaticPayload())
             }
@@ -3798,7 +4578,7 @@ export function ChartDataBindingPanel({
             open
             title={`${node.name || '组件'} · 数据模型`}
             targetProperty={node.type === 'toggle-button' || node.type === 'switch' ? 'checked' : 'dataModel'}
-            valueType={node.type === 'toggle-button' || node.type === 'switch' ? 'boolean' : kind === 'scalar' ? 'number' : 'object'}
+            valueType={node.type === 'toggle-button' || node.type === 'switch' ? 'boolean' : kind === 'scalar' && node.type !== 'slider' && node.type !== 'arc-slider' ? 'number' : 'object'}
             initialBinding={chartData.bindingSlot}
             onClose={() => setDialogOpen(false)}
             onConfirm={(slot) => {

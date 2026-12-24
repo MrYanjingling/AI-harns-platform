@@ -2,7 +2,8 @@ import { FolderOpen, Music, Search, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
 
-import { resolveBlobUrl, saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
+import { resolveBlobUrl } from '@/store/blob-storage'
 import { useStudioStore } from '@/store/studio-store'
 
 const AUDIO_LIBRARY_KEY = 'twin-studio:audio-library:v1'
@@ -10,7 +11,8 @@ const AUDIO_LIBRARY_KEY = 'twin-studio:audio-library:v1'
 interface AudioLibraryMeta {
   id: string
   name: string
-  blobKey: string
+  blobKey?: string
+  url?: string
 }
 
 interface AudioItem {
@@ -27,7 +29,10 @@ function readLibraryMeta(): AudioLibraryMeta[] {
     if (!Array.isArray(parsed)) return []
     return parsed.filter(
       (item): item is AudioLibraryMeta =>
-        Boolean(item) && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.blobKey === 'string',
+        Boolean(item) &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        (typeof item.blobKey === 'string' || typeof item.url === 'string'),
     )
   } catch {
     return []
@@ -42,13 +47,14 @@ function writeLibraryMeta(list: AudioLibraryMeta[]) {
   }
 }
 
-async function saveAudioToLibrary(file: File): Promise<AudioItem> {
-  const blobKey = `audio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-  const url = await saveBlobFile(blobKey, file)
+async function saveAudioToLibrary(file: File): Promise<AudioItem | null> {
+  const url = await uploadToBackend(file, 'resource')
+  if (!url) return null
+  const id = `audio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const name = file.name.replace(/\.[^.]+$/, '') || file.name || '音频文件'
-  const meta = [{ id: blobKey, name, blobKey }, ...readLibraryMeta().filter((item) => item.blobKey !== blobKey)]
+  const meta = [{ id, name, url }, ...readLibraryMeta().filter((item) => item.url !== url)]
   writeLibraryMeta(meta.slice(0, 200))
-  return { id: blobKey, name, url }
+  return { id, name, url }
 }
 
 export function AudioPickerModal({
@@ -78,7 +84,7 @@ export function AudioPickerModal({
       const metas = readLibraryMeta()
       const resolved = await Promise.all(
         metas.map(async (meta) => {
-          const url = await resolveBlobUrl(meta.blobKey)
+          const url = meta.url || (meta.blobKey ? await resolveBlobUrl(meta.blobKey) : null)
           return url ? { id: meta.id, name: meta.name, url } : null
         }),
       )
@@ -117,6 +123,7 @@ export function AudioPickerModal({
   const uploadFile = async (file: File | undefined) => {
     if (!file) return
     const item = await saveAudioToLibrary(file)
+    if (!item) return
     setLibraryItems((prev) => [item, ...prev.filter((it) => it.id !== item.id)])
     onSelect(item.url, item.name)
     onClose()
@@ -248,6 +255,7 @@ export function AudioPickerField({
     const file = e.dataTransfer.files?.[0]
     if (!file) return
     const item = await saveAudioToLibrary(file)
+    if (!item) return
     onChange(item.url)
   }
 

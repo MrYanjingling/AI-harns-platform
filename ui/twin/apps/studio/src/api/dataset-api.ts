@@ -46,6 +46,14 @@ export interface DatasetItem {
   updatedAt: string
 }
 
+export interface MQTTSchemaSyncResult {
+  payload: string
+  data?: unknown
+  dataShape: DatasetDataShape
+  fields: DatasetFieldSchema[]
+  message: string
+}
+
 export interface DatasetTestResult {
   ok: boolean
   dataShape: DatasetDataShape
@@ -196,5 +204,16 @@ export async function testDatasetById(
     method: 'POST',
     headers: jsonHeaders(lang),
     body: JSON.stringify(options),
+  })
+}
+
+export async function syncMqttDatasetSchema(
+  payload: { datasourceId: string; topic: string; qos?: number; responsePath?: string },
+  lang?: string,
+): Promise<MQTTSchemaSyncResult> {
+  return requestJson<MQTTSchemaSyncResult>('/api/v1/datasets/sync-mqtt-schema', {
+    method: 'POST',
+    headers: jsonHeaders(lang),
+    body: JSON.stringify(payload),
   })
 }

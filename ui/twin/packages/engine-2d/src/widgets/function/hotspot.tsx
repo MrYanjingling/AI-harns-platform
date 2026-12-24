@@ -1,6 +1,6 @@
 import { Group, Line } from 'react-konva'
 
-import { buildBorderSection } from '../helpers'
+import { buildBorderSection, resolveBorderDash } from '../helpers'
 import type { WidgetDefinition } from '../types'
 
 export const hotspotWidget: WidgetDefinition = {
@@ -10,7 +10,7 @@ export const hotspotWidget: WidgetDefinition = {
   inIconDesigner: false,
   interactiveDraw: 'polygon',
   defaultSize: { width: 150, height: 110 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-rose-400`}><circle cx="14" cy="14" r="9" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 2" /><circle cx="14" cy="14" r="3.5" fill="currentColor" /></svg>
   ),
@@ -36,9 +36,10 @@ export const hotspotWidget: WidgetDefinition = {
     const fillCol = effectiveFill && effectiveFill !== 'transparent' ? effectiveFill : '#f56c6c'
     const strokeCol = effectiveStroke || 'rgba(245,108,108,0.5)'
     const fillOp = wc.fillOpacity ?? 0.15
-    const borderType = wc.borderType ?? 'solid'
     const pulse = wc.autoPlay === true
-    const dash = borderType === 'dashed' ? [6, 4] : borderType === 'dotted' ? [2, 3] : pulse ? [6, 4] : undefined
+    const resolvedBorder = resolveBorderDash(node, [6, 4], [2, 3])
+    const dash = resolvedBorder.dash ?? (pulse ? [6, 4] : undefined)
+    const configuredDashOffset = resolvedBorder.dashOffset
     const hasPoly = Boolean(node.points && node.points.length >= 3)
     if (!hasPoly) return null
     const flatPoly = node.points!.flatMap(([px, py]) => [px, py])
@@ -51,9 +52,9 @@ export const hotspotWidget: WidgetDefinition = {
           closed
           fill="transparent"
           stroke={strokeCol}
-          strokeWidth={Math.max(1, effectiveStrokeWidth)}
+          strokeWidth={Math.max(0, effectiveStrokeWidth)}
           dash={dash}
-          dashOffset={pulse ? -dashOffset : 0}
+          dashOffset={configuredDashOffset + (pulse ? -dashOffset : 0)}
           {...shapeShadowProps}
         />
       </Group>

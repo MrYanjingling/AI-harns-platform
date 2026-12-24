@@ -15,7 +15,7 @@ import {
 
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 import { GradientColorPicker, formatPaintDisplay } from '@twin-studio/engine-2d'
 
 type StyleKey =
@@ -50,18 +50,94 @@ function isImageUrl(value: string): boolean {
   return /^(https?:|data:|blob:|\/|\.\/)/i.test(value.trim())
 }
 
+function BuiltinImageTokenPreview({ token }: { token: string }) {
+  const key = token.trim().toLowerCase()
+  if (key === 'drawing.check' || key === 'drawing.uncheck' || key === 'drawing.halfcheck') {
+    const checked = key === 'drawing.check'
+    const half = key === 'drawing.halfcheck'
+    return (
+      <svg width="36" height="36" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <rect x="0.5" y="0.5" width="13" height="13" rx="1.5" fill={checked || half ? '#5BB5F9' : '#ffffff'} stroke={checked || half ? '#589EF8' : '#e4e7ed'} strokeWidth={checked || half ? 0.8 : 1} />
+        {checked ? <path d="M11.31 4.12L5.56 9.88 4.12 8.44 2.69 7" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="butt" strokeLinejoin="miter" /> : null}
+        {half ? <path d="M3 7H11" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" /> : null}
+      </svg>
+    )
+  }
+  if (key === 'drawing.loading') {
+    return (
+      <svg width="40" height="40" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="22" stroke="rgba(91,181,249,0.18)" strokeWidth="5" />
+        <path d="M32 10 A22 22 0 0 1 51.05 21" stroke="#5bb5f9" strokeWidth="5" strokeLinecap="round" />
+        <path d="M54 32 A22 22 0 0 1 43 51.05" stroke="#5bb5f9" strokeWidth="5" strokeLinecap="round" opacity="0.65" />
+        <path d="M32 54 A22 22 0 0 1 12.95 43" stroke="#5bb5f9" strokeWidth="5" strokeLinecap="round" opacity="0.35" />
+      </svg>
+    )
+  }
+  if (key === 'drawing.emptylist' || key === 'emptylist') {
+    return (
+      <svg width="52" height="54" viewBox="0 0 130 135" fill="none" aria-hidden="true">
+        <rect x="22" y="28" width="86" height="78" rx="8" fill="rgba(124,124,124,0.16)" stroke="#7c7c7c" strokeWidth="4" />
+        <path d="M44 56h42M44 70h30M44 84h20" stroke="#9a9a9a" strokeWidth="4" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (key === 'drawing.sort' || key === 'drawing.sortasc' || key === 'drawing.sortdesc') {
+    const asc = key === 'drawing.sortasc'
+    const desc = key === 'drawing.sortdesc'
+    return (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        {asc ? <path d="M12 19V5M7 10l5-5 5 5" stroke="#5bb5f9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /> : desc ? <path d="M12 5v14M7 14l5 5 5-5" stroke="#5bb5f9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /> : <><path d="M8 6v12M5 9l3-3 3 3M16 18V6M13 15l3 3 3-3" stroke="rgba(255,255,255,0.65)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></>}
+      </svg>
+    )
+  }
+  if (key === 'drawing.filter' || key === 'drawing.filteractive') {
+    const active = key === 'drawing.filteractive'
+    return (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 6h16l-6 7v5l-4 2v-7L4 6z" fill={active ? '#5bb5f9' : 'none'} stroke={active ? '#5bb5f9' : 'rgba(255,255,255,0.65)'} strokeWidth="1.8" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (key === 'drawing.rowdragger') {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="9" cy="7" r="1.5" fill="#cbd5e1" /><circle cx="15" cy="7" r="1.5" fill="#cbd5e1" /><circle cx="9" cy="12" r="1.5" fill="#cbd5e1" /><circle cx="15" cy="12" r="1.5" fill="#cbd5e1" /><circle cx="9" cy="17" r="1.5" fill="#cbd5e1" /><circle cx="15" cy="17" r="1.5" fill="#cbd5e1" />
+      </svg>
+    )
+  }
+  if (key === 'drawing.emptylist') {
+    return (
+      <svg width="40" height="40" viewBox="0 0 130 135" fill="none" aria-hidden="true">
+        <rect x="21" y="27" width="88" height="76" rx="10" stroke="rgba(99,164,255,0.45)" strokeWidth="4" />
+        <polyline points="36,78 55,58 72,74 94,48" stroke="rgba(99,164,255,0.55)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        <line x1="36" y1="92" x2="94" y2="92" stroke="rgba(99,164,255,0.28)" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (key === 'drawing.triangle') {
+    return (
+      <svg width="28" height="28" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        <polygon points="6,2.2 10,9 2,9" fill="#5bb5f9" />
+      </svg>
+    )
+  }
+  return null
+}
+
 export function CollapseImageDropField({
   label,
   value,
   onChange,
   locale = 'zh-CN',
   kind = 'image',
+  showBuiltinIcon = false,
 }: {
   label: string
   value: string | undefined
   onChange: (next: string) => void
   locale?: string
   kind?: 'image' | 'icon'
+  showBuiltinIcon?: boolean
 }) {
   const en = locale === 'en-US'
   const L = (zh: string, enText: string) => (en ? enText : zh)
@@ -69,10 +145,13 @@ export function CollapseImageDropField({
   const raw = value ?? ''
   const imageSource = isImageUrl(raw) ? raw : ''
   const isIconKind = kind === 'icon'
+  const isTokenValue = /^(?:ht\.)?drawing[./]/i.test(raw.trim())
+  const isImageUploaded = Boolean(imageSource)
+  const showUploadPrompt = isIconKind || !isImageUploaded
   const uploadFile = async (file: File | undefined) => {
     if (!file) return
-    const key = `collapse-img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-    const url = await saveBlobFile(key, file)
+    const url = await uploadToBackend(file, isIconKind ? 'icon' : 'image')
+    if (!url) return
     onChange(url)
   }
   return (
@@ -95,14 +174,16 @@ export function CollapseImageDropField({
             : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-sky-500 hover:text-sky-300'
         }`}
       >
-        {imageSource ? (
+        {isImageUploaded ? (
           <img src={imageSource} alt={label} className="h-14 max-w-full rounded object-contain" />
-        ) : !isIconKind && raw ? (
+        ) : showBuiltinIcon && isTokenValue ? (
+          <BuiltinImageTokenPreview token={raw} />
+        ) : !isIconKind && raw && !isTokenValue ? (
           <span className="max-w-full truncate text-[10px] text-slate-300" title={raw}>
             {raw}
           </span>
         ) : null}
-        {isIconKind || !raw ? (
+        {showUploadPrompt ? (
           <span className="text-[10px]">
             {isIconKind
               ? L('拖拽图标到此处或点击上传', 'Drop icon here or click to upload')
@@ -112,7 +193,7 @@ export function CollapseImageDropField({
         <span className="text-[9px] text-slate-500">
           {isIconKind
             ? L('支持 PNG / JPG / SVG / GIF', 'Supports PNG / JPG / SVG / GIF')
-            : raw
+            : isImageUploaded
               ? L('点击或拖拽替换图片', 'Click or drag to replace image')
               : L('支持 PNG / JPG / SVG / GIF', 'Supports PNG / JPG / SVG / GIF')}
         </span>
@@ -126,7 +207,7 @@ export function CollapseImageDropField({
           }}
         />
       </label>
-      {(isIconKind ? imageSource : raw) ? (
+      {(isIconKind ? imageSource || raw : isImageUploaded) ? (
         <button
           type="button"
           onClick={() => onChange('')}

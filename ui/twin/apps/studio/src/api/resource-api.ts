@@ -63,6 +63,8 @@ export interface RemoteAssetMeta {
   docUrl?: string
   thumbnailFileId?: string
   thumbnailUrl?: string
+  imageFilePath?: string
+  imageUrl?: string
   stateCount: number
   dataBindingCount: number
   animBindingCount: number
@@ -76,6 +78,8 @@ export interface RemoteAssetDetail {
   meta: RemoteAssetMeta
   content?: Partial<ResourceAsset>
 }
+
+export type UploadCategory = 'icon' | 'image' | 'resource'
 
 export interface RemoteFileInfo {
   fileId: string
@@ -240,6 +244,7 @@ export async function createRemoteAsset(payload: {
   description?: string
   tags?: string[]
   canvasMode?: '2d' | '3d'
+  imageFilePath?: string
 }): Promise<RemoteAssetMeta> {
   return requestJson<RemoteAssetMeta>('/api/v1/resources', {
     method: 'POST',
@@ -327,7 +332,7 @@ export async function deleteRemoteAsset(id: string): Promise<void> {
   })
 }
 
-export async function uploadRemoteFile(file: File, type = 'assets'): Promise<RemoteFileInfo> {
+export async function uploadRemoteFile(file: File, type: UploadCategory = 'resource'): Promise<RemoteFileInfo> {
   const form = new FormData()
   form.set('file', file)
   form.set('type', type)
@@ -337,7 +342,7 @@ export async function uploadRemoteFile(file: File, type = 'assets'): Promise<Rem
   })
 }
 
-export async function batchUploadRemoteFiles(files: File[], type = 'assets'): Promise<RemoteFileInfo[]> {
+export async function batchUploadRemoteFiles(files: File[], type: UploadCategory = 'resource'): Promise<RemoteFileInfo[]> {
   const form = new FormData()
   for (const f of files) {
     form.append('files', f)
@@ -370,8 +375,10 @@ export function mergeRemoteMetaToResourceAsset(
     width: content?.width ?? existing?.width ?? (meta.kind === 'symbol' ? 140 : 360),
     height: content?.height ?? existing?.height ?? (meta.kind === 'symbol' ? 140 : 240),
     description: meta.description ?? '',
+    createdAt: meta.createdAt || existing?.createdAt || meta.updatedAt || new Date().toISOString(),
     updatedAt: meta.updatedAt || new Date().toISOString(),
     thumbnailUrl: meta.thumbnailUrl || existing?.thumbnailUrl,
+    imageUrl: meta.imageUrl || existing?.imageUrl,
     iconCanvas: content?.iconCanvas ?? existing?.iconCanvas,
     nodes2d: baseNodes2d,
     nodes3d: baseNodes3d,

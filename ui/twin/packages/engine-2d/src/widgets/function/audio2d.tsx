@@ -26,6 +26,7 @@ export const audio2dWidget: WidgetDefinition = {
             kind: 'wSelect',
             key: 'preload',
             label: L('预加载方式', 'Preload'),
+            fallback: 'auto',
             options: [
               { value: 'none', label: L('不预加载', 'No Preload') },
               { value: 'metadata', label: L('仅预加载元数据', 'Metadata Only') },

@@ -2,17 +2,15 @@ import type { Node2D } from '@twin-studio/schema'
 import { useMemo, useState, type CSSProperties } from 'react'
 
 import { resolveButtonTooltip, resolveButtonVisual } from './buttonStyle'
+import { runNodeComponentEvent } from './component-event'
 import { paintToBackgroundStyle } from './GradientColorPicker'
 
 function runButtonEvent(node: Node2D, event: Record<string, unknown>) {
-  const code = node.widgetConfig?.buttonEventCode?.trim()
-  if (!code) return
-  try {
-    const fn = new Function('event', 'data', 'view', code)
-    fn({ ...event, value: node.value }, node, { width: node.width, height: node.height, id: node.id, name: node.name })
-  } catch (error) {
-    console.warn('[button] component event failed:', error)
-  }
+  runNodeComponentEvent(
+    node,
+    { ...event, value: node.value },
+    { width: node.width, height: node.height, id: node.id, name: node.name },
+  )
 }
 
 export function ButtonPreview({
@@ -108,11 +106,22 @@ export function ButtonPreview({
     visual.backgroundImage ? `url(${visual.backgroundImage})` : null,
     backgroundPaint.backgroundImage,
   ].filter(Boolean)
+  const circleDiameter = Math.min(Number(node.width) || 0, Number(node.height) || 0)
+  const boxW = visual.circleShape ? circleDiameter : (Number(node.width) || 0)
+  const boxH = visual.circleShape ? circleDiameter : (Number(node.height) || 0)
+  const hasCustomDashBorder = visual.borderWidth > 0 && Boolean(visual.dashPattern && visual.dashPattern.length > 0)
+  const shadow = node.shadowEnabled
+    ? `${node.shadowInset ? 'inset ' : ''}${px(node.shadowOffsetX ?? 0)}px ${px(node.shadowOffsetY ?? 4)}px ${px(node.shadowBlur ?? 10)}px ${node.shadowColor || 'rgba(2,6,23,0.55)'}`
+    : undefined
   const buttonStyle: CSSProperties = {
-    width: '100%',
-    height: '100%',
+    width: visual.circleShape ? px(circleDiameter) : '100%',
+    height: visual.circleShape ? px(circleDiameter) : '100%',
     boxSizing: 'border-box',
-    position: 'relative',
+    position: visual.circleShape ? 'absolute' : 'relative',
+    ...(visual.circleShape
+      ? { left: px(((Number(node.width) || 0) - circleDiameter) / 2), top: px(((Number(node.height) || 0) - circleDiameter) / 2) }
+      : {}),
+    boxShadow: shadow,
     display: 'flex',
     alignItems: 'center',
     justifyContent: alignJustify,
@@ -124,8 +133,8 @@ export function ButtonPreview({
     backgroundSize: visual.backgroundImage ? 'cover' : undefined,
     backgroundPosition: visual.backgroundImage ? 'center' : undefined,
     backgroundRepeat: 'no-repeat',
-    borderStyle: visual.borderType,
-    borderColor: visual.borderColor,
+    borderStyle: hasCustomDashBorder ? 'solid' : visual.borderType,
+    borderColor: hasCustomDashBorder ? 'transparent' : visual.borderColor,
     borderWidth: px(visual.borderWidth),
     borderRadius: visual.circleShape ? '50%' : px(visual.borderRadius),
     outline: 'none',
@@ -170,10 +179,18 @@ export function ButtonPreview({
         title={undefined}
         className="button-preview-root"
         style={buttonStyle}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => {
+        onMouseEnter={(e) => {
+          setHovered(true)
+          if (!visual.disabled || visual.triggerEventWhenDisabled) {
+            runButtonEvent(node, { kind: 'enter', type: 'enter', nodeId: node.id, nativeEvent: e.nativeEvent })
+          }
+        }}
+        onMouseLeave={(e) => {
           setHovered(false)
           setPressed(false)
+          if (!visual.disabled || visual.triggerEventWhenDisabled) {
+            runButtonEvent(node, { kind: 'leave', type: 'leave', nodeId: node.id, nativeEvent: e.nativeEvent })
+          }
         }}
         onMouseDown={(e) => {
           if (e.button !== 0) return
@@ -189,10 +206,51 @@ export function ButtonPreview({
           if (visual.disabled && !visual.triggerEventWhenDisabled) return
           runButtonEvent(node, { kind: 'click', type: 'click', nodeId: node.id, trigger: 'click', nativeEvent: e.nativeEvent })
         }}
+        onDoubleClick={(e) => {
+          if (visual.disabled && !visual.triggerEventWhenDisabled) return
+          runButtonEvent(node, { kind: 'doubleClick', type: 'doubleClick', nodeId: node.id, trigger: 'dblclick', nativeEvent: e.nativeEvent })
+        }}
       >
         {iconFirst ? iconNode : null}
         {labelNode}
         {iconFirst ? null : iconNode}
+        {hasCustomDashBorder ? (
+          <svg
+            viewBox={`0 0 ${Math.max(1, boxW)} ${Math.max(1, boxH)}`}
+            preserveAspectRatio="none"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+          >
+            {visual.circleShape ? (
+              <circle
+                cx={boxW / 2}
+                cy={boxH / 2}
+                r={Math.max(0, boxW / 2 - visual.borderWidth / 2)}
+                fill="none"
+                stroke={visual.borderColor}
+                strokeWidth={visual.borderWidth}
+                strokeDasharray={visual.dashPattern?.join(' ')}
+                strokeDashoffset={visual.borderDashOffset}
+                strokeLinecap={visual.borderCap}
+              />
+            ) : (
+              <rect
+                x={visual.borderWidth / 2}
+                y={visual.borderWidth / 2}
+                width={Math.max(0, boxW - visual.borderWidth)}
+                height={Math.max(0, boxH - visual.borderWidth)}
+                rx={visual.borderRadius}
+                ry={visual.borderRadius}
+                fill="none"
+                stroke={visual.borderColor}
+                strokeWidth={visual.borderWidth}
+                strokeDasharray={visual.dashPattern?.join(' ')}
+                strokeDashoffset={visual.borderDashOffset}
+                strokeLinecap={visual.borderCap}
+                strokeLinejoin={visual.borderJoin}
+              />
+            )}
+          </svg>
+        ) : null}
       </button>
       {tooltip && (hovered || focused) ? (
         <span style={tipStyle}>

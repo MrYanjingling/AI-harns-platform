@@ -1,4 +1,5 @@
-import type { Node2D } from '@twin-studio/schema'
+import type { LoadingStyleConfig, Node2D } from '@twin-studio/schema'
+import { DEFAULT_LOADING_STYLE, createLoadingStyle } from './loadingStyle'
 
 export type CollapseSpacing = [number, number, number, number]
 export type CollapseAlign = 'left' | 'center' | 'right'
@@ -151,14 +152,7 @@ export interface CollapseScrollbarStyle {
   stopPropagation?: boolean
 }
 
-export interface CollapseLoadingStyle {
-  image?: string
-  background?: string
-  width?: number
-  height?: number
-  offsetX?: number
-  offsetY?: number
-}
+export type CollapseLoadingStyle = Partial<LoadingStyleConfig>
 
 export type ResolvedCollapseHeadStyle = Required<CollapseHeadStyle>
 export type ResolvedCollapseLabelStyle = Required<CollapseLabelStyle>
@@ -356,14 +350,7 @@ export const DEFAULT_COLLAPSE_SCROLLBAR_STYLE: ResolvedCollapseScrollbarStyle = 
   stopPropagation: false,
 }
 
-export const DEFAULT_COLLAPSE_LOADING_STYLE: ResolvedCollapseLoadingStyle = {
-  image: 'drawing.loading',
-  background: 'rgba(28,37,48,0.80)',
-  width: 64,
-  height: 64,
-  offsetX: 0,
-  offsetY: 0,
-}
+export const DEFAULT_COLLAPSE_LOADING_STYLE: ResolvedCollapseLoadingStyle = DEFAULT_LOADING_STYLE
 
 function finiteNumber(value: unknown, fallback: number): number {
   const num = Number(value)
@@ -505,6 +492,53 @@ function extractDataList(value: unknown): unknown {
   if (obj.data && typeof obj.data === 'object') return extractDataList(obj.data)
   if (obj.dataModel && typeof obj.dataModel === 'object') return extractDataList(obj.dataModel)
   return []
+}
+
+export function mergeCollapseBindingData(
+  value: unknown,
+  staticItems: CollapseDataNode[] = DEFAULT_COLLAPSE_DATA_MODEL,
+): CollapseDataNode[] {
+  const rawList = extractDataList(value)
+  if (!Array.isArray(rawList)) return cloneCollapseData(staticItems)
+  const existing = Array.isArray(staticItems) ? staticItems : []
+  const used = new Set<number>()
+  let fallbackCursor = 0
+  const findStatic = (entry: unknown, _index: number): number => {
+    const rec = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
+    const name = rec ? stringValue(rec.displayName ?? rec.name ?? rec.title ?? rec.label, '') : stringValue(entry, '')
+    if (name) {
+      const found = existing.findIndex((item, idx) => !used.has(idx) && (item.displayName === name || String((item as unknown as Record<string, unknown>).name ?? '') === name))
+      if (found >= 0) return found
+    }
+    for (let idx = fallbackCursor; idx < existing.length; idx += 1) {
+      if (!used.has(idx)) {
+        fallbackCursor = idx + 1
+        return idx
+      }
+    }
+    return -1
+  }
+  const build = (entries: unknown[]): CollapseDataNode[] => entries.map((entry, index) => {
+    const rec = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
+    const matchIndex = findStatic(entry, index)
+    const matched = matchIndex >= 0 ? existing[matchIndex] : undefined
+    if (matchIndex >= 0) used.add(matchIndex)
+    const out: CollapseDataNode = matched ? { ...matched } : { displayName: `Panel${index + 1}` }
+    if (rec) {
+      const rawName = rec.displayName ?? rec.name ?? rec.title ?? rec.label
+      if (rawName !== undefined) out.displayName = stringValue(rawName, out.displayName) || `Panel${index + 1}`
+      if (rec.body !== undefined || rec.content !== undefined) out.body = stringValue(rec.body ?? rec.content, '')
+      if (Array.isArray(rec.children ?? rec.nodes ?? rec.subs ?? rec.comps)) {
+        out.children = build((rec.children ?? rec.nodes ?? rec.subs ?? rec.comps) as unknown[])
+      }
+    } else {
+      const text = stringValue(entry, '')
+      if (text) out.displayName = text
+    }
+    if (!out.displayName) out.displayName = `Panel${index + 1}`
+    return out
+  })
+  return build(rawList)
 }
 
 export function normalizeCollapseDataModel(
@@ -682,14 +716,7 @@ function normalizeScrollbarStyle(value: unknown): ResolvedCollapseScrollbarStyle
 }
 
 function normalizeLoadingStyle(value: unknown): ResolvedCollapseLoadingStyle {
-  const merged = mergeStyle(DEFAULT_COLLAPSE_LOADING_STYLE, value)
-  return {
-    ...merged,
-    width: Math.max(1, finiteNumber(merged.width, 64)),
-    height: Math.max(1, finiteNumber(merged.height, 64)),
-    offsetX: finiteNumber(merged.offsetX, 0),
-    offsetY: finiteNumber(merged.offsetY, 0),
-  }
+  return createLoadingStyle(value, DEFAULT_COLLAPSE_LOADING_STYLE)
 }
 
 function legacyStylesFromWidget(node: Node2D, wc: Record<string, unknown>): {

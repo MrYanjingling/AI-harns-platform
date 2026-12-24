@@ -18,14 +18,21 @@ import {
   DEFAULT_PASSWORD_INVISIBLE_ICON,
   DEFAULT_PASSWORD_VISIBLE_ICON,
   DEFAULT_MULTI_SELECT_DROPDOWN_ICON_STYLE,
+  DEFAULT_SELECT_DROPDOWN_PROPERTIES,
   DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES,
   DEFAULT_MULTI_SELECT_ITEM_STYLE,
   DEFAULT_MULTI_SELECT_OPTIONS,
   DEFAULT_MULTI_SELECT_TRANSITION,
+  DEFAULT_TEMPLATE_MULTI_SELECT_DROPDOWN_PROPERTIES,
+  DEFAULT_TEMPLATE_MULTI_SELECT_ITEM_STYLE,
+  DEFAULT_TEMPLATE_MULTI_SELECT_OPTIONS,
+  DEFAULT_TEMPLATE_MULTI_SELECT_OUTER_SCROLLBAR,
+  DEFAULT_TEMPLATE_MULTI_SELECT_TRANSITION,
   DEFAULT_TEMPLATE_SELECT_CLEAR_ICON,
   DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE,
   DEFAULT_TEMPLATE_SELECT_DROPDOWN_PROPERTIES,
   DEFAULT_TEMPLATE_SELECT_OPTIONS,
+  DEFAULT_TEMPLATE_SELECT_TRANSITION,
   DEFAULT_TEXTAREA_CLEAR_ICON,
   VBOX_DEFAULT_AUTO_SCROLL_STYLE,
   DEFAULT_TAB_BOX_ITEM_STYLE,
@@ -40,11 +47,98 @@ import {
   DEFAULT_TAB_BOX_DISABLED_STYLE,
   DEFAULT_TAB_BOX_SCROLLBAR_STYLE,
   DEFAULT_TIMELINE_ITEMS,
+  DEFAULT_CHECKBOX_GROUP_CONFIG,
   buttonGroupDataToOptions,
+  checkboxGroupDataToOptions,
+  createDefaultCheckboxGroupData,
+  normalizeCheckboxGroupData,
+  registerComponentEventRuntimeHook,
+  resolveCheckboxGroupConfig,
+  runNodeComponentEvent,
+  syncCheckboxGroupSelection,
   computeBoolean2D,
   categoryDataToItems,
   createDefaultButtonGroupConfig,
   createDefaultButtonGroupData,
+  createDefaultColorPickerConfig,
+  createDefaultListConfig,
+  createDefaultListItems,
+  createDefaultTreeTableColumns,
+  createDefaultTreeTableRows,
+  createDefaultMultiSliderData,
+  resolveMultiSliderData,
+  createDefaultTableConfig,
+  createDefaultFormBoxConfig,
+  createDefaultFormInputConfig,
+  createDefaultGaugeConfig,
+  createDefaultPieConfig,
+  createDefaultPie3DConfig,
+  createDefaultRoseConfig,
+  createDefaultTreeMapConfig,
+  TREE_MAP_DEFAULT_ITEMS,
+  createDefaultSunburstConfig,
+  SUNBURST_DEFAULT_ITEMS,
+  CIRCLE_PACK_DEFAULT_ITEMS,
+  resolveCirclePackConfig,
+  ROSE_DEFAULT_ITEMS,
+  createDefaultRingConfig,
+  RING_DEFAULT_ITEMS,
+  createDefaultRadarConfig,
+  RADAR_DEFAULT_SERIES,
+  createDefaultTidyTreeConfig,
+  TIDY_TREE_DEFAULT_ITEMS,
+  createDefaultLineChartConfig,
+  LINE_CHART_DEFAULT_CATEGORIES,
+  LINE_CHART_DEFAULT_SERIES,
+  createDefaultAreaChartConfig,
+  AREA_CHART_DEFAULT_CATEGORIES,
+  AREA_CHART_DEFAULT_SERIES,
+  createDefaultDotChartConfig,
+  DOT_CHART_DEFAULT_CATEGORIES,
+  DOT_CHART_DEFAULT_SERIES,
+  createDefaultBubbleChartConfig,
+  BUBBLE_CHART_DEFAULT_CATEGORIES,
+  BUBBLE_CHART_DEFAULT_SERIES,
+  STACKED_AREA_CHART_DEFAULT_CATEGORIES,
+  STACKED_AREA_CHART_DEFAULT_SERIES,
+  BAR_CHART_DEFAULT_CATEGORIES,
+  BAR_CHART_DEFAULT_SERIES,
+  STACKED_COLUMN_CHART_DEFAULT_CATEGORIES,
+  STACKED_COLUMN_CHART_DEFAULT_SERIES,
+  HBAR_CHART_DEFAULT_CATEGORIES,
+  HBAR_CHART_DEFAULT_SERIES,
+  STACKED_HBAR_CHART_DEFAULT_CATEGORIES,
+  STACKED_HBAR_CHART_DEFAULT_SERIES,
+  PERCENT_HBAR_CHART_DEFAULT_CATEGORIES,
+  PERCENT_HBAR_CHART_DEFAULT_SERIES,
+  HISTOGRAM_CHART_DEFAULT_CATEGORIES,
+  HISTOGRAM_CHART_DEFAULT_SERIES,
+  CANDLESTICK_CHART_DEFAULT_CATEGORIES,
+  CANDLESTICK_CHART_DEFAULT_SERIES,
+  BUTTERFLY_CHART_DEFAULT_CATEGORIES,
+  RANK_CHART_DEFAULT_ITEMS,
+  SANKEY_CHART_DEFAULT_NODES,
+  BUTTERFLY_CHART_DEFAULT_SERIES,
+  BOXPLOT_CHART_DEFAULT_CATEGORIES,
+  BOXPLOT_CHART_DEFAULT_SERIES,
+  createDefaultProgressConfig,
+  createDefaultAxisChartConfig,
+  createDefaultWordCloudConfig,
+  createDefaultFunnelConfig,
+  FUNNEL_DEFAULT_ITEMS,
+  createDefaultChordConfig,
+  CHORD_DEFAULT_NODES,
+  WORD_CLOUD_DEFAULT_ITEMS,
+  DEFAULT_LIQUID_BACKGROUND,
+  cloneLiquidBorderStyle,
+  cloneLiquidWaves,
+  normalizeLiquidLabelStyle,
+  normalizeLiquidTransition,
+  createDefaultIconGroupConfig,
+  createDefaultIconGroupItems,
+  createDefaultPaginationConfig,
+  createDefaultDatePickerConfig,
+  createDefaultSliderConfig,
   createDefaultSelectConfig,
   createDefaultSelectData,
   createDefaultCategoryConfig,
@@ -61,6 +155,9 @@ import {
   serializeTimelineItem,
   resolveButtonGroupConfig,
   resolveCategoryConfig,
+  resolveColorPickerConfig,
+  resolveDatePickerConfig,
+  resolveSliderConfig,
   resolveSelectConfig,
   resolveSideMenuConfig,
   selectDataToOptions,
@@ -83,6 +180,7 @@ import {
   type Camera3DSpec,
   type CameraBookmark,
   type Canvas2DConfig,
+  type Canvas2DSceneEventKey,
   type CustomSymbolSpec,
   type Device3DKind,
   type Environment3DSpec,
@@ -96,6 +194,7 @@ import {
   type ReportSpec,
   type ResourceAsset,
   type SceneDocument,
+  type SceneConnection,
   type SceneLayer,
   type Transform3D,
   type Vec3,
@@ -103,7 +202,27 @@ import {
 import { temporal } from 'zundo'
 import { create } from 'zustand'
 
+import {
+  collectNode2DAnimations,
+  makeRuntimeAnimKey,
+  type PreviewingNodeAnimation,
+  type RuntimeNodeAnimPlayState,
+} from '@twin-studio/engine-2d'
 import type { TransformSpace, TransformToolMode } from '@twin-studio/engine-3d'
+
+import {
+  Canvas2DPreviewSession,
+  createScadaRuntime,
+  createView2DProxy,
+  createNode2DDataProxy,
+  detectNode2DValueChange,
+  executeCanvas2DDrawingEvent,
+  executeCanvas2DNodeTrigger,
+  executeCanvas2DSceneEvent,
+  type RuntimeDialogState,
+  type StudioRuntimeHost,
+} from '@/store/canvas2d-event-runtime'
+import { useResourceStore } from '@/store/resource-store'
 
 export interface StudioState {
   document: SceneDocument
@@ -122,12 +241,37 @@ export interface StudioState {
   animationPlaying: boolean
   animationTime: number
   toastMessage: string | null
-  copiedStyle: { fill?: string; stroke?: string; material?: PbrMaterialSpec } | null
+  copiedStyle: { fill?: string; stroke?: string; material?: PbrMaterialSpec; node2d?: Partial<Node2D> } | null
   copiedNodeId: string | null
   copiedNodes2d: Node2D[]
+  maskText: boolean
+  aloneShowIds: string[] | null
+  frozenOtherIds: string[] | null
   lastSavedAt: string | null
+  runtimeVariables: Record<string, unknown>
+  runtimeQueries: Record<string, unknown>
+  runtimeDialog: RuntimeDialogState | null
+  sceneHistoryStack: SceneDocument[]
+  previewingNodeAnim: PreviewingNodeAnimation | null
+  runtimeNodeAnims: Record<string, RuntimeNodeAnimPlayState>
+  previewStartedAtMs: number
 
   setStudioMode: (mode: 'edit' | 'preview') => void
+  setPreviewingNodeAnim: (target: { nodeId: string; animId: string } | null) => void
+  controlRuntimeNodeAnimation: (opts: {
+    nodeIdOrTag: string
+    animNameOrId?: string
+    status: 'play' | 'pause' | 'stop' | 'backward' | 'speed'
+    speed?: number
+    seekToEnd?: boolean
+    seriesId?: string
+  }) => void
+  controlRuntimeSeriesAnimation: (opts: {
+    seriesId: string
+    status: 'play' | 'pause' | 'stop' | 'backward' | 'speed'
+    speed?: number
+    seekToEnd?: boolean
+  }) => void
   setSceneMode: (mode: '3d' | '2d' | 'report') => void
   setSelectedId: (id: string | null, multi?: boolean) => void
   setSelectedIds: (ids: string[]) => void
@@ -158,6 +302,9 @@ export interface StudioState {
   addLayer: (name: string, options?: { color?: string; visible?: boolean; locked?: boolean }) => void
   updateLayer: (id: string, patch: Partial<SceneLayer>) => void
   deleteLayer: (id: string) => void
+  addSceneConnection: (input?: Partial<SceneConnection>) => SceneConnection
+  updateSceneConnection: (id: string, patch: Partial<SceneConnection>) => void
+  deleteSceneConnection: (id: string) => void
 
   addAnimationTrack: (nodeId: string) => void
   updateAnimationTrack: (id: string, patch: Partial<KeyframeTrack>) => void
@@ -166,7 +313,10 @@ export interface StudioState {
   convertSelectedToSymbol: (name: string) => void
   addCustomSymbolInstance: (customSymbolId: string, pos?: { x: number; y: number }) => void
 
-  triggerNodeEvents: (nodeId: string, trigger: NodeEventTrigger) => void
+  triggerNodeEvents: (nodeId: string, trigger: NodeEventTrigger, eventData?: Record<string, unknown>) => void
+  triggerCanvas2DEvent: (eventKey: Canvas2DSceneEventKey, eventData?: Record<string, unknown>) => void
+  triggerDrawingEvent: (nodeId: string, eventData: Record<string, unknown>) => void
+  closeRuntimeDialog: () => void
 
   loadPreset: (preset: 'park' | 'factory' | 'gis' | 'blank3d' | 'blank2d') => void
   importDocument: (raw: unknown) => { ok: boolean; error?: string }
@@ -214,9 +364,14 @@ export interface StudioState {
   alignNodes2D: (op: Align2DType) => void
   autoLayout2D: (kind: Layout2DType) => void
   connectSelected2D: () => void
-  reorderNode2D: (id: string, dir: 'front' | 'back') => void
+  reorderNode2D: (id: string, dir: 'front' | 'back' | 'up' | 'down') => void
   copyStyle: (id: string) => void
   pasteStyle: (id: string) => void
+  toggleTextMask: () => void
+  toggleAloneShow: (ids?: string[]) => void
+  toggleFreezeOthers: (ids?: string[]) => void
+  invertSelection: () => void
+  extractVariable: () => void
   updateReport: (spec: ReportSpec) => void
 
   updateEnvironment3D: (patch: Partial<Environment3DSpec>) => void
@@ -314,12 +469,46 @@ const LOCALIZED_DEFAULT_NAMES: Partial<Record<Node2D['type'], LocalizedDefaultNa
   'count-card': { zh: '数字牌组件', en: 'Count Card Component' },
   'datetime-clock': { zh: '日期时间组件', en: 'Datetime Clock Component' },
   'dialog-box': { zh: '弹框容器组件', en: 'Dialog Box Component' },
+  'form-box': { zh: '表单容器组件', en: 'Form Container Component' },
+  'form-input': { zh: '文本输入组件', en: 'Text Input Component' },
+  progress: { zh: '进度条组件', en: 'Progress Bar Component' },
+  gauge: { zh: '仪表图组件', en: 'Gauge Chart Component' },
+  'chart-pie': { zh: '饼图组件', en: 'Pie Chart Component' },
+  'chart-chord': { zh: '和弦图组件', en: 'Chord Chart Component' },
+  'chart-funnel': { zh: '漏斗图组件', en: 'Funnel Chart Component' },
+  'chart-wordcloud': { zh: '词云图组件', en: 'Word Cloud Component' },
+  'chart-axis': { zh: '坐标轴组件', en: 'Axis Component' },
+  'chart-pie3d': { zh: '三维饼图组件', en: '3D Pie Chart Component' },
+  'chart-rose': { zh: '玫瑰图组件', en: 'Rose Chart Component' },
+  'chart-treemap': { zh: '矩形树图组件', en: 'Treemap Chart Component' },
+  'chart-sunburst': { zh: '旭日图组件', en: 'Sunburst Chart Component' },
+  'chart-circle-pack': { zh: '圆堆图组件', en: 'Circle Packing Chart Component' },
+  'chart-ring': { zh: '环图组件', en: 'Ring Chart Component' },
+  'chart-radar': { zh: '雷达图组件', en: 'Radar Chart Component' },
+  'chart-tree': { zh: '架构图组件', en: 'Architecture Chart Component' },
+  'chart-line': { zh: '折线图组件', en: 'Line Chart Component' },
+  'chart-bar': { zh: '柱状图组件', en: 'Bar Chart Component' },
+  'chart-stacked-column': { zh: '堆叠柱状图组件', en: 'Stacked Bar Chart Component' },
+  'chart-hbar': { zh: '条形图组件', en: 'Horizontal Bar Chart Component' },
+  'chart-stacked-hbar': { zh: '堆叠条形图组件', en: 'Stacked Horizontal Bar Chart Component' },
+  'chart-percent-hbar': { zh: '百分比条形图组件', en: 'Percentage Horizontal Bar Chart Component' },
+  'chart-histogram': { zh: '直方图组件', en: 'Histogram Chart Component' },
+  'chart-candlestick': { zh: 'K 线图组件', en: 'Candlestick Chart Component' },
+  'chart-boxplot': { zh: '箱线图组件', en: 'Boxplot Chart Component' },
+  'chart-butterfly': { zh: '蝴蝶图组件', en: 'Butterfly Chart Component' },
+  'chart-rank': { zh: '排行图组件', en: 'Rank Chart Component' },
+  'chart-sankey': { zh: '桑基图组件', en: 'Sankey Chart Component' },
+  'chart-area': { zh: '面积图组件', en: 'Area Chart Component' },
+  'chart-dot': { zh: '点图组件', en: 'Dot Chart Component' },
+  'chart-bubble': { zh: '气泡图组件', en: 'Bubble Chart Component' },
+  'chart-stacked-area': { zh: '堆叠面积图组件', en: 'Stacked Area Chart Component' },
+  liquid: { zh: '水波图组件', en: 'Liquid Chart Component' },
   'fixed-area': { zh: '固定区域组件', en: 'Fixed Area Component' },
+  heatmap2d: { zh: '区域热力图组件', en: 'Heatmap Component' },
   flop: { zh: '数字翻牌器组件', en: 'Flop Counter Component' },
   'flow-box': { zh: '流式容器组件', en: 'Flow Box Component' },
   'grid-layout': { zh: '网格布局组件', en: 'Grid Layout Component' },
   'h-box': { zh: '横向布局组件', en: 'H Box Component' },
-  heatmap2d: { zh: '区域热力图组件', en: 'Heatmap Component' },
   hotspot: { zh: '交互热区组件', en: 'Hotspot Component' },
   'html-box': { zh: 'HTML 容器组件', en: 'HTML Box Component' },
   iframe2d: { zh: '内嵌网页组件', en: 'IFrame Component' },
@@ -355,8 +544,7 @@ const LOCALIZED_DEFAULT_NAMES: Partial<Record<Node2D['type'], LocalizedDefaultNa
   'tpl-multi-select': { zh: '模板多选组件', en: 'Template Multi Select Component' },
   'date-picker': { zh: '日期选择组件', en: 'Date Picker Component' },
   'color-picker': { zh: '颜色选择组件', en: 'Color Picker Component' },
-  'checkbox-group': { zh: '复选按钮组组件', en: 'Checkbox Group Component' },
-  'radio-group': { zh: '单选按钮组组件', en: 'Radio Group Component' },
+  'checkbox-button': { zh: '复选按钮组件', en: 'Checkbox Button Component' },
   slider: { zh: '拉条滑块组件', en: 'Slider Component' },
   'range-slider': { zh: '范围拉条组件', en: 'Range Slider Component' },
   'multi-slider': { zh: '多滑块组件', en: 'Multi Slider Component' },
@@ -443,6 +631,49 @@ const LEGACY_SEARCH_CLEAR_ICON =
 const DEFAULT_AREA_CLEAR_ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='%2363a4ff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"
 
+function normalizeCheckboxButtonNodeConfig(node: Node2D): Node2D {
+  const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+  const currentLocale =
+    typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+      ? 'en-US'
+      : 'zh-CN'
+  const normalizedConfig = resolveCheckboxGroupConfig(wc)
+  const normalizedData = normalizeCheckboxGroupData(
+    wc.checkboxGroupData ?? wc.dropdownData ?? node.options,
+    createDefaultCheckboxGroupData(currentLocale),
+  )
+  const selectedTokens = String(node.selectedOption ?? '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean)
+  const syncedData = syncCheckboxGroupSelection(normalizedData, selectedTokens)
+  const effectiveValue = selectedTokens.filter((token) =>
+    syncedData.some((item) =>
+      [item.name, item.displayName, item.tag, item.label, item.value]
+        .filter((v): v is string => typeof v === 'string')
+        .includes(token),
+    ),
+  )
+  const nextConfig = { ...normalizedConfig, value: effectiveValue }
+  const options = checkboxGroupDataToOptions(syncedData)
+  if (
+    JSON.stringify(wc.checkboxGroupConfig) === JSON.stringify(nextConfig) &&
+    JSON.stringify(wc.checkboxGroupData) === JSON.stringify(syncedData) &&
+    JSON.stringify(node.options) === JSON.stringify(options)
+  ) {
+    return node
+  }
+  return {
+    ...node,
+    options,
+    widgetConfig: {
+      ...wc,
+      checkboxGroupData: syncedData,
+      checkboxGroupConfig: nextConfig,
+    } as unknown as Node2D['widgetConfig'],
+  }
+}
+
 function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
   const wc = node.widgetConfig
   if (!wc) {
@@ -475,6 +706,51 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
   const legacyAlign = typeof next.boxAlign === 'string' ? next.boxAlign : undefined
   const legacyVAlign = typeof next.boxVAlign === 'string' ? next.boxVAlign : undefined
   switch (node.type) {
+    case 'checkbox-button': {
+      const currentLocale =
+        typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+          ? 'en-US'
+          : 'zh-CN'
+      const normalizedConfig = resolveCheckboxGroupConfig(next)
+      if (JSON.stringify(normalizedConfig) !== JSON.stringify(next.checkboxGroupConfig)) {
+        next.checkboxGroupConfig = normalizedConfig
+        changed = true
+      }
+      const normalizedData = normalizeCheckboxGroupData(
+        next.checkboxGroupData ?? next.dropdownData ?? next.options,
+        createDefaultCheckboxGroupData(currentLocale),
+      )
+      if (JSON.stringify(normalizedData) !== JSON.stringify(next.checkboxGroupData)) {
+        next.checkboxGroupData = normalizedData
+        changed = true
+      }
+      const options = checkboxGroupDataToOptions(normalizedData)
+      if (JSON.stringify(options) !== JSON.stringify(next.options)) {
+        next.options = options
+        changed = true
+      }
+      const selectedTokens = String(next.selectedOption ?? '')
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean)
+      const syncedData = syncCheckboxGroupSelection(normalizedData, selectedTokens)
+      if (JSON.stringify(syncedData) !== JSON.stringify(next.checkboxGroupData)) {
+        next.checkboxGroupData = syncedData
+        changed = true
+      }
+      const effectiveValue = selectedTokens.filter((token) =>
+        syncedData.some((item) =>
+          [item.name, item.displayName, item.tag, item.label, item.value]
+            .filter((v): v is string => typeof v === 'string')
+            .includes(token),
+        ),
+      )
+      if (JSON.stringify(normalizedConfig.value) !== JSON.stringify(effectiveValue)) {
+        next.checkboxGroupConfig = { ...normalizedConfig, value: effectiveValue }
+        changed = true
+      }
+      break
+    }
     case 'search-box': {
       if (next.clearBtnIcon === undefined || next.clearBtnIcon === LEGACY_SEARCH_CLEAR_ICON) {
         next.clearBtnIcon = DEFAULT_SEARCH_CLEAR_ICON
@@ -661,7 +937,7 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
     }
     case 'tpl-select': {
       fill('dropdownTemplate', 'darkBlue')
-      fill('placeholderColor', 'rgba(255,255,255,0.5)')
+      fill('transition', JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_TRANSITION)))
       fill('inputPaddingTop', 0)
       fill('inputPaddingRight', 0)
       fill('inputPaddingBottom', 0)
@@ -729,8 +1005,103 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
       }
       break
     }
+    case 'tpl-multi-select': {
+      fill('dropdownTemplate', 'darkBlue')
+      fill('placeholder', '请选择…')
+      fill('placeholderColor', 'rgba(255,255,255,0.4)')
+      fill('inputPaddingTop', 4)
+      fill('inputPaddingRight', 0)
+      fill('inputPaddingBottom', 4)
+      fill('inputPaddingLeft', 8)
+      fill('inputPopoverTrigger', 'hover')
+      fill('inputPopoverImage', '')
+      fill('inputPopoverPlacement', 'top')
+      fill('inputPopoverDistance', 6)
+      fill('inputPopoverWidth', 0)
+      fill('inputPopoverHeight', 0)
+      fill('inputPopoverHideLater', true)
+      fill('popoverText', '')
+      fill('popoverBgColor', '#1e293b')
+      fill('popoverTextColor', '#e2e8f0')
+      fill('popoverBorderColor', '#38bdf8')
+      fill('borderCapStyle', 'butt')
+      fill('borderJoinStyle', 'round')
+      fill('borderDashOffset', 0)
+      fill('inputBorderSimpleMode', false)
+      fill('hoverBorderColor', 'rgba(91,181,249,0.6)')
+      fill('hoverCursor', 'pointer')
+      fill('focusBorderColor', 'rgba(91,181,249,0.6)')
+      fill('focusBgColor', 'rgba(99,164,255,0.20)')
+      fill('warnBorderColor', 'rgb(255,120,80)')
+      fill('warnBgColor', 'rgba(255,190,184,0.08)')
+      fill('disabledBorderColor', 'rgba(120,128,136,0.2)')
+      fill('disabledBgColor', 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)')
+      fill('disabledTextColor', 'rgba(120,128,136,0.6)')
+      fill('disabledItemBackground', 'linear-gradient(180deg, rgb(184,79,79) 0%, rgb(140,36,36) 100%)')
+      fill('disabledDropdownIconColor', 'rgba(145,175,255,0.30)')
+      fill('disabledCursor', 'not-allowed')
+      fill('prefixFontFamily', 'sans-serif, Arial')
+      fill('prefixFontSize', 12)
+      fill('prefixFontWeight', 'normal')
+      fill('prefixFontStyle', 'normal')
+      fill('prefixColor', 'rgb(0,0,0)')
+      fill('prefixTextLeftGap', 6)
+      fill('prefixTextRightGap', 6)
+      fill('prefixTextBgColor', 'rgb(247,247,247)')
+      fill('inputPrefixIcon', '')
+      fill('prefixIconWidth', 12)
+      fill('prefixIconHeight', 12)
+      fill('prefixIconLeftGap', 6)
+      fill('prefixIconRightGap', 6)
+      fill('clearable', true)
+      fill('clearBtnIcon', DEFAULT_TEMPLATE_SELECT_CLEAR_ICON)
+      fill('clearBtnWidth', 16)
+      fill('clearBtnHeight', 16)
+      fill('clearBtnRightGap', 12)
+      fill('clearBtnCursor', 'pointer')
+      fill('clearBtnShowWhenHover', true)
+      fill('clearBtnColor', '#5bb5f9')
+      fill('warning', false)
+      fill('invalidValueVisible', false)
+      fill('readonly', false)
+      fill('searchable', false)
+      fill('syncSize', false)
+      fill('enterEndable', true)
+      fill('escCancelable', true)
+      fill('selectTextOnFocus', false)
+      fill('scrollable', true)
+      fill('pannable', true)
+      fill('scrollbarColor', DEFAULT_TEMPLATE_MULTI_SELECT_OUTER_SCROLLBAR.scrollbarColor)
+      fill('scrollbarWidth', DEFAULT_TEMPLATE_MULTI_SELECT_OUTER_SCROLLBAR.scrollbarWidth)
+      fill('scrollbarGap', 0)
+      fill('scrollbarWidthAbsolute', false)
+      fill('scrollbarInteractiveSize', 5)
+      fill('scrollSpeed', 1)
+      fill('autoHideScrollbar', false)
+      fill('momentumScroll', true)
+      fill('stopPropagation', false)
+      fill('scrollbarTrackColor', 'transparent')
+      fill('scrollbarTrackCornerRadius', 0)
+      fill('scrollbarTrackExtendSize', 0)
+      if (next.dropdownIconStyle === undefined) {
+        next.dropdownIconStyle = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE))
+        changed = true
+      }
+      if (next.itemStyle === undefined) {
+        next.itemStyle = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_MULTI_SELECT_ITEM_STYLE))
+        changed = true
+      }
+      if (next.dropdownProperties === undefined) {
+        next.dropdownProperties = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_MULTI_SELECT_DROPDOWN_PROPERTIES))
+        changed = true
+      }
+      if (next.transition === undefined) {
+        next.transition = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_MULTI_SELECT_TRANSITION))
+        changed = true
+      }
+      break
+    }
     case 'multi-select': {
-      fill('placeholderColor', 'rgba(255,255,255,0.5)')
       fill('inputPaddingTop', 5)
       fill('inputPaddingRight', 0)
       fill('inputPaddingBottom', 5)
@@ -1034,6 +1405,10 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
       fill('dropdownIconWidth', 12)
       fill('dropdownIconHeight', 12)
       fill('dropdownIconRightGap', 8)
+      if (next.dropdownProperties === undefined) {
+        next.dropdownProperties = JSON.parse(JSON.stringify(DEFAULT_SELECT_DROPDOWN_PROPERTIES))
+        changed = true
+      }
       break
     }
     case 'h-box': {
@@ -1576,6 +1951,74 @@ function normalizeLegacyDefaultNodeNames(nodes: Node2D[]): Node2D[] {
   }
   let changed = false
   const next = nodes.map((n) => {
+    if (n.type === 'checkbox-button') {
+      const normalized = normalizeCheckboxButtonNodeConfig(n)
+      if (normalized !== n) changed = true
+      return normalized
+    }
+    if (n.type === 'slider' || n.type === 'range-slider' || n.type === 'multi-slider' || n.type === 'arc-slider' || n.type === 'arc-range-slider') {
+      const wc = (n.widgetConfig ?? {}) as Record<string, any>
+      const resolved = resolveSliderConfig(wc)
+      const isLegacy = !wc.sliderConfig
+      const needsMultiData = n.type === 'multi-slider' && !Array.isArray(wc.multiSliderData)
+      if (isLegacy || needsMultiData || JSON.stringify(wc.sliderConfig) !== JSON.stringify(resolved)) {
+        changed = true
+        return {
+          ...n,
+          ...(isLegacy && n.minValue === undefined && n.maxValue === undefined ? { minValue: 0, maxValue: 100 } : {}),
+          widgetConfig: {
+            ...wc,
+            sliderConfig: resolved as unknown as Record<string, unknown>,
+            ...(needsMultiData ? { multiSliderData: resolveMultiSliderData(wc, n.value) as unknown as Record<string, unknown>[] } : {}),
+          },
+        }
+      }
+      return n
+    }
+    if (n.type === 'color-picker') {
+      const wc = (n.widgetConfig ?? {}) as Record<string, any>
+      const resolved = resolveColorPickerConfig(wc)
+      const template = (['darkBlue', 'darkGreen', 'lightBlue', 'lightGreen'].includes(String(wc.dropdownTemplate ?? resolved.dropdownTemplate))
+        ? String(wc.dropdownTemplate ?? resolved.dropdownTemplate)
+        : 'darkBlue') as 'darkBlue' | 'darkGreen' | 'lightBlue' | 'lightGreen'
+      const currentConfig = wc.colorPickerConfig
+      const needsConfig = !currentConfig || JSON.stringify(currentConfig) !== JSON.stringify(resolved)
+      const needsTemplate = wc.dropdownTemplate !== template
+      if (needsConfig || needsTemplate) {
+        changed = true
+        return {
+          ...n,
+          widgetConfig: {
+            ...wc,
+            dropdownTemplate: template,
+            colorPickerConfig: resolved as unknown as Record<string, unknown>,
+          },
+        }
+      }
+      return n
+    }
+    if (n.type === 'date-picker') {
+      const wc = (n.widgetConfig ?? {}) as Record<string, any>
+      const resolved = resolveDatePickerConfig(wc)
+      const template = (['darkBlue', 'darkGreen', 'lightBlue', 'lightGreen'].includes(String(wc.dropdownTemplate ?? resolved.dropdownTemplate))
+        ? String(wc.dropdownTemplate ?? resolved.dropdownTemplate)
+        : 'darkBlue') as 'darkBlue' | 'darkGreen' | 'lightBlue' | 'lightGreen'
+      const currentConfig = wc.datePickerConfig
+      const needsConfig = !currentConfig || JSON.stringify(currentConfig) !== JSON.stringify(resolved)
+      const needsTemplate = wc.dropdownTemplate !== template
+      if (needsConfig || needsTemplate) {
+        changed = true
+        return {
+          ...n,
+          widgetConfig: {
+            ...wc,
+            dropdownTemplate: template,
+            datePickerConfig: resolved as unknown as Record<string, unknown>,
+          },
+        }
+      }
+      return n
+    }
     if (FUNCTION_WIDGET_TYPE_SET.has(n.type)) {
       let nextNode = n
       if (nextNode.fill === '#1e293b') {
@@ -1710,6 +2153,80 @@ function normalizeLegacyDefaultNodeNames(nodes: Node2D[]): Node2D[] {
 }
 
 const DRAFT_STORAGE_KEY = 'twin-studio:draft:v1'
+const DEFAULT_BUSINESS_LAYER: SceneLayer = {
+  id: 'layer-default',
+  name: '默认业务层',
+  visible: true,
+  locked: false,
+  color: '#38bdf8',
+}
+
+function normalizeSceneLayers(doc: SceneDocument): SceneDocument {
+  const layers = doc.layers && doc.layers.length > 0 ? doc.layers : [{ ...DEFAULT_BUSINESS_LAYER }]
+  const defaultLayerId = layers[0]?.id ?? DEFAULT_BUSINESS_LAYER.id
+  const normalizeNodes = <T extends { layerId?: string }>(nodes: T[]): T[] =>
+    nodes.map((n) => (n.layerId ? n : { ...n, layerId: defaultLayerId }))
+  return {
+    ...doc,
+    layers,
+    nodes2d: normalizeNodes(doc.nodes2d),
+    nodes3d: normalizeNodes(doc.nodes3d),
+  }
+}
+
+const previewSession = new Canvas2DPreviewSession()
+let suppressValueChangeEmit = false
+
+export function buildStudioRuntimeHost(
+  get: () => StudioState,
+  set: (partial: Partial<StudioState> | ((state: StudioState) => Partial<StudioState>)) => void,
+): StudioRuntimeHost {
+  return {
+    getDocument: () => get().document,
+    getStudioMode: () => get().studioMode,
+    getSelectedIds: () => get().selectedIds,
+    setSelectedIds: (ids) => get().setSelectedIds(ids),
+    updateNode2D: (id, patch) => get().updateNode2D(id, patch),
+    updateCanvas2D: (patch) => get().updateCanvas2D(patch as Partial<Canvas2DConfig>),
+    updateLayer: (id, patch) => get().updateLayer(id, patch),
+    replaceDocumentInCurrentMode: (doc) =>
+      set({
+        document: normalizeSceneLayers(doc),
+        selectedId: null,
+        selectedIds: [],
+      }),
+    setAnimationPlaying: (playing) => set({ animationPlaying: playing }),
+    getAnimationPlaying: () => get().animationPlaying,
+    showToast: (msg) => set({ toastMessage: msg }),
+    getVariables: () => get().runtimeVariables,
+    setVariableValue: (key, value) =>
+      set((s) => ({
+        runtimeVariables: { ...s.runtimeVariables, [key]: value },
+      })),
+    getQueriesCache: () => get().runtimeQueries,
+    setQueryCacheValue: (key, value) =>
+      set((s) => ({
+        runtimeQueries: { ...s.runtimeQueries, [key]: value },
+      })),
+    openRuntimeDialog: (dialog) => set({ runtimeDialog: { ...dialog, open: true } }),
+    closeRuntimeDialog: () => set({ runtimeDialog: null }),
+    pushSceneHistory: (doc) =>
+      set((s) => ({
+        sceneHistoryStack: [...s.sceneHistoryStack.slice(-19), structuredClone(doc)],
+      })),
+    popSceneHistory: () => {
+      const stack = get().sceneHistoryStack
+      if (stack.length === 0) return undefined
+      const last = stack[stack.length - 1]
+      set({ sceneHistoryStack: stack.slice(0, -1) })
+      return last
+    },
+    getResourceAssets: () => useResourceStore.getState().assets,
+    getRuntimeNodeAnims: () => get().runtimeNodeAnims,
+    controlRuntimeNodeAnimation: (opts) => get().controlRuntimeNodeAnimation(opts),
+    controlRuntimeSeriesAnimation: (opts) => get().controlRuntimeSeriesAnimation(opts),
+  }
+}
 
 function loadInitialDocument(): SceneDocument {
   try {
@@ -1717,7 +2234,7 @@ function loadInitialDocument(): SceneDocument {
     if (raw) {
       const parsed = sceneDocumentSchema.safeParse(JSON.parse(raw))
       if (parsed.success) {
-        const doc = parsed.data
+        const doc = normalizeSceneLayers(parsed.data)
         const normalizedNodes = normalizeLegacyDefaultNodeNames(doc.nodes2d)
         return normalizedNodes === doc.nodes2d ? doc : { ...doc, nodes2d: normalizedNodes }
       }
@@ -1725,7 +2242,7 @@ function loadInitialDocument(): SceneDocument {
   } catch {
     // fallback to default park demo
   }
-  return createParkDemoScene()
+  return normalizeSceneLayers(createParkDemoScene())
 }
 
 export const useStudioStore = create<StudioState>()(
@@ -1751,15 +2268,204 @@ export const useStudioStore = create<StudioState>()(
       copiedStyle: null,
       copiedNodeId: null,
       copiedNodes2d: [],
+      maskText: false,
+      aloneShowIds: null,
+      frozenOtherIds: null,
       lastSavedAt: null,
+      runtimeVariables: {},
+      runtimeQueries: {},
+      runtimeDialog: null,
+      sceneHistoryStack: [],
+      previewingNodeAnim: null,
+      runtimeNodeAnims: {},
+      previewStartedAtMs: 0,
 
-      setStudioMode: (studioMode) =>
+      setPreviewingNodeAnim: (target) => {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        set({
+          previewingNodeAnim: target
+            ? { nodeId: target.nodeId, animId: target.animId, startedAtMs: now }
+            : null,
+        })
+      },
+
+      controlRuntimeNodeAnimation: ({
+        nodeIdOrTag,
+        animNameOrId,
+        status,
+        speed,
+        seekToEnd,
+        seriesId,
+      }) => {
+        const keyTrimmed = (nodeIdOrTag || '').trim()
+        if (!keyTrimmed) return
+        const state = get()
+        const hitNode = state.document.nodes2d.find((n) => {
+          if (n.id === keyTrimmed || n.name === keyTrimmed) return true
+          const tag = (n.widgetConfig as Record<string, unknown> | undefined)?.tag
+          return typeof tag === 'string' && tag.trim() === keyTrimmed
+        })
+        if (!hitNode) return
+        const allAnims = collectNode2DAnimations(hitNode, useResourceStore.getState().assets, true)
+        const nameKey = animNameOrId?.trim() ?? ''
+        const matched = nameKey
+          ? allAnims.filter((a) => a.id === nameKey || a.name.trim() === nameKey)
+          : allAnims
+        if (matched.length === 0) return
+
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        const nextMap: Record<string, RuntimeNodeAnimPlayState> = { ...state.runtimeNodeAnims }
+
+        for (const anim of matched) {
+          const mapKey = makeRuntimeAnimKey(hitNode.id, anim.id)
+          const existing = nextMap[mapKey]
+          const autoRunningElapsed =
+            !existing && anim.enabled !== false && anim.triggerMode === 'auto' && state.previewStartedAtMs > 0
+              ? Math.max(0, now - state.previewStartedAtMs)
+              : 0
+          const currentElapsed = existing
+            ? existing.status === 'playing'
+              ? existing.accumulatedMs + Math.max(0, now - existing.startedAtMs) * existing.speed
+              : existing.accumulatedMs
+            : autoRunningElapsed
+
+          if (status === 'play' || status === 'backward') {
+            const isBackward = status === 'backward'
+            const resumeFromPause = existing?.status === 'paused' && existing.backward === isBackward
+            nextMap[mapKey] = {
+              nodeId: hitNode.id,
+              animId: anim.id,
+              animName: anim.name,
+              status: 'playing',
+              startedAtMs: now,
+              accumulatedMs: resumeFromPause ? existing.accumulatedMs : 0,
+              speed: existing?.speed ?? 1,
+              backward: isBackward,
+              seekToEnd: false,
+              seriesId: seriesId ?? existing?.seriesId,
+            }
+          } else if (status === 'pause') {
+            nextMap[mapKey] = {
+              nodeId: hitNode.id,
+              animId: anim.id,
+              animName: anim.name,
+              status: 'paused',
+              startedAtMs: now,
+              accumulatedMs: currentElapsed,
+              speed: existing?.speed ?? 1,
+              backward: existing?.backward ?? false,
+              seekToEnd: false,
+              seriesId: seriesId ?? existing?.seriesId,
+            }
+          } else if (status === 'stop') {
+            nextMap[mapKey] = {
+              nodeId: hitNode.id,
+              animId: anim.id,
+              animName: anim.name,
+              status: 'stopped',
+              startedAtMs: now,
+              accumulatedMs: 0,
+              speed: existing?.speed ?? 1,
+              backward: existing?.backward ?? false,
+              seekToEnd: Boolean(seekToEnd),
+              seriesId: seriesId ?? existing?.seriesId,
+            }
+          } else if (status === 'speed') {
+            const nextSpeed = Math.max(0.05, speed ?? 1)
+            const wasPlaying = existing
+              ? existing.status === 'playing'
+              : anim.enabled !== false && anim.triggerMode === 'auto'
+            nextMap[mapKey] = {
+              nodeId: hitNode.id,
+              animId: anim.id,
+              animName: anim.name,
+              status: wasPlaying ? 'playing' : existing?.status ?? 'stopped',
+              startedAtMs: now,
+              accumulatedMs: currentElapsed,
+              speed: nextSpeed,
+              backward: existing?.backward ?? false,
+              seekToEnd: existing?.seekToEnd,
+              seriesId: seriesId ?? existing?.seriesId,
+            }
+          }
+        }
+
+        set({ runtimeNodeAnims: nextMap })
+      },
+
+      controlRuntimeSeriesAnimation: ({ seriesId, status, speed, seekToEnd }) => {
+        const sid = seriesId.trim()
+        if (!sid) return
+        const state = get()
+        const entries = Object.values(state.runtimeNodeAnims).filter((st) => st.seriesId === sid)
+        if (entries.length === 0) return
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        const nextMap: Record<string, RuntimeNodeAnimPlayState> = { ...state.runtimeNodeAnims }
+        for (const existing of entries) {
+          const mapKey = makeRuntimeAnimKey(existing.nodeId, existing.animId)
+          const currentElapsed =
+            existing.status === 'playing'
+              ? existing.accumulatedMs + Math.max(0, now - existing.startedAtMs) * existing.speed
+              : existing.accumulatedMs
+          if (status === 'play' || status === 'backward') {
+            const isBackward = status === 'backward'
+            const resumeFromPause = existing.status === 'paused' && existing.backward === isBackward
+            nextMap[mapKey] = {
+              ...existing,
+              status: 'playing',
+              startedAtMs: now,
+              accumulatedMs: resumeFromPause ? existing.accumulatedMs : 0,
+              backward: isBackward,
+              seekToEnd: false,
+            }
+          } else if (status === 'pause') {
+            nextMap[mapKey] = {
+              ...existing,
+              status: 'paused',
+              startedAtMs: now,
+              accumulatedMs: currentElapsed,
+            }
+          } else if (status === 'stop') {
+            nextMap[mapKey] = {
+              ...existing,
+              status: 'stopped',
+              startedAtMs: now,
+              accumulatedMs: 0,
+              seekToEnd: Boolean(seekToEnd),
+            }
+          } else if (status === 'speed') {
+            nextMap[mapKey] = {
+              ...existing,
+              startedAtMs: now,
+              accumulatedMs: currentElapsed,
+              speed: Math.max(0.05, speed ?? existing.speed),
+            }
+          }
+        }
+        set({ runtimeNodeAnims: nextMap })
+      },
+
+      setStudioMode: (studioMode) => {
+        const prevMode = get().studioMode
+        const host = buildStudioRuntimeHost(get, set)
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        if (prevMode === 'preview' && studioMode !== 'preview') {
+          previewSession.stop(host, true)
+        }
         set({
           studioMode,
           selectedId: studioMode === 'preview' ? null : get().selectedId,
           selectedIds: studioMode === 'preview' ? [] : get().selectedIds,
           measureActive: false,
-        }),
+          previewingNodeAnim: null,
+          runtimeNodeAnims: {},
+          previewStartedAtMs: studioMode === 'preview' ? now : 0,
+          ...(studioMode !== 'preview' ? { runtimeDialog: null } : {}),
+        })
+        if (prevMode !== 'preview' && studioMode === 'preview') {
+          previewSession.start(host)
+        }
+      },
 
       setSceneMode: (mode) =>
         set((state) => ({
@@ -1772,8 +2478,12 @@ export const useStudioStore = create<StudioState>()(
 
       setSelectedId: (id, multi = false) =>
         set((state) => {
-          if (!id) return { selectedId: null, selectedIds: [] }
-          if (!multi) return { selectedId: id, selectedIds: [id] }
+          const nextPreview =
+            state.previewingNodeAnim && state.previewingNodeAnim.nodeId !== id
+              ? { previewingNodeAnim: null }
+              : {}
+          if (!id) return { selectedId: null, selectedIds: [], previewingNodeAnim: null }
+          if (!multi) return { selectedId: id, selectedIds: [id], ...nextPreview }
           const exists = state.selectedIds.includes(id)
           const nextIds = exists
             ? state.selectedIds.filter((x) => x !== id)
@@ -1781,6 +2491,7 @@ export const useStudioStore = create<StudioState>()(
           return {
             selectedIds: nextIds,
             selectedId: nextIds[nextIds.length - 1] ?? null,
+            ...nextPreview,
           }
         }),
 
@@ -2078,6 +2789,45 @@ export const useStudioStore = create<StudioState>()(
           },
         })),
 
+      addSceneConnection: (input) => {
+        const existing = get().document.connections ?? []
+        const connection: SceneConnection = {
+          id: `conn-${Date.now().toString(36)}`,
+          name: input?.name?.trim() || `连接 ${existing.length + 1}`,
+          datasetId: input?.datasetId,
+          manual: input?.manual ?? true,
+          isDefault: input?.isDefault ?? false,
+          onOpenHandlers: input?.onOpenHandlers ?? [],
+          onMessageHandlers: input?.onMessageHandlers ?? [],
+          onCloseHandlers: input?.onCloseHandlers ?? [],
+        }
+        set((state) => ({
+          document: {
+            ...state.document,
+            connections: [...(state.document.connections ?? []), connection],
+          },
+        }))
+        return connection
+      },
+
+      updateSceneConnection: (id, patch) =>
+        set((state) => ({
+          document: {
+            ...state.document,
+            connections: (state.document.connections ?? []).map((c) =>
+              c.id === id ? { ...c, ...patch } : c,
+            ),
+          },
+        })),
+
+      deleteSceneConnection: (id) =>
+        set((state) => ({
+          document: {
+            ...state.document,
+            connections: (state.document.connections ?? []).filter((c) => c.id !== id),
+          },
+        })),
+
       addAnimationTrack: (nodeId) =>
         set((state) => {
           const node = state.document.nodes3d.find((n) => n.id === nodeId)
@@ -2187,14 +2937,53 @@ export const useStudioStore = create<StudioState>()(
           }
         }),
 
-      triggerNodeEvents: (nodeId, trigger) => {
+      closeRuntimeDialog: () => set({ runtimeDialog: null }),
+
+      triggerCanvas2DEvent: (eventKey, eventData) => {
+        if (get().studioMode !== 'preview') return
+        const host = buildStudioRuntimeHost(get, set)
+        executeCanvas2DSceneEvent(host, eventKey, eventData)
+      },
+
+      triggerDrawingEvent: (nodeId, eventData) => {
         const state = get()
-        const node =
-          state.document.mode === '3d'
-            ? state.document.nodes3d.find((n) => n.id === nodeId)
-            : state.document.nodes2d.find((n) => n.id === nodeId)
-        const triggerCode = node?.eventHandlers?.[trigger]
-        const drawingCode = node?.eventHandlers?.handleDrawingEvent
+        if (state.studioMode !== 'preview') return
+        const node2d = state.document.nodes2d.find((n) => n.id === nodeId)
+        if (!node2d) return
+        runNodeComponentEvent(node2d, eventData)
+      },
+
+      triggerNodeEvents: (nodeId, trigger, eventData) => {
+        const state = get()
+        if (state.studioMode !== 'preview') return
+        const is2D = state.document.mode === '2d'
+        const node = is2D
+          ? state.document.nodes2d.find((n) => n.id === nodeId)
+          : state.document.nodes3d.find((n) => n.id === nodeId)
+        if (!node) return
+
+        const host = buildStudioRuntimeHost(get, set)
+        const triggerCode = node.eventHandlers?.[trigger]
+        const width = 'width' in node ? node.width : 0
+        const height = 'height' in node ? node.height : 0
+        const viewInfo = is2D
+          ? createView2DProxy(host, node as Node2D)
+          : { id: node.id, name: node.name, type: node.type, width, height }
+        const dataArg = is2D ? createNode2DDataProxy(node as Node2D, host) : node
+        const activeEvent: Record<string, unknown> = {
+          ...(eventData ?? {}),
+          trigger,
+          kind:
+            (eventData?.kind as string | undefined) ??
+            (node.type === 'area-select' && !eventData?.type ? 'change' : trigger),
+          type:
+            (eventData?.type as string | undefined) ??
+            (node.type === 'area-select' && !eventData?.kind ? 'change' : trigger),
+          ...('selectedOption' in node && eventData?.selectedOption === undefined && eventData?.value === undefined
+            ? { newValue: node.selectedOption, value: node.selectedOption }
+            : {}),
+        }
+
         if (triggerCode) {
           try {
             const handler = new Function(
@@ -2206,53 +2995,52 @@ export const useStudioStore = create<StudioState>()(
               'height',
               triggerCode,
             )
-            const width = node && 'width' in node ? node.width : 0
-            const height = node && 'height' in node ? node.height : 0
-            handler(
-              { trigger, kind: trigger, type: trigger },
-              node ?? {},
-              { id: node?.id ?? '', name: node?.name ?? '', type: node?.type ?? '', width, height },
-              undefined,
-              width,
-              height,
-            )
-          } catch (err) {
-            set({ toastMessage: `事件处理异常：${err instanceof Error ? err.message : String(err)}` })
-          }
-        } else if (
-          drawingCode &&
-          (node?.type === 'area-select' ||
-            node?.type === 'v-box' ||
-            node?.type === 'h-box' ||
-            node?.type === 'flow-box' ||
-            trigger === 'valueChange')
-        ) {
-          try {
-            const handler = new Function('event', 'data', 'view', drawingCode)
-            handler(
-              {
-                kind: node?.type === 'area-select' ? 'change' : trigger,
-                type: node?.type === 'area-select' ? 'change' : trigger,
-                trigger,
-                newValue: node && 'selectedOption' in node ? node.selectedOption : undefined,
-              },
-              node ?? {},
-              {
-                id: node?.id ?? '',
-                name: node?.name ?? '',
-                type: node?.type ?? '',
-                width: node && 'width' in node ? node.width : 0,
-                height: node && 'height' in node ? node.height : 0,
-              },
-            )
+            handler(activeEvent, dataArg, viewInfo, undefined, width, height)
           } catch (err) {
             set({ toastMessage: `事件处理异常：${err instanceof Error ? err.message : String(err)}` })
           }
         }
-        const matched = (node?.events ?? []).filter(
+
+        // 组件子事件或值变化时同步驱动统一组件事件（自动幂等去重，兼容所有组件存储键与 rt 注入）
+        const DRAWING_SUB_TRIGGERS = new Set<NodeEventTrigger>([
+          'valueChange',
+          'init',
+          'clickData',
+          'doubleClickData',
+          'clickCell',
+          'clickHead',
+          'clickButton',
+          'enterData',
+          'leaveData',
+          'selectionChange',
+          'scrollToTop',
+          'scrollToBottom',
+          'expand',
+          'collapse',
+        ])
+        if (
+          is2D &&
+          (DRAWING_SUB_TRIGGERS.has(trigger) ||
+            node.type === 'area-select' ||
+            node.type === 'v-box' ||
+            node.type === 'h-box' ||
+            node.type === 'flow-box' ||
+            node.type === 'collapse-panel')
+        ) {
+          runNodeComponentEvent(node as Node2D, activeEvent)
+        }
+
+        // 执行 2D 节点「交互 → 数据交互（16 种事件）」动作队列 & 画布全局「节点事件」
+        if (is2D) {
+          executeCanvas2DNodeTrigger(host, node as Node2D, trigger, activeEvent)
+        }
+
+        // 兼容 3D 与图标设计器旧版 node.events
+        const matched = (node.events ?? []).filter(
           (e) => e.trigger === trigger || (trigger === 'mouseenter' && e.trigger === 'hover'),
         )
         if (matched.length === 0) return
+        const rt = is2D ? createScadaRuntime(host) : null
         for (const ev of matched) {
           if (ev.dbCheck) {
             const title = ev.title?.trim() || '二次确认'
@@ -2260,9 +3048,9 @@ export const useStudioStore = create<StudioState>()(
             if (!window.confirm(`${title}\n\n${message}`)) continue
           }
           if (ev.action === 'alert') {
-            set({ toastMessage: ev.value || `触发事件：${node?.name}` })
+            set({ toastMessage: ev.value || `触发事件：${node.name}` })
           } else if (ev.action === 'openDialog') {
-            set({ toastMessage: `弹窗：${ev.value || node?.name || '信息详情'}` })
+            set({ toastMessage: `弹窗：${ev.value || node.name || '信息详情'}` })
           } else if (ev.action === 'openLink' && ev.value) {
             window.open(ev.value, '_blank', 'noopener,noreferrer')
           } else if (ev.action === 'toggleExplode') {
@@ -2278,7 +3066,13 @@ export const useStudioStore = create<StudioState>()(
           } else if (ev.action === 'playAnimation') {
             set((s) => ({ animationPlaying: !s.animationPlaying }))
           } else if (ev.action === 'playNodeAnimation') {
-            set({ toastMessage: `触发节点动画：${ev.animationName || node?.name}` })
+            const nextStatus =
+              ev.value === 'pause' || ev.value === 'stop' ? ev.value : 'play'
+            get().controlRuntimeNodeAnimation({
+              nodeIdOrTag: ev.targetId || nodeId,
+              animNameOrId: ev.animationName,
+              status: nextStatus,
+            })
           } else if (ev.action === 'toggleLayer' && ev.targetId) {
             const layer = (get().document.layers ?? []).find((l) => l.id === ev.targetId)
             if (layer) get().updateLayer(layer.id, { visible: !layer.visible })
@@ -2323,7 +3117,7 @@ export const useStudioStore = create<StudioState>()(
           if (ev.actionFunction) {
             try {
               const fn = new Function('rt', 'view', 'data', 'event', ev.actionFunction)
-              fn(null, null, node, { trigger })
+              fn(rt, viewInfo, dataArg, activeEvent)
             } catch (err) {
               set({
                 toastMessage: `动作函数执行异常：${err instanceof Error ? err.message : String(err)}`,
@@ -2359,7 +3153,7 @@ export const useStudioStore = create<StudioState>()(
                   ? createBlankScene('2d')
                   : createBlankScene('3d')
         set({
-          document: next,
+          document: normalizeSceneLayers(next),
           selectedId: null,
           studioMode: 'edit',
           roamActive: false,
@@ -2374,15 +3168,16 @@ export const useStudioStore = create<StudioState>()(
         if (!parsed.success) {
           return { ok: false, error: parsed.error.issues[0]?.message ?? '场景 JSON 格式错误' }
         }
-        set({ document: parsed.data, selectedId: null })
+        set({ document: normalizeSceneLayers(parsed.data), selectedId: null })
         return { ok: true }
       },
 
       replaceDocument: (document) =>
         set({
           document: (() => {
-            const normalizedNodes = normalizeLegacyDefaultNodeNames(document.nodes2d)
-            return normalizedNodes === document.nodes2d ? document : { ...document, nodes2d: normalizedNodes }
+            const layered = normalizeSceneLayers(document)
+            const normalizedNodes = normalizeLegacyDefaultNodeNames(layered.nodes2d)
+            return normalizedNodes === layered.nodes2d ? layered : { ...layered, nodes2d: normalizedNodes }
           })(),
           selectedId: null,
           selectedIds: [],
@@ -2817,6 +3612,16 @@ export const useStudioStore = create<StudioState>()(
                 ? 400
                 : type === 'input' || type === 'input-number' || type === 'input-password'
                   ? 300
+                : type === 'slider' || type === 'range-slider' || type === 'multi-slider'
+                  ? 270
+                : type === 'arc-slider' || type === 'arc-range-slider'
+                  ? 200
+                : type === 'data-list' || type === 'data-tree' || type === 'tree-table' || type === 'icon-group'
+                  ? 300
+                : type === 'table'
+                  ? 400
+                : type === 'pagination'
+                  ? 520
                 : type === 'panel-split' || type === 'iframe2d' || type === 'video2d' || type === 'video-wall2d'
                   ? 360
                   : type === 'calendar-box'
@@ -2825,11 +3630,15 @@ export const useStudioStore = create<StudioState>()(
                       ? 84
                     : type === 'perspective-box'
                       ? 100
+                  : type === 'form-input'
+                    ? 300
+                  : type === 'form-box'
+                    ? 100
                   : type === 'border-flow' || type === 'zone-area' || isLargeBox
                     ? 300
                     : type === 'legend' || type === 'anim-marquee'
                       ? 260
-                      : type === 'search-box' || type === 'roam-panel' || type === 'weather-ctrl' || type === 'pagination'
+                      : type === 'search-box' || type === 'roam-panel' || type === 'weather-ctrl'
                         ? 260
                         : type === 'h-box' || type === 'v-box' || type === 'box-layout'
                           ? 300
@@ -2843,21 +3652,51 @@ export const useStudioStore = create<StudioState>()(
                               ? 120
                               : isPanelTpl
                                 ? 250
+                                : type === 'chart-tree'
+                                  ? 300
+                                : type === 'chart-area' || type === 'chart-stacked-area' || type === 'chart-bar' || type === 'chart-stacked-column' || type === 'chart-hbar' || type === 'chart-stacked-hbar' || type === 'chart-percent-hbar' || type === 'chart-histogram' || type === 'chart-candlestick' || type === 'chart-boxplot' || type === 'chart-butterfly'
+                                  ? 380
+                                : type === 'chart-sankey'
+                                  ? 300
+                                : type === 'chart-dot' || type === 'chart-bubble'
+                                  ? 340
+                                : type === 'chart-treemap'
+                                  ? 200
+                                : type === 'chart-sunburst'
+                                  ? 340
+                                : type === 'chart-circle-pack'
+                                  ? 300
+                                : type === 'chart-rank'
+                                  ? 200
+                                : type === 'chart-pie' || type === 'chart-pie3d' || type === 'chart-rose' || type === 'chart-radar'
+                                  ? 300
+                                : type === 'chart-ring'
+                                  ? 200
+                                : type === 'chart-wordcloud'
+                                  ? 200
+                                : type === 'chart-funnel'
+                                  ? 200
+                                : type === 'chart-chord'
+                                  ? 300
+                                : type === 'chart-axis'
+                                  ? 500
                                 : isChart
                                   ? 340
                                   : type === 'progress'
-                                    ? 240
-                                    : type === 'table'
-                                      ? 280
-                                      : type === 'panel'
+                                    ? 200
+                                    : type === 'panel'
                                         ? 320
+                                        : type === 'liquid'
+                                          ? 100
                                         : type === 'gauge'
-                                          ? 180
+                                          ? 200
                                           : isWidget
                                             ? 156
                                         : type === 'textarea'
                                           ? 300
-                                        : type === 'radio-group' || type === 'checkbox-group' || isInputLike
+                                        : type === 'checkbox-button'
+                                          ? 300
+                                        : isInputLike
                                           ? 210
                                           : type === 'audio2d'
                                             ? 300
@@ -2886,7 +3725,11 @@ export const useStudioStore = create<StudioState>()(
                     : type === 'panel-header'
                 ? 56
                 : type === 'pagination'
-                ? 40
+                ? 50
+                : type === 'data-list' || type === 'data-tree' || type === 'table' || type === 'tree-table'
+                  ? 320
+                : type === 'icon-group'
+                  ? 300
                 : type === 'bus-line' || type === 'cross-line'
                   ? 28
                   : type === 'h-box' || type === 'v-box' || type === 'box-layout'
@@ -2905,6 +3748,10 @@ export const useStudioStore = create<StudioState>()(
                         ? 80
                       : type === 'calendar-box'
                         ? 738
+                      : type === 'form-input'
+                        ? 42
+                      : type === 'form-box'
+                        ? 108
                       : type === 'panel-split' || type === 'border-flow' || type === 'iframe2d' || type === 'video2d' || type === 'zone-area' || isLargeBox
                         ? 200
                       : isAnim
@@ -2913,16 +3760,40 @@ export const useStudioStore = create<StudioState>()(
                           ? 114
                           : type === 'count-card' || type === 'datetime-clock'
                             ? 76
+                            : type === 'chart-radar'
+                              ? 300
+                              : type === 'chart-tree'
+                              ? 300
+                              : type === 'chart-line' || type === 'chart-area' || type === 'chart-stacked-area' || type === 'chart-bar' || type === 'chart-stacked-column' || type === 'chart-hbar' || type === 'chart-stacked-hbar' || type === 'chart-percent-hbar' || type === 'chart-histogram' || type === 'chart-candlestick' || type === 'chart-boxplot' || type === 'chart-butterfly'
+                              ? 240
+                            : type === 'chart-sankey'
+                              ? 200
+                              : type === 'chart-dot' || type === 'chart-bubble'
+                              ? 220
+                              : type === 'chart-treemap'
+                              ? 200
+                              : type === 'chart-sunburst'
+                              ? 220
+                              : type === 'chart-circle-pack'
+                              ? 300
+                              : type === 'chart-rank'
+                              ? 200
+                            : type === 'chart-pie' || type === 'chart-ring' || type === 'chart-pie3d' || type === 'chart-rose' || type === 'chart-wordcloud' || type === 'chart-funnel'
+                              ? 200
+                            : type === 'chart-chord'
+                              ? 300
+                            : type === 'chart-axis'
+                              ? 500
                             : isChart
                               ? 220
                               : type === 'textarea'
                                 ? 130
-                              : type === 'table'
-                                ? 100
                                 : type === 'panel'
                                   ? 220
+                                  : type === 'liquid'
+                                    ? 100
                                   : type === 'gauge'
-                                    ? 168
+                                    ? 200
                                     : isWidget
                                       ? 156
                                       : type === 'symbol'
@@ -2935,23 +3806,32 @@ export const useStudioStore = create<StudioState>()(
                                           ? 26
                                         : type === 'input' || type === 'input-number' || type === 'input-password'
                                           ? 42
-                                        : isInputLike || type === 'arrow' || type === 'double-arrow' || type === 'dash-line' || type === 'rate' || type === 'radio-group' || type === 'checkbox-group' || type === 'legend' || type === 'search-box'
+                                        : type === 'checkbox-button'
+                                          ? 42
+                                        : isInputLike || type === 'arrow' || type === 'double-arrow' || type === 'dash-line' || type === 'rate' || type === 'legend' || type === 'search-box'
                                           ? 40
                                           : type === 'progress'
-                                            ? 32
+                                            ? 100
                                             : type === 'slider' || type === 'range-slider' || type === 'multi-slider'
-                                              ? 54
+                                              ? 50
+                                            : type === 'arc-slider' || type === 'arc-range-slider'
+                                              ? 200
                                               : 84,
           rotation: 0,
           fill:
             type === 'video-wall2d'
               ? '#020617'
-              : isChart || type === 'progress' || type === 'ring-progress' || type === 'liquid' || type === 'gauge'
+              : type === 'liquid'
+                ? DEFAULT_LIQUID_BACKGROUND
+              : type === 'icon-group' || type === 'form-box' || type === 'form-input'
+                ? 'transparent'
+                : isChart || type === 'progress' || type === 'ring-progress' || type === 'gauge' || type === 'slider' || type === 'range-slider' || type === 'multi-slider' || type === 'arc-slider' || type === 'arc-range-slider'
                 ? 'transparent'
                 : '#1e293b',
           stroke:
             isChart ||
             isAnim ||
+            type === 'color-picker' ||
             type === 'gauge' ||
             type === 'progress' ||
             type === 'ring-progress' ||
@@ -2986,8 +3866,35 @@ export const useStudioStore = create<StudioState>()(
           chartShowLegend: isChart ? true : undefined,
           fontSize: type === 'switch' ? 12 : 14,
           sides: 6,
-          value: type === 'flop' || type === 'input-number' ? 0 : 72,
-          ...(type === 'heatmap2d' ? { minValue: 0, maxValue: 30 } : {}),
+          value: type === 'pagination' ? 1 : type === 'multi-slider' ? 2 : type === 'flop' || type === 'input-number' || type === 'slider' || type === 'range-slider' || type === 'arc-slider' || type === 'arc-range-slider' ? 0 : type === 'liquid' ? 50 : type === 'progress' ? 80 : type === 'gauge' ? 30 : 72,
+          ...(type === 'chart-pie' || type === 'chart-pie3d' ? { chartData: { sourceMode: 'static' as const, pieItems: [1, 2, 3, 4, 5].map((n) => ({ name: String(n), value: 1 })) } } : {}),
+          ...(type === 'chart-ring' ? { chartData: { sourceMode: 'static' as const, pieItems: RING_DEFAULT_ITEMS.map((item) => ({ ...item })) } } : {}),
+          ...(type === 'chart-radar' ? { chartData: { sourceMode: 'static' as const, radarItems: RADAR_DEFAULT_SERIES.map((item) => ({ ...item, item: [...item.item], value: [...item.value] })) } } : {}),
+          ...(type === 'chart-tree' ? { chartData: { sourceMode: 'static' as const, treeItems: JSON.parse(JSON.stringify(TIDY_TREE_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'chart-line' ? { chartData: { sourceMode: 'static' as const, categories: [...LINE_CHART_DEFAULT_CATEGORIES], series: LINE_CHART_DEFAULT_SERIES.map((s) => ({ name: s.name, displayName: s.displayName, type: 'line', data: [...s.data] })) } } : {}),
+          ...(type === 'chart-area' ? { chartData: { sourceMode: 'static' as const, categories: [...AREA_CHART_DEFAULT_CATEGORIES], series: AREA_CHART_DEFAULT_SERIES.map((s) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-stacked-area' ? { chartData: { sourceMode: 'static' as const, categories: [...STACKED_AREA_CHART_DEFAULT_CATEGORIES], series: STACKED_AREA_CHART_DEFAULT_SERIES.map((s) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-bar' ? { chartData: { sourceMode: 'static' as const, categories: [...BAR_CHART_DEFAULT_CATEGORIES], series: BAR_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-stacked-column' ? { chartData: { sourceMode: 'static' as const, categories: [...STACKED_COLUMN_CHART_DEFAULT_CATEGORIES], series: STACKED_COLUMN_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-hbar' ? { chartData: { sourceMode: 'static' as const, categories: [...HBAR_CHART_DEFAULT_CATEGORIES], series: HBAR_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-stacked-hbar' ? { chartData: { sourceMode: 'static' as const, categories: [...STACKED_HBAR_CHART_DEFAULT_CATEGORIES], series: STACKED_HBAR_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-percent-hbar' ? { chartData: { sourceMode: 'static' as const, categories: [...PERCENT_HBAR_CHART_DEFAULT_CATEGORIES], series: PERCENT_HBAR_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-histogram' ? { chartData: { sourceMode: 'static' as const, categories: [...HISTOGRAM_CHART_DEFAULT_CATEGORIES], series: HISTOGRAM_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-candlestick' ? { chartData: { sourceMode: 'static' as const, categories: [...CANDLESTICK_CHART_DEFAULT_CATEGORIES], series: CANDLESTICK_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-boxplot' ? { chartData: { sourceMode: 'static' as const, categories: [...BOXPLOT_CHART_DEFAULT_CATEGORIES], series: BOXPLOT_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-butterfly' ? { chartData: { sourceMode: 'static' as const, categories: [...BUTTERFLY_CHART_DEFAULT_CATEGORIES], series: BUTTERFLY_CHART_DEFAULT_SERIES.map((s: any) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-rank' ? { chartData: { sourceMode: 'static' as const, rankItems: JSON.parse(JSON.stringify(RANK_CHART_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'chart-sankey' ? { chartData: { sourceMode: 'static' as const, sankeyNodes: JSON.parse(JSON.stringify(SANKEY_CHART_DEFAULT_NODES)) } } : {}),
+          ...(type === 'chart-dot' ? { chartData: { sourceMode: 'static' as const, categories: [...DOT_CHART_DEFAULT_CATEGORIES], series: DOT_CHART_DEFAULT_SERIES.map((s) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-bubble' ? { chartData: { sourceMode: 'static' as const, categories: [...BUBBLE_CHART_DEFAULT_CATEGORIES], series: BUBBLE_CHART_DEFAULT_SERIES.map((s) => JSON.parse(JSON.stringify(s))) } } : {}),
+          ...(type === 'chart-rose' ? { chartData: { sourceMode: 'static' as const, pieItems: ROSE_DEFAULT_ITEMS.map((item) => ({ ...item })) } } : {}),
+          ...(type === 'chart-treemap' ? { chartData: { sourceMode: 'static' as const, treeMapItems: JSON.parse(JSON.stringify(TREE_MAP_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'chart-sunburst' ? { chartData: { sourceMode: 'static' as const, sunburstItems: JSON.parse(JSON.stringify(SUNBURST_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'chart-wordcloud' ? { chartData: { sourceMode: 'static' as const, wordCloudItems: JSON.parse(JSON.stringify(WORD_CLOUD_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'chart-funnel' ? { chartData: { sourceMode: 'static' as const, funnelItems: JSON.parse(JSON.stringify(FUNNEL_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'chart-chord' ? { chartData: { sourceMode: 'static' as const, chordNodes: JSON.parse(JSON.stringify(CHORD_DEFAULT_NODES)) } } : {}),
+          ...(type === 'chart-circle-pack' ? { chartData: { sourceMode: 'static' as const, circlePackItems: JSON.parse(JSON.stringify(CIRCLE_PACK_DEFAULT_ITEMS)) } } : {}),
+          ...(type === 'liquid' ? { minValue: 0, maxValue: 100 } : type === 'progress' ? { maxValue: 100 } : type === 'gauge' ? { minValue: 0, maxValue: 100 } : type === 'slider' || type === 'range-slider' || type === 'multi-slider' || type === 'arc-slider' || type === 'arc-range-slider' ? { minValue: -10, maxValue: 10 } : {}),
           checked: type === 'switch' ? false : true,
           dashFlow: true,
           ...(type === 'pipe2d'
@@ -3101,6 +4008,7 @@ export const useStudioStore = create<StudioState>()(
           ...(type === 'zone-area' ? { fill: '#e6f5ff', stroke: 'rgba(255,255,255,0)', strokeWidth: 2 } : {}),
           ...(type === 'hotspot' ? { fill: '#f56c6c', stroke: 'rgba(245,108,108,0.5)', strokeWidth: 1 } : {}),
           ...(type === 'fixed-area' ? { fill: '#e6f5ff', stroke: '#e4e7ed', strokeWidth: 1 } : {}),
+          ...(type === 'heatmap2d' ? { minValue: 0, maxValue: 30 } : {}),
           ...(type === 'count-card' ? { fill: 'transparent' } : {}),
           ...(type === 'collapse-panel' ? { fill: 'transparent' } : {}),
           ...(type === 'flow-box' ? { fill: 'rgba(181,208,255,0.15)' } : {}),
@@ -3202,7 +4110,7 @@ export const useStudioStore = create<StudioState>()(
                 fontSize: 14,
               }
             : {}),
-          ...(type === 'tpl-select'
+          ...(type === 'tpl-select' || type === 'tpl-multi-select'
             ? {
                 fill: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
                 stroke: 'rgba(91,181,249,0.2)',
@@ -3248,6 +4156,7 @@ export const useStudioStore = create<StudioState>()(
                 clipDirection: 'none' as const,
                 ...(type === 'circle' ? { shapeCircle: true } : {}),
                 ...(type === 'ellipse' ? { shapeCircle: false } : {}),
+                ...(type === 'round-rect' ? { cornerRadius: 16 } : {}),
                 ...(type === 'arc' ? { arcCircle: true, closePath: true, startAngle: 180, endAngle: 360 } : {}),
               }
             : {}),
@@ -3255,6 +4164,8 @@ export const useStudioStore = create<StudioState>()(
           options:
             type === 'multi-select'
               ? DEFAULT_MULTI_SELECT_OPTIONS.map((o) => o.label)
+              : type === 'tpl-multi-select'
+                ? DEFAULT_TEMPLATE_MULTI_SELECT_OPTIONS.map((o) => o.label)
               : type === 'tpl-select'
                 ? DEFAULT_TEMPLATE_SELECT_OPTIONS.map((o) => o.label)
               : type === 'select'
@@ -3267,16 +4178,26 @@ export const useStudioStore = create<StudioState>()(
                         : 'zh-CN',
                     ),
                   )
+              : type === 'checkbox-button'
+                ? checkboxGroupDataToOptions(
+                    createDefaultCheckboxGroupData(
+                      typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+                        ? 'en-US'
+                        : 'zh-CN',
+                    ),
+                  )
                 : undefined,
           ...(type === 'multi-select'
             ? { dropdownData: DEFAULT_MULTI_SELECT_OPTIONS.map((o) => ({ ...o })) }
+            : type === 'tpl-multi-select'
+              ? { dropdownData: DEFAULT_TEMPLATE_MULTI_SELECT_OPTIONS.map((o) => ({ ...o })) }
             : type === 'tpl-select'
               ? { dropdownData: DEFAULT_TEMPLATE_SELECT_OPTIONS.map((o) => ({ ...o })) }
             : type === 'select'
               ? { dropdownData: createDefaultSelectData() }
               : {}),
           selectedOption:
-            type === 'multi-select' || type === 'tpl-select'
+            type === 'multi-select' || type === 'tpl-select' || type === 'tpl-multi-select' || type === 'checkbox-button'
               ? ''
             : type === 'select'
               ? 'A 栋 · 研发中心'
@@ -3306,7 +4227,97 @@ export const useStudioStore = create<StudioState>()(
                   ]
                 : undefined,
           widgetConfig:
-            type === 'select'
+            type === 'slider' || type === 'arc-slider'
+              ? {
+                  sliderConfig: createDefaultSliderConfig() as unknown as Record<string, unknown>,
+                }
+              : type === 'range-slider' || type === 'arc-range-slider'
+                ? {
+                    sliderConfig: createDefaultSliderConfig() as unknown as Record<string, unknown>,
+                    rangeMin: 0,
+                    rangeMax: 5,
+                  }
+                : type === 'multi-slider'
+                  ? {
+                      sliderConfig: createDefaultSliderConfig() as unknown as Record<string, unknown>,
+                      multiSliderData: createDefaultMultiSliderData() as unknown as Record<string, unknown>[],
+                      rangeMin: -1,
+                      rangeMax: 7,
+                    }
+                : type === 'data-list'
+                  ? { items: createDefaultListItems('zh-CN', false), listConfig: createDefaultListConfig() as unknown as Record<string, unknown> }
+                : type === 'data-tree'
+                  ? { treeConfig: createDefaultListConfig(true) as unknown as Record<string, unknown> }
+                : type === 'table'
+                  ? { tableConfig: createDefaultTableConfig(false) as unknown as Record<string, unknown> }
+                : type === 'tree-table'
+                  ? {
+                      treeTableConfig: {
+                        ...createDefaultTableConfig(true),
+                        columns: createDefaultTreeTableColumns('zh-CN') as unknown as Record<string, unknown>[],
+                        rows: createDefaultTreeTableRows('zh-CN') as unknown as Record<string, unknown>[],
+                      } as unknown as Record<string, unknown>,
+                    }
+                : type === 'chart-pie'
+                  ? { pieConfig: createDefaultPieConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-pie3d'
+                  ? { pie3dConfig: createDefaultPie3DConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-rose'
+                  ? { roseConfig: createDefaultRoseConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-treemap'
+                  ? { treeMapConfig: createDefaultTreeMapConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-sunburst'
+                  ? { sunburstConfig: createDefaultSunburstConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-circle-pack'
+                  ? { circlePackConfig: resolveCirclePackConfig({}) as unknown as Record<string, unknown> }
+                : type === 'chart-ring'
+                  ? { ringConfig: createDefaultRingConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-radar'
+                  ? { radarConfig: createDefaultRadarConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-axis'
+                  ? { chartAxisConfig: createDefaultAxisChartConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-wordcloud'
+                  ? { wordCloudConfig: createDefaultWordCloudConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-funnel'
+                  ? { funnelConfig: createDefaultFunnelConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-chord'
+                  ? { chordConfig: createDefaultChordConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-tree'
+                  ? { tidyTreeConfig: createDefaultTidyTreeConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-line'
+                  ? { lineChartConfig: createDefaultLineChartConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-area'
+                  ? { areaChartConfig: createDefaultAreaChartConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-dot'
+                  ? { dotChartConfig: createDefaultDotChartConfig() as unknown as Record<string, unknown> }
+                : type === 'chart-bubble'
+                  ? { bubbleChartConfig: createDefaultBubbleChartConfig() as unknown as Record<string, unknown> }
+                : type === 'progress'
+                  ? { progressConfig: createDefaultProgressConfig() as unknown as Record<string, unknown> }
+                : type === 'gauge'
+                  ? { gaugeConfig: createDefaultGaugeConfig() as unknown as Record<string, unknown> }
+                : type === 'form-box'
+                  ? { formBoxConfig: createDefaultFormBoxConfig() as unknown as Record<string, unknown> }
+                : type === 'form-input'
+                  ? { formInputConfig: createDefaultFormInputConfig() as unknown as Record<string, unknown> }
+                : type === 'icon-group'
+                  ? {
+                      items: createDefaultIconGroupItems(),
+                      iconGroupConfig: createDefaultIconGroupConfig() as unknown as Record<string, unknown>,
+                    }
+                : type === 'pagination'
+                  ? { paginationConfig: createDefaultPaginationConfig() as unknown as Record<string, unknown> }
+              : type === 'color-picker'
+              ? {
+                  dropdownTemplate: 'darkBlue' as const,
+                  colorPickerConfig: createDefaultColorPickerConfig('darkBlue') as unknown as Record<string, unknown>,
+                }
+              : type === 'date-picker'
+              ? {
+                  dropdownTemplate: 'darkBlue' as const,
+                  datePickerConfig: createDefaultDatePickerConfig('darkBlue') as unknown as Record<string, unknown>,
+                }
+              : type === 'select'
               ? {
                   selectConfig: createDefaultSelectConfig(),
                 }
@@ -3318,6 +4329,15 @@ export const useStudioStore = create<StudioState>()(
                       : 'zh-CN',
                   ),
                   buttonGroupConfig: createDefaultButtonGroupConfig(),
+                }
+              : type === 'checkbox-button'
+              ? {
+                  checkboxGroupData: createDefaultCheckboxGroupData(
+                    typeof window !== 'undefined' && window.localStorage.getItem(NODE_LOCALE_KEY) === 'en-US'
+                      ? 'en-US'
+                      : 'zh-CN',
+                  ),
+                  checkboxGroupConfig: JSON.parse(JSON.stringify(DEFAULT_CHECKBOX_GROUP_CONFIG)),
                 }
               : type === 'toggle-button'
               ? { checkedText: 'ON' }
@@ -3388,6 +4408,7 @@ export const useStudioStore = create<StudioState>()(
                       dropdownIconRightGap: 8,
                       dropdownIconCursor: 'pointer',
                       iconLabelGap: 6,
+                      dropdownProperties: JSON.parse(JSON.stringify(DEFAULT_SELECT_DROPDOWN_PROPERTIES)),
                     }
                 : type === 'input'
                   ? {
@@ -3501,10 +4522,93 @@ export const useStudioStore = create<StudioState>()(
                       stepperDisabledColor: 'rgba(120,128,136,0.6)',
                       stepperCursor: 'pointer',
                     }
+                : type === 'tpl-multi-select'
+                  ? {
+                      dropdownTemplate: 'darkBlue' as const,
+                      placeholderColor: 'rgba(255,255,255,0.4)',
+                      transition: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_MULTI_SELECT_TRANSITION)),
+                      inputPaddingTop: 4,
+                      inputPaddingRight: 0,
+                      inputPaddingBottom: 4,
+                      inputPaddingLeft: 8,
+                      inputPopoverTrigger: 'hover',
+                      inputPopoverImage: '',
+                      inputPopoverPlacement: 'top',
+                      inputPopoverDistance: 6,
+                      inputPopoverWidth: 0,
+                      inputPopoverHeight: 0,
+                      inputPopoverHideLater: true,
+                      popoverText: '',
+                      popoverBgColor: '#1e293b',
+                      popoverTextColor: '#e2e8f0',
+                      popoverBorderColor: '#38bdf8',
+                      borderCapStyle: 'butt',
+                      borderJoinStyle: 'round',
+                      borderDashOffset: 0,
+                      inputBorderSimpleMode: false,
+                      hoverBorderColor: 'rgba(91,181,249,0.6)',
+                      hoverCursor: 'pointer',
+                      focusBorderColor: 'rgba(91,181,249,0.6)',
+                      focusBgColor: 'rgba(99,164,255,0.20)',
+                      warnBorderColor: 'rgb(255,120,80)',
+                      warnBgColor: 'rgba(255,190,184,0.08)',
+                      disabledBorderColor: 'rgba(120,128,136,0.2)',
+                      disabledBgColor: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)',
+                      disabledTextColor: 'rgba(120,128,136,0.6)',
+                      disabledItemBackground: 'linear-gradient(180deg, rgb(184,79,79) 0%, rgb(140,36,36) 100%)',
+                      disabledDropdownIconColor: 'rgba(145,175,255,0.30)',
+                      disabledCursor: 'not-allowed',
+                      prefixFontFamily: 'sans-serif, Arial',
+                      prefixFontSize: 12,
+                      prefixFontWeight: 'normal' as const,
+                      prefixFontStyle: 'normal' as const,
+                      prefixColor: 'rgb(0,0,0)',
+                      prefixTextLeftGap: 6,
+                      prefixTextRightGap: 6,
+                      prefixTextBgColor: 'rgb(247,247,247)',
+                      inputPrefixIcon: '',
+                      prefixIconWidth: 12,
+                      prefixIconHeight: 12,
+                      prefixIconLeftGap: 6,
+                      prefixIconRightGap: 6,
+                      clearable: true,
+                      clearBtnIcon: DEFAULT_TEMPLATE_SELECT_CLEAR_ICON,
+                      clearBtnWidth: 16,
+                      clearBtnHeight: 16,
+                      clearBtnRightGap: 12,
+                      clearBtnCursor: 'pointer',
+                      clearBtnShowWhenHover: true,
+                      clearBtnColor: '#5bb5f9',
+                      warning: false,
+                      invalidValueVisible: false,
+                      readonly: false,
+                      searchable: false,
+                      syncSize: false,
+                      enterEndable: true,
+                      escCancelable: true,
+                      selectTextOnFocus: false,
+                      scrollable: true,
+                      pannable: true,
+                      scrollbarColor: 'rgba(91,181,249,0.4)',
+                      scrollbarWidth: 5,
+                      scrollbarGap: 0,
+                      scrollbarWidthAbsolute: false,
+                      scrollbarInteractiveSize: 5,
+                      scrollSpeed: 1,
+                      autoHideScrollbar: false,
+                      momentumScroll: true,
+                      stopPropagation: false,
+                      scrollbarTrackColor: 'transparent',
+                      scrollbarTrackCornerRadius: 0,
+                      scrollbarTrackExtendSize: 0,
+                      dropdownIconStyle: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE)),
+                      itemStyle: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_MULTI_SELECT_ITEM_STYLE)),
+                      dropdownProperties: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_MULTI_SELECT_DROPDOWN_PROPERTIES)),
+                    }
                 : type === 'tpl-select'
                   ? {
                       dropdownTemplate: 'darkBlue' as const,
-                      placeholderColor: 'rgba(255,255,255,0.5)',
+                      transition: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_SELECT_TRANSITION)),
                       inputPaddingTop: 0,
                       inputPaddingRight: 0,
                       inputPaddingBottom: 0,
@@ -3567,7 +4671,6 @@ export const useStudioStore = create<StudioState>()(
                     }
                 : type === 'multi-select'
                   ? {
-                      placeholderColor: 'rgba(255,255,255,0.5)',
                       inputPaddingTop: 5,
                       inputPaddingRight: 0,
                       inputPaddingBottom: 5,
@@ -4372,6 +5475,19 @@ export const useStudioStore = create<StudioState>()(
                                                           frameImages: [],
                                                         }
                                                       : undefined,
+          ...(type === 'liquid'
+            ? {
+                stroke: '#ffffff',
+                chartConfig: {
+                  liquidShape: 'circle' as const,
+                  liquidReverse: false,
+                  liquidWaves: cloneLiquidWaves(),
+                  liquidBorderStyle: cloneLiquidBorderStyle(),
+                  liquidLabelStyle: normalizeLiquidLabelStyle(undefined),
+                  liquidTransition: normalizeLiquidTransition(undefined),
+                },
+              }
+            : {}),
           mediaUrl:
             type === 'html-box'
               ? `<!DOCTYPE html>
@@ -4718,15 +5834,46 @@ export const useStudioStore = create<StudioState>()(
         }))
       },
 
-      updateNode2D: (id, patch) =>
+      updateNode2D: (id, patch) => {
+        const prevState = get()
+        const prevNode = prevState.document.nodes2d.find((n) => n.id === id)
+        const valueDiff =
+          prevState.studioMode === 'preview' && !suppressValueChangeEmit && prevNode
+            ? detectNode2DValueChange(prevNode, patch)
+            : null
+
         set((state) => {
           const nodes = state.document.nodes2d
           const target = nodes.find((n) => n.id === id)
           if (!target || target.type !== 'group2d') {
+            let nextPatch = patch
+            if (
+              target &&
+              Array.isArray(target.points) &&
+              !patch.points &&
+              (patch.width !== undefined || patch.height !== undefined) &&
+              (target.type === 'bus-line' || target.type === 'pipe2d' || target.type === 'irregular')
+            ) {
+              const oldW = Math.max(1, target.width)
+              const oldH = Math.max(1, target.height)
+              const newW = patch.width ?? oldW
+              const newH = patch.height ?? oldH
+              const sx = newW / oldW
+              const sy = newH / oldH
+              if (Number.isFinite(sx) && Number.isFinite(sy) && (sx !== 1 || sy !== 1)) {
+                nextPatch = {
+                  ...patch,
+                  points: target.points.map(([px, py]) => [
+                    Math.round(px * sx * 100) / 100,
+                    Math.round(py * sy * 100) / 100,
+                  ]),
+                }
+              }
+            }
             return {
               document: {
                 ...state.document,
-                nodes2d: nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+                nodes2d: nodes.map((n) => (n.id === id ? { ...n, ...nextPatch } : n)),
               },
             }
           }
@@ -4781,7 +5928,24 @@ export const useStudioStore = create<StudioState>()(
               }),
             },
           }
-        }),
+        })
+
+        if (valueDiff && prevNode && prevNode.interactive !== false) {
+          suppressValueChangeEmit = true
+          try {
+            get().triggerNodeEvents(id, 'valueChange', {
+              kind: 'change',
+              type: 'change',
+              property: valueDiff.property,
+              oldValue: valueDiff.oldValue,
+              newValue: valueDiff.newValue,
+              value: valueDiff.newValue,
+            })
+          } finally {
+            suppressValueChangeEmit = false
+          }
+        }
+      },
 
       deleteNode2D: (id) =>
         set((state) => {
@@ -5091,15 +6255,25 @@ export const useStudioStore = create<StudioState>()(
 
       reorderNode2D: (id, dir) =>
         set((state) => {
-          const target = state.document.nodes2d.find((n) => n.id === id)
-          if (!target) return state
-          const rest = state.document.nodes2d.filter((n) => n.id !== id)
-          return {
-            document: {
-              ...state.document,
-              nodes2d: dir === 'front' ? [...rest, target] : [target, ...rest],
-            },
+          const nodes = state.document.nodes2d
+          const index = nodes.findIndex((n) => n.id === id)
+          if (index < 0) return state
+          const target = nodes[index]!
+          if (dir === 'front') {
+            return {
+              document: { ...state.document, nodes2d: [...nodes.filter((n) => n.id !== id), target] },
+            }
           }
+          if (dir === 'back') {
+            return {
+              document: { ...state.document, nodes2d: [target, ...nodes.filter((n) => n.id !== id)] },
+            }
+          }
+          const swapIndex = dir === 'up' ? Math.min(nodes.length - 1, index + 1) : Math.max(0, index - 1)
+          if (swapIndex === index) return state
+          const next = [...nodes]
+          ;[next[index], next[swapIndex]] = [next[swapIndex]!, next[index]!]
+          return { document: { ...state.document, nodes2d: next } }
         }),
 
       copyStyle: (id) =>
@@ -5111,7 +6285,21 @@ export const useStudioStore = create<StudioState>()(
           }
           const n = state.document.nodes2d.find((x) => x.id === id)
           if (!n) return state
-          return { copiedStyle: { fill: n.fill, stroke: n.stroke }, toastMessage: `已复制「${n.name}」的配色样式` }
+          const styleKeys: Array<keyof Node2D> = [
+            'fill', 'stroke', 'strokeWidth', 'opacity', 'cornerRadius',
+            'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textAlign', 'textColor',
+            'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'imageUrl',
+            'lineHeight', 'letterSpacing', 'borderDashPattern',
+          ]
+          const node2d: Partial<Node2D> = {}
+          for (const key of styleKeys) {
+            const value = n[key]
+            if (value !== undefined) (node2d as Record<string, unknown>)[key] = structuredClone(value)
+          }
+          return {
+            copiedStyle: { fill: n.fill, stroke: n.stroke, node2d },
+            toastMessage: `已复制「${n.name}」的样式`,
+          }
         }),
 
       pasteStyle: (id) =>
@@ -5129,18 +6317,113 @@ export const useStudioStore = create<StudioState>()(
               },
             }
           }
-          if (state.document.mode === '2d' && (style.fill || style.stroke)) {
+          if (state.document.mode === '2d' && (style.fill || style.stroke || style.node2d)) {
             return {
-              toastMessage: '已粘贴 2D 配色样式',
+              toastMessage: '已粘贴 2D 样式',
               document: {
                 ...state.document,
                 nodes2d: state.document.nodes2d.map((n) =>
-                  n.id === id ? { ...n, fill: style.fill ?? n.fill, stroke: style.stroke ?? n.stroke } : n,
+                  n.id === id
+                    ? {
+                        ...n,
+                        ...(style.node2d ? structuredClone(style.node2d) : {}),
+                        ...(style.fill !== undefined ? { fill: style.fill } : {}),
+                        ...(style.stroke !== undefined ? { stroke: style.stroke } : {}),
+                      }
+                    : n,
                 ),
               },
             }
           }
           return state
+        }),
+
+      toggleTextMask: () =>
+        set((state) => ({
+          maskText: !state.maskText,
+          toastMessage: state.maskText ? '已恢复文本显示' : '已开启文本脱敏',
+        })),
+
+      toggleAloneShow: (ids) =>
+        set((state) => {
+          if (state.aloneShowIds) return { aloneShowIds: null, toastMessage: '已恢复全部显示' }
+          const picked = ids && ids.length > 0
+            ? ids
+            : state.selectedIds.length > 0
+              ? state.selectedIds
+              : state.selectedId
+                ? [state.selectedId]
+                : []
+          if (picked.length === 0) return state
+          return { aloneShowIds: [...picked], toastMessage: '已独立显示选中组件' }
+        }),
+
+      toggleFreezeOthers: (ids) =>
+        set((state) => {
+          if (state.frozenOtherIds) return { frozenOtherIds: null, toastMessage: '已解冻其他组件' }
+          const picked = ids && ids.length > 0
+            ? ids
+            : state.selectedIds.length > 0
+              ? state.selectedIds
+              : state.selectedId
+                ? [state.selectedId]
+                : []
+          if (picked.length === 0) return state
+          return { frozenOtherIds: [...picked], toastMessage: '已冻结其他组件' }
+        }),
+
+      invertSelection: () =>
+        set((state) => {
+          const current = new Set(state.selectedIds.length > 0 ? state.selectedIds : state.selectedId ? [state.selectedId] : [])
+          const allIds = state.document.nodes2d
+            .filter((n) => n.visible && n.selectable !== false && n.type !== 'edge2d')
+            .map((n) => n.id)
+          const nextIds = allIds.filter((id) => !current.has(id))
+          return {
+            selectedIds: nextIds,
+            selectedId: nextIds[nextIds.length - 1] ?? null,
+            toastMessage: `已反选 ${nextIds.length} 个组件`,
+          }
+        }),
+
+      extractVariable: () =>
+        set((state) => {
+          const ids = state.selectedIds.length > 0 ? state.selectedIds : state.selectedId ? [state.selectedId] : []
+          const target = state.document.nodes2d.find((n) => ids.includes(n.id))
+          if (!target) return state
+          const text = (target.text ?? target.name ?? '').trim()
+          const numeric = text !== '' && Number.isFinite(Number(text))
+          const keyBase = text || target.name || 'value'
+          const slug = keyBase
+            .toLowerCase()
+            .replace(/[^a-z0-9\u4e00-\u9fa5]+/gi, '_')
+            .replace(/^_+|_+$/g, '') || 'value'
+          const existing = target.customProperties ?? []
+          let key = slug
+          let n = 1
+          while (existing.some((p) => p.key === key)) {
+            n += 1
+            key = `${slug}_${n}`
+          }
+          const prop: NonNullable<Node2D['customProperties']>[number] = {
+            key,
+            label: key,
+            type: numeric ? 'number' : 'string',
+            value: numeric ? Number(text) : text,
+            bindable: true,
+            accessType: 'output',
+          }
+          return {
+            toastMessage: `已从「${target.name}」提取变量 a:${key}`,
+            document: {
+              ...state.document,
+              nodes2d: state.document.nodes2d.map((node) =>
+                node.id === target.id
+                  ? { ...node, customProperties: [...existing, prop] }
+                  : node,
+              ),
+            },
+          }
         }),
 
       updateEnvironment3D: (patch) =>
@@ -5173,6 +6456,12 @@ export const useStudioStore = create<StudioState>()(
     },
   ),
 )
+
+// 注册全局 2D 组件事件运行时钩子，让 engine-2d 任意组件调用 runNodeComponentEvent 时自动获得完整 ScadaRuntime (rt)
+registerComponentEventRuntimeHook((node, eventPayload, code, fallbackView) => {
+  const host = buildStudioRuntimeHost(useStudioStore.getState, useStudioStore.setState)
+  executeCanvas2DDrawingEvent(host, node, eventPayload, code, fallbackView)
+})
 
 // 自动保存草稿到 localStorage（500ms 防抖）
 let saveTimer: number | undefined

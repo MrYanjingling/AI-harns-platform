@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Group, Rect } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { isGradientPaint } from '../../GradientColorPicker'
 import { normalizeHBoxScrollStateStyle } from '../../hBoxStyle'
 import { normalizeVBoxAutoScrollStyle, normalizeVBoxSpacing } from '../../vBoxStyle'
@@ -108,11 +109,12 @@ function VBoxCanvas(ctx: WidgetCanvasContext) {
     if (!direction || overflow <= 0 || (auto.pauseWhenHover && hovered)) return
     const setter = direction === 'h' ? setScrollX : setScrollY
     const state = { walkAccum: 0, pauseUntil: 0, back: false }
+    const speed = Math.max(0, Number(wc.scrollSpeed ?? 1))
     const timer = window.setInterval(() => {
       const now = Date.now()
       if (now < state.pauseUntil) return
       setter((prev) => {
-        const step = auto.step
+        const step = auto.step * speed
         if (step <= 0) return prev
         if (auto.animationType === 'pingpong') {
           let next = prev + (state.back ? -step : step)
@@ -151,6 +153,7 @@ function VBoxCanvas(ctx: WidgetCanvasContext) {
     auto.step,
     auto.walkDistance,
     hovered,
+    wc.scrollSpeed,
     overflowX,
     overflowY,
   ])
@@ -289,7 +292,7 @@ function VBoxCanvas(ctx: WidgetCanvasContext) {
             context.rect(0, 0, w, h)
           }
         }}
-        listening={false}
+        listening={mode === 'preview'}
       >
         <Rect
           x={frameX}
@@ -313,7 +316,16 @@ function VBoxCanvas(ctx: WidgetCanvasContext) {
             fill="rgba(0,108,255,0.2)"
             stroke="rgba(0,106,255,0.48)"
             strokeWidth={1}
-            listening={false}
+            listening={mode === 'preview'}
+            onClick={(e) => {
+              if (mode !== 'preview') return
+              callCommon('onClick', e)
+              runNodeComponentEvent(
+                node,
+                { kind: 'clickData', type: 'clickData', index, data: { index } },
+                { width: w, height: h, id: node.id, name: node.name, type: node.type },
+              )
+            }}
           />
         ))}
       </Group>
@@ -393,7 +405,7 @@ export const vBoxWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 180, height: 280 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="5" y="3" width="18" height="6" rx="1.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.3" /><rect x="5" y="11" width="18" height="6" rx="1.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.3" /><rect x="5" y="19" width="18" height="6" rx="1.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.3" /></svg>
   ),

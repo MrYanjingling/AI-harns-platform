@@ -11,6 +11,7 @@ import {
   Database,
   Download,
   Film,
+  Image as ImageIcon,
   Layers,
   LayoutGrid,
   MoreHorizontal,
@@ -25,14 +26,17 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import type { RemoteCategory } from '@/api/resource-api'
+import { listRemoteAssets, mergeRemoteMetaToResourceAsset } from '@/api/resource-api'
 import { DefaultCardThumbnail, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { ImageCreateModal } from '@/components/ImageCreateModal'
 import { PluginDesignerModal, ThemeDesignerModal } from '@/components/PluginThemeDesigners'
+import { CdpPagination } from '@/components/CdpPagination'
+import { CategoryCombobox } from '@/components/ResourceCategoryCombobox'
 import { toast } from '@/components/ToastHost'
 import { useI18n } from '@/providers/I18nProvider'
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 import { useResourceStore } from '@/store/resource-store'
+import { formatDateTime } from '@/utils/date-format'
 
 import { RESOURCE_LIBRARY_META, type ResourceAsset, type ResourceLibraryKind } from '@twin-studio/schema'
 
@@ -46,34 +50,12 @@ const LIB_ICONS: Partial<Record<ResourceLibraryKind, typeof Box>> = {
   'composite-model': Boxes,
   special: Sparkles,
   component: Layers,
+  image: ImageIcon,
 }
 
-/** 可搜索、可手动输入新建的分类下拉选择框（对齐 Gateway SearchSelect，选项居中） */
-function CategoryCombobox({
-  categories,
-  categoryId,
-  categoryName,
-  onChange,
-}: {
-  categories: RemoteCategory[]
-  categoryId: string
-  categoryName: string
-  onChange: (next: { categoryId: string; categoryName: string }) => void
-}) {
-  return (
-    <GatewaySelect
-      value={categoryId}
-      inputText={categoryName}
-      options={categories.map((c) => ({ value: c.id, label: c.name }))}
-      onChange={(nextId, nextName) => onChange({ categoryId: nextId, categoryName: nextName })}
-      placeholder="搜索或直接输入新分类名称…"
-      ariaLabel="所属分类"
-      emptyText="暂无分类，可直接输入名称自动创建"
-      searchable
-      allowCreate
-      createPrefix="新建分类"
-    />
-  )
+function formatUpdatedAt(value?: string | number | Date | null): string {
+  const full = formatDateTime(value)
+  return full ? full.slice(5, 16) : ''
 }
 
 export function ResourceHub({
@@ -110,6 +92,8 @@ export function ResourceHub({
   const [newCategoryId, setNewCategoryId] = useState('')
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newDesc, setNewDesc] = useState('')
+  const [previewAsset, setPreviewAsset] = useState<ResourceAsset | null>(null)
+  const [remoteImageResults, setRemoteImageResults] = useState<ResourceAsset[] | null>(null)
   const [compMode, setCompMode] = useState<'2d' | '3d'>('2d')
   const [savingCreate, setSavingCreate] = useState(false)
   const [editTarget, setEditTarget] = useState<ResourceAsset | null>(null)
@@ -120,10 +104,37 @@ export function ResourceHub({
   const [savingEdit, setSavingEdit] = useState(false)
   const [modalAsset, setModalAsset] = useState<ResourceAsset | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const visibleLibraries = RESOURCE_LIBRARY_META.filter((m) => SHOW_HIDDEN_LIBRARIES || !m.hidden)
+  const currentMeta = visibleLibraries.find((m) => m.kind === activeLibrary) ?? visibleLibraries[0]!
 
   useEffect(() => {
     void syncFromBackend()
   }, [syncFromBackend])
+
+  useEffect(() => {
+    const keyword = query.trim()
+    if (!keyword || currentMeta.kind !== 'image') {
+      setRemoteImageResults(null)
+      return
+    }
+    let cancelled = false
+    setRemoteImageResults(null)
+    void listRemoteAssets({ kind: 'image', keyword, page: 1, pageSize: 100 })
+      .then((page) => {
+        if (cancelled) return
+        const localMap = new Map(assets.map((a) => [a.id, a]))
+        setRemoteImageResults((page?.list ?? []).map((meta) => mergeRemoteMetaToResourceAsset(meta, localMap.get(meta.id))))
+      })
+      .catch(() => {
+        if (!cancelled) setRemoteImageResults(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [query, currentMeta.kind, assets])
 
   useEffect(() => {
     if (!openMenuId) return
@@ -140,26 +151,41 @@ export function ResourceHub({
 
   if (mode === 'modal' && !hubOpen) return null
 
-  const visibleLibraries = RESOURCE_LIBRARY_META.filter((m) => SHOW_HIDDEN_LIBRARIES || !m.hidden)
-  const currentMeta = visibleLibraries.find((m) => m.kind === activeLibrary) ?? visibleLibraries[0]!
   const libLabel = (kind: ResourceLibraryKind, fallback: string) => {
     const key = `lib.${kind}`
     const translated = t(key)
     return translated === key ? fallback : translated
   }
-  const list = assets.filter(
+  const sourceAssets = currentMeta.kind === 'image' && query.trim() && remoteImageResults ? remoteImageResults : assets
+  const list = sourceAssets.filter(
     (a) =>
       a.kind === currentMeta.kind &&
       (!query.trim() ||
         a.name.toLowerCase().includes(query.trim().toLowerCase()) ||
         a.category.toLowerCase().includes(query.trim().toLowerCase())),
   )
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  const pagedList = list.slice((safePage - 1) * pageSize, safePage * pageSize)
 
-  const openCreateModal = () => {
+  useEffect(() => {
+    setPage(1)
+  }, [activeLibrary, query, pageSize])
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage)
+  }, [page, safePage])
+
+  const resetCreateForm = () => {
     setNewName('')
     setNewCategoryId('')
     setNewCategoryName('')
     setNewDesc('')
+    setCompMode('2d')
+  }
+
+  const openCreateModal = () => {
+    resetCreateForm()
     setCreateModalOpen(true)
     void syncCategoriesFromBackend()
   }
@@ -180,10 +206,7 @@ export function ResourceHub({
         description: newDesc.trim(),
         canvasMode: currentMeta.kind === 'component' ? compMode : currentMeta.defaultMode,
       })
-      setNewName('')
-      setNewCategoryId('')
-      setNewCategoryName('')
-      setNewDesc('')
+      resetCreateForm()
       setCreateModalOpen(false)
       if (synced) {
         toast.success(`创建成功「${created.name}」`)
@@ -244,6 +267,10 @@ export function ResourceHub({
   }
 
   const handleOpenDesign = async (asset: ResourceAsset) => {
+    if (asset.kind === 'image') {
+      setPreviewAsset(asset)
+      return
+    }
     if (asset.kind === 'plugin' || asset.kind === 'theme') {
       setModalAsset(asset)
       return
@@ -274,13 +301,13 @@ export function ResourceHub({
         toast.success(`已将 CAD「${baseName}」存入图标库（${nodes2d.length} 图元）`)
         return
       }
-      const blobKey = `img-${Date.now().toString(36)}`
-      const url = await saveBlobFile(blobKey, file)
+      const url = await uploadToBackend(file, 'icon')
+      if (!url) return
       saveAssetFromNodes({
         kind: 'symbol',
         name: baseName,
         category: '导入图片/SVG',
-        description: `由 ${file.name} 导入并持久化至本地 IndexedDB`,
+        description: `由 ${file.name} 导入并上传至服务端存储`,
         canvasMode: '2d',
         nodes2d: [
           {
@@ -306,7 +333,6 @@ export function ResourceHub({
             checked: false,
             dashFlow: false,
             imageUrl: url,
-            iconName: `idb:${blobKey}`,
           },
         ],
       })
@@ -355,26 +381,25 @@ export function ResourceHub({
       toast.warning('暂不支持该文件格式，请选择 GLB / GLTF / OBJ / FBX / PLY / IFC / DXF')
       return
     }
-    const blobKey = `mdl-${Date.now().toString(36)}`
-    const persistedUrl = await saveBlobFile(blobKey, file)
+    const persistedUrl = await uploadToBackend(file, 'resource')
+    if (!persistedUrl) return
     saveAssetFromNodes({
       kind: targetKind,
       name: baseName,
       category: `${modelNode.model.format.toUpperCase()} 模型`,
-      description: `由 ${file.name} 导入并持久化至本地 IndexedDB，刷新不丢失`,
+      description: `由 ${file.name} 导入并上传至服务端存储`,
       canvasMode: '3d',
       nodes3d: [
         {
           ...modelNode,
           model: { ...modelNode.model, url: persistedUrl },
-          userData: { ...(modelNode.userData ?? {}), blobKey },
         },
       ],
     })
     toast.success(`已将模型「${baseName}」存入${currentMeta.label}`)
   }
 
-  const canImportCurrent = ['model', 'composite-model', 'symbol'].includes(currentMeta.kind)
+  const canImportCurrent = ['model', 'composite-model'].includes(currentMeta.kind)
 
   const content = (
     <div
@@ -476,11 +501,7 @@ export function ResourceHub({
                 <input
                   ref={importRef}
                   type="file"
-                  accept={
-                    currentMeta.kind === 'symbol'
-                      ? '.dxf,.svg,.png,.jpg,.jpeg,.webp'
-                      : '.glb,.gltf,.obj,.fbx,.ply,.ifc,.dxf'
-                  }
+                  accept=".glb,.gltf,.obj,.fbx,.ply,.ifc,.dxf" 
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
@@ -494,19 +515,20 @@ export function ResourceHub({
                   className="flex h-9 items-center gap-1.5 rounded-md border border-emerald-600/50 bg-emerald-600/15 px-3.5 text-[13px] font-medium text-emerald-600 transition-colors hover:bg-emerald-600/25 dark:text-emerald-300"
                 >
                   <Upload className="size-3.5" />
-                  {currentMeta.kind === 'symbol' ? t('resources.importSymbol') : t('resources.importModel')}
+                  {t('resources.importModel')}
                 </button>
               </>
             ) : null}
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {list.length === 0 ? (
             <div className="flex h-48 items-center justify-center text-xs text-muted">暂无数据</div>
           ) : (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {list.map((asset) => (
+              {pagedList.map((asset) => (
                 <div
                   key={asset.id}
                   title={asset.description || undefined}
@@ -528,7 +550,13 @@ export function ResourceHub({
                       onClick={() => void handleOpenDesign(asset)}
                       className="group relative mb-2 cursor-pointer overflow-hidden rounded-lg border border-border"
                     >
-                      {asset.thumbnailUrl ? (
+                      {asset.kind === 'image' && (asset.imageUrl || asset.thumbnailUrl) ? (
+                        <img
+                          src={asset.imageUrl || asset.thumbnailUrl}
+                          alt={asset.name}
+                          className="h-44 w-full bg-surface-2 object-contain p-1.5"
+                        />
+                      ) : asset.thumbnailUrl ? (
                         <img
                           src={asset.thumbnailUrl}
                           alt={asset.name}
@@ -552,18 +580,36 @@ export function ResourceHub({
                       ) : null}
                     </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-2 pt-0.5">
-                      <div className="flex flex-wrap gap-1 text-[10px]">
-                        <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted">
-                          <Layers className="size-2.5 text-amber-500" /> {asset.states.length} {t('resources.states')}
-                        </span>
-                        <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted">
-                          <Database className="size-2.5 text-emerald-500" /> {asset.dataBindings.length} {t('resources.data')}
-                        </span>
-                        <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted">
-                          <Film className="size-2.5 text-sky-500" /> {asset.animBindings.length} {t('resources.anims')}
-                        </span>
-                      </div>
+                    <div className="mt-auto flex min-w-0 items-center gap-1.5 pt-0.5">
+                      {asset.kind === 'image' ? (
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap text-[10px] text-muted">
+                          <span className="shrink-0">图片素材</span>
+                          <span
+                            className="ml-auto min-w-0 truncate tabular-nums"
+                            title={`最近更新时间: ${formatDateTime(asset.updatedAt)}`}
+                          >
+                            {formatUpdatedAt(asset.updatedAt)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-hidden whitespace-nowrap text-[9px] text-muted">
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-surface-2 px-1 py-0.5">
+                            <Layers className="size-2.5 shrink-0 text-amber-500" /> {asset.states.length} {t('resources.states')}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-surface-2 px-1 py-0.5">
+                            <Database className="size-2.5 shrink-0 text-emerald-500" /> {asset.dataBindings.length} {t('resources.data')}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-surface-2 px-1 py-0.5">
+                            <Film className="size-2.5 shrink-0 text-sky-500" /> {asset.animBindings.length} {t('resources.anims')}
+                          </span>
+                          <span
+                            className="ml-auto min-w-0 flex-1 truncate rounded bg-surface-2 px-1 py-0.5 text-right tabular-nums"
+                            title={`最近更新时间: ${formatDateTime(asset.updatedAt)}`}
+                          >
+                            {formatUpdatedAt(asset.updatedAt)}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -580,17 +626,19 @@ export function ResourceHub({
                         </button>
                         {openMenuId === asset.id ? (
                           <div className="absolute right-0 bottom-full z-20 mb-1.5 w-28 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuId(null)
-                                void handleOpenDesign(asset)
-                              }}
-                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
-                            >
-                              <Pencil className="size-3 text-primary" />
-                              <span>设计</span>
-                            </button>
+                            {asset.kind !== 'image' ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  void handleOpenDesign(asset)
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                              >
+                                <Pencil className="size-3 text-primary" />
+                                <span>设计</span>
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => {
@@ -602,7 +650,7 @@ export function ResourceHub({
                               <Pencil className="size-3 text-muted" />
                               <span>修改</span>
                             </button>
-                            {onInsertAsset ? (
+                            {onInsertAsset && asset.kind !== 'image' ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -651,9 +699,27 @@ export function ResourceHub({
             </div>
           )}
         </div>
+        <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface px-5 py-2">
+          <CdpPagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={list.length}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+            onChange={setPage}
+          />
+        </div>
+        </div>
       </div>
 
-      {createModalOpen ? (
+      {createModalOpen && currentMeta.kind === 'image' ? (
+        <ImageCreateModal
+          open
+          onClose={() => setCreateModalOpen(false)}
+        />
+      ) : null}
+
+      {createModalOpen && currentMeta.kind !== 'image' ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
           onClick={() => setCreateModalOpen(false)}
@@ -839,6 +905,46 @@ export function ResourceHub({
                 {savingEdit ? '保存中…' : '保存'}
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {previewAsset?.kind === 'image' ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          onClick={() => setPreviewAsset(null)}
+        >
+          <div
+            className="w-full max-w-3xl overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-fg">{previewAsset.name}</div>
+                <div className="mt-0.5 truncate text-[11px] text-muted">{previewAsset.category?.trim() || '未分类'}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewAsset(null)}
+                className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-fg"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="flex max-h-[70vh] items-center justify-center bg-surface-2 p-4">
+              {previewAsset.imageUrl || previewAsset.thumbnailUrl ? (
+                <img
+                  src={previewAsset.imageUrl || previewAsset.thumbnailUrl}
+                  alt={previewAsset.name}
+                  className="max-h-[64vh] max-w-full object-contain"
+                />
+              ) : (
+                <div className="py-16 text-muted">暂无图片</div>
+              )}
+            </div>
+            {previewAsset.description ? (
+              <div className="border-t border-border px-4 py-2.5 text-[11px] leading-relaxed text-muted">{previewAsset.description}</div>
+            ) : null}
           </div>
         </div>
       ) : null}

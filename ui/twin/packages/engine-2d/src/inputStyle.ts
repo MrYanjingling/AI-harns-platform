@@ -1,5 +1,7 @@
 import type { Node2D } from '@twin-studio/schema'
 
+import { runNodeComponentEvent } from './component-event'
+
 import { paintToCss } from './GradientColorPicker'
 
 export const DEFAULT_PASSWORD_VISIBLE_ICON =
@@ -191,24 +193,11 @@ export function runInputHandleEvent(
   node: Node2D,
   event: { type: string; nativeEvent?: unknown; value?: string; oldValue?: string },
 ) {
-  const code = (node.widgetConfig?.inputHandleEventCode ?? '').trim()
-  if (!code) return
-  try {
-    const data = {
-      id: node.id,
-      name: node.name,
-      value: node.type === 'input-number' ? String(node.value ?? '') : node.text ?? '',
-      placeholder: node.placeholder ?? (node.type === 'input-password' ? '请输入密码…' : ''),
-      min: node.type === 'input-number' ? node.minValue : undefined,
-      max: node.type === 'input-number' ? node.maxValue : undefined,
-      disabled: Boolean(node.disabled),
-    }
-    const view = { width: node.width, height: node.height, id: node.id, name: node.name }
-    const fn = new Function('event', 'data', 'view', code)
-    fn(event, data, view)
-  } catch (error) {
-    console.warn('[input] handleEvent failed:', error)
-  }
+  runNodeComponentEvent(
+    node,
+    { kind: event.type, ...event },
+    { width: node.width, height: node.height, id: node.id, name: node.name },
+  )
 }
 
 export function resolveInputVisual(
@@ -229,19 +218,25 @@ export function resolveInputVisual(
   const baseBorderColor = paintToCss(node.stroke, 'rgba(91,181,249,0.2)')
   const baseTextColor = paintToCss(node.textColor, 'rgb(255,255,255)')
 
-  const disabledBg = wc.disabledBgColor ?? 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)'
+  const legacyNode = node as unknown as Record<string, unknown>
+  const wcRecord = wc as unknown as Record<string, unknown>
+  const stateRaw = (key: string): string | undefined => {
+    const value = wcRecord[key] !== undefined ? wcRecord[key] : legacyNode[key]
+    return typeof value === 'string' ? value : undefined
+  }
+  const disabledBg = stateRaw('disabledBgColor') ?? 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)'
   const numberHoverBorder = 'rgba(91,181,249,0.6)'
-  const warnBg = wc.warnBgColor ?? (isPasswordInput ? 'rgba(255,190,184,0.08)' : baseBackground)
-  const focusBg = wc.focusBgColor ?? (isPasswordInput ? 'rgba(99,164,255,0.20)' : baseBackground)
-  const hoverBg = wc.hoverBgColor ?? baseBackground
-  const disabledBorder = wc.disabledBorderColor ?? 'rgba(120,128,136,0.2)'
-  const warnBorder = wc.warnBorderColor ?? (isPasswordInput ? 'rgb(255,120,80)' : baseBorderColor)
-  const focusBorder = wc.focusBorderColor ?? (isNumberInput || isPasswordInput ? numberHoverBorder : baseBorderColor)
-  const hoverBorder = wc.hoverBorderColor ?? (isNumberInput || isPasswordInput ? numberHoverBorder : baseBorderColor)
-  const disabledText = wc.disabledTextColor ?? 'rgba(120,128,136,0.6)'
-  const focusText = wc.focusTextColor ?? baseTextColor
-  const warnText = paintToCss(wc.warnTextColor, baseTextColor)
-  const hoverText = paintToCss(wc.hoverTextColor, baseTextColor)
+  const warnBg = stateRaw('warnBgColor') ?? (isPasswordInput ? 'rgba(255,190,184,0.08)' : baseBackground)
+  const focusBg = stateRaw('focusBgColor') ?? (isPasswordInput ? 'rgba(99,164,255,0.20)' : baseBackground)
+  const hoverBg = stateRaw('hoverBgColor') ?? baseBackground
+  const disabledBorder = stateRaw('disabledBorderColor') ?? 'rgba(120,128,136,0.2)'
+  const warnBorder = stateRaw('warnBorderColor') ?? (isPasswordInput ? 'rgb(255,120,80)' : baseBorderColor)
+  const focusBorder = stateRaw('focusBorderColor') ?? (isNumberInput || isPasswordInput ? numberHoverBorder : baseBorderColor)
+  const hoverBorder = stateRaw('hoverBorderColor') ?? (isNumberInput || isPasswordInput ? numberHoverBorder : baseBorderColor)
+  const disabledText = stateRaw('disabledTextColor') ?? 'rgba(120,128,136,0.6)'
+  const focusText = stateRaw('focusTextColor') ?? baseTextColor
+  const warnText = paintToCss(stateRaw('warnTextColor'), baseTextColor)
+  const hoverText = paintToCss(stateRaw('hoverTextColor'), baseTextColor)
 
   let background = baseBackground
   let backgroundImage = baseBgImage
@@ -273,6 +268,7 @@ export function resolveInputVisual(
   const borderDash = resolveInputBorderDash(node)
   const precision = Math.max(0, Math.min(6, Math.round(num(wc.decimals, 0))))
   const numericValue = isNumberInput && Number.isFinite(Number(node.value)) ? Number(node.value).toFixed(precision) : ''
+  const formattedNumericValue = numericValue ? formatInputValue(node, numericValue, editing) : ''
   const paddingTop = Math.max(0, wc.inputPaddingTop ?? num(wc.inputPadding, 0))
   const paddingRight = Math.max(0, wc.inputPaddingRight ?? num(wc.inputPadding, 0))
   const paddingBottom = Math.max(0, wc.inputPaddingBottom ?? num(wc.inputPadding, 0))
@@ -350,7 +346,7 @@ export function resolveInputVisual(
     textShadowBlur,
     textShadowOffsetX,
     textShadowOffsetY,
-    value: isNumberInput ? numericValue : formatInputValue(node, node.text ?? '', editing),
+    value: isNumberInput ? formattedNumericValue : formatInputValue(node, node.text ?? '', editing),
     placeholder: node.placeholder ?? (isPasswordInput ? '请输入密码…' : ''),
     prefixText,
     prefixFontFamily: prefixFamily,

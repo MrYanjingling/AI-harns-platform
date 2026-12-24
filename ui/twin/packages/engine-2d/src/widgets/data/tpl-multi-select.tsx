@@ -1,16 +1,200 @@
-import { Group, Line, Rect, Text } from 'react-konva'
+import { Group, Image as KonvaImage, Rect, Text } from 'react-konva'
+import { useEffect, useState } from 'react'
 
-import { buildBorderSection, buildLabelSection } from '../helpers'
-import type { WidgetDefinition } from '../types'
+import { getCachedHtmlImage } from '../../ExtendedWidgets2D'
+import { parsePaint } from '../../GradientColorPicker'
+import {
+  getSelectedTemplateMultiSelectValues,
+  getTemplateMultiSelectOptions,
+  optionMatchesTemplateMultiToken,
+  resolveTemplateMultiSelectVisual,
+} from '../../templateMultiSelectStyle'
+import { paintToKonvaProps } from '../../weatherStyle'
+import type { WidgetCanvasContext, WidgetDefinition } from '../types'
 
-const DEFAULT_OPTIONS = ['在线运行', '预警监控', '检修停机']
+function isImageUrl(value: string): boolean {
+  return /^(https?:|data:image\/|blob:|\.{0,2}\/)/i.test(value.trim())
+}
+function solidColor(value: string | undefined, fallback: string): string {
+  const paint = parsePaint(value, fallback)
+  if (paint.type === 'color') return paint.color.trim() || fallback
+  return paint.stops[0]?.color?.trim() || fallback
+}
+function useHtmlImage(src?: string): HTMLImageElement | null {
+  const [img, setImg] = useState<HTMLImageElement | null>(() => getCachedHtmlImage(src))
+  useEffect(() => {
+    const cached = getCachedHtmlImage(src)
+    if (cached) {
+      setImg(cached)
+      return
+    }
+    if (!src || !isImageUrl(src)) {
+      setImg(null)
+      return
+    }
+    let alive = true
+    const el = new window.Image()
+    el.crossOrigin = 'anonymous'
+    el.onload = () => alive && setImg(el)
+    el.onerror = () => alive && setImg(null)
+    el.src = src
+    return () => {
+      alive = false
+    }
+  }, [src])
+  return img
+}
+function measureText(text: string, fontSize: number): number {
+  let width = 0
+  for (const ch of text) width += ch.charCodeAt(0) > 255 ? fontSize * 0.95 : fontSize * 0.58
+  return Math.ceil(width)
+}
 
-const TEMPLATE_PALETTES = {
-  darkBlue: { bg: '#0c1b33', border: '#1e4b85', tagBg: '#0369a1', tagText: '#f0f9ff', accent: '#38bdf8' },
-  darkGreen: { bg: '#0a221d', border: '#146c56', tagBg: '#047857', tagText: '#ecfdf5', accent: '#34d399' },
-  lightBlue: { bg: '#f0f7ff', border: '#60a5fa', tagBg: '#2563eb', tagText: '#ffffff', accent: '#2563eb' },
-  lightGreen: { bg: '#f0fdf4', border: '#4ade80', tagBg: '#16a34a', tagText: '#ffffff', accent: '#16a34a' },
-} as const
+function TemplateMultiSelectCanvas({ node, w, h, commonProps, shapeShadowProps }: WidgetCanvasContext) {
+  const sv = resolveTemplateMultiSelectVisual(node)
+  const wc = node.widgetConfig ?? {}
+  const options = getTemplateMultiSelectOptions(node)
+  const selectedTokens = getSelectedTemplateMultiSelectValues(node)
+  const selected: Array<{ label: string; value: string }> = []
+  for (const token of selectedTokens) {
+    const option = options.find((entry) => optionMatchesTemplateMultiToken(entry, token) && entry.visible !== false)
+    if (option) selected.push(option)
+    else if (wc.invalidValueVisible && token) selected.push({ label: token, value: token })
+  }
+  const backgroundImg = useHtmlImage(isImageUrl(sv.backgroundImage) ? sv.backgroundImage : '')
+  const backgroundProps = paintToKonvaProps(sv.background, 0, 0, w, h, 'transparent')
+  const borderColor = solidColor(sv.borderColor, 'rgba(91,181,249,0.2)')
+  const borderWidth = sv.borderSimpleMode ? 0 : sv.borderWidth
+  const cornerRadius = Math.min(sv.cornerRadius, w / 2, h / 2)
+  const item = sv.item
+  const closeImage = useHtmlImage(item.closeIcon && isImageUrl(item.closeIcon) ? item.closeIcon : '')
+  const dropdownIconImg = useHtmlImage(isImageUrl(sv.dropdownIcon.icon) ? sv.dropdownIcon.icon : '')
+  const showClear = sv.clearable && selected.length > 0 && !sv.disabled && !wc.readonly
+  const rightIconsW = (showClear ? sv.clearWidth + sv.clearRightGap + 2 : 0) + sv.dropdownIcon.width + sv.dropdownIcon.rightGap + 4
+  const tagH = Math.max(12, Math.min(h - sv.paddingTop - sv.paddingBottom, Math.max(item.fontSize + 4, item.fontSize + item.padding * 2)))
+  const tagY = sv.paddingTop + Math.max(0, (h - sv.paddingTop - sv.paddingBottom - tagH) / 2)
+  const tags: Array<{ label: string; x: number; width: number }> = []
+  let cursorX = sv.paddingLeft
+  const maxTagRight = Math.max(cursorX, w - sv.paddingRight - rightIconsW)
+  for (const option of selected) {
+    const label = option.label || option.value
+    const labelW = measureText(label, item.fontSize)
+    const closeW = item.closeWidth + item.closeIconLabelGap
+    const tagW = item.padding * 2 + labelW + closeW
+    if (cursorX > sv.paddingLeft && cursorX + tagW > maxTagRight) break
+    tags.push({ label, x: cursorX, width: Math.min(tagW, Math.max(item.padding * 2, maxTagRight - cursorX)) })
+    cursorX += tagW + item.hGap
+  }
+  const placeholderColor = solidColor(sv.placeholderColor, 'rgba(255,255,255,0.5)')
+  const clearX = w - sv.dropdownIcon.width - sv.dropdownIcon.rightGap - sv.clearWidth - sv.clearRightGap
+  return (
+    <Group {...commonProps}>
+      <Rect width={w} height={h} cornerRadius={cornerRadius} {...backgroundProps} stroke={borderWidth > 0 ? borderColor : undefined} strokeWidth={borderWidth} dash={sv.borderDash} dashOffset={sv.borderDashOffset} {...shapeShadowProps} />
+      {backgroundImg ? (
+        <Group clipFunc={(ctx) => { ctx.beginPath(); ctx.roundRect(0, 0, w, h, cornerRadius); ctx.closePath() }} listening={false}>
+          <KonvaImage image={backgroundImg} x={0} y={0} width={w} height={h} />
+        </Group>
+      ) : null}
+      {selected.length === 0 ? (
+        <Text
+          x={sv.paddingLeft}
+          y={sv.paddingTop}
+          width={Math.max(8, w - sv.paddingLeft - sv.paddingRight - rightIconsW)}
+          height={Math.max(8, h - sv.paddingTop - sv.paddingBottom)}
+          verticalAlign="middle"
+          text={node.placeholder || sv.placeholder}
+          fill={placeholderColor}
+          fontFamily={sv.fontFamily}
+          fontSize={sv.fontSize}
+          fontStyle={[sv.fontStyle === 'italic' ? 'italic' : '', sv.fontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ') || 'normal'}
+          align={sv.textAlign}
+          ellipsis
+          wrap="none"
+          listening={false}
+        />
+      ) : (
+        tags.map((tag, idx) => (
+          <Group key={`${tag.label}-${idx}`} x={tag.x} y={tagY} listening={false}>
+            <Rect width={tag.width} height={tagH} cornerRadius={item.cornerRadius} {...paintToKonvaProps(item.background, tag.x, tagY, tag.width, tagH, 'rgba(91,181,249,0.8)')} stroke={item.borderWidth > 0 ? solidColor(item.borderColor, 'rgba(201,221,255,0.1)') : undefined} strokeWidth={item.borderWidth} />
+            <Text
+              x={item.closeOnLeft ? item.closeWidth + item.closeIconLabelGap : item.padding}
+              y={0}
+              width={Math.max(1, tag.width - item.padding * 2 - item.closeWidth - item.closeIconLabelGap)}
+              height={tagH}
+              verticalAlign="middle"
+              text={tag.label}
+              fill={solidColor(item.labelColor, 'rgb(255,255,255)')}
+              fontFamily={item.fontFamily}
+              fontSize={item.fontSize}
+              fontStyle={[item.fontStyle === 'italic' ? 'italic' : '', item.fontWeight === 'bold' ? 'bold' : ''].filter(Boolean).join(' ') || 'normal'}
+              align={item.textAlign}
+              ellipsis
+              wrap="none"
+            />
+            {closeImage ? (
+              <KonvaImage
+                image={closeImage}
+                x={item.closeOnLeft ? item.padding : Math.max(item.padding, tag.width - item.padding - item.closeWidth)}
+                y={(tagH - item.closeHeight) / 2}
+                width={item.closeWidth}
+                height={item.closeHeight}
+              />
+            ) : (
+              <Text
+                x={item.closeOnLeft ? item.padding : Math.max(item.padding, tag.width - item.padding - item.closeWidth)}
+                y={0}
+                width={item.closeWidth}
+                height={tagH}
+                verticalAlign="middle"
+                align="center"
+                text={item.closeIcon || '×'}
+                fill={solidColor(item.labelColor, 'rgb(255,255,255)')}
+                fontSize={Math.max(8, Math.min(item.closeWidth, item.closeHeight) * 0.85)}
+              />
+            )}
+          </Group>
+        ))
+      )}
+      {showClear ? (
+        <Text
+          x={clearX}
+          y={(h - sv.clearHeight) / 2}
+          width={sv.clearWidth}
+          height={sv.clearHeight}
+          align="center"
+          verticalAlign="middle"
+          text="×"
+          fill={sv.clearColor}
+          fontSize={Math.max(8, Math.min(sv.clearWidth, sv.clearHeight) * 0.85)}
+          listening={false}
+        />
+      ) : null}
+      {dropdownIconImg ? (
+        <KonvaImage
+          image={dropdownIconImg}
+          x={w - sv.dropdownIcon.rightGap - sv.dropdownIcon.width}
+          y={(h - sv.dropdownIcon.height) / 2}
+          width={sv.dropdownIcon.width}
+          height={sv.dropdownIcon.height}
+          listening={false}
+        />
+      ) : (
+        <Text
+          x={w - sv.dropdownIcon.rightGap - sv.dropdownIcon.width}
+          y={(h - sv.dropdownIcon.height) / 2}
+          width={sv.dropdownIcon.width}
+          height={sv.dropdownIcon.height}
+          align="center"
+          verticalAlign="middle"
+          text={sv.dropdownIcon.icon || '▾'}
+          fill={solidColor(sv.dropdownIcon.color, '#5bb5f9')}
+          fontSize={Math.max(8, Math.min(sv.dropdownIcon.width, sv.dropdownIcon.height) * 0.85)}
+          listening={false}
+        />
+      )}
+    </Group>
+  )
+}
 
 export const tplMultiSelectWidget: WidgetDefinition = {
   type: 'tpl-multi-select',
@@ -27,156 +211,5 @@ export const tplMultiSelectWidget: WidgetDefinition = {
       <path d="M19.5 12.5l2 2.6 2-2.6" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
-  /** 参照 CDP Op.drawingTemplateMultipleSelect (vN dropdownTemplate) 属性配置（选项在「数据」页签配置，无重复「基础」分组） */
-  getInspectorSections: () => [
-    {
-      id: 'tpl-multi-select-cdp',
-      title: '模板多选',
-      badge: 'CDP',
-      fields: [
-        {
-          kind: 'wSelect',
-          key: 'dropdownTemplate',
-          label: '下拉模板',
-          options: [
-            { value: 'darkBlue', label: '深蓝' },
-            { value: 'darkGreen', label: '深绿' },
-            { value: 'lightBlue', label: '浅蓝' },
-            { value: 'lightGreen', label: '浅绿' },
-          ],
-        },
-        { kind: 'text', key: 'placeholder', label: '占位提示', placeholder: '请选择…' },
-        { kind: 'wColor', key: 'placeholderColor', label: '占位文字色', fallback: '#64748b' },
-        { kind: 'wColor', key: 'tagBgColor', label: '已选标签底色', fallback: '#0369a1' },
-        { kind: 'wColor', key: 'tagTextColor', label: '已选标签字色', fallback: '#f0f9ff' },
-        { kind: 'color', key: 'fill', label: '背景', fallback: '#0c1b33' },
-      ],
-    },
-    {
-      id: 'tpl-multi-select-control',
-      title: '组件控制',
-      fields: [
-        { kind: 'boolean', key: 'disabled', label: '禁用' },
-        { kind: 'wBoolean', key: 'readonly', label: '只读', fallback: false },
-        { kind: 'wBoolean', key: 'searchable', label: '支持检索', fallback: false },
-        { kind: 'wBoolean', key: 'clearable', label: '可清空', fallback: true },
-        { kind: 'wBoolean', key: 'invalidValueVisible', label: '显示无效值', fallback: false },
-      ],
-    },
-    buildLabelSection('tpl-multi-select', 22),
-    buildBorderSection('tpl-multi-select'),
-  ],
-  renderCanvas: ({ node, w, h, commonProps, effectiveFill, effectiveStroke, effectiveStrokeWidth, shapeShadowProps }) => {
-    const wc = node.widgetConfig ?? {}
-    const tplKey = wc.dropdownTemplate ?? 'darkBlue'
-    const pal = TEMPLATE_PALETTES[tplKey]
-    const isDisabled = Boolean(node.disabled)
-    const clearable = wc.clearable ?? true
-    const pad = wc.inputPadding ?? 8
-    const cr = node.cornerRadius ?? 6
-    const borderType = wc.borderType ?? 'solid'
-    const dash = borderType === 'dashed' ? [5, 3] : borderType === 'dotted' ? [2, 3] : undefined
-
-    const rawOpts = node.options?.filter((s) => s.trim().length > 0)
-    const opts = rawOpts && rawOpts.length > 0 ? rawOpts : DEFAULT_OPTIONS
-    const selectedTags =
-      node.selectedOption && node.selectedOption.trim()
-        ? node.selectedOption
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : opts.slice(0, 2)
-
-    const useDefaultFill = !effectiveFill || effectiveFill === '#1e293b' || effectiveFill === '#0f172a'
-    const bgFill = isDisabled ? '#1e293b' : useDefaultFill ? pal.bg : effectiveFill
-    const useDefaultStroke = !effectiveStroke || effectiveStroke === '#38bdf8' || effectiveStroke === '#475569'
-    const borderCol = isDisabled ? '#334155' : useDefaultStroke ? pal.border : effectiveStroke
-    const tagBg = isDisabled ? '#334155' : wc.tagBgColor || pal.tagBg
-    const tagText = isDisabled ? '#94a3b8' : wc.tagTextColor || pal.tagText
-    const fontSize = Math.max(10, Math.min(20, node.fontSize || 11))
-    const rightIconsW = clearable && selectedTags.length > 0 && !isDisabled ? 34 : 22
-
-    const tagH = Math.max(18, Math.min(26, h - 10))
-    const tagY = (h - tagH) / 2
-    let cursorX = pad
-    const maxTagRight = w - rightIconsW
-
-    return (
-      <Group {...commonProps}>
-        <Rect
-          width={w}
-          height={h}
-          cornerRadius={cr}
-          fill={bgFill}
-          stroke={borderCol}
-          strokeWidth={Math.max(1, effectiveStrokeWidth)}
-          dash={dash}
-          {...shapeShadowProps}
-        />
-        {selectedTags.length === 0 ? (
-          <Text
-            x={pad}
-            y={0}
-            width={Math.max(16, w - pad - rightIconsW)}
-            height={h}
-            verticalAlign="middle"
-            text={node.placeholder || '请选择…'}
-            fill={wc.placeholderColor || '#64748b'}
-            fontSize={fontSize}
-            ellipsis
-            wrap="none"
-            listening={false}
-          />
-        ) : (
-          selectedTags.map((tag, idx) => {
-            const label = `${tag} ×`
-            const estW = Math.max(36, label.length * fontSize * 0.85 + 12)
-            const x = cursorX
-            cursorX += estW + 5
-            if (x >= maxTagRight - 14) return null
-            const clippedW = Math.min(estW, maxTagRight - x)
-            return (
-              <Group key={`${tag}-${idx}`} x={x} y={tagY} listening={false}>
-                <Rect width={clippedW} height={tagH} cornerRadius={4} fill={tagBg} />
-                <Text
-                  width={clippedW}
-                  height={tagH}
-                  align="center"
-                  verticalAlign="middle"
-                  text={label}
-                  fill={tagText}
-                  fontSize={fontSize}
-                  fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
-                  ellipsis
-                  wrap="none"
-                />
-              </Group>
-            )
-          })
-        )}
-        {clearable && selectedTags.length > 0 && !isDisabled && (
-          <Text
-            x={w - 34}
-            y={0}
-            width={14}
-            height={h}
-            align="center"
-            verticalAlign="middle"
-            text="×"
-            fill="#94a3b8"
-            fontSize={13}
-            listening={false}
-          />
-        )}
-        <Line
-          points={[w - 17, h / 2 - 2.5, w - 13, h / 2 + 2.5, w - 9, h / 2 - 2.5]}
-          stroke={isDisabled ? '#475569' : pal.accent}
-          strokeWidth={1.6}
-          lineCap="round"
-          lineJoin="round"
-          listening={false}
-        />
-      </Group>
-    )
-  },
+  renderCanvas: (ctx) => <TemplateMultiSelectCanvas {...ctx} />,
 }

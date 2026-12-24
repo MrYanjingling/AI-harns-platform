@@ -1,6 +1,7 @@
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
 import { getCachedHtmlImage } from '../../ExtendedWidgets2D'
+import { parsePaint } from '../../GradientColorPicker'
 import { getAreaOptions, resolveAreaSelectVisual, type AreaOption } from '../../areaSelectStyle'
 import type { WidgetDefinition } from '../types'
 
@@ -14,6 +15,34 @@ function measureText(text: string, fontSize: number, bold: boolean): number {
 
 function isUrl(raw: string): boolean {
   return /^(https?:|data:|blob:)/i.test(raw.trim())
+}
+
+function backgroundFillProps(raw: string, width: number, height: number): Record<string, unknown> {
+  const paint = parsePaint(raw || '#ffffff', '#ffffff')
+  if (paint.type === 'color') return { fill: paint.color }
+  const stops: Array<number | string> = []
+  for (const stop of paint.stops) stops.push(Math.max(0, Math.min(1, stop.position / 100)), stop.color)
+  if (paint.type === 'linear') {
+    const rad = (paint.angle * Math.PI) / 180
+    const dx = Math.sin(rad)
+    const dy = -Math.cos(rad)
+    const len = (Math.abs(dx) * width + Math.abs(dy) * height) / 2
+    return {
+      fillLinearGradientStartPoint: { x: width / 2 - dx * len, y: height / 2 - dy * len },
+      fillLinearGradientEndPoint: { x: width / 2 + dx * len, y: height / 2 + dy * len },
+      fillLinearGradientColorStops: stops,
+    }
+  }
+  if (paint.type === 'radial') {
+    return {
+      fillRadialGradientStartPoint: { x: (width * paint.cx) / 100, y: (height * paint.cy) / 100 },
+      fillRadialGradientEndPoint: { x: width / 2, y: height / 2 },
+      fillRadialGradientStartRadius: 0,
+      fillRadialGradientEndRadius: Math.max(width, height) * 0.75,
+      fillRadialGradientColorStops: stops,
+    }
+  }
+  return { fill: raw || '#ffffff' }
 }
 
 export const areaSelectWidget: WidgetDefinition = {
@@ -99,7 +128,7 @@ export const areaSelectWidget: WidgetDefinition = {
           }}
           listening={false}
         >
-          <Rect width={w} height={h} fill={sv.background} cornerRadius={sv.cornerRadius} {...(shapeShadowProps ?? {})} />
+          <Rect width={w} height={h} {...backgroundFillProps(sv.background, w, h)} cornerRadius={sv.cornerRadius} {...(shapeShadowProps ?? {})} />
           {bgImg ? <KonvaImage image={bgImg} x={0} y={0} width={w} height={h} /> : null}
         </Group>
         {sv.borderWidth > 0 ? (

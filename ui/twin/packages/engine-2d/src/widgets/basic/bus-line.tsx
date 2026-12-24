@@ -1,5 +1,6 @@
 import { Group, Line } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const busLineWidget: WidgetDefinition = {
   type: 'bus-line',
@@ -25,7 +26,7 @@ export const busLineWidget: WidgetDefinition = {
       <Group {...commonProps}>
         <Line
           points={flat}
-          stroke={effectiveStroke || node.stroke || '#000000'}
+          {...paintToKonvaProps(effectiveStroke || node.stroke || '#000000', '#000000', w, h, 'stroke')}
           strokeWidth={Math.max(1, effectiveStrokeWidth ?? node.strokeWidth ?? 4)}
           hitStrokeWidth={Math.max(16, (node.strokeWidth ?? 4) * 3)}
           lineCap={node.capStyle ?? 'round'}

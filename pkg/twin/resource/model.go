@@ -15,6 +15,7 @@ var validKinds = map[string]bool{
 	"composite-model": true,
 	"special":         true,
 	"component":       true,
+	"image":           true,
 	"plugin":          true,
 	"theme":           true,
 }
@@ -53,6 +54,8 @@ type Asset struct {
 	DocURL           string    `json:"docUrl,omitempty"`
 	ThumbnailFileID  string    `json:"thumbnailFileId,omitempty"`
 	ThumbnailURL     string    `json:"thumbnailUrl,omitempty"`
+	ImageFilePath    string    `json:"imageFilePath,omitempty"`
+	ImageURL         string    `json:"imageUrl,omitempty"`
 	StateCount       int       `json:"stateCount"`
 	DataBindingCount int       `json:"dataBindingCount"`
 	AnimBindingCount int       `json:"animBindingCount"`
@@ -84,25 +87,27 @@ type AssetListQuery struct {
 
 // CreateAssetRequest is the JSON payload for POST /api/v1/resources.
 type CreateAssetRequest struct {
-	Kind         string   `json:"kind" binding:"required,max=32"`
-	Name         string   `json:"name" binding:"required,min=1,max=128"`
-	CategoryID   string   `json:"categoryId" binding:"max=64"`
-	CategoryName string   `json:"categoryName" binding:"max=64"`
-	Description  string   `json:"description" binding:"max=2000"`
-	Tags         []string `json:"tags"`
-	Fonts        []string `json:"fonts"`
-	CanvasMode   string   `json:"canvasMode" binding:"max=8"`
+	Kind          string   `json:"kind" binding:"required,max=32"`
+	Name          string   `json:"name" binding:"required,min=1,max=128"`
+	CategoryID    string   `json:"categoryId" binding:"max=64"`
+	CategoryName  string   `json:"categoryName" binding:"max=64"`
+	Description   string   `json:"description" binding:"max=2000"`
+	Tags          []string `json:"tags"`
+	Fonts         []string `json:"fonts"`
+	CanvasMode    string   `json:"canvasMode" binding:"max=8"`
+	ImageFilePath string   `json:"imageFilePath" binding:"max=512"`
 }
 
 // UpdateAssetRequest is the JSON payload for PUT /api/v1/resources/:id.
 type UpdateAssetRequest struct {
-	Name         string   `json:"name" binding:"required,min=1,max=128"`
-	CategoryID   string   `json:"categoryId" binding:"max=64"`
-	CategoryName string   `json:"categoryName" binding:"max=64"`
-	Description  string   `json:"description" binding:"max=2000"`
-	Tags         []string `json:"tags"`
-	Fonts        []string `json:"fonts"`
-	CanvasMode   string   `json:"canvasMode" binding:"max=8"`
+	Name          string   `json:"name" binding:"required,min=1,max=128"`
+	CategoryID    string   `json:"categoryId" binding:"max=64"`
+	CategoryName  string   `json:"categoryName" binding:"max=64"`
+	Description   string   `json:"description" binding:"max=2000"`
+	Tags          []string `json:"tags"`
+	Fonts         []string `json:"fonts"`
+	CanvasMode    string   `json:"canvasMode" binding:"max=8"`
+	ImageFilePath string   `json:"imageFilePath" binding:"max=512"`
 }
 
 // DuplicateAssetRequest is the optional JSON payload for POST /api/v1/resources/:id/duplicate.

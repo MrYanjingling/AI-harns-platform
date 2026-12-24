@@ -21,6 +21,7 @@ export function SearchBoxPreview({
   const inputRef = useRef<HTMLInputElement | null>(null)
   const initialValueRef = useRef('')
   const wc = node.widgetConfig ?? {}
+  const keepInput = Boolean(wc.searchKeep)
   const sv = resolveSearchBoxVisual(node, { hovered, focused, editing: focused })
   const S = scale || 1
   const px = (value: number) => value * S
@@ -35,8 +36,10 @@ export function SearchBoxPreview({
   const showClear =
     sv.clearable &&
     Boolean(sv.clearIcon.trim()) &&
+    !sv.disabled &&
+    !Boolean(wc.readonly) &&
     (!sv.clearShowWhenHover || hovered)
-  const showBuiltinSearch = sv.showBuiltinSearch
+  const showBuiltinSearch = sv.showBuiltinSearch && !sv.disabled
 
   const rootStyle = {
     position: 'relative',
@@ -211,7 +214,7 @@ export function SearchBoxPreview({
         onKeyDown={(e) => {
           runSearchHandleEvent(node, { type: 'keydown', nativeEvent: e.nativeEvent, value: e.currentTarget.value })
           if (e.key === 'Enter' && wc.enterEndable !== false) {
-            e.currentTarget.blur()
+            if (!keepInput) e.currentTarget.blur()
           } else if (e.key === 'Escape' && wc.escCancelable !== false) {
             onUpdateNode?.(node.id, { text: initialValueRef.current })
             e.currentTarget.blur()

@@ -1,6 +1,7 @@
 import type { WidgetDefinition } from '../types'
 
 import { formBoxWidget } from './form-box'
+import { formInputWidget } from './form-input'
 import { inputEmailWidget } from './input-email'
 import { inputUrlWidget } from './input-url'
 import { inputPercentWidget } from './input-percent'
@@ -20,6 +21,7 @@ import { dropUploadWidget } from './drop-upload'
 
 export const FORM_WIDGETS: WidgetDefinition[] = [
   formBoxWidget,
+  formInputWidget,
   inputEmailWidget,
   inputUrlWidget,
   inputPercentWidget,

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Group, Image as KonvaImage, Rect, Text } from 'react-konva'
+import type Konva from 'konva'
+import { useEffect, useRef, useState } from 'react'
+import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
 import type { WidgetCanvasContext, WidgetDefinition } from '../types'
 
@@ -52,6 +53,8 @@ function TextBoxCanvas(ctx: WidgetCanvasContext) {
   const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null)
   const [hovered, setHovered] = useState(false)
+  const textRef = useRef<Konva.Text | null>(null)
+  const [overlineLines, setOverlineLines] = useState<Array<{ x: number; y: number; width: number }>>([])
 
   useEffect(() => {
     const src = node.imageUrl
@@ -89,7 +92,6 @@ function TextBoxCanvas(ctx: WidgetCanvasContext) {
       ? Math.max(0.5, (lineHeightRaw + extraVGap) / Math.max(1, fontSize))
       : Math.max(0.5, lineHeightRaw + extraVGap / Math.max(1, fontSize))
   const letterGap = num(wc.letterGap, 0)
-  const justify = bool(wc.justify, false)
   const vAlignRaw = str(wc.verticalAlign ?? node.verticalAlign, 'top')
   const vAlign: 'top' | 'middle' | 'bottom' = vAlignRaw === 'middle' ? 'middle' : vAlignRaw === 'bottom' ? 'bottom' : 'top'
   const inlineVAlignRaw = str(wc.inlineVAlign, 'middle')
@@ -98,18 +100,18 @@ function TextBoxCanvas(ctx: WidgetCanvasContext) {
   const textAlignRaw = str(wc.textAlign ?? node.textAlign, 'left')
   const textAlign: 'left' | 'center' | 'right' =
     textAlignRaw === 'center' ? 'center' : textAlignRaw === 'right' ? 'right' : 'left'
+  const justify = bool(wc.justify, false)
   const decorationRaw = str(wc.textDecoration ?? node.textDecoration, 'none')
+  const isOverline = decorationRaw === 'overline'
   const konvaDecoration =
     decorationRaw === 'strikethrough'
       ? 'line-through'
-      : decorationRaw === 'none'
-        ? ''
-        : decorationRaw === 'overline'
-          ? 'underline'
-          : decorationRaw
+      : decorationRaw === 'underline' || decorationRaw === 'line-through'
+        ? decorationRaw
+        : ''
   const strokeW = Math.max(0, num(wc.textStrokeWidth, 0))
   const strokeColor = str(wc.textStrokeColor, '#000000')
-  const textValue = node.text?.trim() ? node.text : DEFAULT_TEXT
+  const textValue = node.text === undefined || node.text === null ? DEFAULT_TEXT : String(node.text)
   const showTooltip = hovered && useEllipsis && wc.showToolTipWhenEllipsis !== false && Boolean(textValue)
   const textColor = str(node.textColor, str(wc.textColor, '#303133'))
 
@@ -145,6 +147,37 @@ function TextBoxCanvas(ctx: WidgetCanvasContext) {
 
   const showScrollbar = isScroll && scrollable && (!scrollAutoHide || hovered)
 
+  useEffect(() => {
+    if (!isOverline) {
+      setOverlineLines([])
+      return
+    }
+    const textNode = textRef.current
+    const lines = textNode?.textArr ?? []
+    if (!textNode || lines.length === 0) {
+      setOverlineLines([])
+      return
+    }
+    const lineHeightPx = Math.max(1, textNode.lineHeight() * fontSize)
+    const boxWidth = textNode.width()
+    const baseX = textNode.x()
+    const baseY = textNode.y() + textNode._getTextTop()
+    const align = textNode.align()
+    setOverlineLines(
+      lines.map((line, index) => {
+        const lastLine = index === lines.length - 1 || line.lastInParagraph
+        const width = justify && !lastLine ? boxWidth : Math.max(1, line.width)
+        let x = baseX
+        if (!justify) {
+          if (align === 'center') x += (boxWidth - line.width) / 2
+          else if (align === 'right') x += boxWidth - line.width
+        }
+        const y = baseY + index * lineHeightPx + Math.max(0, (lineHeightPx - fontSize) / 2) + Math.max(1, fontSize * 0.08)
+        return { x, y, width }
+      }),
+    )
+  }, [isOverline, justify, textValue, fontSize, lineHeightRatio, textAlign, vAlign, w, h, pad[0], pad[1], pad[2], pad[3], inlineOffset, showScrollbar, scrollWidth, scrollGap])
+
   return (
     <Group
       {...commonProps}
@@ -174,11 +207,12 @@ function TextBoxCanvas(ctx: WidgetCanvasContext) {
         </Group>
       ) : null}
       <Text
+        ref={textRef}
         x={pad[3]}
         y={pad[0] + inlineOffset}
         width={Math.max(12, w - pad[1] - pad[3] - (showScrollbar ? scrollWidth + scrollGap : 0))}
         height={Math.max(12, h - pad[0] - pad[2])}
-        align={justify ? 'left' : textAlign}
+        align={justify ? 'justify' : textAlign}
         verticalAlign={vAlign}
         text={textValue}
         fill={textColor}
@@ -194,6 +228,18 @@ function TextBoxCanvas(ctx: WidgetCanvasContext) {
         strokeWidth={strokeW}
         fillAfterStrokeEnabled={strokeW > 0}
       />
+      {isOverline
+        ? overlineLines.map((line, index) => (
+            <Line
+              key={`overline-${index}`}
+              points={[line.x, line.y, line.x + line.width, line.y]}
+              stroke={textColor}
+              strokeWidth={Math.max(1, fontSize / 14)}
+              lineCap="round"
+              listening={false}
+            />
+          ))
+        : null}
       {showScrollbar ? (
         <Group x={w - pad[1] - scrollWidth} y={pad[0] - trackExtendSize / 2}>
           <Rect

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY,
+  NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY,
   createBlankScene,
   createFactoryDemoScene,
   createParkDemoScene,
   nodeAnimationSchema,
   nodeEventSchema,
+  nodeEventTriggerSchema,
   sceneDocumentSchema,
   supportsNodeDataBinding,
 } from './index'
@@ -44,7 +47,38 @@ describe('@twin-studio/schema', () => {
     const videoNode = createBlankScene('2d').nodes2d[0]!
     expect(supportsNodeDataBinding({ ...videoNode, type: 'video2d' as const })).toBe(false)
     expect(supportsNodeDataBinding({ ...videoNode, type: 'video-wall2d' as const })).toBe(false)
-    expect(supportsNodeDataBinding({ ...videoNode, type: 'heatmap2d' as const })).toBe(false)
+    expect(supportsNodeDataBinding({ ...videoNode, type: 'video2d' as const })).toBe(false)
+    expect(supportsNodeDataBinding({ ...videoNode, type: 'slider' as const })).toBe(true)
+    const parsedSlider = sceneDocumentSchema.parse({
+      ...createBlankScene('2d'),
+      nodes2d: [
+        {
+          ...videoNode,
+          id: 'slider-test',
+          name: 'Slider',
+          type: 'slider' as const,
+          width: 270,
+          height: 50,
+          value: 0,
+          minValue: -10,
+          maxValue: 10,
+          widgetConfig: {
+            sliderConfig: {
+              included: true,
+              reverse: false,
+              vertical: false,
+              step: 0,
+              marks: [{ value: 0, label: '0' }],
+              barStyle: { width: 4, cornerRadius: 2 },
+              sliderStyle: { width: 8, height: 8, cornerRadius: 0.5 },
+              valueTipStyle: { enabled: true, gap: 12 },
+              markStyle: { gap: 12 },
+            },
+          },
+        },
+      ],
+    })
+    expect(parsedSlider.nodes2d[0]?.widgetConfig?.sliderConfig).toMatchObject({ step: 0, marks: [{ value: 0, label: '0' }] })
 
     const ev = nodeEventSchema.parse({
       id: 'ev-1',
@@ -113,6 +147,87 @@ describe('@twin-studio/schema', () => {
     expect(parsedSelect.nodes2d[0]?.dropdownData).toHaveLength(1)
     expect(parsedSelect.nodes2d[0]?.widgetConfig?.selectConfig?.placeholder).toBe('请选择…')
 
+    const tplMultiNode = {
+      id: 'tpl-multi-select-test',
+      name: '模板多选',
+      type: 'tpl-multi-select' as const,
+      x: 0,
+      y: 0,
+      width: 230,
+      height: 40,
+      dropdownData: [
+        { value: 'a', label: '选项A' },
+        { value: 'b', label: '选项B' },
+      ],
+      options: ['选项A', '选项B'],
+      selectedOption: 'a,b',
+      widgetConfig: {
+        dropdownTemplate: 'darkBlue',
+        itemStyle: { hGap: 6, labelStyle: { color: '#ffffff' } },
+        dropdownProperties: { checkMode: true, rowHeight: 36 },
+        transition: { enabled: true, duration: 500, frames: 0, easing: 'easeOut' },
+      },
+    }
+    const parsedTplMulti = sceneDocumentSchema.parse({
+      ...createBlankScene('2d'),
+      nodes2d: [tplMultiNode],
+    })
+    expect(parsedTplMulti.nodes2d[0]?.type).toBe('tpl-multi-select')
+    expect(parsedTplMulti.nodes2d[0]?.selectedOption).toBe('a,b')
+    expect(parsedTplMulti.nodes2d[0]?.widgetConfig?.dropdownTemplate).toBe('darkBlue')
+    expect(parsedTplMulti.nodes2d[0]?.widgetConfig?.itemStyle?.hGap).toBe(6)
+    expect(parsedTplMulti.nodes2d[0]?.widgetConfig?.dropdownProperties?.checkMode).toBe(true)
+    expect(supportsNodeDataBinding(parsedTplMulti.nodes2d[0]!)).toBe(true)
+
+    const blank2d = createBlankScene('2d')
+    const datePickerNode = {
+      id: 'date-picker-1',
+      type: 'date-picker' as const,
+      name: '日期选择组件1',
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 42,
+      text: '2026-11-28',
+      widgetConfig: {
+        dropdownTemplate: 'darkBlue',
+        datePickerConfig: {
+          format: 'YYYY-MM-DD',
+          dropdownProperties: { pickerType: 'dateRange', pickerWidth: 280 },
+        },
+      },
+    }
+    const parsedDatePicker = sceneDocumentSchema.parse({ ...blank2d, nodes2d: [datePickerNode] })
+    expect(parsedDatePicker.nodes2d[0]?.type).toBe('date-picker')
+    expect(parsedDatePicker.nodes2d[0]?.widgetConfig?.datePickerConfig?.format).toBe('YYYY-MM-DD')
+    expect((parsedDatePicker.nodes2d[0]?.widgetConfig?.datePickerConfig?.dropdownProperties as any)?.pickerType).toBe('dateRange')
+    expect(supportsNodeDataBinding(parsedDatePicker.nodes2d[0]!)).toBe(false)
+
+    const colorPickerNode = {
+      id: 'color-picker-1',
+      type: 'color-picker' as const,
+      name: '颜色选择组件1',
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 42,
+      stroke: '#38bdf8',
+      widgetConfig: {
+        dropdownTemplate: 'darkBlue',
+        colorPickerConfig: {
+          placeholder: '选择颜色',
+          showAlpha: true,
+          fullMode: false,
+          dropdownProperties: { 'box.cornerRadius': 0, paletteVisible: true },
+        },
+      },
+    }
+    const parsedColorPicker = sceneDocumentSchema.parse({ ...blank2d, nodes2d: [colorPickerNode] })
+    expect(parsedColorPicker.nodes2d[0]?.type).toBe('color-picker')
+    expect(parsedColorPicker.nodes2d[0]?.widgetConfig?.colorPickerConfig?.placeholder).toBe('选择颜色')
+    expect((parsedColorPicker.nodes2d[0]?.widgetConfig?.colorPickerConfig?.dropdownProperties as any)?.paletteVisible).toBe(true)
+    expect(supportsNodeDataBinding(parsedColorPicker.nodes2d[0]!)).toBe(false)
+
     const anim = nodeAnimationSchema.parse({
       id: 'anim-1',
       name: '设备爆炸',
@@ -124,5 +239,35 @@ describe('@twin-studio/schema', () => {
     })
     expect(anim.type).toBe('explode')
     expect(anim.triggerMode).toBe('expression')
+  })
+
+  it('maps all 16 public 2D node interaction triggers to interactiveActions keys', () => {
+    const expectedPairs: Array<[string, string]> = [
+      ['click', 'onClick'],
+      ['dblclick', 'onDoubleClick'],
+      ['mouseenter', 'onEnter'],
+      ['mouseleave', 'onLeave'],
+      ['mouseup', 'onUp'],
+      ['mousedown', 'onDown'],
+      ['addSelect', 'onAddSelect'],
+      ['removeSelect', 'onRemovedSelect'],
+      ['valueChange', 'onValueChange'],
+      ['contextmenu', 'onContextMenu'],
+      ['mousemove', 'onMove'],
+      ['hover', 'onHover'],
+      ['beginDrag', 'onBeginDrag'],
+      ['endDrag', 'onEndDrag'],
+      ['drag', 'onDrag'],
+      ['scroll', 'onScroll'],
+    ]
+    for (const [trigger, interactiveKey] of expectedPairs) {
+      expect(nodeEventTriggerSchema.parse(trigger)).toBe(trigger)
+      expect(NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY[trigger as keyof typeof NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY]).toBe(
+        interactiveKey,
+      )
+    }
+    expect(NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY.addSelect).toBe('dataSelect')
+    expect(NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY.removeSelect).toBe('dataRemoveSelect')
+    expect(NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY.valueChange).toBe('dataPropertyChange')
   })
 })

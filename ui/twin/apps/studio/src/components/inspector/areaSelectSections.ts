@@ -245,8 +245,6 @@ export function getAreaSelectSections(node: Node2D, locale: string = 'zh-CN'): C
             })),
           ],
         },
-        { kind: 'text', key: 'placeholder', label: L('占位提示', 'Placeholder'), placeholder: L('请选择分区', 'Select partition') },
-        { kind: 'wColor', key: 'placeholderColor', label: L('占位颜色', 'Placeholder Color'), fallback: '#a8abb2' },
         { kind: 'color', key: 'fill', label: L('背景', 'Background'), fallback: '#ffffff' },
         { kind: 'wNumber', key: 'areaPaddingTop', label: L('上内边距', 'Padding Top'), min: 0, max: 160, step: 1, fallback: 0 },
         { kind: 'wNumber', key: 'areaPaddingRight', label: L('右内边距', 'Padding Right'), min: 0, max: 160, step: 1, fallback: 0 },
@@ -276,15 +274,9 @@ export function getAreaSelectSections(node: Node2D, locale: string = 'zh-CN'): C
       title: L('组件(函数)', 'Component (Functions)'),
       fields: [
         {
-          kind: 'wSelect',
-          key: 'areaSelectEvent',
-          label: L('组件事件', 'Component Event'),
-          options: [{ value: 'change', label: L('值变化(change)', 'Change') }],
-        },
-        {
           kind: 'wCode',
           key: 'areaSelectEventHandler',
-          label: L('事件处理函数', 'Event Handler Function'),
+          label: L('组件事件', 'Component Event'),
           placeholder: 'function(event, data, view) { ... }',
         },
       ],

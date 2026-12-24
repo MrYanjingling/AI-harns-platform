@@ -1,3 +1,5 @@
+import { collectNode2DAnimations } from '@twin-studio/engine-2d'
+import { useResourceStore } from '@/store/resource-store'
 import { getParamBool, getParamStr, INPUT_CLS, RadioRow, ScriptableInput } from '../controls'
 import type { EventActionDefinition } from '../types'
 
@@ -10,6 +12,11 @@ export const animControlAction: EventActionDefinition = {
   renderForm: ({ action, nodes2d, onUpdate, setParam }) => {
     const animType = getParamStr(action, 'animType', 'global2d')
     const animStatus = getParamStr(action, 'animStatus', 'play')
+    const targetNode = animType === 'data2d' ? nodes2d.find((n) => n.id === action.targetNodeId) : undefined
+    const candidateAnims = targetNode
+      ? collectNode2DAnimations(targetNode, useResourceStore.getState().assets, true)
+      : []
+    const currentAnimName = getParamStr(action, 'animName')
     return (
       <div className="space-y-2.5">
         <RadioRow
@@ -43,12 +50,30 @@ export const animControlAction: EventActionDefinition = {
           ) : null}
           <label className={`${animType === 'data2d' ? '' : 'col-span-2'} space-y-1 text-[11px] text-slate-400`}>
             <span>动画选择</span>
-            <input
-              value={getParamStr(action, 'animName')}
-              onChange={(e) => setParam('animName', e.target.value)}
-              placeholder="输入动画名称"
-              className={INPUT_CLS}
-            />
+            {animType === 'data2d' && candidateAnims.length > 0 ? (
+              <select
+                value={currentAnimName}
+                onChange={(e) => setParam('animName', e.target.value)}
+                className={INPUT_CLS}
+              >
+                <option value="">全部动画 / 请选择</option>
+                {candidateAnims.map((a) => (
+                  <option key={a.id} value={a.name}>
+                    {a.name || a.id}
+                  </option>
+                ))}
+                {currentAnimName && !candidateAnims.some((a) => a.name === currentAnimName) ? (
+                  <option value={currentAnimName}>{currentAnimName}</option>
+                ) : null}
+              </select>
+            ) : (
+              <input
+                value={currentAnimName}
+                onChange={(e) => setParam('animName', e.target.value)}
+                placeholder="输入动画名称"
+                className={INPUT_CLS}
+              />
+            )}
           </label>
         </div>
 

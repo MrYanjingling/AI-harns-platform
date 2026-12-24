@@ -21,19 +21,23 @@ export function Input2DPreview({
   const [focused, setFocused] = useState(false)
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [numberDraft, setNumberDraft] = useState<string | null>(null)
+  const [textDraft, setTextDraft] = useState<string | null>(null)
   const [stepperHover, setStepperHover] = useState<'up' | 'down' | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const initialValueRef = useRef('')
+  const skipBlurCommitRef = useRef(false)
   const wc = node.widgetConfig ?? {}
   const sv = resolveInputVisual(node, { hovered, focused, editing: focused })
   const S = scale || 1
   const px = (value: number) => value * S
   const isNumber = node.type === 'input-number'
   const isPassword = node.type === 'input-password'
+  const instantChange = wc.instantChange !== undefined ? Boolean(wc.instantChange) : !isPassword
+  const keepEditing = Boolean(wc.keepEditing)
   const rawValue = node.text ?? ''
   const numericValue = Number(node.value)
   const numericText = isNumber && Number.isFinite(numericValue) ? String(numericValue) : ''
-  const passwordPlain = isPassword && sv.passwordToggleTogglable && sv.passwordVisible
+  const passwordPlain = isPassword && sv.passwordVisible
   const passwordActiveIcon = isPassword
     ? (sv.passwordVisible ? sv.passwordVisibleIcon : sv.passwordInvisibleIcon).trim()
     : ''
@@ -42,14 +46,15 @@ export function Input2DPreview({
     passwordActiveIcon === DEFAULT_PASSWORD_INVISIBLE_ICON
   const showPasswordToggle = isPassword && sv.passwordToggleTogglable && Boolean(passwordActiveIcon)
   const inputType = isNumber || !isPassword || passwordPlain ? 'text' : 'password'
+  const textEditValue = textDraft ?? rawValue
   const displayValue = isPassword
-    ? rawValue
+    ? (focused ? textEditValue : rawValue)
     : isNumber
       ? focused
         ? (numberDraft ?? numericText)
         : sv.value
       : focused
-        ? rawValue
+        ? textEditValue
         : sv.value
   const hasValue = isNumber ? Number.isFinite(numericValue) : rawValue.length > 0
 
@@ -357,11 +362,12 @@ export function Input2DPreview({
           const next = e.target.value
           if (isNumber) {
             setNumberDraft(next)
-            if (next.trim() !== '' && Number.isFinite(Number(next))) commitNumber(Number(next))
+            if (next.trim() !== '' && Number.isFinite(Number(next)) && instantChange) commitNumber(Number(next))
             emit(e.nativeEvent, 'input', next)
             emit(e.nativeEvent, 'change', next)
           } else {
-            onUpdateNode?.(node.id, { text: next })
+            setTextDraft(next)
+            if (instantChange) onUpdateNode?.(node.id, { text: next })
             emit(e.nativeEvent, 'input', next)
             emit(e.nativeEvent, 'change', next)
           }
@@ -374,26 +380,44 @@ export function Input2DPreview({
           emit(e.nativeEvent, 'focus', isNumber ? numericText : rawValue)
         }}
         onBlur={(e) => {
+          const skipCommit = skipBlurCommitRef.current
+          skipBlurCommitRef.current = false
           if (isNumber) {
             const draft = numberDraft
-            if (draft !== null && draft.trim() !== '' && Number.isFinite(Number(draft))) commitNumber(Number(draft))
+            if (!skipCommit && draft !== null && draft.trim() !== '' && Number.isFinite(Number(draft))) commitNumber(Number(draft))
             setNumberDraft(null)
             e.currentTarget.value = sv.value
+          } else {
+            const draft = textDraft
+            if (!skipCommit && !instantChange && draft !== null && draft !== rawValue) {
+              onUpdateNode?.(node.id, { text: draft })
+            }
+            setTextDraft(null)
           }
           setFocused(false)
-          emit(e.nativeEvent, 'blur', isNumber ? sv.value : node.text ?? '')
+          emit(e.nativeEvent, 'blur', isNumber ? sv.value : (!instantChange ? (textDraft ?? rawValue) : node.text ?? ''))
         }}
         onKeyDown={(e) => {
           emit(e.nativeEvent, 'keydown', e.currentTarget.value)
           if (e.key === 'Enter' && wc.enterEndable !== false) {
-            e.currentTarget.blur()
+            if (isNumber && !instantChange) {
+              const draft = numberDraft
+              if (draft !== null && draft.trim() !== '' && Number.isFinite(Number(draft))) commitNumber(Number(draft))
+              setNumberDraft(null)
+            } else if (!isNumber && !instantChange && textDraft !== null) {
+              onUpdateNode?.(node.id, { text: textDraft })
+              setTextDraft(null)
+            }
+            if (!keepEditing) e.currentTarget.blur()
           } else if (e.key === 'Escape' && wc.escCancelable !== false) {
+            skipBlurCommitRef.current = true
             if (isNumber) {
               const restored = Number(initialValueRef.current)
               if (Number.isFinite(restored)) onUpdateNode?.(node.id, { value: restored })
               setNumberDraft(null)
               emit(e.nativeEvent, 'change', initialValueRef.current)
             } else {
+              setTextDraft(null)
               onUpdateNode?.(node.id, { text: initialValueRef.current })
               emit(e.nativeEvent, 'change', initialValueRef.current)
             }
@@ -434,6 +458,7 @@ export function Input2DPreview({
               commitNumber(sv.min ?? 0)
               setNumberDraft(null)
             } else {
+              setTextDraft('')
               onUpdateNode?.(node.id, { text: '' })
             }
             emit(e.nativeEvent, 'clear', '')

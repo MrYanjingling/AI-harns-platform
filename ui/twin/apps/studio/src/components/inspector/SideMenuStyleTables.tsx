@@ -1,15 +1,17 @@
-import { Bold, Code2, Italic } from 'lucide-react'
+import { Bold, Italic } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
 import { ColorArrayField, DashPatternField } from '@/components/inspector/ArrayEditorFields'
 import { CollapseImageDropField, CollapseSpacingField } from '@/components/inspector/CollapseStyleTables'
-import { ComponentEventFunctionField, SelectableFunctionField, isComponentEventFunctionKey, isSelectableFunctionKey } from '@/components/inspector/ComponentFunctionFields'
+import { DropdownOptionsDialog, DropdownOptionsTrigger } from '@/components/inspector/DropdownOptionsDialog'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import {
+  buildNodeComponentEventPatch,
   cloneSideMenuValue,
   parseSideMenuFont,
+  resolveNodeComponentEventCode,
   resolveSideMenuConfig,
   serializeSideMenuFont,
   type SideMenuSpacing,
@@ -212,67 +214,6 @@ function MultiRow({
   )
 }
 
-function FunctionRow({
-  label,
-  value,
-  locale,
-  functionArgs,
-  sampleCode,
-  onChange,
-}: {
-  label: string
-  value: string
-  locale: string
-  functionArgs: string
-  sampleCode?: string
-  onChange: (v: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const en = locale === 'en-US'
-  const hasValue = value.trim().length > 0
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="min-w-0 truncate text-[10px] text-slate-300">{label}</span>
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${
-            hasValue
-              ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-              : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'
-          }`}
-        >
-          <Code2 className="size-3" />
-          {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-        </button>
-        {hasValue ? (
-          <button
-            type="button"
-            title={en ? 'Clear' : '清空'}
-            onClick={() => onChange('')}
-            className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400"
-          >
-            ×
-          </button>
-        ) : null}
-      </div>
-      <CodeEditorModal
-        open={open}
-        title={label}
-        mode="function"
-        functionArgs={functionArgs}
-        value={value}
-        sampleCode={sampleCode}
-        onClose={() => setOpen(false)}
-        onSave={(next) => {
-          onChange(next)
-          setOpen(false)
-        }}
-      />
-    </div>
-  )
-}
 
 function FontRow({
   label,
@@ -503,32 +444,15 @@ function StyleFields({
         if (field.kind === 'function') {
           return (
             <Row key={key}>
-              {isComponentEventFunctionKey(key) ? (
-                <ComponentEventFunctionField
-                  label={field.label}
-                  value={str(raw, '')}
-                  locale={locale}
-                  sampleCode={field.sample}
-                  onChange={(next) => set(next || undefined)}
-                />
-              ) : isSelectableFunctionKey(key) ? (
-                <SelectableFunctionField
-                  label={field.label}
-                  value={str(raw, '')}
-                  locale={locale}
-                  sampleCode={field.sample}
-                  onChange={(next) => set(next || undefined)}
-                />
-              ) : (
-                <FunctionRow
-                  label={field.label}
-                  value={str(raw, '')}
-                  locale={locale}
-                  functionArgs={field.args}
-                  sampleCode={field.sample}
-                  onChange={(next) => set(next || undefined)}
-                />
-              )}
+              <CommonFunctionField
+                fieldKey={key}
+                label={field.label}
+                value={str(raw, '')}
+                locale={locale}
+                functionArgs={field.args}
+                sampleCode={field.sample}
+                onChange={(next) => set(next || undefined)}
+              />
             </Row>
           )
         }
@@ -1116,216 +1040,274 @@ function SideMenuDropdownEditor({ node, onChange, locale }: { node: Node2D; onCh
     { kind: 'font', key: 'font', label: L('字体', 'Font'), fallback: '14px arial, sans-serif' },
     { kind: 'image', key: 'rowBackgroundImage', label: L('行背景图片', 'Row Background Image') },
   ]
+  const [open, setOpen] = useState(false)
+  const tabs = [
+    {
+      id: 'container' as const,
+      label: L('容器', 'Container'),
+      content: (
+        <div className="space-y-2">
+          <CollapsibleInspectorGroup title={L('弹框样式', 'Box Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={dropdown}
+                      fields={boxFields}
+                      locale={locale}
+                      onChange={(patch) => patchDropdown(patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+    {
+      id: 'basic' as const,
+      label: L('基础', 'Basic'),
+      content: (
+        <div className="space-y-2">
+          <CollapsibleInspectorGroup title={L('基础样式', 'Basic Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={dropdown}
+                      fields={[
+                        { kind: 'number', key: 'rowHeight', label: L('行高', 'Rowheight'), min: 1 },
+                        { kind: 'spacing', key: 'rowPadding', label: L('行内边距', 'Line Margin'), fallback: [0, 20, 0, 20] },
+                        { kind: 'colorList', key: 'rowBackgroundPattern', label: L('行背景样式', 'Row Background Style') },
+                        { kind: 'image', key: 'rowBackgroundImage', label: L('行背景图片', 'Line Background Picture') },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchDropdown(patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('行线样式', 'Line Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().rowLineStyle), ...asRecord(dropdown.rowLineStyle) }}
+                      fields={[
+                        { kind: 'select', key: 'cap', label: L('线帽样式', 'Cap Style'), options: [
+                          { value: 'butt', label: 'butt' }, { value: 'round', label: 'round' }, { value: 'square', label: 'square' },
+                        ] },
+                        { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, step: 0.5 },
+                        { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgba(145,175,255,0.30)' },
+                        { kind: 'numberList', key: 'pattern', label: L('虚线样式', 'Drama Style') },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('rowLineStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('边框样式', 'Border Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().borderStyle), ...asRecord(dropdown.borderStyle) }}
+                      fields={[
+                        { kind: 'select', key: 'cap', label: L('线帽样式', 'Cap Style'), options: [{ value: 'butt', label: 'butt' }, { value: 'round', label: 'round' }, { value: 'square', label: 'square' }] },
+                        { kind: 'select', key: 'join', label: L('交汇样式', 'Join Style'), options: [{ value: 'miter', label: 'miter' }, { value: 'round', label: 'round' }, { value: 'bevel', label: 'bevel' }] },
+                        { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, step: 0.5 },
+                        { kind: 'number', key: 'dashOffset', label: L('虚线偏移', 'Dash Offset'), min: 0 },
+                        { kind: 'number', key: 'cornerRadius', label: L('圆角半径', 'Rounded Corner Radius'), min: 0 },
+                        { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: '#ffffff' },
+                        { kind: 'numberList', key: 'pattern', label: L('虚线样式', 'Drama Style') },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('borderStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('分隔符样式', 'Separator Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().separatorStyle), ...asRecord(dropdown.separatorStyle) }}
+                      fields={[
+                        { kind: 'select', key: 'cap', label: L('线帽样式', 'Cap Style'), options: [{ value: 'butt', label: 'butt' }, { value: 'round', label: 'round' }, { value: 'square', label: 'square' }] },
+                        { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, step: 0.1 },
+                        { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgba(145,175,255,0.30)' },
+                        { kind: 'numberList', key: 'pattern', label: L('虚线样式', 'Drama Style') },
+                        { kind: 'spacing', key: 'padding', label: L('内边距', 'Inner Margin'), fallback: [8, 20, 8, 20] },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('separatorStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+    {
+      id: 'control' as const,
+      label: L('控制', 'Control'),
+      content: (
+        <div className="space-y-2">
+          <CollapsibleInspectorGroup title={L('行拖拽样式', 'Row Dragging Style')} defaultOpen={false}>
+                    <StyleFields value={{ ...asRecord(DEFAULT_DD().rowDragStyle), ...asRecord(dropdown.rowDragStyle) }} fields={rowFields(true)} locale={locale} onChange={(patch) => patchNested('rowDragStyle', patch)} />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('过渡动画', 'Transition Animation')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().transition), ...asRecord(dropdown.transition) }}
+                      fields={[
+                        { kind: 'bool', key: 'enabled', label: L('启用', 'Available') },
+                        { kind: 'number', key: 'duration', label: L('周期', 'Cycle'), min: 0, max: 60000 },
+                        { kind: 'number', key: 'frames', label: L('帧数(优先)', 'Frame Number (priority)'), min: 0 },
+                        { kind: 'select', key: 'easing', label: L('缓动', 'Easing'), options: [
+                          { value: '', label: L('无', 'None') },
+                          { value: 'easeIn', label: 'easeIn' },
+                          { value: 'easeOut', label: 'easeOut' },
+                          { value: 'bounceOut', label: 'bounceOut' },
+                        ] },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('transition', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+    {
+      id: 'selection' as const,
+      label: L('选择', 'Selection'),
+      content: (
+        <div className="space-y-2">
+          <CollapsibleInspectorGroup title={L('悬浮样式', 'Hover Style')} defaultOpen={false}>
+                    <StyleFields value={{ ...asRecord(DEFAULT_DD().hoverStyle), ...asRecord(dropdown.hoverStyle) }} fields={ddStateFields(true, false)} locale={locale} onChange={(patch) => patchNested('hoverStyle', patch)} />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('选中样式', 'Select Style')} defaultOpen={false}>
+                    <StyleFields value={{ ...asRecord(DEFAULT_DD().selectStyle), ...asRecord(dropdown.selectStyle) }} fields={ddStateFields(false, false)} locale={locale} onChange={(patch) => patchNested('selectStyle', patch)} />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('禁用样式', 'Disabled Style')} defaultOpen={false}>
+                    <StyleFields value={{ ...asRecord(DEFAULT_DD().disabledStyle), ...asRecord(dropdown.disabledStyle) }} fields={ddStateFields(true, true)} locale={locale} onChange={(patch) => patchNested('disabledStyle', patch)} />
+                  </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+    {
+      id: 'style' as const,
+      label: L('样式', 'Style'),
+      content: (
+        <div className="space-y-2">
+          <CollapsibleInspectorGroup title={L('文本样式', 'Text Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().labelStyle), ...asRecord(dropdown.labelStyle) }}
+                      fields={ddLabelFields()}
+                      locale={locale}
+                      onChange={(patch) => patchNested('labelStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('图标样式', 'Icon Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().iconStyle), ...asRecord(dropdown.iconStyle) }}
+                      fields={[
+                        { kind: 'bool', key: 'mask', label: L('图标占位', 'Icon Occupancy') },
+                        { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0 },
+                        { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 0 },
+                        { kind: 'number', key: 'offsetX', label: L('横偏移', 'Horizontal Offset') },
+                        { kind: 'number', key: 'offsetY', label: L('纵偏移', 'Vertical Offset') },
+                        { kind: 'number', key: 'rightGap', label: L('右间隔', 'Right Interval'), min: 0 },
+                        { kind: 'color', key: 'iconBlend', label: L('图标染色', 'Icon Dyeing'), fallback: '#ffffff' },
+                        { kind: 'image', key: 'icon', label: L('图标', 'Icon'), icon: true },
+                        { kind: 'function', key: 'getIcon', label: L('图标函数', 'Icon Function'), args: 'info, data, view' },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('iconStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('徽章样式', 'Badge Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().badgeStyle), ...asRecord(dropdown.badgeStyle) }}
+                      fields={[
+                        { kind: 'bool', key: 'float', label: L('向右浮动', 'Floating To The Right') },
+                        { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0 },
+                        { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 0 },
+                        { kind: 'number', key: 'gap', label: L('间距', 'Pitch'), min: 0 },
+                        { kind: 'number', key: 'rightGap', label: L('右间隔', 'Right Interval'), min: 0 },
+                        { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: '#ffffff' },
+                        { kind: 'function', key: 'getBadges', label: L('徽章函数', 'Badge Function'), args: 'info, data, view' },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('badgeStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('标题样式', 'Title Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().titleStyle), ...asRecord(dropdown.titleStyle) }}
+                      fields={[
+                        { kind: 'number', key: 'indent', label: L('缩进', 'Indent'), min: 0 },
+                        { kind: 'number', key: 'rowHeight', label: L('行高', 'Rowheight'), min: 1 },
+                        { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgb(164,190,222)' },
+                        { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: 'rgba(191,233,255,0.20)' },
+                        { kind: 'font', key: 'font', label: L('字体', 'Font'), fallback: '14px arial, sans-serif' },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('titleStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('空数据样式', 'Empty Data Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().emptyStyle), ...asRecord(dropdown.emptyStyle) }}
+                      fields={[
+                        { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 1 },
+                        { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 1 },
+                        { kind: 'number', key: 'offsetX', label: L('横偏移', 'Horizontal Offset') },
+                        { kind: 'number', key: 'offsetY', label: L('纵偏移', 'Vertical Offset') },
+                        { kind: 'image', key: 'image', label: L('图片', 'Picture') },
+                        { kind: 'multiline', key: 'label', label: L('文本', 'Text'), rows: 2 },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('emptyStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('滚动样式', 'Scrolling Style')} defaultOpen={false}>
+                    <StyleFields
+                      value={{ ...asRecord(DEFAULT_DD().scrollbarStyle), ...asRecord(dropdown.scrollbarStyle) }}
+                      fields={[
+                        { kind: 'bool', key: 'scrollbarWidthAbsolute', label: L('绝对宽', 'Absolute Width') },
+                        { kind: 'bool', key: 'scrollable', label: L('可滚动', 'Scrollable') },
+                        { kind: 'bool', key: 'pannable', label: L('可平移', 'Pannable') },
+                        { kind: 'bool', key: 'autoHideScrollbar', label: L('自动隐藏', 'Automatic Hiding') },
+                        { kind: 'bool', key: 'momentumScroll', label: L('惯性滚动', 'Inertial Scrolling') },
+                        { kind: 'bool', key: 'stopPropagation', label: L('阻止冒泡', 'Stop Bubbling') },
+                        { kind: 'bool', key: 'resetWhenClear', label: L('清空时重置', 'Reset When Empty') },
+                        { kind: 'number', key: 'scrollbarGap', label: L('滚动条边距', 'Scrollbar Gap'), min: 0 },
+                        { kind: 'number', key: 'scrollbarWidth', label: L('滚动条宽', 'Scrollbar Width'), min: 1 },
+                        { kind: 'number', key: 'scrollbarInteractiveSize', label: L('交互大小', 'Interaction Size'), min: 0 },
+                        { kind: 'number', key: 'scrollSpeed', label: L('滚动速率', 'Rolling Rate'), min: 0, step: 0.1 },
+                        { kind: 'color', key: 'scrollbarColor', label: L('滚动条颜色', 'Scrollbar Color'), fallback: '#0097f7' },
+                        { kind: 'spacing', key: 'padding', label: L('内边距', 'Padding'), fallback: [0, 0, 0, 0] },
+                      ]}
+                      locale={locale}
+                      onChange={(patch) => patchNested('scrollbarStyle', patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+    {
+      id: 'functions' as const,
+      label: L('函数', 'Functions'),
+      content: (
+        <div className="space-y-2">
+          <CollapsibleInspectorGroup title={L('函数', 'Functions')} defaultOpen={false}>
+                    <StyleFields
+                      value={dropdown}
+                      locale={locale}
+                      fields={[
+                        { kind: 'function', key: 'sortFunc', label: L('排序函数', 'Sorting Function'), args: 'data1, data2' },
+                        { kind: 'function', key: 'isDisabled', label: L('禁用函数', 'Disable Function'), args: 'info, data, view' },
+                        { kind: 'function', key: 'isSelectable', label: L('可选中函数', 'Optional Function'), args: 'info, data, view' },
+                        { kind: 'function', key: 'getRowHeight', label: L('行高函数', 'Row Height Function'), args: 'info, data, view' },
+                        { kind: 'function', key: 'drawRowBackground', label: L('行背景绘制', 'Drawing Background'), args: 'g, info, data, view' },
+                        { kind: 'function', key: 'drawRow', label: L('行绘制', 'Drawing'), args: 'g, info, data, view' },
+                        { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view' },
+                      ]}
+                      onChange={(patch) => patchDropdown(patch)}
+                    />
+                  </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+  ]
   return (
-    <CollapsibleInspectorGroup title={L('下拉选项', 'Drop-down Options')} defaultOpen={false}>
-      <div className="space-y-2">
-        <CollapsibleInspectorGroup title={L('弹框样式', 'Box Style')} defaultOpen={false}>
-          <StyleFields
-            value={dropdown}
-            fields={boxFields}
-            locale={locale}
-            onChange={(patch) => patchDropdown(patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('基础样式', 'Basic Style')} defaultOpen={false}>
-          <StyleFields
-            value={dropdown}
-            fields={[
-              { kind: 'number', key: 'rowHeight', label: L('行高', 'Rowheight'), min: 1 },
-              { kind: 'spacing', key: 'rowPadding', label: L('行内边距', 'Line Margin'), fallback: [0, 20, 0, 20] },
-              { kind: 'colorList', key: 'rowBackgroundPattern', label: L('行背景样式', 'Row Background Style') },
-              { kind: 'image', key: 'rowBackgroundImage', label: L('行背景图片', 'Line Background Picture') },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchDropdown(patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('文本样式', 'Text Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().labelStyle), ...asRecord(dropdown.labelStyle) }}
-            fields={ddLabelFields()}
-            locale={locale}
-            onChange={(patch) => patchNested('labelStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('悬浮样式', 'Hover Style')} defaultOpen={false}>
-          <StyleFields value={{ ...asRecord(DEFAULT_DD().hoverStyle), ...asRecord(dropdown.hoverStyle) }} fields={ddStateFields(true, false)} locale={locale} onChange={(patch) => patchNested('hoverStyle', patch)} />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('选中样式', 'Select Style')} defaultOpen={false}>
-          <StyleFields value={{ ...asRecord(DEFAULT_DD().selectStyle), ...asRecord(dropdown.selectStyle) }} fields={ddStateFields(false, false)} locale={locale} onChange={(patch) => patchNested('selectStyle', patch)} />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('禁用样式', 'Disabled Style')} defaultOpen={false}>
-          <StyleFields value={{ ...asRecord(DEFAULT_DD().disabledStyle), ...asRecord(dropdown.disabledStyle) }} fields={ddStateFields(true, true)} locale={locale} onChange={(patch) => patchNested('disabledStyle', patch)} />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('图标样式', 'Icon Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().iconStyle), ...asRecord(dropdown.iconStyle) }}
-            fields={[
-              { kind: 'bool', key: 'mask', label: L('图标占位', 'Icon Occupancy') },
-              { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0 },
-              { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 0 },
-              { kind: 'number', key: 'offsetX', label: L('横偏移', 'Horizontal Offset') },
-              { kind: 'number', key: 'offsetY', label: L('纵偏移', 'Vertical Offset') },
-              { kind: 'number', key: 'rightGap', label: L('右间隔', 'Right Interval'), min: 0 },
-              { kind: 'color', key: 'iconBlend', label: L('图标染色', 'Icon Dyeing'), fallback: '#ffffff' },
-              { kind: 'image', key: 'icon', label: L('图标', 'Icon'), icon: true },
-              { kind: 'function', key: 'getIcon', label: L('图标函数', 'Icon Function'), args: 'info, data, view' },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('iconStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('徽章样式', 'Badge Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().badgeStyle), ...asRecord(dropdown.badgeStyle) }}
-            fields={[
-              { kind: 'bool', key: 'float', label: L('向右浮动', 'Floating To The Right') },
-              { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0 },
-              { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 0 },
-              { kind: 'number', key: 'gap', label: L('间距', 'Pitch'), min: 0 },
-              { kind: 'number', key: 'rightGap', label: L('右间隔', 'Right Interval'), min: 0 },
-              { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: '#ffffff' },
-              { kind: 'function', key: 'getBadges', label: L('徽章函数', 'Badge Function'), args: 'info, data, view' },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('badgeStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('行线样式', 'Line Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().rowLineStyle), ...asRecord(dropdown.rowLineStyle) }}
-            fields={[
-              { kind: 'select', key: 'cap', label: L('线帽样式', 'Cap Style'), options: [
-                { value: 'butt', label: 'butt' }, { value: 'round', label: 'round' }, { value: 'square', label: 'square' },
-              ] },
-              { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, step: 0.5 },
-              { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgba(145,175,255,0.30)' },
-              { kind: 'numberList', key: 'pattern', label: L('虚线样式', 'Drama Style') },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('rowLineStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('行拖拽样式', 'Row Dragging Style')} defaultOpen={false}>
-          <StyleFields value={{ ...asRecord(DEFAULT_DD().rowDragStyle), ...asRecord(dropdown.rowDragStyle) }} fields={rowFields(true)} locale={locale} onChange={(patch) => patchNested('rowDragStyle', patch)} />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('边框样式', 'Border Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().borderStyle), ...asRecord(dropdown.borderStyle) }}
-            fields={[
-              { kind: 'select', key: 'cap', label: L('线帽样式', 'Cap Style'), options: [{ value: 'butt', label: 'butt' }, { value: 'round', label: 'round' }, { value: 'square', label: 'square' }] },
-              { kind: 'select', key: 'join', label: L('交汇样式', 'Join Style'), options: [{ value: 'miter', label: 'miter' }, { value: 'round', label: 'round' }, { value: 'bevel', label: 'bevel' }] },
-              { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, step: 0.5 },
-              { kind: 'number', key: 'dashOffset', label: L('虚线偏移', 'Dash Offset'), min: 0 },
-              { kind: 'number', key: 'cornerRadius', label: L('圆角半径', 'Rounded Corner Radius'), min: 0 },
-              { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: '#ffffff' },
-              { kind: 'numberList', key: 'pattern', label: L('虚线样式', 'Drama Style') },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('borderStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('分隔符样式', 'Separator Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().separatorStyle), ...asRecord(dropdown.separatorStyle) }}
-            fields={[
-              { kind: 'select', key: 'cap', label: L('线帽样式', 'Cap Style'), options: [{ value: 'butt', label: 'butt' }, { value: 'round', label: 'round' }, { value: 'square', label: 'square' }] },
-              { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, step: 0.1 },
-              { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgba(145,175,255,0.30)' },
-              { kind: 'numberList', key: 'pattern', label: L('虚线样式', 'Drama Style') },
-              { kind: 'spacing', key: 'padding', label: L('内边距', 'Inner Margin'), fallback: [8, 20, 8, 20] },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('separatorStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('标题样式', 'Title Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().titleStyle), ...asRecord(dropdown.titleStyle) }}
-            fields={[
-              { kind: 'number', key: 'indent', label: L('缩进', 'Indent'), min: 0 },
-              { kind: 'number', key: 'rowHeight', label: L('行高', 'Rowheight'), min: 1 },
-              { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgb(164,190,222)' },
-              { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: 'rgba(191,233,255,0.20)' },
-              { kind: 'font', key: 'font', label: L('字体', 'Font'), fallback: '14px arial, sans-serif' },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('titleStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('空数据样式', 'Empty Data Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().emptyStyle), ...asRecord(dropdown.emptyStyle) }}
-            fields={[
-              { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 1 },
-              { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 1 },
-              { kind: 'number', key: 'offsetX', label: L('横偏移', 'Horizontal Offset') },
-              { kind: 'number', key: 'offsetY', label: L('纵偏移', 'Vertical Offset') },
-              { kind: 'image', key: 'image', label: L('图片', 'Picture') },
-              { kind: 'multiline', key: 'label', label: L('文本', 'Text'), rows: 2 },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('emptyStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('滚动样式', 'Scrolling Style')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().scrollbarStyle), ...asRecord(dropdown.scrollbarStyle) }}
-            fields={[
-              { kind: 'bool', key: 'scrollbarWidthAbsolute', label: L('绝对宽', 'Absolute Width') },
-              { kind: 'bool', key: 'scrollable', label: L('可滚动', 'Scrollable') },
-              { kind: 'bool', key: 'pannable', label: L('可平移', 'Pannable') },
-              { kind: 'bool', key: 'autoHideScrollbar', label: L('自动隐藏', 'Automatic Hiding') },
-              { kind: 'bool', key: 'momentumScroll', label: L('惯性滚动', 'Inertial Scrolling') },
-              { kind: 'bool', key: 'stopPropagation', label: L('阻止冒泡', 'Stop Bubbling') },
-              { kind: 'bool', key: 'resetWhenClear', label: L('清空时重置', 'Reset When Empty') },
-              { kind: 'number', key: 'scrollbarGap', label: L('滚动条边距', 'Scrollbar Gap'), min: 0 },
-              { kind: 'number', key: 'scrollbarWidth', label: L('滚动条宽', 'Scrollbar Width'), min: 1 },
-              { kind: 'number', key: 'scrollbarInteractiveSize', label: L('交互大小', 'Interaction Size'), min: 0 },
-              { kind: 'number', key: 'scrollSpeed', label: L('滚动速率', 'Rolling Rate'), min: 0, step: 0.1 },
-              { kind: 'color', key: 'scrollbarColor', label: L('滚动条颜色', 'Scrollbar Color'), fallback: '#0097f7' },
-              { kind: 'spacing', key: 'padding', label: L('内边距', 'Padding'), fallback: [0, 0, 0, 0] },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('scrollbarStyle', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('过渡动画', 'Transition Animation')} defaultOpen={false}>
-          <StyleFields
-            value={{ ...asRecord(DEFAULT_DD().transition), ...asRecord(dropdown.transition) }}
-            fields={[
-              { kind: 'bool', key: 'enabled', label: L('启用', 'Available') },
-              { kind: 'number', key: 'duration', label: L('周期', 'Cycle'), min: 0, max: 60000 },
-              { kind: 'number', key: 'frames', label: L('帧数(优先)', 'Frame Number (priority)'), min: 0 },
-              { kind: 'select', key: 'easing', label: L('缓动', 'Easing'), options: [
-                { value: '', label: L('无', 'None') },
-                { value: 'easeIn', label: 'easeIn' },
-                { value: 'easeOut', label: 'easeOut' },
-                { value: 'bounceOut', label: 'bounceOut' },
-              ] },
-            ]}
-            locale={locale}
-            onChange={(patch) => patchNested('transition', patch)}
-          />
-        </CollapsibleInspectorGroup>
-        <CollapsibleInspectorGroup title={L('函数', 'Functions')} defaultOpen={false}>
-          <StyleFields
-            value={dropdown}
-            locale={locale}
-            fields={[
-              { kind: 'function', key: 'sortFunc', label: L('排序函数', 'Sorting Function'), args: 'data1, data2' },
-              { kind: 'function', key: 'isDisabled', label: L('禁用函数', 'Disable Function'), args: 'info, data, view' },
-              { kind: 'function', key: 'isSelectable', label: L('可选中函数', 'Optional Function'), args: 'info, data, view' },
-              { kind: 'function', key: 'getRowHeight', label: L('行高函数', 'Row Height Function'), args: 'info, data, view' },
-              { kind: 'function', key: 'drawRowBackground', label: L('行背景绘制', 'Drawing Background'), args: 'g, info, data, view' },
-              { kind: 'function', key: 'drawRow', label: L('行绘制', 'Drawing'), args: 'g, info, data, view' },
-              { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view' },
-            ]}
-            onChange={(patch) => patchDropdown(patch)}
-          />
-        </CollapsibleInspectorGroup>
-      </div>
-    </CollapsibleInspectorGroup>
+    <>
+      <DropdownOptionsTrigger label={L('下拉选项', 'Dropdown Options')} locale={locale} onClick={() => setOpen(true)} />
+      <DropdownOptionsDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        locale={locale}
+        node={node}
+        kind="side-menu"
+        tabs={tabs}
+      />
+    </>
   )
 }
 
@@ -1386,7 +1368,10 @@ export function SideMenuFunctionFields({ node, onChange, locale = 'zh-CN' }: { n
   const en = locale === 'en-US'
   const L = (zh: string, enText: string) => (en ? enText : zh)
   const wc = (node.widgetConfig ?? {}) as Record<string, any>
-  const config = resolveSideMenuConfig(wc)
+  const config = {
+    ...resolveSideMenuConfig(wc),
+    handleEvent: resolveNodeComponentEventCode(node),
+  }
   const patchConfig: PatchConfig = (mutator) => {
     const next = cloneSideMenuValue(resolveSideMenuConfig(wc))
     mutator(next)
@@ -1403,14 +1388,20 @@ export function SideMenuFunctionFields({ node, onChange, locale = 'zh-CN' }: { n
     { kind: 'function', key: 'drawRow', label: L('行绘制', 'Drawing'), args: 'g, info, data, view' },
     { kind: 'function', key: 'drawBottomPainter', label: L('底层绘制', 'Bottom Drawing'), args: 'g, info, data, view' },
     { kind: 'function', key: 'drawTopPainter', label: L('顶层绘制', 'Top-level Drawing'), args: 'g, info, data, view' },
-    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view', sample: "if (event.kind === 'clickData') return;" },
+    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view, rt', sample: "if (event.kind === 'clickData') return;" },
   ]
   return (
     <StyleFields
       value={config}
       locale={locale}
       fields={fields}
-      onChange={(patch) => patchConfig((cfg) => Object.assign(cfg, patch))}
+      onChange={(patch) => {
+        if ('handleEvent' in patch) {
+          onChange(buildNodeComponentEventPatch(node, String(patch.handleEvent ?? '')))
+          return
+        }
+        patchConfig((cfg) => Object.assign(cfg, patch))
+      }}
     />
   )
 }

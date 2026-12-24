@@ -37,7 +37,7 @@ export const compassWidget: WidgetDefinition = {
 
     return (
       <Group {...commonProps}>
-        <Circle x={cx} y={cy} radius={r} fill={effectiveFill || '#ffffff'} {...strokeProps} />
+        <Circle x={cx} y={cy} radius={r} fill={effectiveFill === 'transparent' || effectiveFill === 'none' ? 'transparent' : (effectiveFill || '#ffffff')} {...strokeProps} />
         <Circle x={cx} y={cy} radius={Math.max(4, r - 6)} stroke="#334155" strokeWidth={detailWidth} dash={[3, 3]} listening={false} />
         <Group x={cx} y={cy} rotation={rotation} listening={false}>
           <Text x={-8} y={-r + 4} width={16} align="center" text="N" fill="#ef4444" fontSize={10} fontStyle="bold" />

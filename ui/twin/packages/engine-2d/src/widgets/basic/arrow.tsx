@@ -1,6 +1,7 @@
 import { Group, Line } from 'react-konva'
 import type { WidgetDefinition } from '../types'
 import { ArrowHead, buildArrowInspectorSections, type ArrowHeadStyle } from './arrow-head'
+import { paintFallbackColor, paintToKonvaProps } from './paint'
 
 export const arrowWidget: WidgetDefinition = {
   type: 'arrow',
@@ -42,7 +43,7 @@ export const arrowWidget: WidgetDefinition = {
       <Group {...commonProps}>
         <Line
           points={arrowPts}
-          stroke={effectiveStroke}
+          {...paintToKonvaProps(effectiveStroke, '#5bb5f9', w, h, 'stroke')}
           strokeWidth={sw}
           hitStrokeWidth={Math.max(14, sw * 4)}
           dash={dashArray}
@@ -60,7 +61,7 @@ export const arrowWidget: WidgetDefinition = {
             rotation={180}
             style={style}
             size={size}
-            color={effectiveStroke}
+            color={paintFallbackColor(effectiveStroke, '#5bb5f9')}
             strokeWidth={sw}
           />
         ) : null}

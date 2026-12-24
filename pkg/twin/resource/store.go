@@ -142,7 +142,7 @@ const assetSelectColumns = `
 	r.id, r.kind, r.name,
 	IFNULL(r.category_id, ''), IFNULL(c.name, ''),
 	IFNULL(r.description, ''), r.tags, r.fonts, r.canvas_mode,
-	IFNULL(r.doc_file_id, ''), IFNULL(r.thumbnail_file_id, ''),
+	IFNULL(r.doc_file_id, ''), IFNULL(r.thumbnail_file_id, ''), IFNULL(r.image_file_path, ''),
 	r.state_count, r.data_binding_count, r.anim_binding_count,
 	r.created_by, r.updated_by, r.created_at, r.updated_at
 `
@@ -154,7 +154,7 @@ func scanAsset(scanner interface{ Scan(dest ...any) error }) (*Asset, error) {
 		&a.ID, &a.Kind, &a.Name,
 		&a.CategoryID, &a.CategoryName,
 		&a.Description, &tagsRaw, &fontsRaw, &a.CanvasMode,
-		&a.DocFileID, &a.ThumbnailFileID,
+		&a.DocFileID, &a.ThumbnailFileID, &a.ImageFilePath,
 		&a.StateCount, &a.DataBindingCount, &a.AnimBindingCount,
 		&a.CreatedBy, &a.UpdatedBy, &a.CreatedAt, &a.UpdatedAt,
 	)
@@ -241,11 +241,11 @@ func (s *MySQLStore) CreateAsset(ctx context.Context, a *Asset) error {
 		ctx,
 		`INSERT INTO resource_asset (
 			id, kind, name, category_id, description, tags, fonts, canvas_mode,
-			doc_file_id, thumbnail_file_id, state_count, data_binding_count, anim_binding_count,
+			doc_file_id, thumbnail_file_id, image_file_path, state_count, data_binding_count, anim_binding_count,
 			created_by, updated_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ID, a.Kind, a.Name, nullableString(a.CategoryID), a.Description, tagsJSON, fontsJSON, a.CanvasMode,
-		nullableString(a.DocFileID), nullableString(a.ThumbnailFileID), a.StateCount, a.DataBindingCount, a.AnimBindingCount,
+		nullableString(a.DocFileID), nullableString(a.ThumbnailFileID), nullableString(a.ImageFilePath), a.StateCount, a.DataBindingCount, a.AnimBindingCount,
 		a.CreatedBy, a.UpdatedBy, a.CreatedAt, a.UpdatedAt,
 	)
 	return mapMySQLError(err, "资源已存在")
@@ -258,12 +258,12 @@ func (s *MySQLStore) UpdateAsset(ctx context.Context, a *Asset) error {
 		ctx,
 		`UPDATE resource_asset SET
 			name = ?, category_id = ?, description = ?, tags = ?, fonts = ?, canvas_mode = ?,
-			doc_file_id = ?, thumbnail_file_id = ?,
+			doc_file_id = ?, thumbnail_file_id = ?, image_file_path = ?,
 			state_count = ?, data_binding_count = ?, anim_binding_count = ?,
 			updated_by = ?, updated_at = ?
 		WHERE id = ?`,
 		a.Name, nullableString(a.CategoryID), a.Description, tagsJSON, fontsJSON, a.CanvasMode,
-		nullableString(a.DocFileID), nullableString(a.ThumbnailFileID),
+		nullableString(a.DocFileID), nullableString(a.ThumbnailFileID), nullableString(a.ImageFilePath),
 		a.StateCount, a.DataBindingCount, a.AnimBindingCount,
 		a.UpdatedBy, a.UpdatedAt, a.ID,
 	)

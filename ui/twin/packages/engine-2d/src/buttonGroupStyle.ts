@@ -522,7 +522,28 @@ export function resolveButtonGroupSelectedKeys(
   return []
 }
 
-export function parseButtonGroupPayload(input: unknown): {
+export const BUTTON_GROUP_BINDING_STYLE_KEYS = new Set([
+  'visible',
+  'disabled',
+  'icon',
+  'toolTip',
+  'background',
+  'backgroundImage',
+  'labelStyle',
+  'iconStyle',
+  'borderStyle',
+  'hoverStyle',
+  'activeStyle',
+  'disabledStyle',
+  'selectStyle',
+  'selectHoverStyle',
+  'selectActiveStyle',
+])
+
+export function parseButtonGroupPayload(
+  input: unknown,
+  staticData: ButtonGroupDataNode[] = [],
+): {
   data: ButtonGroupDataNode[]
   options: string[]
   selectedOption?: string
@@ -555,7 +576,49 @@ export function parseButtonGroupPayload(input: unknown): {
     else if (obj.data !== undefined) raw = obj.data
   }
   if (!Array.isArray(raw)) return null
-  const data = normalizeButtonGroupData(raw, [])
+  const existing = staticData.length > 0 ? staticData : []
+  const used = new Set<number>()
+  const merged = raw.map((entry, idx) => {
+    const rec = isRecord(entry) ? entry : null
+    const incomingId = rec ? String(rec.id ?? rec.uuid ?? rec.key ?? '').trim() : ''
+    const incomingName = rec
+      ? String(rec.displayName ?? rec.name ?? rec.label ?? rec.title ?? rec.value ?? '').trim()
+      : String(entry ?? '').trim()
+    let staticIdx = -1
+    if (incomingId) {
+      staticIdx = existing.findIndex((item, i) => !used.has(i) && String(item.id) === incomingId)
+    }
+    if (staticIdx < 0 && incomingName) {
+      staticIdx = existing.findIndex((item, i) => !used.has(i) && (
+        String(item.displayName ?? '') === incomingName ||
+        String(item.name ?? '') === incomingName ||
+        String(item.value ?? '') === incomingName
+      ))
+    }
+    if (staticIdx < 0 && idx < existing.length && !used.has(idx)) staticIdx = idx
+    const staticItem = staticIdx >= 0 ? existing[staticIdx] : undefined
+    if (staticIdx >= 0) used.add(staticIdx)
+    if (!rec) {
+      if (staticItem) return { ...staticItem, displayName: incomingName || staticItem.displayName }
+      return { displayName: incomingName }
+    }
+    if (!staticItem) {
+      const dataOnly: Record<string, unknown> = {}
+      for (const key of ['id', 'name', 'displayName', 'value']) {
+        if (rec[key] !== undefined && rec[key] !== null) dataOnly[key] = rec[key]
+      }
+      return dataOnly
+    }
+    const out: Record<string, unknown> = { ...staticItem }
+    if (rec.displayName !== undefined || rec.name !== undefined || rec.label !== undefined || rec.title !== undefined) {
+      const label = rec.displayName ?? rec.name ?? rec.label ?? rec.title
+      if (label !== undefined && label !== null) out.displayName = String(label)
+    }
+    if (rec.name !== undefined && rec.name !== null) out.name = String(rec.name)
+    if (rec.value !== undefined && rec.value !== null) out.value = String(rec.value)
+    return out
+  })
+  const data = normalizeButtonGroupData(merged, [])
   return { data, options: buttonGroupDataToOptions(data), selectedOption }
 }
 

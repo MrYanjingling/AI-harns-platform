@@ -50,7 +50,7 @@ export const iframe2dWidget: WidgetDefinition = {
           width={w}
           height={h}
           cornerRadius={Math.max(0, node.cornerRadius ?? 0)}
-          fill={effectiveFill || '#ffffff'}
+          fill={effectiveFill === 'transparent' || effectiveFill === 'none' ? 'transparent' : (effectiveFill || '#ffffff')}
           stroke={node.stroke || '#ffffff'}
           strokeWidth={Math.max(0, node.strokeWidth ?? 0)}
           dash={dash}

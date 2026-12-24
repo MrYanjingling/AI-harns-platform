@@ -7,8 +7,10 @@ import {
   DEFAULT_BUTTON_GROUP_CONFIG,
   DEFAULT_BUTTON_GROUP_SCROLLBAR_STYLE,
   DEFAULT_BUTTON_GROUP_TRACK_STYLE,
+  buildNodeComponentEventPatch,
   cloneButtonGroupValue,
   resolveButtonGroupConfig,
+  resolveNodeComponentEventCode,
 } from '@twin-studio/engine-2d'
 import type { Node2D } from '@twin-studio/schema'
 
@@ -521,18 +523,27 @@ export function ButtonGroupFunctionFields({ node, onChange, locale = 'zh-CN' }: 
   const en = locale === 'en-US'
   const L = (zh: string, enText: string) => (en ? enText : zh)
   const wc = (node.widgetConfig ?? {}) as Record<string, any>
-  const config = resolveButtonGroupConfig(wc)
+  const config = {
+    ...resolveButtonGroupConfig(wc),
+    handleEvent: resolveNodeComponentEventCode(node),
+  }
   const patchConfig = useConfigPatch(node, onChange)
   const fields: ButtonGroupFieldDef[] = [
     { kind: 'function', key: 'isSelectable', label: L('可选中函数', 'Optional Function'), args: 'info, data, view' },
-    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view', sample: "if (event.kind === 'click') return;" },
+    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view, rt', sample: "if (event.kind === 'click') return;" },
   ]
   return (
     <ButtonGroupStyleFields
       value={config}
       fields={fields}
       locale={locale}
-      onChange={(patch) => patchConfig((cfg) => Object.assign(cfg, patch))}
+      onChange={(patch) => {
+        if ('handleEvent' in patch) {
+          onChange(buildNodeComponentEventPatch(node, String(patch.handleEvent ?? '')))
+          return
+        }
+        patchConfig((cfg) => Object.assign(cfg, patch))
+      }}
     />
   )
 }

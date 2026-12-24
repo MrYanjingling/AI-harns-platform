@@ -73,7 +73,7 @@ function WeatherControlCanvas({
   const activeKey = resolveActiveWeatherKey(wc.activeWeather, visibleKeys)
   const activeIndex = Math.max(0, WEATHER_ITEMS.findIndex((item) => item.key === activeKey))
   const rawInterval = wc.weatherIntervals?.[activeIndex] ?? 50
-  const frameInterval = Math.max(40, Math.min(10000, Number.isFinite(Number(rawInterval)) ? Number(rawInterval) : 50))
+  const frameInterval = Math.max(10, Math.min(10000, Number.isFinite(Number(rawInterval)) ? Number(rawInterval) : 50))
   const [phase, setPhase] = useState(0)
 
   useEffect(() => {

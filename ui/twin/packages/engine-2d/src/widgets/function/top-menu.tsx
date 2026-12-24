@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
+import { resolveDropdownProperties } from '../../dropdownRuntime'
 import { parsePaint } from '../../GradientColorPicker'
 import { paintToKonvaProps } from '../../weatherStyle'
 import { createDefaultTopMenuData, normalizeTopMenuData, type TopMenuDataNode } from '../../topMenuData'
@@ -55,31 +57,7 @@ const DEFAULT_SCROLL: Record<string, unknown> = {
   scrollbarInteractiveSize: 0, scrollSpeed: 1, padding: 0, trackStyle: {}, autoScrollStyle: {},
   scrollable: true, autoHideScrollbar: false, momentumScroll: true, stopPropagation: false,
 }
-const DEFAULT_DROPDOWN: Record<string, unknown> = {
-  'box.align': 'left', 'box.widthFollow': false, 'box.nextArrowImage': '',
-  'box.borderWidth': 1, 'box.borderColor': '', 'box.cornerRadius': 4, 'box.background': DROPDOWN_BG,
-  'box.shadow': true, 'box.shadowColor': 'rgba(9,18,41,0.8)', 'box.shadowBlur': 12,
-  'box.shadowOffsetX': 0, 'box.shadowOffsetY': 4,
-  rowHeight: 32,
-  rowBackgroundPattern: ['', 'linear-gradient(180deg, rgba(91,181,249,0.10) 0%, rgba(66,136,235,0.10) 100%)'],
-  rowPadding: [0, 20],
-  transition: { enabled: false, duration: 500 },
-  labelStyle: { color: '#5bb5f9', font: '14px arial, sans-serif', align: 'left', overflow: 'clip' },
-  hoverStyle: { labelColor: '#5bb5f9', background: DROPDOWN_HOVER_BG },
-  selectStyle: { labelColor: '#ffffff', background: DROPDOWN_SELECT_BG },
-  disabledStyle: { labelColor: 'rgba(120,128,136,0.6)', background: '', cursor: 'not-allowed' },
-  iconStyle: { width: 12, height: 12, rightGap: 4, offsetX: 0, offsetY: 0, mask: true },
-  badgeStyle: { width: 16, height: 16, gap: 6, rightGap: 10 },
-  separatorStyle: { width: 1, color: 'rgba(138,204,255,0.2)', cap: 'round', padding: [8, 20] },
-  titleStyle: { color: 'rgba(163,215,255,0.6)', indent: 0, rowHeight: 40, background: DROPDOWN_TITLE_BG },
-  emptyStyle: { image: 'drawing.emptyList', width: 130, height: 135 },
-  rowDragStyle: { cursor: 'move', draggingRowOpacity: 0.5, dropLineColor: '#5bb5f9' },
-  scrollbarStyle: {
-    scrollbarColor: 'rgba(255,255,255,0.1)', scrollbarGap: 0, scrollbarWidth: 6, scrollbarWidthAbsolute: false,
-    scrollSpeed: 1, scrollable: true, pannable: true, autoHideScrollbar: false, momentumScroll: true,
-    stopPropagation: false, resetWhenClear: true,
-  },
-}
+
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
@@ -509,11 +487,12 @@ function TopMenuCanvas({ node, w, h, mode, commonProps, updateNode }: WidgetCanv
       if (!item.visible) return false
       if (!isVisibleCode) return true
       try {
-        const res = new Function('info', 'data', 'view', isVisibleCode)(
-          { data: item, label: item.label, index: idx, items: items.map((it) => it.label) },
-          { selected: selectedOption, items: items.map((it) => it.label) },
-          { width: w, height: h },
-        )
+        const itemInfo = { data: item, label: item.label, index: idx, items: items.map((it) => it.label) }
+        const itemView = { selected: selectedOption, items: items.map((it) => it.label) }
+        const isExpr = /^(async\s+)?function\b/.test(isVisibleCode.trim()) || /^[\(\w,\s]*\)?\s*=>/.test(isVisibleCode.trim())
+        const res = isExpr
+          ? (new Function('info', 'data', 'view', `return (${isVisibleCode})(info, data, view)`))(itemInfo, itemView, { width: w, height: h })
+          : new Function('info', 'data', 'view', isVisibleCode)(itemInfo, itemView, { width: w, height: h })
         return res !== false
       } catch (error) {
         console.warn('[top-menu] isVisible failed:', error)
@@ -529,11 +508,12 @@ function TopMenuCanvas({ node, w, h, mode, commonProps, updateNode }: WidgetCanv
           try {
             if (!child.visible) return false
             if (!isVisibleCode) return true
-            const res = new Function('info', 'data', 'view', isVisibleCode)(
-              { data: child, label: child.label, index: cidx, parent: item.label },
-              { selected: selectedOption, items: items.map((it) => it.label) },
-              { width: w, height: h },
-            )
+            const childInfo = { data: child, label: child.label, index: cidx, parent: item.label }
+            const childView = { selected: selectedOption, items: items.map((it) => it.label) }
+            const isExpr = /^(async\s+)?function\b/.test(isVisibleCode.trim()) || /^[\(\w,\s]*\)?\s*=>/.test(isVisibleCode.trim())
+            const res = isExpr
+              ? (new Function('info', 'data', 'view', `return (${isVisibleCode})(info, data, view)`))(childInfo, childView, { width: w, height: h })
+              : new Function('info', 'data', 'view', isVisibleCode)(childInfo, childView, { width: w, height: h })
             return res !== false
           } catch {
             return true
@@ -545,7 +525,6 @@ function TopMenuCanvas({ node, w, h, mode, commonProps, updateNode }: WidgetCanv
 
   useEffect(() => {
     if (openIdx !== null && openIdx >= visibleItems.length) setOpenIdx(null)
-    setScrollX((prev) => clamp(prev, 0, 0))
   }, [visibleItems.length, openIdx])
 
   useEffect(() => {
@@ -630,18 +609,11 @@ function TopMenuCanvas({ node, w, h, mode, commonProps, updateNode }: WidgetCanv
   const effectiveScrollX = overflow && scrollable ? clamp(scrollX, 0, maxScroll) : 0
 
   const fireEvent = (kind: string, detail: Record<string, unknown>) => {
-    const code = String(wc.menuEventHandler ?? '').trim()
-    if (!code) return
-    try {
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { kind, type: kind, ...detail },
-        { items: items.map((it) => it.label), selectedOption, states: items },
-        { width: w, height: h, id: node.id, name: node.name, type: node.type },
-      )
-    } catch (error) {
-      console.warn('[top-menu] event handler failed:', error)
-    }
+    runNodeComponentEvent(
+      node,
+      { kind, type: kind, selectedOption, ...detail },
+      { width: w, height: h, id: node.id, name: node.name, type: node.type },
+    )
   }
   const throttledUpdate = (label: string) => {
     const now = Date.now()
@@ -660,7 +632,7 @@ function TopMenuCanvas({ node, w, h, mode, commonProps, updateNode }: WidgetCanv
 
   const openLayout = openIdx !== null ? positioned[openIdx] : undefined
   const openItem = openLayout?.item
-  const ddRig = mergeStyle(DEFAULT_DROPDOWN, wc.dropdownProperties)
+  const ddRig = resolveDropdownProperties(wc.dropdownProperties, { 'box.widthFollow': false, 'box.nextArrowImage': '' })
   const ddRowH = Math.max(12, num(ddRig.rowHeight, 32))
   const ddLabelStyle = mergeStyle({ color: '#5bb5f9', font: '14px arial, sans-serif', align: 'left', overflow: 'clip' }, ddRig.labelStyle)
   const ddHoverStyle = mergeStyle({ labelColor: '#5bb5f9', background: DROPDOWN_HOVER_BG }, ddRig.hoverStyle)

@@ -235,7 +235,7 @@ export const customPropertySchema = z.object({
 
 export type CustomProperty = z.infer<typeof customPropertySchema>
 
-/** 节点交互触发事件类型（2D/3D 通用 + 数据值改变） */
+/** 节点交互触发事件类型（2D 全部 16 种交互事件 + 组件子事件 + 3D 通用） */
 export const nodeEventTriggerSchema = z.enum([
   'click',
   'dblclick',
@@ -250,10 +250,63 @@ export const nodeEventTriggerSchema = z.enum([
   'drag',
   'endDrag',
   'scroll',
+  'addSelect',
+  'removeSelect',
   'valueChange',
+  'init',
+  'clickData',
+  'doubleClickData',
+  'enterData',
+  'leaveData',
+  'selectionChange',
+  'clear',
+  'scrollToTop',
+  'scrollToBottom',
+  'expand',
+  'collapse',
+  'clickCell',
+  'clickHead',
+  'clickButton',
 ])
 
 export type NodeEventTrigger = z.infer<typeof nodeEventTriggerSchema>
+
+export type Canvas2DSceneEventKey = 'enter' | 'leave' | 'bgClick' | 'bgDbClick' | 'keyboard'
+
+/** 底层触发名 -> 2D 节点「数据交互」面板 16 个配置键（node.interactiveActions） */
+export const NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY: Partial<Record<NodeEventTrigger, string>> = {
+  click: 'onClick',
+  dblclick: 'onDoubleClick',
+  mouseenter: 'onEnter',
+  mouseleave: 'onLeave',
+  mouseup: 'onUp',
+  mousedown: 'onDown',
+  addSelect: 'onAddSelect',
+  removeSelect: 'onRemovedSelect',
+  valueChange: 'onValueChange',
+  contextmenu: 'onContextMenu',
+  mousemove: 'onMove',
+  hover: 'onHover',
+  beginDrag: 'onBeginDrag',
+  endDrag: 'onEndDrag',
+  drag: 'onDrag',
+  scroll: 'onScroll',
+}
+
+/** 底层触发名 -> 2D 画布全局「节点事件」配置键（canvas2d.nodeEventActions / nodeEvents） */
+export const NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY: Partial<Record<NodeEventTrigger, string>> = {
+  click: 'clickData',
+  clickData: 'clickData',
+  dblclick: 'doubleClickData',
+  doubleClickData: 'doubleClickData',
+  mouseenter: 'enterData',
+  enterData: 'enterData',
+  mouseleave: 'leaveData',
+  leaveData: 'leaveData',
+  addSelect: 'dataSelect',
+  removeSelect: 'dataRemoveSelect',
+  valueChange: 'dataPropertyChange',
+}
 
 /** 节点交互动作类型（2D 通用动作 + 3D 专属叠加动作） */
 export const nodeEventActionSchema = z.enum([
@@ -384,6 +437,47 @@ export const layerSchema = z.object({
 })
 
 export type SceneLayer = z.infer<typeof layerSchema>
+
+export const connectionActionTypeSchema = z.enum([
+  'runScript',
+  'showMessage',
+  'fireEvent',
+  'updateProperty',
+])
+export type ConnectionActionType = z.infer<typeof connectionActionTypeSchema>
+
+/** 连接处理动作（对标 CDP lowcode connection handler action） */
+export const sceneConnectionActionSchema = z.object({
+  id: z.string().default(''),
+  type: connectionActionTypeSchema.default('runScript'),
+  condition: z.string().default(''),
+  script: z.string().default(''),
+  title: z.string().default(''),
+  content: z.string().default(''),
+  icon: z.string().default(''),
+  closeKind: z.string().default('auto'),
+  delay: z.number().optional(),
+  notifierName: z.string().default(''),
+  dataFrom: z.string().default('custom'),
+  notifierParams: z.string().default(''),
+  property: z.string().default(''),
+  value: z.string().default(''),
+})
+export type SceneConnectionAction = z.infer<typeof sceneConnectionActionSchema>
+
+/** 场景数据连接（对标 CDP lowcode connection） */
+export const sceneConnectionSchema = z.object({
+  id: z.string(),
+  name: z.string().default(''),
+  datasetId: z.string().optional(),
+  manual: z.boolean().default(true),
+  isDefault: z.boolean().default(false),
+  onOpenHandlers: z.array(sceneConnectionActionSchema).optional(),
+  onMessageHandlers: z.array(sceneConnectionActionSchema).optional(),
+  onCloseHandlers: z.array(sceneConnectionActionSchema).optional(),
+})
+
+export type SceneConnection = z.infer<typeof sceneConnectionSchema>
 
 /** 关键帧动画轨道（对标 HT 动画编辑器） */
 export const keyframeTrackSchema = z.object({
@@ -641,7 +735,6 @@ export const node2dTypeSchema = z.enum([
   'chart-rose',
   'chart-radar',
   'chart-scatter',
-  'chart-heatmap',
   'chart-butterfly',
   'chart-funnel',
   'chart-candlestick',
@@ -666,13 +759,11 @@ export const node2dTypeSchema = z.enum([
   'chart-chord',
   'chart-sankey',
   'chart-sunburst',
-  'chart-map',
   'flop',
   'border-flow',
   'carousel',
   'rate',
-  'radio-group',
-  'checkbox-group',
+  'checkbox-button',
   'textarea',
   'icon-svg',
   'switch',
@@ -758,6 +849,7 @@ export const node2dTypeSchema = z.enum([
   'anim-flame',
   // 2D 表单组件 (完整 30 体系)
   'form-box',
+  'form-input',
   'input-email',
   'input-url',
   'input-percent',
@@ -1048,7 +1140,16 @@ export const collapseScrollbarStyleSchema = z
   })
   .passthrough()
 
-export const collapseLoadingStyleSchema = z
+export interface LoadingStyleConfig {
+  image: string
+  background: string
+  width: number
+  height: number
+  offsetX: number
+  offsetY: number
+}
+
+export const loadingStyleSchema = z
   .object({
     image: z.string().optional(),
     background: z.string().optional(),
@@ -1058,6 +1159,8 @@ export const collapseLoadingStyleSchema = z
     offsetY: z.number().optional(),
   })
   .passthrough()
+
+export const collapseLoadingStyleSchema = loadingStyleSchema
 
 export const timelineLabelStyleSchema = z
   .object({
@@ -1434,10 +1537,10 @@ export const node2dSchema = z.object({
         .array(
           z.object({
             color: z.string(),
-            length: z.number().min(12).max(200),
-            height: z.number().min(1).max(24),
-            speed: z.number().min(0.1).max(6),
-            opacity: z.number().min(0.1).max(1).optional(),
+            length: z.number().positive(),
+            height: z.number().positive(),
+            speed: z.number(),
+            opacity: z.number().min(0).max(1).optional(),
           }),
         )
         .optional(),
@@ -1446,6 +1549,58 @@ export const node2dSchema = z.object({
       liquidPrecision: z.number().int().min(0).max(4).optional(),
       showLiquidBorder: z.boolean().optional(),
       liquidBorderWidth: z.number().min(0).max(10).optional(),
+      /** 水波图边框样式（1:1 对标 CDP liquid borderStyle） */
+      liquidBorderStyle: z
+        .object({
+          width: z.number().min(0).optional(),
+          color: z.string().optional(),
+          pattern: z.array(z.number().nonnegative()).optional(),
+          cap: z.enum(['butt', 'round', 'square']).optional(),
+        })
+        .optional(),
+      /** 水波图文本样式（1:1 对标 CDP liquid labelStyle） */
+      liquidLabelStyle: z
+        .object({
+          visible: z.boolean().optional(),
+          color: z.string().optional(),
+          font: z.string().optional(),
+          align: z.enum(['auto', 'left', 'center', 'right']).optional(),
+          vAlign: z.enum(['auto', 'top', 'middle', 'bottom']).optional(),
+          offsetX: z.number().optional(),
+          offsetY: z.number().optional(),
+          rotate: z.number().optional(),
+          lineHeight: z.number().min(0).optional(),
+          overflow: z.enum(['clip', 'ellipsis', 'break', 'breakWord']).optional(),
+          ellipsis: z.string().optional(),
+          precision: z.number().int().min(0).max(4).optional(),
+          formatter: z.string().optional(),
+          getFormatter: z.string().optional(),
+          rich: z.array(z.any()).optional(),
+          padding: z.union([z.number(), z.array(z.number())]).optional(),
+          width: z.number().min(0).optional(),
+          height: z.number().min(0).optional(),
+          background: z.string().optional(),
+          draw: z.string().optional(),
+          borderColor: z.string().optional(),
+          borderWidth: z.number().min(0).optional(),
+          borderPattern: z.array(z.number().nonnegative()).optional(),
+          borderDashOffset: z.number().optional(),
+          cornerRadius: z.union([z.number().min(0), z.array(z.number().min(0))]).optional(),
+          shadowColor: z.string().optional(),
+          shadowBlur: z.number().min(0).optional(),
+          shadowOffsetX: z.number().optional(),
+          shadowOffsetY: z.number().optional(),
+        })
+        .optional(),
+      /** 水波图过渡动画（1:1 对标 CDP common.transition） */
+      liquidTransition: z
+        .object({
+          enabled: z.boolean().optional(),
+          duration: z.number().min(0).optional(),
+          frames: z.number().min(0).optional(),
+          easing: z.string().optional(),
+        })
+        .optional(),
       gaugeShowPointer: z.boolean().optional(),
       gaugeShowTicks: z.boolean().optional(),
       gaugeTickCount: z.number().int().min(5).max(40).optional(),
@@ -1670,7 +1825,6 @@ export const node2dSchema = z.object({
       stripeGapAngle: z.number().min(1).max(30).optional(),
       dashboardOpenAngle: z.number().min(20).max(240).optional(),
       dashboardOpenDirection: z.enum(['bottom', 'top', 'left', 'right']).optional(),
-      histogramBins: z.number().int().min(3).max(20).optional(),
       showPercentSign: z.boolean().optional(),
     })
     .optional(),
@@ -1694,14 +1848,52 @@ export const node2dSchema = z.object({
       transformExpr: z.string().optional(),
       /** 类目轴标签（折线/面积/柱状/条形/直方/排行/蝴蝶图） */
       categories: z.array(z.string()).optional(),
+      /** 类目数据项样式（如柱样式） */
+      categoryStyles: z.array(z.record(z.string(), z.unknown())).optional(),
       /** 多系列数值（折线/面积/柱状/条形/蝴蝶图） */
       series: z
         .array(
           z.object({
             name: z.string(),
+            displayName: z.string().optional(),
+            tag: z.string().optional(),
+            type: z.enum(['line', 'area', 'bar', 'scatter', 'percentageBar', 'histogram', 'candlestick', 'boxplot', 'rangeBar']).optional(),
+            visible: z.boolean().optional(),
+            legendVisible: z.boolean().optional(),
+            unit: z.string().optional(),
+            barWidth: z.number().optional(),
+            smooth: z.number().min(0).max(1).optional(),
+            step: z.enum(['start', 'middle', 'end']).optional(),
+            connectNulls: z.boolean().optional(),
+            clip: z.boolean().optional(),
+            sampling: z.enum(['', 'lttb', 'avg', 'max', 'min']).optional(),
+            samplingThreshold: z.number().optional(),
+            usePiecewise: z.boolean().optional(),
+            barOffset: z.number().optional(),
+            accessType: z.enum(['a', 's', 'p']).optional(),
+            dataMode: z.string().optional(),
+            lineStyle: z.record(z.string(), z.unknown()).optional(),
+            areaStyle: z.record(z.string(), z.unknown()).optional(),
+            itemStyle: z.record(z.string(), z.unknown()).optional(),
+            barStyle: z.record(z.string(), z.unknown()).optional(),
+            scatterStyle: z.record(z.string(), z.unknown()).optional(),
+            histogramStyle: z.record(z.string(), z.unknown()).optional(),
+            candlestickStyle: z.record(z.string(), z.unknown()).optional(),
+            boxplotStyle: z.record(z.string(), z.unknown()).optional(),
+            waterfallStyle: z.record(z.string(), z.unknown()).optional(),
+            rangeBarStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            markLines: z.array(z.record(z.string(), z.unknown())).optional(),
+            markAreas: z.array(z.record(z.string(), z.unknown())).optional(),
+            getValue: z.string().optional(),
+            bottomPainter: z.string().optional(),
+            topPainter: z.string().optional(),
+            icon: z.string().optional(),
+            iconWidth: z.number().optional(),
+            iconHeight: z.number().optional(),
             color: z.string().optional(),
             seriesType: z
-              .enum(['line', 'area', 'bar', 'scatter', 'percentBar', 'histogram', 'candlestick', 'boxplot'])
+              .enum(['line', 'area', 'bar', 'scatter', 'percentBar', 'histogram', 'candlestick', 'boxplot', 'rangeBar'])
               .optional(),
             stack: z.string().optional(),
             yAxisIndex: z.number().int().min(0).optional(),
@@ -1725,27 +1917,192 @@ export const node2dSchema = z.object({
                 showLabel: z.boolean().optional(),
               })
               .optional(),
-            data: z.array(z.number()),
+            data: z.array(z.union([z.number().nullable(), z.array(z.number().nullable())])),
           }),
         )
         .optional(),
-      /** 名称-数值项（饼图/环图/三维饼图/玫瑰图/圆堆图/漏斗图/排行图） */
+      /** 名称-数值项（饼图/环图/三维饼图/玫瑰图/漏斗图/排行图） */
       pieItems: z
         .array(
           z.object({
             name: z.string(),
             value: z.number(),
             color: z.string().optional(),
+            offset: z.number().optional(),
+            visible: z.boolean().optional(),
+            selectable: z.boolean().optional(),
+            maxValue: z.number().positive().optional(),
+            borderColor: z.string().optional(),
+            tag: z.string().optional(),
+            icon: z.string().optional(),
+            iconWidth: z.number().optional(),
+            iconHeight: z.number().optional(),
+            itemStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            innerLabelStyle: z.record(z.string(), z.unknown()).optional(),
+            outerLabelStyle: z.record(z.string(), z.unknown()).optional(),
+            labelLineStyle: z.record(z.string(), z.unknown()).optional(),
+            valueLabelStyle: z.record(z.string(), z.unknown()).optional(),
+            hoverStyle: z.record(z.string(), z.unknown()).optional(),
+            selectStyle: z.record(z.string(), z.unknown()).optional(),
           }),
         )
         .optional(),
-      /** 雷达图维度项 */
+      /** 词云图专属数据模型（CDP ht.drawing.wordCloud dataModel） */
+      wordCloudItems: z
+        .array(
+          z.object({
+            displayName: z.string().optional(),
+            name: z.string().optional(),
+            tag: z.string().optional(),
+            toolTip: z.string().optional(),
+            weight: z.number().optional(),
+            font: z.string().optional(),
+            color: z.string().optional(),
+            visible: z.boolean().optional(),
+          }).passthrough(),
+        )
+        .optional(),
+      /** 和弦图专属节点数据模型（CDP ht.drawing.chord dataModel） */
+      chordNodes: z
+        .array(
+          z.object({
+            displayName: z.string().optional(),
+            name: z.string().optional(),
+            tag: z.string().optional(),
+            value: z.number().optional(),
+            itemStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            hoverStyle: z.record(z.string(), z.unknown()).optional(),
+          }).passthrough(),
+        )
+        .optional(),
+      /** 和弦图专属连线数据模型（CDP ht.drawing.chord links） */
+      chordLinks: z
+        .array(
+          z.object({
+            name: z.string().optional(),
+            source: z.string(),
+            target: z.string(),
+            value: z.number(),
+            disabled: z.boolean().optional(),
+            lineStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            hoverStyle: z.record(z.string(), z.unknown()).optional(),
+            selectStyle: z.record(z.string(), z.unknown()).optional(),
+          }).passthrough(),
+        )
+        .optional(),
+      /** 漏斗图专属数据模型（CDP ht.drawing.funnel dataModel） */
+      funnelItems: z
+        .array(
+          z.object({
+            displayName: z.string().optional(),
+            name: z.string().optional(),
+            tag: z.string().optional(),
+            value: z.number().optional(),
+            icon: z.string().optional(),
+            iconWidth: z.number().optional(),
+            iconHeight: z.number().optional(),
+            legendVisible: z.boolean().optional(),
+          }).passthrough(),
+        )
+        .optional(),
+      /** 架构图（CDP tidyTree）层级数据模型 */
+      treeItems: z.array(z.record(z.string(), z.unknown())).optional(),
+      /** line chart CDP categories/series model */
+      /** 矩形树图层级数据项 */
+      treeMapItems: z
+        .array(
+          z.object({
+            name: z.string(),
+            displayName: z.string().optional(),
+            tag: z.string().optional(),
+            visible: z.boolean().optional(),
+            value: z.number().optional(),
+            background: z.string().optional(),
+            backgroundImage: z.string().optional(),
+            cornerRadius: z.union([z.number(), z.array(z.number())]).optional(),
+            children: z.array(z.record(z.string(), z.unknown())).optional(),
+          }),
+        )
+        .optional(),
+      /** 旭日图层级数据模型（CDP ht.drawing.sunburst dataModel） */
+      sunburstItems: z
+        .array(
+          z.object({
+            name: z.string(),
+            displayName: z.string().optional(),
+            tag: z.string().optional(),
+            visible: z.boolean().optional(),
+            value: z.number().optional(),
+            color: z.string().optional(),
+            itemStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            hoverStyle: z.record(z.string(), z.unknown()).optional(),
+            children: z.array(z.record(z.string(), z.unknown())).optional(),
+          }),
+        )
+        .optional(),
+      /** 桑基图节点模型（CDP ht.drawing.sankey dataModel） */
+      sankeyNodes: z
+        .array(z.object({ name: z.string(), displayName: z.string().optional(), depth: z.number().optional(), visible: z.boolean().optional(), itemStyle: z.record(z.string(), z.unknown()).optional(), labelStyle: z.record(z.string(), z.unknown()).optional() }))
+        .optional(),
+      /** 桑基图连线模型（CDP ht.drawing.sankey links） */
+      sankeyLinks: z
+        .array(z.object({ name: z.string().optional(), source: z.string(), target: z.string(), value: z.number(), disabled: z.boolean().optional(), visible: z.boolean().optional(), lineStyle: z.record(z.string(), z.unknown()).optional(), labelStyle: z.record(z.string(), z.unknown()).optional(), hoverStyle: z.record(z.string(), z.unknown()).optional(), selectStyle: z.record(z.string(), z.unknown()).optional() }))
+        .optional(),
+      /** 排行图快照数据模型（CDP ht.drawing.rank dataModel） */
+      rankItems: z
+        .array(
+          z.object({
+            name: z.string(),
+            dataSource: z.array(z.object({
+              key: z.string(),
+              label: z.string(),
+              num: z.number(),
+              increaseTime: z.number().optional(),
+              sortTime: z.number().optional(),
+            })),
+          }),
+        )
+        .optional(),
+      /** 圆堆图专属层级数据模型（CDP ht.drawing.circlePacking dataModel） */
+      circlePackItems: z
+        .array(
+          z.object({
+            name: z.string(),
+            displayName: z.string().optional(),
+            tag: z.string().optional(),
+            visible: z.boolean().optional(),
+            value: z.number().optional(),
+            color: z.string().optional(),
+            borderColor: z.string().optional(),
+            itemStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            children: z.array(z.record(z.string(), z.unknown())).optional(),
+          }),
+        )
+        .optional(),
+      /** 雷达图系列数据模型（CDP radar dataModel，兼容旧版维度项） */
       radarItems: z
         .array(
           z.object({
             name: z.string(),
-            max: z.number(),
-            value: z.number(),
+            tag: z.string().optional(),
+            visible: z.boolean().optional(),
+            item: z.array(z.unknown()).optional(),
+            max: z.number().optional(),
+            value: z.union([z.array(z.number()), z.number()]),
+            lineStyle: z.record(z.string(), z.unknown()).optional(),
+            symbolStyle: z.record(z.string(), z.unknown()).optional(),
+            areaStyle: z.record(z.string(), z.unknown()).optional(),
+            labelStyle: z.record(z.string(), z.unknown()).optional(),
+            hoverStyle: z.record(z.string(), z.unknown()).optional(),
+            icon: z.string().optional(),
+            iconWidth: z.number().optional(),
+            iconHeight: z.number().optional(),
+            legendVisible: z.boolean().optional(),
           }),
         )
         .optional(),
@@ -1777,7 +2134,7 @@ export const node2dSchema = z.object({
         .array(
           z.object({
             label: z.string(),
-            values: z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()]),
+            values: z.array(z.number()).min(5).max(6),
           }),
         )
         .optional(),
@@ -1796,7 +2153,9 @@ export const node2dSchema = z.object({
     .optional(),
   widgetConfig: z
     .object({
+      tag: z.string().optional(),
       dateFormat: z.string().optional(),
+      format: z.string().optional(),
       showSeconds: z.boolean().optional(),
       timeLanguage: z.enum(['zh', 'en', 'custom']).optional(),
       clockSunday: z.string().optional(),
@@ -2153,7 +2512,7 @@ export const node2dSchema = z.object({
       particleColor: z.string().optional(),
       glowColor: z.string().optional(),
       flowWidth: z.number().min(1).max(24).optional(),
-      items: z.array(z.string()).optional(),
+      items: z.array(z.any()).optional(),
       striped: z.boolean().optional(),
       bordered: z.boolean().optional(),
       showHeader: z.boolean().optional(),
@@ -2389,7 +2748,7 @@ export const node2dSchema = z.object({
       dropdownIconStyle: z.record(z.string(), z.unknown()).optional(),
       tagBgColor: z.string().optional(),
       tagTextColor: z.string().optional(),
-      pickerType: z.enum(['date', 'yearMonth', 'year', 'time', 'dateRange']).optional(),
+      pickerType: z.enum(['date', 'dateRange', 'datetime', 'datetimeRange', 'year', 'yearRange', 'month', 'yearMonth', 'week', 'quarter', 'halfYear', 'time', 'timeRange']).optional(),
       fullMode: z.boolean().optional(),
       colorIconSize: z.number().min(10).max(36).optional(),
       iconLabelGap: z.number().min(0).max(24).optional(),
@@ -3340,8 +3699,55 @@ export const node2dSchema = z.object({
       // CDP buttonGroup dataModel + complete component style/control schema
       buttonGroupData: z.array(z.record(z.string(), z.unknown())).optional(),
       buttonGroupConfig: z.record(z.string(), z.unknown()).optional(),
+      // CDP checkGroup / 复选按钮 dataModel + component style/function schema
+      checkboxGroupData: z.array(z.record(z.string(), z.unknown())).optional(),
+      checkboxGroupConfig: z.record(z.string(), z.unknown()).optional(),
       // CDP select component configuration (selectData uses top-level dropdownData/options)
       selectConfig: z.record(z.string(), z.unknown()).optional(),
+      datePickerConfig: z.record(z.string(), z.unknown()).optional(),
+      colorPickerConfig: z.record(z.string(), z.unknown()).optional(),
+      sliderConfig: z.record(z.string(), z.unknown()).optional(),
+      multiSliderData: z.array(z.record(z.string(), z.unknown())).optional(),
+      listConfig: z.record(z.string(), z.unknown()).optional(),
+      treeConfig: z.record(z.string(), z.unknown()).optional(),
+      tableConfig: z.record(z.string(), z.unknown()).optional(),
+      treeTableConfig: z.record(z.string(), z.unknown()).optional(),
+      formBoxConfig: z.record(z.string(), z.unknown()).optional(),
+      formInputConfig: z.record(z.string(), z.unknown()).optional(),
+      progressConfig: z.record(z.string(), z.unknown()).optional(),
+      // CDP ht.drawing.axis configuration (static axis component, no data model binding)
+      chartAxisConfig: z.record(z.string(), z.unknown()).optional(),
+      gaugeConfig: z.record(z.string(), z.unknown()).optional(),
+      pieConfig: z.record(z.string(), z.unknown()).optional(),
+      pie3dConfig: z.record(z.string(), z.unknown()).optional(),
+      roseConfig: z.record(z.string(), z.unknown()).optional(),
+      treeMapConfig: z.record(z.string(), z.unknown()).optional(),
+      sunburstConfig: z.record(z.string(), z.unknown()).optional(),
+      circlePackConfig: z.record(z.string(), z.unknown()).optional(),
+      butterflyChartConfig: z.record(z.string(), z.unknown()).optional(),
+      rankChartConfig: z.record(z.string(), z.unknown()).optional(),
+      sankeyConfig: z.record(z.string(), z.unknown()).optional(),
+      ringConfig: z.record(z.string(), z.unknown()).optional(),
+      radarConfig: z.record(z.string(), z.unknown()).optional(),
+      tidyTreeConfig: z.record(z.string(), z.unknown()).optional(),
+      lineChartConfig: z.record(z.string(), z.unknown()).optional(),
+      areaChartConfig: z.record(z.string(), z.unknown()).optional(),
+      // CDP ht.drawing.wordCloud configuration (exclusive word-cloud model)
+      wordCloudConfig: z.record(z.string(), z.unknown()).optional(),
+      // CDP ht.drawing.funnel configuration (exclusive funnel model)
+      funnelConfig: z.record(z.string(), z.unknown()).optional(),
+      // CDP ht.drawing.chord configuration (exclusive chord node/link model)
+      chordConfig: z.record(z.string(), z.unknown()).optional(),
+      dotChartConfig: z.record(z.string(), z.unknown()).optional(),
+      bubbleChartConfig: z.record(z.string(), z.unknown()).optional(),
+      iconGroupConfig: z.record(z.string(), z.unknown()).optional(),
+      paginationConfig: z.record(z.string(), z.unknown()).optional(),
+      handleEvent: z.string().optional(),
+      current: z.number().optional(),
+      selectedRowIndex: z.number().optional(),
+      sortColumnIndex: z.number().optional(),
+      sortDirection: z.string().optional(),
+      mediaControlState: z.string().optional(),
     })
     .optional(),
   tableHeaderColor: z.string().optional(),
@@ -3370,7 +3776,7 @@ export const node2dSchema = z.object({
       'extend.east2',
     ])
     .optional(),
-  sides: z.number().int().min(3).max(12).default(6),
+  sides: z.number().int().min(3).max(24).default(6),
   value: z.number().default(68),
   checked: z.boolean().default(true),
   dashFlow: z.boolean().default(true),
@@ -3453,6 +3859,7 @@ const STATIC_ONLY_2D_TYPES = new Set<string>([
   'text',
   'line',
   'pipe2d',
+  'edge',
   'dash-line',
   'bus-line',
   'cross-line',
@@ -3477,6 +3884,7 @@ const STATIC_ONLY_2D_TYPES = new Set<string>([
   'calendar-box',
   'chart-axis',
   'form-box',
+  'form-input',
   'input-email',
   'input-url',
   'input-percent',
@@ -3515,6 +3923,7 @@ const DATA_CAPABLE_3D_TYPES = new Set<string>([
 
 /** 判断节点是否具备数据绑定能力（决定属性面板是否展示「数据」与「交互」页签） */
 export const NO_DATA_BINDING_TYPES = new Set<string>([
+  'chart-axis',
   'bus-line',
   'arrow',
   'double-arrow',
@@ -3557,6 +3966,8 @@ export const NO_DATA_BINDING_TYPES = new Set<string>([
   'box-layout',
   'split-box',
   'border-box',
+  'date-picker',
+  'color-picker',
 ])
 
 export function isDataBindingDisabledType(type: Node2D['type'] | Node3D['type']): boolean {
@@ -3687,7 +4098,7 @@ export type Canvas2DMultiScreenEvent = z.infer<typeof canvas2dMultiScreenEventSc
 
 export const canvas2dConfigSchema = z.object({
   // 基础
-  backgroundColor: z.string().default('#0b1220'),
+  backgroundColor: z.string().default('#ffffff'),
   backgroundMode: z.enum(['screen', 'display']).default('screen'),
   width: z.number().min(320).default(1920),
   height: z.number().min(240).default(1080),
@@ -3710,7 +4121,7 @@ export const canvas2dConfigSchema = z.object({
   bannerSceneId: z.string().default(''),
   pixelPerfect: z.boolean().default(true),
   // 网格
-  showGrid: z.boolean().default(true),
+  showGrid: z.boolean().default(false),
   gridSize: z.number().min(4).default(28),
   gridThickLinesEvery: z.number().min(1).default(5),
   gridLightColor: z.string().default('#1e293b'),
@@ -3778,6 +4189,7 @@ export const sceneDocumentSchema = z.object({
   nodes3d: z.array(node3dSchema).default([]),
   nodes2d: z.array(node2dSchema).default([]),
   layers: z.array(layerSchema).optional(),
+  connections: z.array(sceneConnectionSchema).optional(),
   animations: z.array(keyframeTrackSchema).optional(),
   customSymbols: z.array(customSymbolSchema).optional(),
   report: reportSpecSchema.optional(),

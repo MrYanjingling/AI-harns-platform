@@ -2,7 +2,8 @@ import { Group, Line } from 'react-konva'
 import type { Node2D } from '@twin-studio/schema'
 import type { WidgetDefinition } from '../types'
 import { ArrowHead, type ArrowHeadStyle } from './arrow-head'
-import { build3DLayerNodes } from './pipe2d'
+import { build3DLayerNodes, grayColor } from './pipe2d'
+import { paintFallbackColor, paintToKonvaProps } from './paint'
 
 type EdgeRenderType =
   | 'default'
@@ -135,9 +136,13 @@ export const edgeWidget: WidgetDefinition = {
     dashOffset,
     perfectDraw,
     shapeShadowProps,
+    isGray,
   }) => {
     const baseWidth = Math.max(0.5, node.strokeWidth ?? 2)
-    const baseColor = node.stroke || '#38bdf8'
+    const baseColor = grayColor(node.stroke || '#38bdf8', Boolean(isGray)) ?? '#38bdf8'
+    const border3dColor = grayColor(node.border3dColor || '#ffffff', Boolean(isGray)) ?? '#ffffff'
+    const dashColor = grayColor(node.dashColor || '#ffffff', Boolean(isGray)) ?? '#ffffff'
+    const dash3dColor = grayColor(node.dash3dColor || '#070A1C', Boolean(isGray)) ?? '#070A1C'
     const cap = node.capStyle ?? 'butt'
     const join = node.joinStyle ?? 'round'
 
@@ -210,9 +215,11 @@ export const edgeWidget: WidgetDefinition = {
         ? node.dashCustomPattern
         : node.dashPattern === 'dotted'
           ? [dashWidth, Math.max(3, dashWidth * 2)]
-          : node.dashPattern === 'dashed'
-            ? [Math.max(6, dashWidth * 3), Math.max(4, dashWidth * 2)]
-            : undefined
+          : node.dashPattern === 'solid'
+            ? undefined
+            : node.dashEnabled || node.dashPattern === 'dashed'
+              ? [Math.max(6, dashWidth * 3), Math.max(4, dashWidth * 2)]
+              : undefined
 
     const flowEnabled = node.flowEnabled ?? false
     const flowLength = Math.max(2, node.flowLength ?? 24)
@@ -224,19 +231,24 @@ export const edgeWidget: WidgetDefinition = {
     const flowCycle = flowLength + flowGap
     const flowDashOffset =
       (flowBegin * flowCycle - (dashOffset * flowStep * flowSpeed) / flowPrecision) % flowCycle
-    const flowColor = node.flowGradientColor || baseColor
-    const flowEdgeColor = node.flowGradientEdgeColor || flowColor
+    const flowColor = grayColor(node.flowGradientColor || baseColor, Boolean(isGray)) ?? baseColor
+    const flowEdgeColor = grayColor(node.flowGradientEdgeColor || flowColor, Boolean(isGray)) ?? flowColor
     const flowGradient = node.flowGradient ?? true
 
     const edgeWidth = Math.max(0, node.edgeWidth ?? 0)
-    const edgeColor = node.edgeColor || '#0b1220'
+    const edgeColor = grayColor(node.edgeColor || '#0b1220', Boolean(isGray)) ?? '#0b1220'
 
     const sourceScale = Math.max(0.1, node.edgeSourceArrowScale ?? 1)
     const targetScale = Math.max(0.1, node.edgeTargetArrowScale ?? 1)
     const sourceStyle = (node.edgeSourceArrowStyle ?? 'concave') as ArrowHeadStyle
     const targetStyle = (node.edgeTargetArrowStyle ?? 'concave') as ArrowHeadStyle
-    const sourceAngle = (Math.atan2(ay - by, ax - bx) * 180) / Math.PI
-    const targetAngle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI
+    const pointCount = Math.floor(points.length / 2)
+    const sourceAngle = pointCount >= 2
+      ? (Math.atan2(points[1]! - points[3]!, points[0]! - points[2]!) * 180) / Math.PI
+      : (Math.atan2(ay - by, ax - bx) * 180) / Math.PI
+    const targetAngle = pointCount >= 2
+      ? (Math.atan2(points[points.length - 1]! - points[points.length - 3]!, points[points.length - 2]! - points[points.length - 4]!) * 180) / Math.PI
+      : (Math.atan2(by - ay, bx - ax) * 180) / Math.PI
     const arrowBaseSize = Math.max(9, baseWidth * 4)
 
     const xs = [ax, bx]
@@ -264,7 +276,7 @@ export const edgeWidget: WidgetDefinition = {
         {edgeWidth > 0 ? (
           <Line
             points={points}
-            stroke={edgeColor}
+            {...paintToKonvaProps(edgeColor, '#0b1220', w, h, 'stroke')}
             strokeWidth={baseWidth + edgeWidth * 2}
             hitStrokeWidth={0}
             lineCap={cap}
@@ -284,8 +296,8 @@ export const edgeWidget: WidgetDefinition = {
         {node.border3d
           ? build3DLayerNodes(
               points,
-              baseColor,
-              node.border3dColor || '#ffffff',
+              paintFallbackColor(baseColor, '#38bdf8'),
+              paintFallbackColor(border3dColor, '#ffffff'),
               baseWidth,
               borderDash,
               undefined,
@@ -295,7 +307,7 @@ export const edgeWidget: WidgetDefinition = {
           : null}
         <Line
           points={points}
-          stroke={baseColor}
+          {...paintToKonvaProps(baseColor, '#38bdf8', w, h, 'stroke')}
           strokeWidth={baseWidth}
           hitStrokeWidth={Math.max(16, baseWidth * 4)}
           dash={borderDash}
@@ -308,7 +320,7 @@ export const edgeWidget: WidgetDefinition = {
           <>
             <Line
               points={points}
-              stroke={node.dashColor || '#ffffff'}
+              {...paintToKonvaProps(dashColor, '#ffffff', w, h, 'stroke')}
               strokeWidth={dashWidth}
               dash={dashPattern}
               dashOffset={node.dashOffset ?? 0}
@@ -320,8 +332,8 @@ export const edgeWidget: WidgetDefinition = {
             {node.dash3d
               ? build3DLayerNodes(
                   points,
-                  node.dashColor || '#ffffff',
-                  node.dash3dColor || '#070A1C',
+                  paintFallbackColor(dashColor, '#ffffff'),
+                  paintFallbackColor(dash3dColor, '#070A1C'),
                   dashWidth,
                   dashPattern,
                   node.dashOffset ?? 0,
@@ -334,7 +346,14 @@ export const edgeWidget: WidgetDefinition = {
         {flowEnabled ? (
           <Line
             points={points}
-            stroke={flowColor}
+            {...(flowGradient
+              ? {
+                  stroke: paintFallbackColor(flowColor, '#38bdf8'),
+                  strokeLinearGradientStartPoint: { x: minX, y: minY },
+                  strokeLinearGradientEndPoint: { x: maxX, y: maxY },
+                  strokeLinearGradientColorStops: [0, paintFallbackColor(flowEdgeColor, '#38bdf8'), 0.5, paintFallbackColor(flowColor, '#38bdf8'), 1, paintFallbackColor(flowEdgeColor, '#38bdf8')],
+                }
+              : paintToKonvaProps(flowColor, '#38bdf8', w, h, 'stroke'))}
             strokeWidth={Math.max(1.5, baseWidth * 0.65)}
             dash={[flowLength, flowGap]}
             dashOffset={flowDashOffset}
@@ -343,13 +362,6 @@ export const edgeWidget: WidgetDefinition = {
             opacity={0.95}
             listening={false}
             perfectDrawEnabled={false}
-            {...(flowGradient
-              ? {
-                  strokeLinearGradientStartPoint: { x: minX, y: minY },
-                  strokeLinearGradientEndPoint: { x: maxX, y: maxY },
-                  strokeLinearGradientColorStops: [0, flowEdgeColor, 0.5, flowColor, 1, flowEdgeColor],
-                }
-              : {})}
           />
         ) : null}
         {node.edgeSourceArrowShow ? (
@@ -359,7 +371,7 @@ export const edgeWidget: WidgetDefinition = {
             rotation={sourceAngle}
             style={sourceStyle}
             size={arrowBaseSize * sourceScale}
-            color={baseColor}
+            color={paintFallbackColor(baseColor, '#38bdf8')}
             strokeWidth={baseWidth}
           />
         ) : null}
@@ -370,7 +382,7 @@ export const edgeWidget: WidgetDefinition = {
             rotation={targetAngle}
             style={targetStyle}
             size={arrowBaseSize * targetScale}
-            color={baseColor}
+            color={paintFallbackColor(baseColor, '#38bdf8')}
             strokeWidth={baseWidth}
           />
         ) : null}

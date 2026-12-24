@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -75,6 +76,73 @@ func (s *Service) GetByID(ctx context.Context, id string) (*Dataset, error) {
 	return s.store.GetByID(ctx, id)
 }
 
+func ensureMQTTDatasetSchema(dsType string, qCfg json.RawMessage, fields []FieldSchema) ([]FieldSchema, error) {
+	if dsType != datasource.TypeMQTT {
+		return fields, nil
+	}
+	var cfg MQTTQueryConfig
+	if err := json.Unmarshal(qCfg, &cfg); err != nil {
+		return nil, response.ErrBadRequest("解析 MQTT 数据集配置失败")
+	}
+	if !hasSamplePayload(cfg.SamplePayload) {
+		return nil, response.ErrBadRequest("MQTT 数据集必须填写负载")
+	}
+	if len(fields) > 0 {
+		return fields, nil
+	}
+	data, _, err := execSamplePayload(qCfg, "topic", "MQTT")
+	if err != nil {
+		return nil, response.ErrBadRequest(err.Error())
+	}
+	_, inferred, _ := InferSchema(data)
+	return inferred, nil
+}
+
+// SyncMQTTSchema connects to the MQTT broker, waits up to 10 seconds for one topic message,
+// and returns the raw payload together with fields inferred from responsePath.
+func (s *Service) SyncMQTTSchema(ctx context.Context, req MQTTSchemaSyncRequest) (*MQTTSchemaSyncResult, error) {
+	defer logging.Trace("dataset.SyncMQTTSchema", "datasourceId", req.DatasourceID, "topic", req.Topic)()
+	dsID := strings.TrimSpace(req.DatasourceID)
+	if dsID == "" {
+		return nil, response.ErrBadRequest("请选择 MQTT 数据源")
+	}
+	ds, err := s.dsSvc.GetByID(ctx, dsID)
+	if err != nil {
+		return nil, err
+	}
+	if ds.Type != datasource.TypeMQTT {
+		return nil, response.ErrBadRequest("仅 MQTT 数据源支持同步 Schema")
+	}
+	topic := strings.TrimSpace(req.Topic)
+	if topic == "" {
+		return nil, response.ErrBadRequest("请填写 MQTT Topic")
+	}
+	timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	msg, err := datasource.FetchMQTTTopicSample(timeoutCtx, ds, topic, req.QoS, 10*time.Second)
+	if err != nil {
+		return nil, response.ErrBadRequest(err.Error())
+	}
+	if msg == nil {
+		return nil, response.ErrBadRequest("10 秒内未收到 MQTT 消息，请确认 Topic 和 Broker 后重试")
+	}
+	data, parseErr := decodeStreamPayload(msg.Payload, strings.TrimSpace(req.ResponsePath), map[string]any{
+		"topic": msg.Topic,
+		"value": string(msg.Payload),
+	})
+	if parseErr != nil {
+		return nil, response.ErrBadRequest(parseErr.Error())
+	}
+	shape, fields, _ := InferSchema(data)
+	return &MQTTSchemaSyncResult{
+		Payload:   string(msg.Payload),
+		Data:      data,
+		DataShape: shape,
+		Fields:    fields,
+		Message:   "MQTT 消息获取成功",
+	}, nil
+}
+
 func (s *Service) Create(ctx context.Context, req CreateRequest, operator string) (*Dataset, error) {
 	defer logging.Trace("dataset.Create", "name", req.Name, "datasourceId", req.DatasourceID, "operator", operator)()
 
@@ -131,6 +199,11 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, operator string
 	fields := req.FieldsSchema
 	if fields == nil {
 		fields = make([]FieldSchema, 0)
+	}
+	var schemaErr error
+	fields, schemaErr = ensureMQTTDatasetSchema(ds.Type, qCfg, fields)
+	if schemaErr != nil {
+		return nil, schemaErr
 	}
 
 	id := strings.TrimSpace(req.ID)
@@ -253,6 +326,10 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 		existing.Description = strings.TrimSpace(*req.Description)
 	}
 	if err := validation.New(issues); err != nil {
+		return nil, err
+	}
+	existing.FieldsSchema, err = ensureMQTTDatasetSchema(existing.Type, existing.QueryConfig, existing.FieldsSchema)
+	if err != nil {
 		return nil, err
 	}
 

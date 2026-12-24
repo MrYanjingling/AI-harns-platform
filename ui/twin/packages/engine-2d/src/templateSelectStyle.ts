@@ -1,6 +1,9 @@
 import type { Node2D } from '@twin-studio/schema'
 
+import { runNodeComponentEvent } from './component-event'
+
 import { paintToCss } from './GradientColorPicker'
+import { DEFAULT_SELECT_DROPDOWN_PROPERTIES } from './selectStyle'
 
 export const DEFAULT_TEMPLATE_SELECT_OPTIONS: TemplateSelectOption[] = [
   { label: '选项 A', value: 'a' },
@@ -45,6 +48,35 @@ export const TEMPLATE_SELECT_PALETTES = {
   },
 } as const
 
+export const DEFAULT_TEMPLATE_SELECT_TRANSITION = {
+  enabled: true,
+  duration: 500,
+  frames: 0,
+  easing: 'easeOut',
+}
+
+export function resolveTemplateSelectTransition(widgetConfig: Record<string, unknown> | undefined): {
+  enabled: boolean
+  duration: number
+  frames: number
+  easing: string
+} {
+  const wc = widgetConfig ?? {}
+  const raw = wc.transition && typeof wc.transition === 'object' && !Array.isArray(wc.transition) ? (wc.transition as Record<string, unknown>) : {}
+  const enabled =
+    raw.enabled === undefined
+      ? DEFAULT_TEMPLATE_SELECT_TRANSITION.enabled
+      : raw.enabled !== false && raw.enabled !== 'false' && raw.enabled !== 0 && raw.enabled !== '0'
+  const duration = Number(raw.duration)
+  const frames = Number(raw.frames)
+  return {
+    enabled,
+    duration: Number.isFinite(duration) ? Math.max(0, duration) : DEFAULT_TEMPLATE_SELECT_TRANSITION.duration,
+    frames: Number.isFinite(frames) ? Math.max(0, Math.round(frames)) : DEFAULT_TEMPLATE_SELECT_TRANSITION.frames,
+    easing: typeof raw.easing === 'string' ? raw.easing : DEFAULT_TEMPLATE_SELECT_TRANSITION.easing,
+  }
+}
+
 export const DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE = {
   icon: DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON,
   color: '#5bb5f9',
@@ -55,57 +87,8 @@ export const DEFAULT_TEMPLATE_SELECT_DROPDOWN_ICON_STYLE = {
 }
 
 export const DEFAULT_TEMPLATE_SELECT_DROPDOWN_PROPERTIES = {
-  'box.minHeight': 0,
+  ...JSON.parse(JSON.stringify(DEFAULT_SELECT_DROPDOWN_PROPERTIES)),
   'box.maxHeight': 320,
-  'box.align': 'left',
-  'box.background': 'linear-gradient(180deg, rgba(32,51,82,0.7) 0%, rgba(37,68,89,0.90) 100%)',
-  'box.borderWidth': 1,
-  'box.cornerRadius': 0,
-  'box.borderColor': 'rgba(91,181,249,0.2)',
-  'box.shadow': true,
-  'box.shadowColor': 'rgba(9,18,41,0.80)',
-  'box.shadowBlur': 12,
-  'box.shadowOffsetX': 0,
-  'box.shadowOffsetY': 4,
-  rowHeight: 36,
-  rowBackgroundPattern: ['rgba(212,225,255,0.04)', 'rgba(176,209,255,0.10)'],
-  rowPadding: [0, 20],
-  transition: { enabled: false, duration: 500 },
-  checkMode: false,
-  labelStyle: { color: '#5bb5f9', font: '14px arial, sans-serif', align: 'left', overflow: 'clip' },
-  hoverStyle: {
-    labelColor: '#5bb5f9',
-    background: 'linear-gradient(180deg, rgba(91,181,249,0.4) 0%, rgba(90,162,250,0.20) 100%)',
-  },
-  selectStyle: {
-    labelColor: 'rgb(255,255,255)',
-    background: 'linear-gradient(180deg, rgba(91,181,249,0.8) 0%, rgba(90,162,250,0.4) 100%)',
-  },
-  disabledStyle: { labelColor: 'rgba(120,128,136,0.6)', background: 'rgba(209,230,255,0.04)', cursor: 'not-allowed' },
-  iconStyle: { width: 12, height: 12, rightGap: 6, offsetX: 0, offsetY: 0 },
-  badgeStyle: { width: 16, height: 16, gap: 6, rightGap: 10 },
-  separatorStyle: { width: 0, color: 'rgba(138,204,255,0.2)', cap: 'round', padding: [8, 20] },
-  titleStyle: {
-    color: '#5bb5f9',
-    indent: 0,
-    rowHeight: 40,
-    background: 'linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)',
-  },
-  emptyStyle: { image: 'drawing.emptyList', width: 130, height: 135 },
-  scrollbarStyle: {
-    scrollbarColor: 'rgba(255,255,255,0.1)',
-    scrollbarGap: 0,
-    scrollbarWidth: 4,
-    scrollbarWidthAbsolute: false,
-    scrollbarInteractiveSize: 6,
-    scrollSpeed: 1,
-    scrollable: true,
-    pannable: true,
-    autoHideScrollbar: false,
-    momentumScroll: true,
-    stopPropagation: false,
-    resetWhenClear: true,
-  },
 }
 
 export interface TemplateSelectOption {
@@ -492,10 +475,10 @@ export function resolveTemplateSelectVisual(
       boxMinHeight: Math.max(0, num(dd['box.minHeight'], 0)),
       boxMaxHeight: Math.max(1, num(dd['box.maxHeight'], 320)),
       boxAlign: ddAlignRaw === 'center' || ddAlignRaw === 'right' ? ddAlignRaw : 'left',
-      boxBackground: paint(dd['box.background'], 'linear-gradient(180deg, rgba(32,51,82,0.7) 0%, rgba(37,68,89,0.90) 100%)'),
+      boxBackground: paint(dd['box.background'], 'linear-gradient(180deg, rgba(12,24,43,0.9) 0%, rgba(16,42,79,0.90) 100%)'),
       boxBorderWidth: Math.max(0, num(dd['box.borderWidth'], 1)),
-      boxBorderColor: paint(dd['box.borderColor'], 'rgba(91,181,249,0.2)'),
-      boxCornerRadius: Math.max(0, num(dd['box.cornerRadius'], 0)),
+      boxBorderColor: paint(dd['box.borderColor'], 'rgba(91,181,249,0.4)'),
+      boxCornerRadius: Math.max(0, num(dd['box.cornerRadius'], 4)),
       boxShadow: dd['box.shadow'] !== false,
       boxShadowColor: paint(dd['box.shadowColor'], 'rgba(9,18,41,0.80)'),
       boxShadowBlur: Math.max(0, num(dd['box.shadowBlur'], 12)),
@@ -514,11 +497,11 @@ export function resolveTemplateSelectVisual(
       fontStyle: ddFont.fontStyle,
       labelAlign: ddLabelAlign === 'center' || ddLabelAlign === 'right' ? ddLabelAlign : 'left',
       labelOverflow: ddOverflow === 'ellipsis' || ddOverflow === 'break' ? ddOverflow : 'clip',
-      hoverLabelColor: paint(ddHover.labelColor, '#5bb5f9'),
+      hoverLabelColor: paint(ddHover.labelColor, '#acd9fb'),
       hoverBackground: paint(ddHover.background, 'linear-gradient(180deg, rgba(91,181,249,0.4) 0%, rgba(90,162,250,0.20) 100%)'),
       selectLabelColor: paint(ddSelect.labelColor, 'rgb(255,255,255)'),
       selectBackground: paint(ddSelect.background, 'linear-gradient(180deg, rgba(91,181,249,0.8) 0%, rgba(90,162,250,0.4) 100%)'),
-      disabledLabelColor: paint(ddDisabled.labelColor, 'rgba(120,128,136,0.6)'),
+      disabledLabelColor: paint(ddDisabled.labelColor, 'rgba(181,204,255,0.40)'),
       disabledBackground: paint(ddDisabled.background, 'rgba(209,230,255,0.04)'),
       disabledCursor: str(ddDisabled.cursor, 'not-allowed'),
       iconWidth: Math.max(0, num(ddIcon.width, 12)),
@@ -526,11 +509,11 @@ export function resolveTemplateSelectVisual(
       iconRightGap: Math.max(0, num(ddIcon.rightGap, 6)),
       iconOffsetX: num(ddIcon.offsetX, 0),
       iconOffsetY: num(ddIcon.offsetY, 0),
-      separatorWidth: Math.max(0, num(ddSeparator.width, 0)),
-      separatorColor: paint(ddSeparator.color, 'rgba(138,204,255,0.2)'),
+      separatorWidth: Math.max(0, num(ddSeparator.width, 0.8)),
+      separatorColor: paint(ddSeparator.color, 'rgba(145,175,255,0.30)'),
       separatorPaddingTop: Math.max(0, ddSepPadding[0] ?? 8),
       separatorPaddingBottom: Math.max(0, ddSepPadding[1] ?? 20),
-      scrollbarColor: paint(ddScroll.scrollbarColor, 'rgba(255,255,255,0.1)'),
+      scrollbarColor: paint(ddScroll.scrollbarColor, 'rgba(91,181,249,0.2)'),
       scrollbarWidth: Math.max(0, num(ddScroll.scrollbarWidth, 4)),
       scrollbarGap: Math.max(0, num(ddScroll.scrollbarGap, 0)),
       scrollbarWidthAbsolute: Boolean(ddScroll.scrollbarWidthAbsolute),
@@ -550,20 +533,9 @@ export function runTemplateSelectHandleEvent(
   node: Node2D,
   event: { type: string; nativeEvent?: unknown; value?: string; oldValue?: string; option?: TemplateSelectOption },
 ) {
-  const code = (node.widgetConfig?.inputHandleEventCode ?? '').trim()
-  if (!code) return
-  try {
-    const data = {
-      id: node.id,
-      name: node.name,
-      value: event.value ?? node.selectedOption ?? '',
-      options: getTemplateSelectOptions(node),
-      disabled: Boolean(node.disabled),
-    }
-    const view = { width: node.width, height: node.height, id: node.id, name: node.name }
-    const fn = new Function('event', 'data', 'view', code)
-    fn(event, data, view)
-  } catch (error) {
-    console.warn('[tpl-select] handleEvent failed:', error)
-  }
+  runNodeComponentEvent(
+    node,
+    { kind: event.type, ...event },
+    { width: node.width, height: node.height, id: node.id, name: node.name },
+  )
 }

@@ -62,8 +62,11 @@ func TestSingleUploadDownloadDelete(t *testing.T) {
 	if env.Code != response.SuccessCode {
 		t.Fatalf("expected code %d, got %d", response.SuccessCode, env.Code)
 	}
-	if !strings.HasPrefix(env.Data.Path, "assets/") || !strings.HasSuffix(env.Data.Path, ".png") {
+	if !strings.HasPrefix(env.Data.Path, "files/") || !strings.HasSuffix(env.Data.Path, ".png") {
 		t.Fatalf("unexpected path: %q", env.Data.Path)
+	}
+	if env.Data.URL != "/api/v1/files/"+env.Data.Path {
+		t.Fatalf("unexpected url: %q", env.Data.URL)
 	}
 	if env.Data.OriginalName != "pump.png" || env.Data.SizeBytes != int64(len(payload)) {
 		t.Fatalf("unexpected file info: %+v", env.Data)
@@ -138,8 +141,8 @@ func TestBatchUploadPreservesOrder(t *testing.T) {
 		if got.OriginalName != wantName {
 			t.Fatalf("index %d: expected %q, got %q", i, wantName, got.OriginalName)
 		}
-		if !strings.HasPrefix(got.Path, "assets/") {
-			t.Fatalf("index %d: expected assets/ prefix, got %q", i, got.Path)
+		if !strings.HasPrefix(got.Path, "files/") {
+			t.Fatalf("index %d: expected files/ prefix, got %q", i, got.Path)
 		}
 	}
 }
@@ -164,5 +167,69 @@ func TestRejectsTraversalAndEmptyUpload(t *testing.T) {
 	r.ServeHTTP(rec2, req)
 	if rec2.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for empty batch, got %d", rec2.Code)
+	}
+}
+
+func TestUploadCategories(t *testing.T) {
+	cases := []struct {
+		name       string
+		uploadType string
+		wantDir    string
+	}{
+		{name: "icon", uploadType: "icon", wantDir: "symbols"},
+		{name: "legacy symbols", uploadType: "symbols", wantDir: "symbols"},
+		{name: "image", uploadType: "image", wantDir: "images"},
+		{name: "legacy images", uploadType: "images", wantDir: "images"},
+		{name: "resource", uploadType: "resource", wantDir: "files"},
+		{name: "legacy assets", uploadType: "assets", wantDir: "files"},
+		{name: "default", uploadType: "", wantDir: "files"},
+		{name: "scene", uploadType: "scene", wantDir: "scenes"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := setupTestRouter(t)
+			var body bytes.Buffer
+			w := multipart.NewWriter(&body)
+			fw, err := w.CreateFormFile("file", tc.name+".png")
+			if err != nil {
+				t.Fatalf("create form file: %v", err)
+			}
+			if _, err := fw.Write([]byte("category-test")); err != nil {
+				t.Fatalf("write payload: %v", err)
+			}
+			if tc.uploadType != "" {
+				_ = w.WriteField("type", tc.uploadType)
+			}
+			_ = w.Close()
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/files/upload", &body)
+			req.Header.Set("Content-Type", w.FormDataContentType())
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+
+			var env struct {
+				Code int      `json:"code"`
+				Data FileInfo `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if !strings.HasPrefix(env.Data.Path, tc.wantDir+"/") {
+				t.Fatalf("expected %s/ prefix, got %q", tc.wantDir, env.Data.Path)
+			}
+			if env.Data.URL != "/api/v1/files/"+env.Data.Path {
+				t.Fatalf("unexpected url: %q", env.Data.URL)
+			}
+
+			getRec := httptest.NewRecorder()
+			r.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, env.Data.URL, nil))
+			if getRec.Code != http.StatusOK {
+				t.Fatalf("download expected 200, got %d", getRec.Code)
+			}
+		})
 	}
 }

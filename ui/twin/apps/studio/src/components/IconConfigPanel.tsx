@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react'
 
 import { ChartDataBindingPanel } from '@/components/ChartDataBindingPanel'
 import { ComponentStyleInspector } from '@/components/ComponentStyleInspector'
+import { Node2DAnimationPanel } from '@/components/Node2DAnimationPanel'
 import { NodeEventsPanel } from '@/components/NodeMetaPanels'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
@@ -17,7 +18,7 @@ import {
   type Node2DType,
 } from '@twin-studio/schema'
 
-type ConfigTab = 'props' | 'events' | 'data'
+type ConfigTab = 'props' | 'events' | 'data' | 'anim'
 
 /** 右侧额外显示独立「数据」页签的数据驱动型组件（全部数据型图表 + 功能/数据列表与数值组件） */
 const DATA_TAB_NODE_TYPES = new Set<Node2DType>([
@@ -42,7 +43,6 @@ const DATA_TAB_NODE_TYPES = new Set<Node2DType>([
   'chart-histogram',
   'chart-candlestick',
   'chart-boxplot',
-  'chart-map',
   'chart-rank',
   'progress',
   'liquid',
@@ -59,8 +59,7 @@ const DATA_TAB_NODE_TYPES = new Set<Node2DType>([
   'switch-group',
   'select',
   'multi-select',
-  'checkbox-group',
-  'radio-group',
+  'checkbox-button',
   'slider',
   'range-slider',
   'multi-slider',
@@ -213,10 +212,12 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
         ['props', '属性'],
         ['events', '事件'],
         ['data', '数据'],
+        ['anim', '动画'],
       ]
     : [
         ['props', '属性'],
         ['events', '事件'],
+        ['anim', '动画'],
       ]
 
   const handleCreateIconProp = (prop: CustomProperty) => {
@@ -253,7 +254,7 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
       ) : null}
 
       {node ? (
-        <div className={`grid border-b border-slate-800 ${hasDataTab ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        <div className={`grid border-b border-slate-800 ${hasDataTab ? 'grid-cols-4' : 'grid-cols-3'}`}>
           {configTabs.map(([key, label]) => (
             <button
               key={key}
@@ -540,6 +541,15 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
             availableIconProps={asset.dataBindings}
             onCreateIconProp={handleCreateIconProp}
             onChange={(patch) => updateNode2D(node.id, patch)}
+          />
+        ) : effectiveTab === 'anim' ? (
+          <Node2DAnimationPanel
+            key={`icon-node-anim-${node.id}`}
+            nodeId={node.id}
+            animations={node.animations ?? []}
+            nodes2d={doc.nodes2d}
+            customProperties={node.customProperties ?? []}
+            onChange={(animations) => updateNode2D(node.id, { animations })}
           />
         ) : effectiveTab === 'events' ? (
           <NodeEventsPanel

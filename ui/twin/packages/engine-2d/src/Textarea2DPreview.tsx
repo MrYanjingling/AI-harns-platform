@@ -1,5 +1,5 @@
 import type { Node2D } from '@twin-studio/schema'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import {
   DEFAULT_TEXTAREA_CLEAR_ICON,
@@ -23,13 +23,17 @@ export function Textarea2DPreview({
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [popoverOpen, setPopoverOpen] = useState(false)
+  const [textDraft, setTextDraft] = useState<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const initialValueRef = useRef('')
+  const skipBlurCommitRef = useRef(false)
+  const momentumRef = useRef<{ raf: number; vy: number }>({ raf: 0, vy: 0 })
   const wc = node.widgetConfig ?? {}
+  const instantChange = wc.instantChange !== undefined ? Boolean(wc.instantChange) : false
   const sv = resolveTextareaVisual(node, { hovered, focused, editing: focused })
   const S = scale || 1
   const px = (value: number) => value * S
-  const value = sv.value
+  const value = focused && textDraft !== null ? textDraft : sv.value
   const hasValue = value.length > 0
 
   const rootStyle: CSSProperties = {
@@ -149,7 +153,14 @@ export function Textarea2DPreview({
   const clearIconDefault = sv.clearIcon === DEFAULT_TEXTAREA_CLEAR_ICON
   const scrollbarColor = sv.autoHideScrollbar && !hovered && !focused ? 'transparent' : sv.scrollbarColor
   const scrollbarTrackColor = sv.scrollbarTrackColor === 'transparent' ? 'transparent' : sv.scrollbarTrackColor
-  const scrollbarWidthCss = sv.scrollbarWidth === 0 ? 'none' : sv.scrollbarWidth <= 4 ? 'thin' : 'auto'
+  const scrollbarWidthCss =
+    sv.scrollbarWidth === 0
+      ? 'none'
+      : sv.scrollbarWidthAbsolute
+        ? 'auto'
+        : sv.scrollbarWidth <= 4
+          ? 'thin'
+          : 'auto'
   const clearReserve = sv.clearable && !sv.disabled ? sv.clearWidth + sv.clearRightGap + 2 : 0
   const scrollReserve = sv.scrollable && sv.scrollbarGap > 0 ? sv.scrollbarGap : 0
   const textareaStyle: CSSProperties = {
@@ -188,6 +199,13 @@ export function Textarea2DPreview({
   const emit = (nativeEvent: unknown, type: string, nextValue?: string) => {
     runTextareaHandleEvent(node, { type, nativeEvent, value: nextValue })
   }
+
+  useEffect(
+    () => () => {
+      if (momentumRef.current.raf) cancelAnimationFrame(momentumRef.current.raf)
+    },
+    [],
+  )
 
   return (
     <div
@@ -240,19 +258,29 @@ export function Textarea2DPreview({
         style={textareaStyle}
         onChange={(e) => {
           const next = e.target.value
-          onUpdateNode?.(node.id, { text: next })
+          setTextDraft(next)
+          if (instantChange) onUpdateNode?.(node.id, { text: next })
           emit(e.nativeEvent, 'input', next)
           emit(e.nativeEvent, 'change', next)
         }}
         onFocus={(e) => {
-          initialValueRef.current = value
+          initialValueRef.current = sv.value
+          setTextDraft(null)
           setFocused(true)
           if (wc.selectTextOnFocus !== false) e.currentTarget.select()
-          emit(e.nativeEvent, 'focus', value)
+          emit(e.nativeEvent, 'focus', sv.value)
         }}
         onBlur={(e) => {
+          const skipCommit = skipBlurCommitRef.current
+          skipBlurCommitRef.current = false
+          const draft = textDraft
+          if (!skipCommit && !instantChange && draft !== null && draft !== sv.value) {
+            onUpdateNode?.(node.id, { text: draft })
+          }
+          const finalValue = !skipCommit && !instantChange ? (draft ?? sv.value) : sv.value
+          setTextDraft(null)
           setFocused(false)
-          emit(e.nativeEvent, 'blur', e.currentTarget.value)
+          emit(e.nativeEvent, 'blur', finalValue)
         }}
         onWheel={(e) => {
           if (sv.stopPropagation) e.stopPropagation()
@@ -260,15 +288,37 @@ export function Textarea2DPreview({
             e.preventDefault()
             return
           }
-          if (sv.scrollSpeed !== 1 && e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
-            e.currentTarget.scrollTop += e.deltaY * sv.scrollSpeed
+          const target = e.currentTarget
+          if (target.scrollHeight <= target.clientHeight) return
+          const delta = e.deltaY * sv.scrollSpeed
+          if (sv.momentumScroll) {
+            e.preventDefault()
+            const state = momentumRef.current
+            state.vy += delta * 0.45
+            if (!state.raf) {
+              const tick = () => {
+                state.vy *= 0.9
+                target.scrollTop += state.vy
+                if (Math.abs(state.vy) > 0.3) {
+                  state.raf = requestAnimationFrame(tick)
+                } else {
+                  state.vy = 0
+                  state.raf = 0
+                }
+              }
+              state.raf = requestAnimationFrame(tick)
+            }
+          } else if (sv.scrollSpeed !== 1) {
+            target.scrollTop += delta
             e.preventDefault()
           }
         }}
         onKeyDown={(e) => {
           emit(e.nativeEvent, 'keydown', e.currentTarget.value)
           if (e.key === 'Escape' && wc.escCancelable !== false) {
+            skipBlurCommitRef.current = true
             const restored = initialValueRef.current
+            setTextDraft(null)
             onUpdateNode?.(node.id, { text: restored })
             emit(e.nativeEvent, 'change', restored)
             e.currentTarget.blur()
@@ -282,6 +332,7 @@ export function Textarea2DPreview({
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation()
+            setTextDraft('')
             onUpdateNode?.(node.id, { text: '' })
             emit(e.nativeEvent, 'clear', '')
             emit(e.nativeEvent, 'change', '')

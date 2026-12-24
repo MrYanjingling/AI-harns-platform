@@ -1,4 +1,5 @@
 import type Konva from 'konva'
+import type { Node2D } from '@twin-studio/schema'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import { useEffect, useState } from 'react'
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
@@ -71,8 +72,8 @@ export const dialogBoxWidget: WidgetDefinition = {
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}><rect x="4" y="6" width="20" height="16" rx="2.5" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.6" /><line x1="4" y1="11" x2="24" y2="11" stroke="currentColor" strokeWidth="1.4" /><circle cx="20.5" cy="8.5" r="1.1" fill="currentColor" /></svg>
   ),
-  renderCanvas: ({ node, w, h, commonProps, effectiveFill, strokeProps }) => {
-    const wc = node.widgetConfig ?? {}
+  renderCanvas: ({ node, w, h, commonProps, effectiveFill, strokeProps, mode, updateNode, canvasScale }) => {
+    const wc = (node.widgetConfig ?? {}) as Record<string, any>
     const cr = Math.max(0, node.cornerRadius ?? 8)
 
     const headVisible = wc.dialogTitleVisible !== false
@@ -217,6 +218,35 @@ export const dialogBoxWidget: WidgetDefinition = {
       )
     }
 
+    const bgFill = effectiveFill === 'transparent' || effectiveFill === 'none' ? 'transparent' : (effectiveFill || '#ffffff')
+    const maximized = Boolean(wc.dialogMaximized)
+    const toggleMaximize = (event: KonvaEventObject<MouseEvent>) => {
+      event.cancelBubble = true
+      if (!updateNode) return
+      if (maximized) {
+        const restore = wc.dialogRestoreRect && typeof wc.dialogRestoreRect === 'object' ? wc.dialogRestoreRect as Record<string, unknown> : {}
+        updateNode({
+          ...(typeof restore.x === 'number' ? { x: restore.x } : {}),
+          ...(typeof restore.y === 'number' ? { y: restore.y } : {}),
+          ...(typeof restore.width === 'number' ? { width: restore.width } : {}),
+          ...(typeof restore.height === 'number' ? { height: restore.height } : {}),
+          widgetConfig: { ...wc, dialogMaximized: false, dialogRestoreRect: undefined } as Node2D['widgetConfig'],
+        })
+      } else {
+        const stage = event.target.getStage()
+        const scale = Math.max(0.01, Number(canvasScale) || 1)
+        const stageW = stage ? stage.width() / scale : w
+        const stageH = stage ? stage.height() / scale : h
+        const restoreRect = { x: node.x, y: node.y, width: w, height: h }
+        updateNode({
+          x: 0,
+          y: 0,
+          width: Math.max(120, stageW),
+          height: Math.max(80, stageH),
+          widgetConfig: { ...wc, dialogMaximized: true, dialogRestoreRect: restoreRect } as Node2D['widgetConfig'],
+        })
+      }
+    }
     const loadingEnabled = Boolean(wc.dialogLoading)
     const loadingBg = wc.dialogLoadingBackground ?? '#0f172a'
     const loadingW = Math.max(8, wc.dialogLoadingWidth ?? 64)
@@ -226,7 +256,10 @@ export const dialogBoxWidget: WidgetDefinition = {
     const loadingImage = (wc.dialogLoadingImage ?? '').trim()
 
     return (
-      <Group {...commonProps}>
+      <Group
+        {...commonProps}
+        draggable={mode === 'preview' ? Boolean(wc.dialogMovable) : Boolean(commonProps.draggable)}
+      >
         {wc.dialogModal ? (
           <Rect
             x={-12}
@@ -238,7 +271,7 @@ export const dialogBoxWidget: WidgetDefinition = {
             listening={false}
           />
         ) : null}
-        <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#ffffff'} {...strokeProps} />
+        <Rect width={w} height={h} cornerRadius={cr} fill={bgFill} {...strokeProps} />
 
         {headVisible ? (
           <>
@@ -267,9 +300,19 @@ export const dialogBoxWidget: WidgetDefinition = {
                     : w - headRightPad - maxW
                 }
                 y={(headHeight - headBorderW - maxH) / 2}
-                listening={false}
+                listening
+                onClick={toggleMaximize}
+                onMouseEnter={(e) => {
+                  const container = e.target.getStage()?.container()
+                  if (container) container.style.cursor = 'pointer'
+                }}
+                onMouseLeave={(e) => {
+                  const container = e.target.getStage()?.container()
+                  if (container) container.style.cursor = 'default'
+                }}
               >
-                <DialogIcon raw={wc.dialogMaxIcon} fallback="□" width={maxW} height={maxH} color={titleColor} />
+                <Rect width={maxW} height={maxH} fill="rgba(0,0,0,0.001)" />
+                <DialogIcon raw={wc.dialogMaxIcon} fallback={maximized ? '❐' : '□'} width={maxW} height={maxH} color={titleColor} />
               </Group>
             ) : null}
             {closable ? (
@@ -374,10 +417,40 @@ export const dialogBoxWidget: WidgetDefinition = {
         ) : null}
 
         {wc.dialogResizable ? (
-          <Group listening={false} opacity={0.55}>
-            <Line points={[w - 10, h - 3, w - 3, h - 10]} stroke="#94a3b8" strokeWidth={1} />
-            <Line points={[w - 6, h - 3, w - 3, h - 6]} stroke="#94a3b8" strokeWidth={1} />
-          </Group>
+          mode === 'preview' ? (
+            <Group
+              x={w - 12}
+              y={h - 12}
+              draggable
+              onMouseEnter={(e) => {
+                const container = e.target.getStage()?.container()
+                if (container) container.style.cursor = 'nwse-resize'
+              }}
+              onMouseLeave={(e) => {
+                const container = e.target.getStage()?.container()
+                if (container) container.style.cursor = 'default'
+              }}
+              onDragEnd={(e) => {
+                const target = e.target
+                const dx = target.x() - (w - 12)
+                const dy = target.y() - (h - 12)
+                target.position({ x: w - 12, y: h - 12 })
+                updateNode?.({
+                  width: Math.max(120, Math.round(w + dx)),
+                  height: Math.max(80, Math.round(h + dy)),
+                })
+              }}
+            >
+              <Rect width={12} height={12} fill="rgba(0,0,0,0.001)" />
+              <Line points={[2, 9, 9, 2]} stroke="#94a3b8" strokeWidth={1} />
+              <Line points={[6, 9, 9, 6]} stroke="#94a3b8" strokeWidth={1} />
+            </Group>
+          ) : (
+            <Group listening={false} opacity={0.55}>
+              <Line points={[w - 10, h - 3, w - 3, h - 10]} stroke="#94a3b8" strokeWidth={1} />
+              <Line points={[w - 6, h - 3, w - 3, h - 6]} stroke="#94a3b8" strokeWidth={1} />
+            </Group>
+          )
         ) : null}
       </Group>
     )

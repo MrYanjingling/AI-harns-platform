@@ -1,5 +1,7 @@
 import type { Node2D } from '@twin-studio/schema'
 
+import { runNodeComponentEvent } from './component-event'
+
 export const DEFAULT_SEARCH_CLEAR_ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='%23606266' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"
 
@@ -266,14 +268,9 @@ export function cssTransitionEasing(raw: string): string {
 }
 
 export function runSearchHandleEvent(node: Node2D, event: { type: string; nativeEvent?: unknown; value?: string }) {
-  const code = (node.widgetConfig?.searchHandleEventCode ?? '').trim()
-  if (!code) return
-  try {
-    const data = { id: node.id, name: node.name, value: node.text ?? '', placeholder: node.placeholder ?? '' }
-    const view = { width: node.width, height: node.height, id: node.id, name: node.name }
-    const fn = new Function('event', 'data', 'view', code)
-    fn(event, data, view)
-  } catch (error) {
-    console.warn('[search-box] handleEvent failed:', error)
-  }
+  runNodeComponentEvent(
+    node,
+    { kind: event.type, ...event },
+    { width: node.width, height: node.height, id: node.id, name: node.name },
+  )
 }

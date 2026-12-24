@@ -100,7 +100,7 @@ export function getTextareaStyleTables(locale: string = 'zh-CN'): Array<{ id: st
       id: 'textarea-hover-style',
       title: L('悬浮样式', 'Hover Style'),
       fields: [
-        mk({ kind: 'color', key: 'hoverBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgba(91,181,249,0.6)' }),
+        mk({ kind: 'wColor', key: 'hoverBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgba(91,181,249,0.6)' }),
         mk({ kind: 'wSelect', key: 'hoverCursor', label: L('光标样式', 'Cursor'), options: cursorOptions('text') }),
       ],
     },
@@ -108,30 +108,30 @@ export function getTextareaStyleTables(locale: string = 'zh-CN'): Array<{ id: st
       id: 'textarea-select-style',
       title: L('选中样式', 'Select Style'),
       fields: [
-        mk({ kind: 'color', key: 'focusBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgba(91,181,249,0.6)' }),
-        mk({ kind: 'color', key: 'focusBgColor', label: L('背景', 'Background'), fallback: 'rgba(99,164,255,0.20)' }),
+        mk({ kind: 'wColor', key: 'focusBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgba(91,181,249,0.6)' }),
+        mk({ kind: 'wColor', key: 'focusBgColor', label: L('背景', 'Background'), fallback: 'rgba(99,164,255,0.20)' }),
       ],
     },
     {
       id: 'textarea-warn-style',
       title: L('告警样式', 'Warning Style'),
       fields: [
-        mk({ kind: 'color', key: 'warnBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgb(255,120,80)' }),
-        mk({ kind: 'color', key: 'warnBgColor', label: L('背景', 'Background'), fallback: 'rgba(255,190,184,0.08)' }),
+        mk({ kind: 'wColor', key: 'warnBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgb(255,120,80)' }),
+        mk({ kind: 'wColor', key: 'warnBgColor', label: L('背景', 'Background'), fallback: 'rgba(255,190,184,0.08)' }),
       ],
     },
     {
       id: 'textarea-disabled-style',
       title: L('禁用样式', 'Disabled Style'),
       fields: [
-        mk({ kind: 'color', key: 'disabledBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgba(120,128,136,0.2)' }),
+        mk({ kind: 'wColor', key: 'disabledBorderColor', label: L('边框颜色', 'Border Color'), fallback: 'rgba(120,128,136,0.2)' }),
         mk({
-          kind: 'color',
+          kind: 'wColor',
           key: 'disabledBgColor',
           label: L('背景', 'Background'),
           fallback: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)',
         }),
-        mk({ kind: 'color', key: 'disabledTextColor', label: L('文本颜色', 'Text Color'), fallback: 'rgba(120,128,136,0.6)' }),
+        mk({ kind: 'wColor', key: 'disabledTextColor', label: L('文本颜色', 'Text Color'), fallback: 'rgba(120,128,136,0.6)' }),
         mk({ kind: 'wSelect', key: 'disabledCursor', label: L('光标样式', 'Cursor'), options: cursorOptions('not-allowed') }),
       ],
     },

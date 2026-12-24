@@ -145,6 +145,8 @@ function resolveTextLayout(
   const padLeft = sv.paddingLeft
   const padRight = sv.paddingRight
   const textH = Math.max(8, h - padTop - padBottom)
+  const baseScrollW = sv.scrollbarWidth > 0 ? Math.max(1, sv.scrollbarWidthAbsolute ? sv.scrollbarWidth : Math.round(sv.scrollbarWidth * Math.min(w, h) / 300)) : 0
+  const scrollbarThickness = Math.max(baseScrollW, sv.scrollbarInteractiveSize)
   const baseW = Math.max(8, w - padLeft - padRight - clearReserve)
   const source = sv.value.length > 0 ? sv.value : sv.placeholder
   let lines = wrapTextLines(source, sv.fontSize, baseW)
@@ -152,7 +154,7 @@ function resolveTextLayout(
   let textW = baseW
   let overflow = contentHeight > textH + 0.5
   if (overflow && sv.scrollable && sv.scrollbarWidth > 0) {
-    const scrollReserve = sv.scrollbarWidth + sv.scrollbarGap
+    const scrollReserve = scrollbarThickness + sv.scrollbarGap
     textW = Math.max(8, baseW - scrollReserve)
     lines = wrapTextLines(source, sv.fontSize, textW)
     contentHeight = lines.length * sv.lineHeight
@@ -197,14 +199,20 @@ function TextareaCanvas({
   const borderColor = solidColor(sv.borderColor, 'rgba(91,181,249,0.2)')
   const borderW = sv.borderWidth
   const cornerRadius = Math.min(sv.cornerRadius, w / 2, h / 2)
+  const readonly = Boolean(node.widgetConfig?.readonly)
   const hasValue = sv.value.length > 0
-  const clearVisible = sv.clearable && hasValue && !sv.disabled
+  const clearVisible = sv.clearable && hasValue && !sv.disabled && !readonly
   const clearReserve = clearVisible ? sv.clearWidth + sv.clearRightGap + 2 : 0
   const layout = resolveTextLayout(sv, w, h, clearReserve)
+  const barThickness = Math.max(
+    1,
+    sv.scrollbarWidth > 0 ? (sv.scrollbarWidthAbsolute ? sv.scrollbarWidth : Math.max(1, Math.round(sv.scrollbarWidth * Math.min(w, h) / 300))) : 1,
+  )
+  const trackThickness = Math.max(barThickness, sv.scrollbarInteractiveSize)
   const textColor = solidColor(hasValue ? sv.textColor : sv.placeholderColor, '#ffffff')
-  const clearX = w - (layout.showScrollbar ? sv.scrollbarWidth + sv.scrollbarGap : 0) - sv.clearRightGap - sv.clearWidth
+  const clearX = w - (layout.showScrollbar ? trackThickness + sv.scrollbarGap : 0) - sv.clearRightGap - sv.clearWidth
   const clearY = (h - sv.clearHeight) / 2
-  const scrollbarX = w - sv.scrollbarGap - sv.scrollbarWidth
+  const scrollbarX = w - sv.scrollbarGap - trackThickness
   const trackY = sv.paddingTop - sv.scrollbarTrackExtendSize
   const trackH = Math.max(4, layout.textH + sv.scrollbarTrackExtendSize * 2)
   const thumbH = Math.max(
@@ -359,18 +367,18 @@ function TextareaCanvas({
             <Rect
               x={scrollbarX}
               y={trackY}
-              width={sv.scrollbarWidth}
+              width={trackThickness}
               height={trackH}
               cornerRadius={sv.scrollbarTrackCornerRadius}
               fill={sv.scrollbarTrackColor}
             />
           ) : null}
           <Rect
-            x={scrollbarX}
+            x={scrollbarX + (trackThickness - barThickness) / 2}
             y={trackY}
-            width={sv.scrollbarWidth}
+            width={barThickness}
             height={thumbH}
-            cornerRadius={sv.scrollbarTrackCornerRadius}
+            cornerRadius={sv.scrollbarTrackCornerRadius || barThickness / 2}
             fill={sv.scrollbarColor}
           />
         </Group>

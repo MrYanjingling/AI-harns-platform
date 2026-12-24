@@ -1,5 +1,6 @@
 import { Circle, Ellipse, Group } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const ellipseWidget: WidgetDefinition = {
   type: 'ellipse',
@@ -15,12 +16,12 @@ export const ellipseWidget: WidgetDefinition = {
     <Group {...commonProps}>
       {node.shapeCircle === true ? (
         <>
-          <Circle x={w / 2} y={h / 2} radius={Math.min(w, h) / 2} fill={effectiveFill} {...strokeProps} />
+          <Circle x={w / 2} y={h / 2} radius={Math.min(w, h) / 2} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
           {dash3dProps ? <Circle x={w / 2} y={h / 2} radius={Math.min(w, h) / 2} fill="transparent" {...dash3dProps} /> : null}
         </>
       ) : (
         <>
-          <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} fill={effectiveFill} {...strokeProps} />
+          <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
           {dash3dProps ? <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} fill="transparent" {...dash3dProps} /> : null}
         </>
       )}

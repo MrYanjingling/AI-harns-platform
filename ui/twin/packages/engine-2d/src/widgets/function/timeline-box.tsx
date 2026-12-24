@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import {
   findTimelineActiveIndex,
@@ -577,7 +578,8 @@ export function TimelineBoxCanvas({
     const info = { data: getDrawData(item, index), ...getDrawData(item, index) }
     if (!code) return item.displayName
     try {
-      const body = /\breturn\b|;|\n/.test(code) ? code : `return (${code})`
+      const isExpr = /^(async\s+)?function\b/.test(code) || /^[\(\w,\s]*\)?\s*=>/.test(code)
+      const body = isExpr ? `return (${code})(info, { items, dataModel: items }, dataModelView)` : /\breturn\b|;|\n/.test(code) ? code : `return (${code})`
       const fn = new Function('info', 'data', 'view', body)
       const res = fn(info, { items, dataModel: items }, dataModelView)
       if (res !== undefined && res !== null && String(res).trim() !== '') return String(res)
@@ -714,20 +716,13 @@ export function TimelineBoxCanvas({
   }
 
   const fireEvent = (kind: string, item: TimelineItem, index: number, nativeEvent?: Event) => {
-    const code = config.eventHandler.trim()
-    if (!code) return
-    try {
-      const labelText = getLabelText(item, index)
-      const data = getDrawData(item, index, labelText)
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { kind, type: kind, data, index, nativeEvent },
-        { items, dataModel: items, selectedOption: node.selectedOption ?? '' },
-        { ...dataModelView, id: node.id, name: node.name, type: node.type },
-      )
-    } catch (error) {
-      console.warn('[timeline-box] event handler failed:', error)
-    }
+    const labelText = getLabelText(item, index)
+    const itemData = getDrawData(item, index, labelText)
+    runNodeComponentEvent(
+      node,
+      { kind, type: kind, data: itemData, index, nativeEvent },
+      { ...dataModelView, id: node.id, name: node.name, type: node.type },
+    )
   }
 
   const selectItem = (item: TimelineItem, index: number, eventKind: string, nativeEvent?: Event) => {
@@ -768,8 +763,7 @@ export function TimelineBoxCanvas({
   const handleWheel = (e: any) => {
     if (mode !== 'preview' || rootDisabled || overflow <= 0.5) return
     const scrollable = bool(scrollbarStyle.scrollable, true)
-    const pannable = bool(scrollbarStyle.pannable, true)
-    if (!scrollable && !pannable) return
+    if (!scrollable) return
     if (bool(scrollbarStyle.stopPropagation, false)) e.cancelBubble = true
     const rawDelta = vertical
       ? Number(e.evt?.deltaY ?? 0)

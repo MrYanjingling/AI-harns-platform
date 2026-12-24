@@ -10,12 +10,6 @@ export function getMultiSelectSections(locale: string = 'zh-CN'): ComponentStyle
       fields: [
         { kind: 'text', key: 'selectedOption', label: L('当前值', 'Current Value'), placeholder: L('a,b', 'a,b') },
         {
-          kind: 'wColor',
-          key: 'placeholderColor',
-          label: L('占位颜色', 'Placeholder Color'),
-          fallback: 'rgba(255,255,255,0.5)',
-        } as unknown as FieldSpec,
-        {
           kind: 'color',
           key: 'fill',
           label: L('背景', 'Background'),

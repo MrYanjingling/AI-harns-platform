@@ -211,6 +211,7 @@ function createPumpCabinetAsset(ts: string): ResourceAsset {
     width: 380,
     height: 364,
     description: '工业水泵/风机控制柜状态监测与远程启停控制面板（含运行状态、故障、电流、电压与双按钮）',
+    createdAt: ts,
     updatedAt: ts,
     nodes2d: [
       makeBaseNode2D({
@@ -349,6 +350,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 140,
       height: 140,
       description: '带运行状态与转速数据槽位的 2D 工业循环泵图标',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [
         makeBaseNode2D({
@@ -396,6 +398,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 360,
       height: 220,
       description: '用于 3D/2D 点击设备后弹出的实时指标与状态信息面板',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [
         makeBaseNode2D({
@@ -441,6 +444,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 300,
       height: 300,
       description: '标准 42U 算力机柜 3D 模型，预留温度与功耗数据属性',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [],
       nodes3d: [
@@ -472,6 +476,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 400,
       height: 320,
       description: '由精密冷机 + 循环冷却塔 + 管道组成的 3D 装配体，内置一键爆炸动画',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [],
       nodes3d: [
@@ -519,6 +524,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 240,
       height: 240,
       description: '3D 粒子火焰告警特效模板，可绑定温度表达式触发',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [],
       nodes3d: [
@@ -544,6 +550,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 420,
       height: 260,
       description: '组合了指标卡 + 折线趋势图的可复用 2D 业务组件',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [
         makeBaseNode2D({
@@ -585,6 +592,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 200,
       height: 120,
       description: '根据设备温度与阈值返回告警等级（当前隐藏）',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [],
       nodes3d: [],
@@ -612,6 +620,7 @@ function createInitialResources(): ResourceAsset[] {
       width: 200,
       height: 120,
       description: 'Twin Studio 默认深色工业科技蓝主题色卡（当前隐藏）',
+      createdAt: ts,
       updatedAt: ts,
       nodes2d: [],
       nodes3d: [],
@@ -690,7 +699,7 @@ export interface ResourceStoreState {
   createAssetRemote: (
     kind: ResourceLibraryKind,
     name: string,
-    options?: { categoryId?: string; categoryName?: string; description?: string; canvasMode?: '2d' | '3d' },
+    options?: { categoryId?: string; categoryName?: string; description?: string; canvasMode?: '2d' | '3d'; imageFilePath?: string; imageUrl?: string },
   ) => Promise<{ asset: ResourceAsset; synced: boolean }>
   loadAssetForDesign: (assetId: string) => Promise<ResourceAsset | null>
   saveEditingAssetToBackend: (editedDoc: SceneDocument, thumbnailDataUrl?: string | null) => Promise<boolean>
@@ -793,6 +802,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
         categoryName,
         description: options?.description?.trim() ?? '',
         canvasMode: mode,
+        imageFilePath: options?.imageFilePath,
       })
       const asset = mergeRemoteMetaToResourceAsset(meta)
       const next = [asset, ...get().assets.filter((a) => a.id !== asset.id)]
@@ -808,14 +818,16 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       } else {
         set({ backendStatus: 'offline' })
       }
-      const local = get().createAsset(kind, name, mode)
+      let local = get().createAsset(kind, name, mode)
       const matchedCat = categoryId ? get().categories.find((c) => c.id === categoryId) : undefined
       const resolvedCatName = matchedCat?.name ?? categoryName
-      if (options?.description?.trim() || resolvedCatName) {
+      if (options?.description?.trim() || resolvedCatName || options?.imageUrl) {
         get().updateAsset(local.id, {
           ...(options?.description?.trim() ? { description: options.description.trim() } : {}),
           ...(resolvedCatName ? { category: resolvedCatName } : {}),
+          ...(options?.imageUrl ? { imageUrl: options.imageUrl } : {}),
         })
+        local = get().assets.find((a) => a.id === local.id) ?? local
       }
       return { asset: local, synced: false }
     }
@@ -990,9 +1002,10 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       width: kind === 'symbol' ? 140 : 360,
       height: kind === 'symbol' ? 140 : 240,
       description: '',
+      createdAt: nowIso(),
       updatedAt: nowIso(),
       nodes2d:
-        mode === '2d'
+        kind !== 'image' && mode === '2d'
           ? [
               makeBaseNode2D({
                 id: `n2-${Date.now().toString(36)}`,
@@ -1007,7 +1020,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
             ]
           : [],
       nodes3d:
-        mode === '3d'
+        kind !== 'image' && mode === '3d'
           ? [
               makeBaseNode3D({
                 id: `n3-${Date.now().toString(36)}`,
@@ -1017,7 +1030,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
               }),
             ]
           : [],
-      states: [{ id: 'st-default', name: '默认态' }],
+      states: kind === 'image' ? [] : [{ id: 'st-default', name: '默认态' }],
       dataBindings: [],
       animBindings: [],
       ...(kind === 'plugin'
@@ -1071,6 +1084,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       width: input.kind === 'symbol' ? 160 : 360,
       height: input.kind === 'symbol' ? 160 : 240,
       description: input.description ?? '',
+      createdAt: nowIso(),
       updatedAt: nowIso(),
       nodes2d: structuredClone(input.nodes2d ?? []),
       nodes3d: structuredClone((input.nodes3d ?? []).filter((n) => n.type !== 'light')),
@@ -1127,6 +1141,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       ...structuredClone(src),
       id: `res-${src.kind}-${Date.now().toString(36)}`,
       name: `${src.name} (副本)`,
+      createdAt: nowIso(),
       updatedAt: nowIso(),
     }
     const next = [copy, ...get().assets]

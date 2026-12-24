@@ -1,5 +1,6 @@
 import { Group, Star } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const nStarWidget: WidgetDefinition = {
   type: 'n-star',
@@ -23,7 +24,7 @@ export const nStarWidget: WidgetDefinition = {
           numPoints={numPoints}
           innerRadius={outerR * ratio}
           outerRadius={outerR}
-          fill={effectiveFill}
+          {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')}
           {...strokeProps}
           {...shapeShadowProps}
         />

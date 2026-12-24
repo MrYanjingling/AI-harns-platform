@@ -91,7 +91,7 @@ const WIDGETS_2D: { group: string; items: { type: Node2DType; label: string }[] 
     items: [
       { type: 'gauge', label: '仪表盘' },
       { type: 'progress', label: '进度条' },
-      { type: 'liquid', label: '水波液位图' },
+      { type: 'liquid', label: '水波图' },
     ],
   },
   {
@@ -102,7 +102,6 @@ const WIDGETS_2D: { group: string; items: { type: Node2DType; label: string }[] 
       { type: 'chart-pie', label: '饼图' },
       { type: 'chart-rose', label: '南丁格尔玫瑰' },
       { type: 'chart-radar', label: '雷达图' },
-      { type: 'chart-heatmap', label: '热力图' },
       { type: 'table', label: '数据表格' },
     ],
   },

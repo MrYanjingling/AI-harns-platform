@@ -146,8 +146,8 @@ function SplitBoxCanvas(ctx: WidgetCanvasContext) {
   const maxRatio = Math.max(minFirst, 1 - minSecond)
   ratio = Math.max(minFirst, Math.min(maxRatio, ratio))
 
-  const firstW = Math.max(0, areaWidth * ratio - splitterSize / 2)
-  const firstH = Math.max(0, areaHeight * ratio - splitterSize / 2)
+  const firstW = layoutVertical ? areaWidth : Math.max(0, areaWidth * ratio - splitterSize / 2)
+  const firstH = layoutVertical ? Math.max(0, areaHeight * ratio - splitterSize / 2) : areaHeight
   const secondX = layoutVertical ? 0 : areaWidth * ratio + splitterSize / 2
   const secondY = layoutVertical ? areaHeight * ratio + splitterSize / 2 : 0
   const secondW = layoutVertical ? areaWidth : Math.max(0, areaWidth * (1 - ratio) - splitterSize / 2)
@@ -291,7 +291,7 @@ export const splitBoxWidget: WidgetDefinition = {
   category: 'function',
   inIconDesigner: false,
   defaultSize: { width: 320, height: 180 },
-  dataEditorKind: 'generic',
+  dataEditorKind: 'none',
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-violet-400`}>
       <rect

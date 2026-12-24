@@ -1,3 +1,5 @@
+import { DEFAULT_LOADING_STYLE, createLoadingStyle } from './loadingStyle'
+
 export type SideMenuSpacing = [number, number, number, number]
 
 export interface SideMenuBadge {
@@ -209,14 +211,7 @@ export const SIDE_MENU_DEFAULT_SCROLLBAR_STYLE = {
   resetWhenClear: true,
 }
 
-export const SIDE_MENU_DEFAULT_LOADING_STYLE = {
-  image: 'drawing.loading',
-  background: 'rgba(28,37,48,0.80)',
-  width: 64,
-  height: 64,
-  offsetX: 0,
-  offsetY: 0,
-}
+export const SIDE_MENU_DEFAULT_LOADING_STYLE = DEFAULT_LOADING_STYLE
 
 export const SIDE_MENU_DEFAULT_TRANSITION = {
   enabled: false,
@@ -331,7 +326,7 @@ export const DEFAULT_SIDE_MENU_CONFIG = {
   popupByDOM: false,
   dropdownProperties: DEFAULT_SIDE_MENU_DROPDOWN_PROPERTIES,
   loading: false,
-  loadingStyle: { ...SIDE_MENU_DEFAULT_LOADING_STYLE },
+  loadingStyle: createLoadingStyle(),
   transition: { ...SIDE_MENU_DEFAULT_TRANSITION },
   toolTipEnabled: true,
   toolTipFormatter: '',

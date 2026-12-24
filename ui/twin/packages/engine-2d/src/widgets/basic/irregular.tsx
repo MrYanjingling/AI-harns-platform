@@ -1,5 +1,6 @@
 import { Group, Line } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintFallbackColor, paintToKonvaProps } from './paint'
 
 export const irregularWidget: WidgetDefinition = {
   type: 'irregular',
@@ -52,13 +53,20 @@ export const irregularWidget: WidgetDefinition = {
 
     return (
       <Group {...commonProps}>
-        <Line points={flat} closed={closed} fill={effectiveFill} {...strokeProps} />
+        <Line points={flat} closed={closed} {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} {...strokeProps} />
         {dash3dProps ? <Line points={flat} closed={closed} fill="transparent" {...dash3dProps} /> : null}
         {node.flowEnabled ? (
           <Line
             points={flat}
             closed={closed}
-            stroke={flowColor}
+            {...(flowGradient
+              ? {
+                  stroke: paintFallbackColor(flowColor, '#38bdf8'),
+                  strokeLinearGradientStartPoint: { x: 0, y: 0 },
+                  strokeLinearGradientEndPoint: { x: w, y: h },
+                  strokeLinearGradientColorStops: [0, paintFallbackColor(flowEdgeColor, '#38bdf8'), 0.5, paintFallbackColor(flowColor, '#38bdf8'), 1, paintFallbackColor(flowEdgeColor, '#38bdf8')],
+                }
+              : paintToKonvaProps(flowColor, '#38bdf8', w, h, 'stroke'))}
             strokeWidth={Math.max(1.5, effectiveStrokeWidth * 0.65)}
             dash={[flowLength, flowGap]}
             dashOffset={flowDashOffset}
@@ -67,13 +75,6 @@ export const irregularWidget: WidgetDefinition = {
             opacity={0.95}
             listening={false}
             perfectDrawEnabled={false}
-            {...(flowGradient
-              ? {
-                  strokeLinearGradientStartPoint: { x: 0, y: 0 },
-                  strokeLinearGradientEndPoint: { x: w, y: h },
-                  strokeLinearGradientColorStops: [0, flowEdgeColor, 0.5, flowColor, 1, flowEdgeColor],
-                }
-              : {})}
           />
         ) : null}
       </Group>

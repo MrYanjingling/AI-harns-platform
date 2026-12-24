@@ -2,6 +2,7 @@ import type { Node2D } from '@twin-studio/schema'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { resolveTabBoxStyles, type TabBoxStateStyle } from '../../tabBoxStyle'
 import type { WidgetCanvasContext, WidgetDefinition } from '../types'
 
@@ -176,18 +177,11 @@ function TabBoxCanvas(ctx: WidgetCanvasContext) {
       updateNode?.({ selectedOption: label })
       onNodeEvent?.(node.id, 'click')
     }
-    const code = (wc.tabBoxEventHandler ?? '').trim()
-    if (!code) return
-    try {
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { type, data: { name: label }, index },
-        { name: label, label },
-        { width: w, height: h, id: node.id, name: node.name, type: node.type, index, active: label === node.selectedOption },
-      )
-    } catch (error) {
-      console.warn('[tab-box] event handler failed:', error)
-    }
+    runNodeComponentEvent(
+      node,
+      { kind: type, type, data: { name: label, label }, index },
+      { width: w, height: h, id: node.id, name: node.name, type: node.type, index, active: label === node.selectedOption },
+    )
   }
 
   useEffect(() => {

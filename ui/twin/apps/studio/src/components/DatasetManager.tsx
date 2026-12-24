@@ -29,6 +29,7 @@ import {
   deleteDataset,
   listDatasets,
   testDatasetById,
+  syncMqttDatasetSchema,
   testDatasetConfig,
   updateDataset,
   updateDatasetStatus,
@@ -40,6 +41,7 @@ import {
 } from '@/api/dataset-api'
 import { listDatasources, type DatasourceItem, type DatasourceType } from '@/api/datasource-api'
 import { GatewaySelect } from '@/components/GatewaySelect'
+import { DatasetFieldsSchemaEditor } from '@/components/DatasetFieldsSchemaEditor'
 import { TruncatedCell } from '@/components/TruncatedCell'
 import { IconActionButton } from '@/components/IconActionButton'
 import { toast } from '@/components/ToastHost'
@@ -269,6 +271,7 @@ export function DatasetManager({
   const [testResult, setTestResult] = useState<DatasetTestResult | null>(null)
   const [previewMode, setPreviewMode] = useState<'table' | 'json'>('table')
   const [testing, setTesting] = useState(false)
+  const [syncingSchema, setSyncingSchema] = useState(false)
   const [saving, setSaving] = useState(false)
 
   // Quick preview modal for existing dataset row
@@ -532,6 +535,7 @@ export function DatasetManager({
     setFieldsSchema([])
     setTestResult(null)
     setPreviewMode('table')
+    setSyncingSchema(false)
     setWizardOpen(true)
   }
 
@@ -571,6 +575,7 @@ export function DatasetManager({
     setFieldsSchema(item.fieldsSchema ?? [])
     setTestResult(null)
     setPreviewMode('table')
+    setSyncingSchema(false)
     setWizardOpen(true)
   }
 
@@ -660,6 +665,44 @@ export function DatasetManager({
     }
   }
 
+  const handleSyncMqttSchema = async () => {
+    if (!datasourceId) {
+      toast.error('请选择 MQTT 数据源')
+      return
+    }
+    const topic = (typeConfig.topic ?? '').trim()
+    if (!topic) {
+      toast.error('请填写 MQTT Topic')
+      return
+    }
+    setSyncingSchema(true)
+    try {
+      const res = await syncMqttDatasetSchema(
+        {
+          datasourceId,
+          topic,
+          qos: Number(typeConfig.qos) || 0,
+          responsePath: (typeConfig.responsePath ?? '').trim(),
+        },
+        apiLang,
+      )
+      setTypeField('samplePayload', res.payload ?? '')
+      setDataShape(res.dataShape || 'array')
+      setFieldsSchema((prev) => {
+        const prevMap = new Map(prev.map((f) => [f.fieldKey, f]))
+        return (res.fields ?? []).map((f) => {
+          const old = prevMap.get(f.fieldKey)
+          return old ? { ...f, fieldName: old.fieldName || f.fieldName, unit: old.unit } : f
+        })
+      })
+      toast.success(`同步 Schema 成功：收到负载并解析出 ${res.fields?.length ?? 0} 个字段`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '同步 Schema 失败')
+    } finally {
+      setSyncingSchema(false)
+    }
+  }
+
   const handleSave = async () => {
     if (!datasourceId) {
       toast.error('请选择所属数据源')
@@ -668,6 +711,19 @@ export function DatasetManager({
     if (!name.trim()) {
       toast.error('请填写数据集名称')
       return
+    }
+    if (datasetType === 'mqtt') {
+      const rawPayload = (typeConfig.samplePayload ?? '').trim()
+      if (!rawPayload) {
+        toast.error('请填写 MQTT 负载')
+        return
+      }
+      try {
+        JSON.parse(rawPayload)
+      } catch {
+        toast.error('MQTT 负载不是合法 JSON')
+        return
+      }
     }
     setSaving(true)
     try {
@@ -1459,14 +1515,28 @@ export function DatasetManager({
                               />
                             </div>
                             <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'samplePayload' : '示例负载'}
-                              </label>
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="text-[11px] font-medium text-fg">
+                                  {isEn ? 'payload' : '负载'}
+                                  {datasetType === 'mqtt' ? <span className="ml-1 text-rose-500">*</span> : null}
+                                </label>
+                                {datasetType === 'mqtt' ? (
+                                  <button
+                                    type="button"
+                                    disabled={syncingSchema || !datasourceId || !(typeConfig.topic ?? '').trim()}
+                                    onClick={() => void handleSyncMqttSchema()}
+                                    className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {syncingSchema ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+                                    {syncingSchema ? '同步中…' : '同步 Schema'}
+                                  </button>
+                                ) : null}
+                              </div>
                               <textarea
                                 rows={2}
                                 value={typeConfig.samplePayload ?? ''}
                                 onChange={(e) => setTypeField('samplePayload', e.target.value)}
-                                placeholder='{"data":{}}'
+                                placeholder='[{"a":"b"}]'
                                 className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
@@ -1712,6 +1782,7 @@ export function DatasetManager({
                           className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
                         />
                       </div>
+                      <DatasetFieldsSchemaEditor fields={fieldsSchema} locale={locale} onChange={setFieldsSchema} />
                     </div>
                   ) : wizardStep === 1 ? (
                     <>

@@ -1,13 +1,13 @@
-import { Code2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
-import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { DataBindingFontField } from '@/components/DataBindingFontField'
+import { DropdownOptionsDialog, DropdownOptionsTrigger, type DropdownOptionsTab } from '@/components/inspector/DropdownOptionsDialog'
 import { NumberInput } from '@/components/NumberInput'
 import { CollapsibleInspectorGroup } from '@/components/inspector/common'
 import { ColorArrayField, DashPatternField } from '@/components/inspector/ArrayEditorFields'
+import { PaletteField } from '@/components/inspector/PaletteField'
 import { CollapseImageDropField, CollapseSpacingField } from '@/components/inspector/CollapseStyleTables'
-import { ComponentEventFunctionField, SelectableFunctionField, isComponentEventFunctionKey, isSelectableFunctionKey } from '@/components/inspector/ComponentFunctionFields'
+import { CommonFunctionField } from '@/components/inspector/ComponentFunctionFields'
 import { GradientColorPicker, formatPaintDisplay } from '@twin-studio/engine-2d'
 import {
   DEFAULT_SELECT_BORDER_STYLE,
@@ -20,9 +20,11 @@ import {
   DEFAULT_SELECT_SELECT_STYLE,
   DEFAULT_SELECT_TRANSITION,
   DEFAULT_SELECT_WARN_STYLE,
+  buildNodeComponentEventPatch,
   cloneSelectValue,
   createDefaultSelectData,
   normalizeSelectData,
+  resolveNodeComponentEventCode,
   resolveSelectConfig,
 } from '@twin-studio/engine-2d'
 import type { Node2D } from '@twin-studio/schema'
@@ -30,7 +32,7 @@ import type { Node2D } from '@twin-studio/schema'
 type PatchConfig = (mutator: (config: Record<string, any>) => void) => void
 type Localized = (zh: string, enText: string) => string
 
-type FieldDef =
+export type FieldDef =
   | { kind: 'bool'; key: string; label: string; fallback?: boolean }
   | { kind: 'number'; key: string; label: string; min?: number; max?: number; step?: number; fallback?: number }
   | { kind: 'color'; key: string; label: string; fallback: string }
@@ -38,12 +40,13 @@ type FieldDef =
   | { kind: 'text'; key: string; label: string; placeholder?: string }
   | { kind: 'multiline'; key: string; label: string; placeholder?: string; rows?: number }
   | { kind: 'font'; key: string; label: string; fallback?: string }
-  | { kind: 'image'; key: string; label: string }
-  | { kind: 'icon'; key: string; label: string }
+  | { kind: 'image'; key: string; label: string; showBuiltinIcon?: boolean }
+  | { kind: 'icon'; key: string; label: string; showBuiltinIcon?: boolean }
   | { kind: 'function'; key: string; label: string; args: string; sample?: string }
-  | { kind: 'spacing'; key: string; label: string; fallback: [number, number, number, number] }
+  | { kind: 'spacing'; key: string; label: string; fallback: [number, number, number, number]; corner?: boolean }
   | { kind: 'dashPattern'; key: string; label: string }
   | { kind: 'colorList'; key: string; label: string }
+  | { kind: 'palette'; key: string; label: string; presetMode?: 'color' | 'gradient' }
 
 function asRecord(value: unknown): Record<string, any> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : {}
@@ -78,30 +81,8 @@ function FieldRow({ children }: { children: ReactNode }) {
   return <div className="rounded border border-slate-800/70 bg-slate-950/35 p-1.5">{children}</div>
 }
 
-function FunctionRow({ label, value, locale, args, sample, onChange }: { label: string; value: string; locale: string; args: string; sample?: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const en = locale === 'en-US'
-  const hasValue = value.trim().length > 0
-  return (
-    <div className="space-y-1">
-      <span className="block whitespace-normal break-words text-[10px] leading-tight text-slate-300" title={label}>{label}</span>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition ${hasValue ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25' : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'}`}
-        >
-          <Code2 className="size-3" />
-          {hasValue ? (en ? 'Edit Function' : '编辑函数') : en ? 'Set Function' : '配置函数'}
-        </button>
-        {hasValue ? <button type="button" title={en ? 'Clear' : '清空'} onClick={() => onChange('')} className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-rose-400">×</button> : null}
-      </div>
-      <CodeEditorModal open={open} title={label} mode="function" functionArgs={args} value={value} sampleCode={sample} onClose={() => setOpen(false)} onSave={(next) => { onChange(next); setOpen(false) }} />
-    </div>
-  )
-}
 
-function SelectFields({ value, fields, locale, onChange }: { value: Record<string, any>; fields: FieldDef[]; locale: string; onChange: (patch: Record<string, unknown>) => void }) {
+export function SelectFields({ value, fields, locale, onChange }: { value: Record<string, any>; fields: FieldDef[]; locale: string; onChange: (patch: Record<string, unknown>) => void }) {
   const en = locale === 'en-US'
   return (
     <div className="space-y-2">
@@ -186,27 +167,29 @@ function SelectFields({ value, fields, locale, onChange }: { value: Record<strin
         if (field.kind === 'image' || field.kind === 'icon') {
           return (
             <FieldRow key={key}>
-              <CollapseImageDropField label={field.label} value={str(raw, '')} locale={locale} kind={field.kind === 'icon' ? 'icon' : 'image'} onChange={(next) => set(next || undefined)} />
+              <CollapseImageDropField label={field.label} value={str(raw, '')} locale={locale} kind={field.kind === 'icon' ? 'icon' : 'image'} showBuiltinIcon={field.showBuiltinIcon} onChange={(next) => set(next || undefined)} />
             </FieldRow>
           )
         }
         if (field.kind === 'function') {
           return (
             <FieldRow key={key}>
-              {isComponentEventFunctionKey(key) ? (
-                <ComponentEventFunctionField label={field.label} value={str(raw, '')} locale={locale} sampleCode={field.sample} onChange={(next) => set(next || undefined)} />
-              ) : isSelectableFunctionKey(key) ? (
-                <SelectableFunctionField label={field.label} value={str(raw, '')} locale={locale} sampleCode={field.sample} onChange={(next) => set(next || undefined)} />
-              ) : (
-                <FunctionRow label={field.label} value={str(raw, '')} locale={locale} args={field.args} sample={field.sample} onChange={(next) => set(next || undefined)} />
-              )}
+              <CommonFunctionField
+                fieldKey={key}
+                label={field.label}
+                value={str(raw, '')}
+                locale={locale}
+                functionArgs={field.args}
+                sampleCode={field.sample}
+                onChange={(next) => set(next || undefined)}
+              />
             </FieldRow>
           )
         }
         if (field.kind === 'spacing') {
           return (
             <FieldRow key={key}>
-              <CollapseSpacingField label={field.label} value={raw ?? field.fallback} locale={locale} onChange={(next) => set(next)} />
+              <CollapseSpacingField label={field.label} value={raw ?? field.fallback} locale={locale} corner={field.corner} onChange={(next) => set(next)} />
             </FieldRow>
           )
         }
@@ -222,6 +205,14 @@ function SelectFields({ value, fields, locale, onChange }: { value: Record<strin
           return (
             <FieldRow key={key}>
               <ColorArrayField label={field.label} value={list} locale={locale} onChange={(next) => set(next)} />
+            </FieldRow>
+          )
+        }
+        if (field.kind === 'palette') {
+          const list = Array.isArray(raw) ? raw : []
+          return (
+            <FieldRow key={key}>
+              <PaletteField label={field.label} value={list} locale={locale} presetMode={field.presetMode ?? 'gradient'} onChange={(next) => set(next)} />
             </FieldRow>
           )
         }
@@ -254,7 +245,6 @@ export function SelectBaseFields({ node, onChange, locale = 'zh-CN' }: { node: N
     },
     { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: DEFAULT_SELECT_CONFIG.background },
     { kind: 'image', key: 'backgroundImage', label: L('背景图片', 'Background Image') },
-    { kind: 'color', key: 'placeholderLabelColor', label: L('占位文字色', 'Placeholder Color'), fallback: DEFAULT_SELECT_CONFIG.placeholderLabelColor },
     { kind: 'spacing', key: 'padding', label: L('内边距', 'Padding'), fallback: DEFAULT_SELECT_CONFIG.padding },
   ]
   return (
@@ -665,24 +655,28 @@ export function SelectStyleTables({ node, onChange, locale = 'zh-CN' }: { node: 
 }
 
 
-export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }: { node: Node2D; onChange: (patch: Partial<Node2D>) => void; locale?: string }) {
+export function buildSelectDropdownOptionTabs({
+  dd,
+  locale = 'zh-CN',
+  patchDropdown,
+  patchDropdownNested,
+  variant = 'select',
+}: {
+  dd: Record<string, any>
+  locale?: string
+  patchDropdown: (patch: Record<string, unknown>) => void
+  patchDropdownNested: (key: string, patch: Record<string, unknown>) => void
+  variant?: 'select' | 'multi' | 'top-menu'
+}): DropdownOptionsTab[] {
   const en = locale === 'en-US'
   const L: Localized = (zh, enText) => (en ? enText : zh)
-  const wc = (node.widgetConfig ?? {}) as Record<string, any>
-  const config = resolveSelectConfig(wc)
-  const patchConfig = useConfigPatch(node, onChange)
-  const patchDropdown = (patch: Record<string, unknown>) =>
-    patchConfig((cfg) => {
-      cfg.dropdownProperties = { ...asRecord(cfg.dropdownProperties), ...patch }
-    })
-  const patchDropdownNested = (key: string, patch: Record<string, unknown>) =>
-    patchConfig((cfg) => {
-      const dd = asRecord(cfg.dropdownProperties)
-      dd[key] = { ...asRecord(dd[key]), ...patch }
-      cfg.dropdownProperties = dd
-    })
-  const dd = asRecord(config.dropdownProperties)
-  const ddFields: FieldDef[] = [
+  const containerFields: FieldDef[] = [
+    ...(variant === 'top-menu'
+      ? [
+          { kind: 'bool', key: 'box.widthFollow', label: L('宽度跟随', 'Width Follow'), fallback: false } as FieldDef,
+          { kind: 'image', key: 'box.nextArrowImage', label: L('下一箭头图片', 'Next Arrow Image') } as FieldDef,
+        ]
+      : []),
     { kind: 'number', key: 'box.width', label: L('容器宽度', 'Box Width'), min: 0, fallback: 0 },
     { kind: 'number', key: 'box.minHeight', label: L('最小高度', 'Min Height'), min: 0, fallback: 0 },
     { kind: 'number', key: 'box.maxHeight', label: L('最大高度', 'Max Height'), min: 0, fallback: 0 },
@@ -718,13 +712,53 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
     { kind: 'number', key: 'box.shadowOffsetX', label: L('阴影横偏移', 'Shadow Offset X'), fallback: 0 },
     { kind: 'number', key: 'box.shadowOffsetY', label: L('阴影纵偏移', 'Shadow Offset Y'), fallback: 4 },
     { kind: 'image', key: 'image', label: L('列表图片', 'List Image') },
+    ...(variant === 'multi'
+      ? [
+          { kind: 'number', key: 'box.gap', label: L('弹出间距', 'Popup Gap'), min: 0, fallback: 0 } as FieldDef,
+          { kind: 'image', key: 'box.nextArrowImage', label: L('下一箭头图片', 'Next Arrow Image') } as FieldDef,
+          { kind: 'bool', key: 'box.triggerByHover', label: L('悬浮触发', 'Trigger By Hover'), fallback: false } as FieldDef,
+        ]
+      : []),
+  ]
+  const basicFields: FieldDef[] = [
     { kind: 'number', key: 'rowHeight', label: L('行高', 'Row Height'), min: 1, fallback: 36 },
     { kind: 'spacing', key: 'rowPadding', label: L('行内边距', 'Row Padding'), fallback: [0, 20, 0, 20] },
     { kind: 'image', key: 'rowBackgroundImage', label: L('行背景图片', 'Row Background Image') },
     { kind: 'icon', key: 'rowIcon', label: L('行图标', 'Row Icon') },
     { kind: 'colorList', key: 'rowBackgroundPattern', label: L('行背景样式', 'Row Background Style') },
+  ]
+  const selectionFields: FieldDef[] = [
     { kind: 'bool', key: 'checkMode', label: L('复选模式', 'Check Mode'), fallback: true },
     { kind: 'bool', key: 'clearWhenHitBlank', label: L('点击空白清空', 'Clear When Hit Blank'), fallback: false },
+  ]
+  const transitionFields: FieldDef[] = [
+    { kind: 'bool', key: 'enabled', label: L('启用过渡', 'Enable Transition'), fallback: false },
+    { kind: 'number', key: 'duration', label: L('持续时间(ms)', 'Duration (ms)'), min: 0, fallback: 500 },
+    { kind: 'number', key: 'frames', label: L('帧数', 'Frames'), min: 0, fallback: 0 },
+    {
+      kind: 'select',
+      key: 'easing',
+      label: L('缓动', 'Easing'),
+      fallback: '',
+      options: [
+        { value: '', label: L('默认', 'Default') },
+        { value: 'easeIn', label: L('缓入', 'Ease In') },
+        { value: 'easeOut', label: L('缓出', 'Ease Out') },
+        { value: 'easeBoth', label: L('缓入缓出', 'Ease In Out') },
+        { value: 'easeInStrong', label: L('强缓入', 'Ease In Strong') },
+        { value: 'easeOutStrong', label: L('强缓出', 'Ease Out Strong') },
+        { value: 'easeBothStrong', label: L('强缓入缓出', 'Ease In Out Strong') },
+        { value: 'elasticIn', label: L('弹性缓入', 'Elastic In') },
+        { value: 'elasticOut', label: L('弹性缓出', 'Elastic Out') },
+        { value: 'elasticBoth', label: L('弹性缓入缓出', 'Elastic In Out') },
+        { value: 'backIn', label: L('回弹缓入', 'Back In') },
+        { value: 'backOut', label: L('回弹缓出', 'Back Out') },
+        { value: 'backBoth', label: L('回弹缓入缓出', 'Back In Out') },
+        { value: 'bounceIn', label: L('弹跳缓入', 'Bounce In') },
+        { value: 'bounceOut', label: L('弹跳缓出', 'Bounce Out') },
+        { value: 'bounceBoth', label: L('弹跳缓入缓出', 'Bounce In Out') },
+      ],
+    },
   ]
   const ddLabelFields: FieldDef[] = [
     { kind: 'color', key: 'color', label: L('文本颜色', 'Text Color'), fallback: '#5bb5f9' },
@@ -752,7 +786,7 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
     },
   ]
   const ddHoverFields: FieldDef[] = [
-    { kind: 'color', key: 'labelColor', label: L('文本颜色', 'Text Color'), fallback: '#5bb5f9' },
+    { kind: 'color', key: 'labelColor', label: L('文本颜色', 'Text Color'), fallback: '#acd9fb' },
     { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: DEFAULT_SELECT_DROPDOWN_PROPERTIES.hoverStyle.background },
     { kind: 'image', key: 'backgroundImage', label: L('背景图片', 'Background Image') },
   ]
@@ -762,8 +796,8 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
     { kind: 'image', key: 'backgroundImage', label: L('背景图片', 'Background Image') },
   ]
   const ddDisabledFields: FieldDef[] = [
-    { kind: 'color', key: 'labelColor', label: L('文本颜色', 'Text Color'), fallback: 'rgba(120,128,136,0.6)' },
-    { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: 'rgba(0,0,0,0)' },
+    { kind: 'color', key: 'labelColor', label: L('文本颜色', 'Text Color'), fallback: 'rgba(181,204,255,0.40)' },
+    { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: 'rgba(209,230,255,0.04)' },
     { kind: 'image', key: 'backgroundImage', label: L('背景图片', 'Background Image') },
     {
       kind: 'select',
@@ -788,6 +822,7 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
     { kind: 'number', key: 'offsetY', label: L('纵向偏移', 'Offset Y'), fallback: 0 },
   ]
   const ddIconFields: FieldDef[] = [
+    { kind: 'icon', key: 'icon', label: L('图标', 'Icon') },
     { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 1, fallback: 12 },
     { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 1, fallback: 12 },
     { kind: 'number', key: 'rightGap', label: L('右间隔', 'Right Gap'), min: 0, fallback: 6 },
@@ -798,7 +833,10 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
     { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 1, fallback: 16 },
     { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 1, fallback: 16 },
     { kind: 'number', key: 'gap', label: L('间距', 'Gap'), min: 0, fallback: 6 },
+    { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: '' },
     { kind: 'number', key: 'rightGap', label: L('右间隔', 'Right Gap'), min: 0, fallback: 10 },
+    { kind: 'bool', key: 'float', label: L('靠右浮动', 'Float Right'), fallback: false },
+    { kind: 'function', key: 'getBadges', label: L('徽章函数', 'Badges Function'), args: 'info, data, view' },
   ]
   const ddSeparatorFields: FieldDef[] = [
     { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, fallback: 0.8 },
@@ -808,12 +846,14 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
   ]
   const ddTitleFields: FieldDef[] = [
     { kind: 'color', key: 'color', label: L('文本颜色', 'Text Color'), fallback: 'rgb(164,190,222)' },
+    { kind: 'font', key: 'font', label: L('字体', 'Font'), fallback: '14px arial, sans-serif' },
     { kind: 'number', key: 'indent', label: L('缩进', 'Indent'), min: 0, fallback: 0 },
     { kind: 'number', key: 'rowHeight', label: L('行高', 'Row Height'), min: 1, fallback: 40 },
     { kind: 'color', key: 'background', label: L('背景', 'Background'), fallback: DEFAULT_SELECT_DROPDOWN_PROPERTIES.titleStyle.background },
   ]
   const ddEmptyFields: FieldDef[] = [
     { kind: 'image', key: 'image', label: L('图片', 'Image') },
+    { kind: 'text', key: 'label', label: L('文本', 'Text') },
     { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 1, fallback: 130 },
     { kind: 'number', key: 'height', label: L('高度', 'Height'), min: 1, fallback: 135 },
   ]
@@ -822,11 +862,97 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
     { kind: 'number', key: 'draggingRowOpacity', label: L('拖拽行透明度', 'Dragging Row Opacity'), min: 0, max: 1, step: 0.05, fallback: 0.5 },
     { kind: 'color', key: 'dropLineColor', label: L('拖拽线颜色', 'Drop Line Color'), fallback: 'rgb(63,131,255)' },
   ]
-
-  return (
-    <CollapsibleInspectorGroup title={L('下拉选项', 'Dropdown Options')} defaultOpen={false}>
+  const ddScrollFields: FieldDef[] = [
+    { kind: 'color', key: 'scrollbarColor', label: L('滚动条颜色', 'Scrollbar Color'), fallback: 'rgba(91,181,249,0.2)' },
+    { kind: 'number', key: 'scrollbarGap', label: L('滚动条边距', 'Scrollbar Gap'), min: 0, fallback: 0 },
+    { kind: 'number', key: 'scrollbarWidth', label: L('滚动条宽', 'Scrollbar Width'), min: 1, fallback: 4 },
+    { kind: 'bool', key: 'scrollbarWidthAbsolute', label: L('绝对宽', 'Absolute Width'), fallback: false },
+    { kind: 'number', key: 'scrollbarInteractiveSize', label: L('交互大小', 'Interaction Size'), min: 0, fallback: 6 },
+    { kind: 'number', key: 'scrollSpeed', label: L('滚动速率', 'Rolling Rate'), min: 0, step: 0.1, fallback: 1 },
+    { kind: 'spacing', key: 'padding', label: L('内边距', 'Padding'), fallback: [0, 0, 0, 0] },
+    { kind: 'bool', key: 'scrollable', label: L('可滚动', 'Scrollable'), fallback: true },
+    { kind: 'bool', key: 'pannable', label: L('可平移', 'Pannable'), fallback: true },
+    { kind: 'bool', key: 'autoHideScrollbar', label: L('自动隐藏', 'Automatic Hiding'), fallback: false },
+    { kind: 'bool', key: 'momentumScroll', label: L('惯性滚动', 'Inertial Scrolling'), fallback: true },
+    { kind: 'bool', key: 'stopPropagation', label: L('阻止冒泡', 'Stop Bubbling'), fallback: false },
+    { kind: 'bool', key: 'resetWhenClear', label: L('清空时重置', 'Reset When Clear'), fallback: true },
+  ]
+  const ddRowLineFields: FieldDef[] = [
+    { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, fallback: 0 },
+    { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgba(0,0,0,0)' },
+    { kind: 'dashPattern', key: 'pattern', label: L('虚线样式', 'Dash Pattern') },
+    { kind: 'select', key: 'cap', label: L('线帽', 'Line Cap'), fallback: 'round', options: [{ value: 'butt', label: L('平直', 'Flat') }, { value: 'round', label: L('圆形', 'Circular') }, { value: 'square', label: L('方型', 'Square') }] },
+  ]
+  const ddBorderFields: FieldDef[] = [
+    { kind: 'color', key: 'color', label: L('颜色', 'Color'), fallback: 'rgba(91,181,249,0.2)' },
+    { kind: 'number', key: 'width', label: L('宽度', 'Width'), min: 0, fallback: 0 },
+    { kind: 'dashPattern', key: 'pattern', label: L('虚线样式', 'Dash Pattern') },
+    { kind: 'number', key: 'dashOffset', label: L('虚线偏移', 'Dash Offset'), fallback: 0 },
+    { kind: 'select', key: 'cap', label: L('线帽', 'Line Cap'), fallback: 'butt', options: [{ value: 'butt', label: L('平直', 'Flat') }, { value: 'round', label: L('圆形', 'Circular') }, { value: 'square', label: L('方型', 'Square') }] },
+    { kind: 'select', key: 'join', label: L('交汇样式', 'Line Join'), fallback: 'round', options: [{ value: 'miter', label: L('尖角', 'Miter') }, { value: 'round', label: L('圆角', 'Round') }, { value: 'bevel', label: L('斜角', 'Bevel') }] },
+    { kind: 'number', key: 'cornerRadius', label: L('圆角', 'Corner Radius'), min: 0, fallback: 0 },
+  ]
+  const ddFunctionFields: FieldDef[] = [
+    { kind: 'function', key: 'sortFunc', label: L('排序函数', 'Sorting Function'), args: 'data1, data2' },
+    { kind: 'function', key: 'isVisible', label: L('可见函数', 'Visible Function'), args: 'info, data, view' },
+    { kind: 'function', key: 'isDisabled', label: L('禁用函数', 'Disable Function'), args: 'info, data, view' },
+    { kind: 'function', key: 'isSelectable', label: L('可选中函数', 'Optional Function'), args: 'info, data, view' },
+    { kind: 'function', key: 'getRowHeight', label: L('行高函数', 'Row Height Function'), args: 'info, data, view' },
+    { kind: 'function', key: 'drawRowBackground', label: L('行背景绘制', 'Drawing Background'), args: 'g, info, data, view' },
+    { kind: 'function', key: 'drawRow', label: L('行绘制', 'Drawing'), args: 'g, info, data, view' },
+    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view' },
+    ...(variant === 'multi'
+      ? [{ kind: 'function', key: 'box.isCheckable', label: L('可选函数', 'Checkable Function'), args: 'value' } as FieldDef]
+      : []),
+  ]
+  const tabs = [
+    {
+      id: 'container' as const,
+      label: L('容器', 'Container'),
+      content: <SelectFields value={dd} fields={containerFields} locale={locale} onChange={patchDropdown} />,
+    },
+    {
+      id: 'basic' as const,
+      label: L('基础', 'Basic'),
+      content: <SelectFields value={dd} fields={basicFields} locale={locale} onChange={patchDropdown} />,
+    },
+    {
+      id: 'control' as const,
+      label: L('控制', 'Control'),
+      content: (
         <div className="space-y-2">
-          <SelectFields value={dd} fields={ddFields} locale={locale} onChange={patchDropdown} />
+          <div className="text-[10px] text-slate-400">{L('过渡动画', 'Transition Animation')}</div>
+          <SelectFields
+            value={asRecord(dd.transition)}
+            fields={transitionFields}
+            locale={locale}
+            onChange={(patch) => patchDropdownNested('transition', patch)}
+          />
+        </div>
+      ),
+    },
+    {
+      id: 'selection' as const,
+      label: L('选择', 'Selection'),
+      content: (
+        <div className="space-y-2">
+          <SelectFields value={dd} fields={selectionFields} locale={locale} onChange={patchDropdown} />
+          <CollapsibleInspectorGroup title={L('选中图标样式', 'Selected Icon Style')} defaultOpen>
+            <SelectFields
+              value={asRecord(dd.checkIconStyle)}
+              fields={ddCheckIconFields}
+              locale={locale}
+              onChange={(patch) => patchDropdownNested('checkIconStyle', patch)}
+            />
+          </CollapsibleInspectorGroup>
+        </div>
+      ),
+    },
+    {
+      id: 'style' as const,
+      label: L('样式', 'Style'),
+      content: (
+        <div className="space-y-2">
           <CollapsibleInspectorGroup title={L('下拉文本样式', 'Dropdown Label Style')} defaultOpen={false}>
             <SelectFields value={asRecord(dd.labelStyle)} fields={ddLabelFields} locale={locale} onChange={(patch) => patchDropdownNested('labelStyle', patch)} />
           </CollapsibleInspectorGroup>
@@ -838,9 +964,6 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
           </CollapsibleInspectorGroup>
           <CollapsibleInspectorGroup title={L('下拉禁用样式', 'Dropdown Disabled Style')} defaultOpen={false}>
             <SelectFields value={asRecord(dd.disabledStyle)} fields={ddDisabledFields} locale={locale} onChange={(patch) => patchDropdownNested('disabledStyle', patch)} />
-          </CollapsibleInspectorGroup>
-          <CollapsibleInspectorGroup title={L('下拉选中图标样式', 'Dropdown Check Icon Style')} defaultOpen={false}>
-            <SelectFields value={asRecord(dd.checkIconStyle)} fields={ddCheckIconFields} locale={locale} onChange={(patch) => patchDropdownNested('checkIconStyle', patch)} />
           </CollapsibleInspectorGroup>
           <CollapsibleInspectorGroup title={L('下拉图标样式', 'Dropdown Icon Style')} defaultOpen={false}>
             <SelectFields value={asRecord(dd.iconStyle)} fields={ddIconFields} locale={locale} onChange={(patch) => patchDropdownNested('iconStyle', patch)} />
@@ -860,9 +983,59 @@ export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }
           <CollapsibleInspectorGroup title={L('下拉拖拽样式', 'Dropdown Drag Style')} defaultOpen={false}>
             <SelectFields value={asRecord(dd.rowDragStyle)} fields={ddRowDragFields} locale={locale} onChange={(patch) => patchDropdownNested('rowDragStyle', patch)} />
           </CollapsibleInspectorGroup>
-
+          <CollapsibleInspectorGroup title={L('下拉行线样式', 'Dropdown Row Line Style')} defaultOpen={false}>
+            <SelectFields value={asRecord(dd.rowLineStyle)} fields={ddRowLineFields} locale={locale} onChange={(patch) => patchDropdownNested('rowLineStyle', patch)} />
+          </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('下拉边框样式', 'Dropdown Border Style')} defaultOpen={false}>
+            <SelectFields value={asRecord(dd.borderStyle)} fields={ddBorderFields} locale={locale} onChange={(patch) => patchDropdownNested('borderStyle', patch)} />
+          </CollapsibleInspectorGroup>
+          <CollapsibleInspectorGroup title={L('滚动条样式', 'Scrollbar Style')} defaultOpen={false}>
+            <SelectFields value={asRecord(dd.scrollbarStyle)} fields={ddScrollFields} locale={locale} onChange={(patch) => patchDropdownNested('scrollbarStyle', patch)} />
+          </CollapsibleInspectorGroup>
         </div>
-    </CollapsibleInspectorGroup>
+      ),
+    },
+    {
+      id: 'functions' as const,
+      label: L('函数', 'Functions'),
+      content: <SelectFields value={dd} fields={ddFunctionFields} locale={locale} onChange={patchDropdown} />,
+    },
+  ]
+  return tabs
+}
+
+
+export function SelectDropdownOptionsFields({ node, onChange, locale = 'zh-CN' }: { node: Node2D; onChange: (patch: Partial<Node2D>) => void; locale?: string }) {
+  const [open, setOpen] = useState(false)
+  const en = locale === 'en-US'
+  const L: Localized = (zh, enText) => (en ? enText : zh)
+  const wc = (node.widgetConfig ?? {}) as Record<string, any>
+  const config = resolveSelectConfig(wc)
+  const patchConfig = useConfigPatch(node, onChange)
+  const patchDropdown = (patch: Record<string, unknown>) =>
+    patchConfig((cfg) => {
+      cfg.dropdownProperties = { ...asRecord(cfg.dropdownProperties), ...patch }
+    })
+  const patchDropdownNested = (key: string, patch: Record<string, unknown>) =>
+    patchConfig((cfg) => {
+      const dd = asRecord(cfg.dropdownProperties)
+      dd[key] = { ...asRecord(dd[key]), ...patch }
+      cfg.dropdownProperties = dd
+    })
+  const dd = asRecord(config.dropdownProperties)
+  const tabs = buildSelectDropdownOptionTabs({ dd, locale, patchDropdown, patchDropdownNested })
+  return (
+    <>
+      <DropdownOptionsTrigger label={L('下拉选项', 'Dropdown Options')} locale={locale} onClick={() => setOpen(true)} />
+      <DropdownOptionsDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        locale={locale}
+        node={node}
+        kind="select"
+        tabs={tabs}
+      />
+    </>
   )
 }
 
@@ -870,11 +1043,27 @@ export function SelectFunctionFields({ node, onChange, locale = 'zh-CN' }: { nod
   const en = locale === 'en-US'
   const L: Localized = (zh, enText) => (en ? enText : zh)
   const wc = (node.widgetConfig ?? {}) as Record<string, any>
-  const config = resolveSelectConfig(wc)
+  const config = {
+    ...resolveSelectConfig(wc),
+    handleEvent: resolveNodeComponentEventCode(node),
+  }
   const patchConfig = useConfigPatch(node, onChange)
   const fields: FieldDef[] = [
     { kind: 'function', key: 'remoteSearchFunc', label: L('远程搜索函数', 'Remote Search Function'), args: 'event, data, view' },
-    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view', sample: "if (event.kind === 'change') return;" },
+    { kind: 'function', key: 'handleEvent', label: L('组件事件', 'Component Event'), args: 'event, data, view, rt', sample: "if (event.kind === 'change') return;" },
   ]
-  return <SelectFields value={config} fields={fields} locale={locale} onChange={(patch) => patchConfig((cfg) => Object.assign(cfg, patch))} />
+  return (
+    <SelectFields
+      value={config}
+      fields={fields}
+      locale={locale}
+      onChange={(patch) => {
+        if ('handleEvent' in patch) {
+          onChange(buildNodeComponentEventPatch(node, String(patch.handleEvent ?? '')))
+          return
+        }
+        patchConfig((cfg) => Object.assign(cfg, patch))
+      }}
+    />
+  )
 }

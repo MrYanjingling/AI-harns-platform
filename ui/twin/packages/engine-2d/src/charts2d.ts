@@ -1,4 +1,17 @@
+import { resolveSankeyChartConfig, resolveSankeyLayout } from './sankeyChartStyle'
 import type { Node2D } from '@twin-studio/schema'
+import { resolveAxisChartConfig } from './axisChartStyle'
+import { resolveWordCloudConfig } from './wordCloudStyle'
+import { resolveWordCloudLayout, wordCloudColorToCss } from './wordCloudDraw'
+import { resolveFunnelConfig, getFunnelItems } from './funnelStyle'
+import { resolveChordConfig } from './chordStyle'
+import { getRankItems, resolveRankChartConfig, type RankSourceItem } from './rankChartStyle'
+import { chordColorToCss, resolveChordLayout } from './chordDraw'
+import { funnelColorToCss, resolveFunnelLayout } from './funnelDraw'
+import { getRadarIndicators, getRadarSeries, resolveRadarConfig } from './radarStyle'
+import { getTidyTreeItems, resolveTidyTreeConfig } from './tidyTreeStyle'
+import { getBubbleChartCategories, getBubbleChartSeries, resolveBubbleChartConfig } from './bubbleChartStyle'
+import { getSunburstItems, getSunburstLabel, mergeSunburstItemStyle, mergeSunburstLabelStyle, resolveSunburstConfig } from './sunburstStyle'
 import type * as echarts from 'echarts'
 
 const PALETTE = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#22d3ee', '#fb7185']
@@ -54,7 +67,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
   const cfg = node.chartConfig ?? {}
   const cd = node.chartData
   const customCats = cd?.categories && cd.categories.length > 0 ? cd.categories : undefined
-  const customSeries = cd?.series && cd.series.length > 0 ? cd.series : undefined
+  const customSeries = cd?.series && cd.series.length > 0 ? (cd.series as unknown as MixedSeriesInput[]) : undefined
   const primaryColor = node.stroke && node.stroke !== 'transparent' ? node.stroke : PALETTE[0]!
   const palette = cfg.colors && cfg.colors.length > 0 ? cfg.colors : [primaryColor, ...PALETTE.slice(1)]
   const pickColor = (idx: number) => palette[idx % palette.length]!
@@ -149,7 +162,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
   const resolveSeriesYAxisIndex = (s: { name: string; yAxisIndex?: number }, idx: number) =>
     yAxisCount > 1 ? Math.min(yAxisCount - 1, s.yAxisIndex ?? idx % yAxisCount) : 0
 
-  type MixedSeriesKind = 'line' | 'area' | 'bar' | 'scatter' | 'percentBar' | 'histogram' | 'candlestick' | 'boxplot'
+  type MixedSeriesKind = 'line' | 'area' | 'bar' | 'scatter' | 'percentBar' | 'histogram' | 'candlestick' | 'boxplot' | 'rangeBar'
   type MixedSeriesInput = {
     name: string
     color?: string
@@ -173,7 +186,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
       boxBorderWidth?: number
       showLabel?: boolean
     }
-    data: number[]
+    data: Array<number | null>
   }
 
   const buildMixedSeriesItem = (
@@ -184,6 +197,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
     defaultStack?: string,
   ): echarts.SeriesOption => {
     const kind: MixedSeriesKind = s.seriesType ?? defaultKind
+    const data: number[] = s.data.map((v: number | null) => (v === null ? 0 : v))
     const sColor = pickColor(idx)
     const yIdx = resolveSeriesYAxisIndex(s, idx)
     const stackKey = s.stack !== undefined ? s.stack : s.seriesType ? undefined : defaultStack
@@ -206,7 +220,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
           shadowBlur: 10,
           shadowColor: hexToRgba(sColor, 0.55),
         },
-        data: s.data,
+        data: data,
       }
     }
 
@@ -218,8 +232,8 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
         type: 'candlestick',
         yAxisIndex: yIdx,
         itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
-        data: s.data.map((v, i) => {
-          const prev = i > 0 ? (s.data[i - 1] ?? v * 0.94) : v * 0.94
+        data: data.map((v, i) => {
+          const prev = i > 0 ? (data[i - 1] ?? v * 0.94) : v * 0.94
           const low = Math.min(prev, v) * 0.92
           const high = Math.max(prev, v) * 1.08
           return [Number(prev.toFixed(1)), v, Number(low.toFixed(1)), Number(high.toFixed(1))]
@@ -237,7 +251,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
           borderColor: sColor,
           borderWidth: st.boxBorderWidth ?? cfg.boxBorderWidth ?? 1.8,
         },
-        data: s.data.map((v) => [
+        data: data.map((v) => [
           Number((v * 0.72).toFixed(1)),
           Number((v * 0.86).toFixed(1)),
           v,
@@ -247,7 +261,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
       }
     }
 
-    if (kind === 'bar' || kind === 'percentBar' || kind === 'histogram') {
+    if (kind === 'bar' || kind === 'percentBar' || kind === 'histogram' || kind === 'rangeBar') {
       const isPercent = kind === 'percentBar'
       const isHist = kind === 'histogram'
       const effectiveStack = isPercent ? (stackKey ?? 'pct') : stackKey
@@ -262,7 +276,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
         barCategoryGap: isHist ? '4%' : undefined,
         showBackground: st.showBarBackground ?? Boolean(cfg.showBarBackground),
         backgroundStyle: { color: barBgColor, borderRadius: r },
-        data: s.data,
+        data: data,
         itemStyle: {
           color: vGrad(sColor, 0.96, 0.35),
           borderColor: barBorderColor,
@@ -293,7 +307,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
       showSymbol: st.showSymbol ?? cfg.showSymbol !== false,
       symbol: st.symbolType ?? cfg.symbolType ?? 'circle',
       symbolSize: st.symbolSize ?? cfg.symbolSize ?? 6,
-      data: s.data,
+      data: data,
       itemStyle: {
         color: '#ffffff',
         borderColor: sColor,
@@ -668,60 +682,90 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
     }
 
     case 'chart-radar': {
-      const indicators =
-        cd?.radarItems && cd.radarItems.length > 0
-          ? cd.radarItems.map((r) => ({ name: r.name, max: r.max }))
-          : [
-              { name: '能效', max: 100 },
-              { name: '负载', max: 100 },
-              { name: '温控', max: 100 },
-              { name: '安全', max: 100 },
-              { name: '健康', max: 100 },
-            ]
-      const values =
-        cd?.radarItems && cd.radarItems.length > 0
-          ? cd.radarItems.map((r) => r.value)
-          : [88, 76, 82, 91, 84]
-      const areaTint = cfg.radarSplitAreaColor ?? '#38bdf8'
+      const radarCfg = resolveRadarConfig(node.widgetConfig ?? {}, node)
+      const radarIndicators = getRadarIndicators(node, radarCfg)
+      const radarSeries = getRadarSeries(node, radarCfg)
+      const visibleRadarSeries = radarSeries.filter((item) => item.visible)
+      const indicatorOptions = radarIndicators.map((indicator, index) => {
+        const dataMax = Math.max(1, ...visibleRadarSeries.map((item) => Number(item.value[index]) || 0))
+        return {
+          name: indicator.name,
+          min: indicator.min ?? 0,
+          max: indicator.max ?? dataMax,
+        }
+      })
+      const splitAreaColors = Array.isArray(radarCfg.splitArea.color) ? (radarCfg.splitArea.color as string[]) : []
       return {
         ...base,
         radar: {
-          shape: cfg.radarShape ?? 'polygon',
-          splitNumber: cfg.splitNumber ?? 4,
-          startAngle: cfg.startAngle ?? 90,
-          center: [`${cfg.centerX ?? 50}%`, `${cfg.centerY ?? (hasTitle ? 57 : 52)}%`],
-          radius: `${cfg.outerRadius ?? 62}%`,
-          indicator: cfg.radarClockwise ? [...indicators].reverse() : indicators,
-          axisNameGap: cfg.radarNameGap ?? 8,
+          shape: radarCfg.isCircle ? 'circle' : 'polygon',
+          splitNumber: radarCfg.splitNumber,
+          startAngle: radarCfg.startAngle,
+          center: [
+            radarCfg.centerX <= 1 ? `${radarCfg.centerX * 100}%` : radarCfg.centerX,
+            radarCfg.centerY <= 1 ? `${radarCfg.centerY * 100}%` : radarCfg.centerY,
+          ],
+          radius: radarCfg.outerRadius <= 1 ? `${radarCfg.outerRadius * 100}%` : radarCfg.outerRadius,
+          indicator: indicatorOptions,
           axisName: {
-            show: cfg.radarShowAxisName !== false,
-            color: cfg.radarAxisNameColor ?? '#cbd5e1',
-            fontSize: cfg.axisFontSize ?? 10,
+            show: radarCfg.axisName.visible !== false,
+            color: String(radarCfg.axisName.color || '#79a5d1'),
+            fontSize: 14,
           },
-          axisLine: { lineStyle: { color: cfg.radarAxisLineColor ?? 'rgba(148,163,184,0.28)' } },
-          splitLine: { lineStyle: { color: cfg.splitLineColor ?? 'rgba(56,189,248,0.22)' } },
+          axisLine: {
+            show: radarCfg.axisLine.visible !== false,
+            lineStyle: {
+              color: String(radarCfg.axisLine.color || 'rgba(86,96,214,0.5)'),
+              width: Number(radarCfg.axisLine.width) || 1,
+            },
+          },
+          axisTick: {
+            show: radarCfg.axisTick.visible === true,
+            length: Number(radarCfg.axisTick.length) || 5,
+            lineStyle: {
+              color: String(radarCfg.axisTick.color || 'rgba(86,96,214,0.5)'),
+              width: Number(radarCfg.axisTick.width) || 1,
+            },
+          },
+          axisLabel: {
+            show: radarCfg.axisLabel.visible === true,
+            color: String(radarCfg.axisLabel.color || '#ffffff'),
+            fontSize: 14,
+          },
+          splitLine: {
+            show: radarCfg.splitLine.visible !== false,
+            lineStyle: {
+              color: String(radarCfg.splitLine.color || 'rgba(145,175,255,0.3)'),
+              width: Number(radarCfg.splitLine.width) || 1,
+            },
+          },
           splitArea: {
-            show: cfg.radarShowSplitArea !== false,
+            show: radarCfg.splitArea.visible !== false,
             areaStyle: {
-              color: [hexToRgba(areaTint, 0.1), 'rgba(15,23,42,0.12)'],
+              color: splitAreaColors.length > 0 ? splitAreaColors : ['rgba(212,225,255,0.05)'],
             },
           },
         },
         series: [
           {
             type: 'radar',
-            symbol: cfg.showSymbol === false ? 'none' : (cfg.symbolType ?? 'circle'),
-            symbolSize: cfg.symbolSize ?? 5,
-            label: { show: Boolean(cfg.showLabel), color: labelColor, fontSize: labelFontSize },
-            data: [
-              {
-                value: cfg.radarClockwise ? [...values].reverse() : values,
-                name: '综合评分',
-                lineStyle: { color: pickColor(0), width: cfg.lineWidth ?? 2, shadowBlur: 10, shadowColor: hexToRgba(pickColor(0), 0.7) },
-                areaStyle: { color: vGrad(pickColor(0), cfg.areaOpacity ?? 0.42, 0.08) },
-                itemStyle: { color: '#ffffff', borderColor: pickColor(0), borderWidth: 2 },
+            data: visibleRadarSeries.map((item) => ({
+              name: item.name,
+              value: item.value,
+              lineStyle: {
+                color: String(item.lineStyle.color || pickColor(item.index)),
+                width: Number(item.lineStyle.width) || 1,
               },
-            ],
+              areaStyle:
+                item.areaStyle.visible === false
+                  ? undefined
+                  : {
+                      color: String(item.areaStyle.color || pickColor(item.index)),
+                      opacity: Number(item.areaStyle.opacity) || 0.5,
+                    },
+              symbol: item.symbolStyle.icon ? 'image' : 'circle',
+              symbolSize: Math.max(Number(item.symbolStyle.width) || 5, Number(item.symbolStyle.height) || 5),
+            })),
           },
         ],
       }
@@ -765,39 +809,43 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
       }
 
     case 'chart-bubble': {
-      const bMin = cfg.bubbleMinSize ?? 10
-      const bMax = Math.max(bMin + 4, cfg.bubbleMaxSize ?? 44)
+      const bubbleCfg = resolveBubbleChartConfig(node.widgetConfig ?? {}, node)
+      const bubbleSeries = getBubbleChartSeries(node, bubbleCfg)
+      const bubbleCategories = getBubbleChartCategories(node)
+      const bubbleValues = bubbleSeries.flatMap((s) => s.data.filter((v) => Number.isFinite(v)))
+      const minValue = bubbleValues.length > 0 ? Math.min(...bubbleValues) : 0
+      const maxValue = bubbleValues.length > 0 ? Math.max(...bubbleValues) : 0
       return {
         ...base,
         grid: gridRect,
-        xAxis: buildXAxes({ show: showXAxis, type: 'value', name: cfg.xAxisName, nameTextStyle: axisNameStyle, axisLabel: xAxisLabel, axisLine, axisTick, splitLine }),
-        yAxis: buildYAxes({ show: showYAxis, type: 'value', name: cfg.yAxisName, nameTextStyle: axisNameStyle, axisLabel, axisLine, axisTick, splitLine }),
-        series: [
-          {
-            name: '气泡分布',
-            type: 'scatter',
-            symbol: cfg.symbolType ?? 'circle',
-            symbolSize: (val: number[]) => Math.max(bMin, Math.min(bMax, (val[2] ?? 24) * (bMax / 55))),
-            label: { show: Boolean(cfg.showLabel), color: labelColor, fontSize: labelFontSize },
-            itemStyle: {
-              color: vGrad(primaryColor, 0.85, 0.25),
-              borderColor: primaryColor,
-              borderWidth: 1.5,
-              shadowBlur: 12,
-              shadowColor: hexToRgba(primaryColor, 0.45),
+        xAxis: buildXAxes({ show: showXAxis, type: 'category', data: bubbleCategories, name: bubbleCfg.xAxisList?.[0]?.name ?? '', nameTextStyle: axisNameStyle, axisLabel: xAxisLabel, axisLine, axisTick, splitLine }, bubbleCategories, false),
+        yAxis: buildYAxes({ show: showYAxis, type: 'value', name: bubbleCfg.yAxisList?.[0]?.name ?? '', nameTextStyle: axisNameStyle, axisLabel, axisLine, axisTick, splitLine }),
+        series: bubbleSeries.map((s, idx) => {
+          const style = s.scatterStyle ?? {}
+          const minSize = Math.max(1, Number(style.size) || 5)
+          const maxSize = Math.max(minSize, Number(style.maxSize) || minSize)
+          const color = typeof s.color === 'string' ? s.color : primaryColor
+          return {
+            name: s.displayName || s.name,
+            type: 'scatter' as const,
+            symbol: String(style.type || 'circle') as 'circle',
+            symbolSize: (value: unknown) => {
+              const n = Array.isArray(value) ? Number(value[1]) : Number(value)
+              if (maxValue > minValue && maxSize > minSize && Number.isFinite(n)) {
+                const ratio = Math.max(0, Math.min(1, (n - minValue) / (maxValue - minValue)))
+                return minSize + ratio * (maxSize - minSize)
+              }
+              return minSize
             },
-            data:
-              cd?.scatterPoints && cd.scatterPoints.length > 0
-                ? cd.scatterPoints.map((p) => [p.x, p.y, p.size ?? 24])
-                : [
-                    [15, 36, 26],
-                    [30, 68, 46],
-                    [48, 52, 34],
-                    [66, 82, 54],
-                    [84, 46, 32],
-                  ],
-          },
-        ],
+            label: { show: Boolean(s.labelStyle.visible), position: String(s.labelStyle.position || 'top') as any, color: (s.labelStyle.color as string) || labelColor, fontSize: labelFontSize },
+            itemStyle: {
+              color,
+              borderColor: color,
+              borderWidth: Math.max(0, Number(style.borderWidth) || 1),
+            },
+            data: s.data.map((value, i) => ({ name: bubbleCategories[i] ?? String(i + 1), value: Number.isFinite(value) ? value : 0, size: maxSize, seriesIndex: idx })),
+          }
+        }),
       }
     }
 
@@ -870,9 +918,108 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
       }
     }
 
-    case 'chart-hbar':
     case 'chart-rank': {
-      const isRank = node.type === 'chart-rank'
+      const rc = resolveRankChartConfig(node.widgetConfig ?? {}, node)
+      const snapshots = getRankItems(node)
+      const snapshot = snapshots[0]
+      const source = snapshot ? snapshot.dataSource.filter((it) => it.visible !== false && (!rc.ignoreZero || it.num !== 0)) : []
+      const axis = rc.xAxisStyle
+      const axisLabelStyle = axis.axisLabel
+      const axisFont = /(\d+(?:\.\d+)?)px/.exec(axisLabelStyle.font || '')
+      const rankColor = (raw: unknown, fallback: string): any => {
+        if (Array.isArray(raw) && (raw[0] === 'linear' || raw[0] === 'radial')) {
+          const stops: Array<{ offset: number; color: string }> = []
+          for (let i = 5; i + 1 < raw.length; i += 2) {
+            const color = String(raw[i + 1] ?? '')
+            if (!color) continue
+            stops.push({ offset: Math.max(0, Math.min(1, Number(raw[i]) || 0)), color })
+          }
+          if (stops.length > 0) {
+            if (raw[0] === 'radial') return { type: 'radial', x: 0.5, y: 0.5, r: 0.5, colorStops: stops }
+            return { type: 'linear', x: Number(raw[1]) || 0, y: Number(raw[2]) || 0, x2: Number(raw[3]) || 1, y2: Number(raw[4]) || 0, colorStops: stops }
+          }
+        }
+        return typeof raw === 'string' && raw.trim() ? raw : fallback
+      }
+      const formatNumber = (value: number): string => {
+        const decimal = Math.max(0, Math.min(10, Math.round(Number(rc.numLabelStyle.decimal) || 2)))
+        let text = value.toFixed(decimal)
+        if (rc.numLabelStyle.separatorVisible) {
+          const sep = String(rc.numLabelStyle.separator || ',')
+          const gap = ' '.repeat(Math.max(0, Number(rc.numLabelStyle.separatorGap) || 0))
+          const [intPart, frac] = text.split('.')
+          text = (intPart ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, sep + gap) + (frac !== undefined ? `.${frac}` : '')
+        }
+        return text
+      }
+      const barRadius = Math.max(0, Number(rc.barStyle.cornerRadius) || 0)
+      const rankBackgrounds = Array.isArray(rc.rankBackgrounds) ? rc.rankBackgrounds : null
+      return {
+        ...base,
+        grid: {
+          left: Math.max(leftPad, rc.padding[3]),
+          right: Math.max(rightPad, rc.padding[1]),
+          top: Math.max(topPad, rc.padding[0]),
+          bottom: Math.max(bottomPad, rc.padding[2]),
+        },
+        xAxis: {
+          show: axis.visible !== false,
+          type: 'value',
+          min: 0,
+          max: rc.maxNum,
+          position: axis.position === 'top' ? 'top' : 'bottom',
+          axisLabel: {
+            show: axisLabelStyle.visible !== false,
+            color: axisLabelStyle.color,
+            fontSize: axisFont ? Number(axisFont[1]) || 10 : 10,
+            rotate: Number(axisLabelStyle.angle) || 0,
+            margin: Number(axisLabelStyle.axisGap) || 2,
+            formatter: axisLabelStyle.formatter ? (v: number) => String(axisLabelStyle.formatter).replace(/\{value\}/g, formatNumber(v)) : undefined,
+          },
+          axisTick: { show: axis.axisTick.visible !== false, inside: Boolean(axis.axisTick.inside), length: Number(axis.axisTick.length) || 3, lineStyle: { color: axis.axisTick.color, width: Number(axis.axisTick.width) || 1 } },
+          axisLine: { show: axis.axisLine.visible !== false, lineStyle: { color: axis.axisLine.color, width: Number(axis.axisLine.width) || 1 } },
+          splitLine: { show: Boolean(axis.splitLine.visible), lineStyle: { color: axis.splitLine.color, width: Number(axis.splitLine.width) || 1 } },
+        },
+        yAxis: {
+          show: true,
+          type: 'category',
+          inverse: true,
+          data: source.map((it) => it.label),
+          axisLabel: { color: labelColor, fontSize: labelFontSize },
+          axisLine: { show: false },
+          axisTick: { show: false },
+        },
+        series: [{
+          type: 'bar',
+          name: snapshot?.name ?? '',
+          barWidth: rc.barHeight,
+          barCategoryGap: rc.barLineGap,
+          showBackground: Boolean(rc.barStyle.bottomBackground || rc.barStyle.bottomBackgroundImage),
+          backgroundStyle: { color: typeof rc.barStyle.bottomBackground === 'string' && rc.barStyle.bottomBackground ? rc.barStyle.bottomBackground : 'rgba(148,163,184,0.12)', borderRadius: barRadius },
+          label: {
+            show: rc.numLabelStyle.visible !== false,
+            position: rc.numLabelStyle.position === 'barLeft' ? 'left' : rc.numLabelStyle.position === 'inBar' ? 'insideRight' : 'right',
+            color: rc.numLabelStyle.color,
+            fontSize: Number(/(\d+(?:\.\d+)?)px/.exec(rc.numLabelStyle.font || '')?.[1]) || 10,
+            formatter: (p: { value?: number }) => formatNumber(Number(p.value) || 0),
+          },
+          itemStyle: {
+            borderRadius: barRadius,
+            ...(Number(rc.barStyle.shadowBlur) > 0 && rc.barStyle.shadowColor ? { shadowColor: rc.barStyle.shadowColor, shadowBlur: Number(rc.barStyle.shadowBlur) || 0, shadowOffsetX: Number(rc.barStyle.shadowOffsetX) || 0, shadowOffsetY: Number(rc.barStyle.shadowOffsetY) || 0 } : {}),
+          },
+          data: source.map((it: RankSourceItem, idx: number) => {
+            const rawBg = rankBackgrounds && rankBackgrounds[idx] !== undefined ? rankBackgrounds[idx] : rc.barStyle.background
+            return {
+              value: it.num,
+              itemStyle: { color: rankColor(rawBg, rc.colors[idx % Math.max(1, rc.colors.length)] ?? '#69c1f2') },
+            }
+          }),
+        }],
+      } as any
+    }
+
+    case 'chart-hbar': {
+      const isRank = false as boolean
       const topN = isRank ? Math.max(2, cfg.rankTopN ?? 6) : 99
       const rawCats = customCats ?? ['F区', 'E区', 'D区', 'C区', 'B区', 'A区']
       const rawSeries: MixedSeriesInput[] =
@@ -999,7 +1146,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
     }
 
     case 'chart-histogram': {
-      const bins = Math.max(3, Math.min(15, cfg.histogramBins ?? 5))
+      const bins = Math.max(3, Math.min(15, Array.isArray(customCats) && customCats.length > 0 ? customCats.length : 5))
       const step = Math.round(100 / bins)
       const defaultBins = Array.from({ length: bins }, (_, i) => `${i * step}-${Math.min(100, (i + 1) * step)}`)
       const defaultCounts = Array.from({ length: bins }, (_, i) => Math.round(62 * Math.exp(-Math.pow((i - (bins - 1) / 2) / (bins / 3), 2)) + 10))
@@ -1062,7 +1209,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
                   type: 'scatter' as const,
                   symbolSize: 6,
                   itemStyle: { color: '#f43f5e' },
-                  data: rows.map((r, idx) => [idx, r.values[4] + 8]),
+                  data: rows.map((r, idx) => [idx, (r.values?.[4] ?? 0) + 8]),
                 },
               ]
             : []),
@@ -1127,69 +1274,6 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
       }
     }
 
-    case 'chart-map': {
-      const regionPresets: Record<string, Array<{ name: string; value: number[] }>> = {
-        china: [
-          { name: '华北中心', value: [52, 54] },
-          { name: '西北节点', value: [22, 62] },
-          { name: '华东园区', value: [78, 66] },
-          { name: '华南基地', value: [68, 28] },
-        ],
-        world: [
-          { name: '亚太枢纽', value: [74, 52] },
-          { name: '欧洲节点', value: [48, 68] },
-          { name: '北美中心', value: [20, 60] },
-          { name: '澳新节点', value: [82, 24] },
-        ],
-        park: [
-          { name: '中央冷站', value: [50, 50] },
-          { name: 'A栋算力楼', value: [26, 70] },
-          { name: 'B栋研发楼', value: [76, 68] },
-          { name: '储能站', value: [34, 26] },
-          { name: '变电站', value: [74, 28] },
-        ],
-      }
-      const pts =
-        cd?.mapPoints && cd.mapPoints.length > 0
-          ? cd.mapPoints.map((p) => ({ name: p.name, value: [p.x, p.y] }))
-          : (regionPresets[cfg.mapRegion ?? 'china'] ?? regionPresets.china!)
-      const hub = pts[0]?.value ?? [52, 54]
-      const lines = pts.slice(1).map((p) => ({ coords: [hub, p.value] }))
-      const lineCol = cfg.mapBorderColor ?? cfg.highColor ?? primaryColor
-      return {
-        ...base,
-        grid: { left: 10, right: 10, top: hasTitle ? 28 : 10, bottom: 10 },
-        xAxis: { show: false, min: 0, max: 100 },
-        yAxis: { show: false, min: 0, max: 100 },
-        series: [
-          ...(cfg.mapShowLines !== false
-            ? [
-                {
-                  type: 'lines' as const,
-                  coordinateSystem: 'cartesian2d' as const,
-                  lineStyle: { color: lineCol, width: cfg.mapBorderWidth ?? 2, curveness: 0.25, shadowBlur: 8, shadowColor: hexToRgba(lineCol, 0.6) },
-                  data: lines,
-                },
-              ]
-            : []),
-          {
-            type: 'effectScatter',
-            coordinateSystem: 'cartesian2d',
-            symbolSize: cfg.mapPointSize ?? 11,
-            itemStyle: { color: cfg.lowColor ?? '#fbbf24', shadowBlur: 10, shadowColor: hexToRgba(cfg.lowColor ?? '#fbbf24', 0.7) },
-            label: {
-              show: cfg.showLabel ?? true,
-              position: 'top',
-              color: labelColor,
-              fontSize: labelFontSize,
-              formatter: (p: unknown) => String((p as { data: { name: string } }).data.name),
-            },
-            data: pts,
-          },
-        ],
-      }
-    }
-
     case 'chart-butterfly': {
       const bfCats = customCats ?? ['A区', 'B区', 'C区', 'D区']
       return {
@@ -1216,7 +1300,7 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
             barWidth: cfg.barWidth ?? 14,
             showBackground: Boolean(cfg.showBarBackground),
             backgroundStyle: { color: barBgColor },
-            data: (customSeries?.[1]?.data ?? [42, 55, 38, 60]).map((v) => -Math.abs(v)),
+            data: (customSeries?.[1]?.data ?? [42, 55, 38, 60]).map((v) => -Math.abs(Number(v) || 0)),
             itemStyle: { color: hGrad(cfg.downColor ?? PALETTE[1]!, 0.95, 0.45), borderRadius: [cfg.barRadius ?? 5, 0, 0, cfg.barRadius ?? 5] },
             label: { show: cfg.showLabel ?? false, position: 'left', color: labelColor, fontSize: labelFontSize },
           },
@@ -1285,144 +1369,194 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
     }
 
     case 'chart-funnel': {
-      const sort = cfg.funnelSort ?? 'descending'
-      const align = cfg.funnelAlign ?? 'center'
-      const gap = cfg.funnelGap ?? 4
-      const showLbl = cfg.showLabel !== false
-      const lblPos = cfg.labelPosition === 'outside' || cfg.labelPosition === 'right' ? 'right' : 'inside'
-      const pieData = node.chartData?.pieItems
-      const items =
-        pieData && pieData.length > 0
-          ? pieData
-          : [
-              { name: '总接入', value: 100 },
-              { name: '告警过滤', value: 74 },
-              { name: '工单派发', value: 52 },
-              { name: '现场处理', value: 36 },
-              { name: '闭环验证', value: 24 },
-            ]
+      const funnelCfg = resolveFunnelConfig(node.widgetConfig ?? {}, node)
+      const layout = resolveFunnelLayout(node, funnelCfg, {})
+      const items = getFunnelItems(node)
+      const content = layout.contentRect
       return {
         ...base,
-        tooltip: { ...base.tooltip, trigger: 'item', formatter: '{b}: {c}' },
+        title: { show: false },
+        tooltip: {
+          ...base.tooltip,
+          trigger: 'item',
+          formatter: (params: any) => {
+            const item = layout.items.find((entry) => entry.name === params?.name)
+            if (!item) return String(params?.name ?? '')
+            const template = funnelCfg.toolTipFormatter || '{a}: {b}'
+            return template
+              .replace(/\{a\}/g, item.name)
+              .replace(/\{b\}/g, String(item.value))
+              .replace(/\{c\}/g, String(item.percent))
+              .replace(/\{d\}/g, `${(item.percent * 100).toFixed(2)}%`)
+          },
+        },
+        legend: { show: Boolean(funnelCfg.legendStyle.visible) },
+        grid: { show: false },
+        xAxis: { show: false },
+        yAxis: { show: false },
         series: [
           {
             type: 'funnel',
-            left: '12%',
-            right: lblPos === 'right' ? '26%' : '12%',
-            top: node.text ? 34 : 14,
-            bottom: node.chartShowLegend ? 32 : 14,
-            sort,
-            funnelAlign: align,
-            gap,
-            label: { show: showLbl, position: lblPos, color: '#f8fafc', fontSize: 11 },
-            itemStyle: { borderColor: '#0f172a', borderWidth: 1 },
-            data: items.map((it, i) => ({
-              name: it.name,
-              value: it.value,
-              itemStyle: { color: PALETTE[i % PALETTE.length] },
-            })),
+            left: content.x,
+            top: content.y,
+            width: Math.max(1, content.width),
+            height: Math.max(1, content.height),
+            min: funnelCfg.min,
+            max: funnelCfg.max,
+            gap: funnelCfg.gap,
+            funnelAlign: funnelCfg.funnelAlign as 'left' | 'center' | 'right',
+            sort: 'descending',
+            label: {
+              show: funnelCfg.labelStyle.visible !== false,
+              position: funnelCfg.labelStyle.position || 'inside',
+              color: funnelColorToCss(funnelCfg.labelStyle.color, 'rgb(255,255,255)'),
+              fontSize: Number(/(\d+(?:\.\d+)?)px/.exec(String(funnelCfg.labelStyle.font || ''))?.[1]) || 14,
+              rotate: Number(funnelCfg.labelStyle.rotate) || 0,
+              formatter: (params: any) => {
+                const item = layout.items.find((entry) => entry.name === params?.name)
+                return item ? item.labelText : String(params?.name ?? '')
+              },
+            },
+            labelLine: {
+              show: funnelCfg.labelLineStyle.visible !== false,
+              length: Number(funnelCfg.labelLineStyle.length) || 6,
+              lineStyle: {
+                width: Number(funnelCfg.labelLineStyle.width) || 1,
+                color: funnelColorToCss(funnelCfg.labelLineStyle.color, 'rgba(255,255,255,0.7)'),
+                type: Array.isArray(funnelCfg.labelLineStyle.pattern) && funnelCfg.labelLineStyle.pattern.length > 0 ? 'dashed' : 'solid',
+              },
+            },
+            itemStyle: {
+              borderRadius: Number(funnelCfg.funnelStyle.cornerRadius) || 0,
+            },
+            data: items.map((item, index) => {
+              const color = funnelCfg.colors.length > 0 ? funnelCfg.colors[index % funnelCfg.colors.length] : '#69c1f2'
+              return {
+                name: String(item.displayName ?? item.name ?? `data_${index}`),
+                value: Number(item.value ?? 0),
+                itemStyle: { color: funnelColorToCss(color, '#69c1f2') },
+              }
+            }),
           },
         ],
       }
     }
 
     case 'chart-chord': {
-      const showLbl = cfg.showLabel !== false
-      const symSize = cfg.symbolSize ?? 22
-      const lw = cfg.lineWidth ?? 2.5
-      const op = cfg.areaOpacity ?? 0.55
-      const nodeNames =
-        customCats && customCats.length >= 3
-          ? customCats
-          : ['市电', '光伏', '储能', '冷站', '机房', '照明']
-      const nodes = nodeNames.map((name, i) => ({
-        name,
-        symbolSize: symSize,
-        category: i,
-        itemStyle: { color: PALETTE[i % PALETTE.length] },
-      }))
-      const links: Array<{ source: string; target: string; value: number; lineStyle: { width: number; color: string; opacity: number; curveness: number } }> = []
-      if (customSeries && customSeries.length > 0) {
-        customSeries.forEach((s, si) => {
-          const src = nodeNames[si % nodeNames.length]!
-          s.data.forEach((val, di) => {
-            const dst = nodeNames[di % nodeNames.length]!
-            if (src !== dst && Number(val) > 0) {
-              links.push({
-                source: src,
-                target: dst,
-                value: Number(val),
-                lineStyle: { width: Math.max(1, Math.min(8, lw)), color: PALETTE[si % PALETTE.length]!, opacity: op, curveness: 0.35 },
-              })
-            }
-          })
-        })
-      } else {
-        const defaultPairs: Array<[number, number, number]> = [
-          [0, 3, 45], [0, 4, 52], [0, 5, 28],
-          [1, 2, 34], [1, 4, 26], [1, 5, 18],
-          [2, 3, 22], [2, 4, 30], [3, 4, 15],
-        ]
-        for (const [si, ti, v] of defaultPairs) {
-          links.push({
-            source: nodeNames[si]!,
-            target: nodeNames[ti]!,
-            value: v,
-            lineStyle: { width: Math.max(1.2, (v / 52) * lw * 1.6), color: PALETTE[si % PALETTE.length]!, opacity: op, curveness: 0.35 },
-          })
+      const chordCfg = resolveChordConfig(node.widgetConfig ?? {}, node)
+      const chordLayout = resolveChordLayout(node, chordCfg)
+      const nodes = chordLayout.nodes.map((entry) => {
+        const item = entry.data
+        const color = chordColorToCss(item.itemStyle?.color || chordCfg.colors[entry.dataIndex % chordCfg.colors.length] || '#69c1f2', '#69c1f2')
+        const labelStyle = { ...chordCfg.labelStyle, ...(item.labelStyle ?? {}) }
+        return {
+          name: entry.label,
+          symbolSize: Math.max(8, chordCfg.dataWidth),
+          itemStyle: { color },
+          label: { show: true, position: 'right' as const, color: chordColorToCss(labelStyle.color, '#fff'), fontSize: Number(/(\d+(?:\.\d+)?)px/.exec(String(labelStyle.font || ''))?.[1]) || 14 },
         }
-      }
+      })
+      const links = chordLayout.edges.map((edge) => {
+        const lineStyle = { ...chordCfg.lineStyle, ...(edge.lineStyle ?? {}) }
+        return {
+          source: edge.source,
+          target: edge.target,
+          value: Math.max(0, edge.value),
+          lineStyle: {
+            color: lineStyle.color ? chordColorToCss(lineStyle.color, '#69c1f2') : undefined,
+            opacity: Math.max(0, Math.min(1, Number(lineStyle.opacity ?? 0.5))),
+            width: Math.max(1, chordCfg.dataWidth / 2),
+            curveness: 0.35,
+          },
+        }
+      })
       return {
         ...base,
+        title: { show: false },
         tooltip: { ...base.tooltip, trigger: 'item' },
         series: [
           {
             type: 'graph',
             layout: 'circular',
             circular: { rotateLabel: true },
-            top: node.text ? 34 : 18,
-            bottom: node.chartShowLegend ? 32 : 18,
+            top: 18,
+            bottom: 18,
             left: '16%',
             right: '16%',
             roam: false,
-            label: { show: showLbl, position: 'right', color: '#e2e8f0', fontSize: 11 },
-            categories: nodeNames.map((name) => ({ name })),
             data: nodes,
             links,
+            lineStyle: { opacity: Math.max(0, Math.min(1, Number(chordCfg.lineStyle.opacity ?? 0.5))) },
           },
         ],
       }
     }
 
     case 'chart-sankey': {
-      const isVert = cfg.orient === 'TB' || cfg.orient === 'BT'
-      const nodeW = cfg.barWidth ?? 16
-      const nodeGap = cfg.funnelGap ?? 10
-      const op = cfg.areaOpacity ?? 0.45
-      const showLbl = cfg.showLabel !== false
-      const sankeyNodes = [
-        { name: '市电输入' },
-        { name: '屋顶光伏' },
-        { name: '储能放电' },
-        { name: '暖通冷站' },
-        { name: '算力机房' },
-        { name: '动力照明' },
-        { name: 'A栋负荷' },
-        { name: 'B栋负荷' },
-      ].map((n, i) => ({ ...n, itemStyle: { color: PALETTE[i % PALETTE.length] } }))
-      const sankeyLinks = [
-        { source: '市电输入', target: '暖通冷站', value: 42 },
-        { source: '市电输入', target: '算力机房', value: 56 },
-        { source: '市电输入', target: '动力照明', value: 24 },
-        { source: '屋顶光伏', target: '动力照明', value: 18 },
-        { source: '屋顶光伏', target: '算力机房', value: 16 },
-        { source: '储能放电', target: '暖通冷站', value: 14 },
-        { source: '暖通冷站', target: 'A栋负荷', value: 32 },
-        { source: '暖通冷站', target: 'B栋负荷', value: 24 },
-        { source: '算力机房', target: 'A栋负荷', value: 48 },
-        { source: '算力机房', target: 'B栋负荷', value: 24 },
-        { source: '动力照明', target: 'B栋负荷', value: 42 },
-      ]
+      const sankeyCfg = resolveSankeyChartConfig(node.widgetConfig ?? {}, node)
+      const sankeyLayout = resolveSankeyLayout(node, sankeyCfg)
+      const isVert = sankeyCfg.vertical
+      const nodeW = sankeyCfg.dataWidth
+      const nodeGap = sankeyCfg.dataGap
+      const lineStyleCfg = sankeyCfg.lineStyle as Record<string, any>
+      const labelStyleCfg = sankeyCfg.labelStyle as Record<string, any>
+      const itemStyleCfg = sankeyCfg.itemStyle as Record<string, any>
+      const colorType = String(lineStyleCfg.colorType || 'sourceToTarget')
+      const lineColor = colorType === 'source' ? 'source' : colorType === 'target' ? 'target' : colorType === 'sourceToTarget' ? 'gradient' : chordColorToCss(lineStyleCfg.color, '#69c1f2')
+      const labelFont = String(labelStyleCfg.font || '14px sans-serif, Arial')
+      const labelFontSize = Number(/(\d+(?:\.\d+)?)px/.exec(labelFont)?.[1]) || 14
+      const labelFontWeight = /bold/i.test(labelFont) ? ('bold' as const) : ('normal' as const)
+      const labelFontStyle = /italic/i.test(labelFont) ? ('italic' as const) : ('normal' as const)
+      const labelFormatter = String(labelStyleCfg.formatter || '').trim()
+      const showLbl = labelStyleCfg.visible !== false
+      const sankeyNodes = sankeyLayout.nodes.map((entry) => {
+        const n = entry.raw
+        const itemStyle = { ...itemStyleCfg, ...(n.itemStyle && typeof n.itemStyle === 'object' ? n.itemStyle as Record<string, unknown> : {}) }
+        const labelStyle = { ...labelStyleCfg, ...(n.labelStyle && typeof n.labelStyle === 'object' ? n.labelStyle as Record<string, unknown> : {}) }
+        return {
+          name: entry.name,
+          value: entry.value,
+          depth: entry.depth,
+          itemStyle: {
+            color: chordColorToCss(itemStyle.color || entry.color || sankeyCfg.colors[entry.index % Math.max(1, sankeyCfg.colors.length)] || '#69c1f2', '#69c1f2'),
+            borderColor: itemStyle.borderColor ? chordColorToCss(itemStyle.borderColor, '#fff') : undefined,
+            borderWidth: Math.max(0, Number(itemStyle.borderWidth) || 0),
+            borderRadius: Number(itemStyle.cornerRadius) || 0,
+          },
+          label: {
+            show: labelStyle.visible !== false,
+            position: labelStyle.position || 'right',
+            distance: Number(labelStyle.distance) || 5,
+            rotate: Number(labelStyle.rotate) || 0,
+            color: chordColorToCss(labelStyle.color || '#fff', '#fff'),
+            fontFamily: labelFont.replace(/^.*?(\d+(?:\.\d+)?)px\s*/, '') || 'sans-serif',
+            fontSize: labelFontSize,
+            fontWeight: labelFontWeight,
+            fontStyle: labelFontStyle,
+            backgroundColor: labelStyle.background ? chordColorToCss(labelStyle.background, 'transparent') : undefined,
+            borderColor: labelStyle.borderColor ? chordColorToCss(labelStyle.borderColor, '#fff') : undefined,
+            borderWidth: Math.max(0, Number(labelStyle.borderWidth) || 0),
+            borderRadius: Number(labelStyle.cornerRadius) || 0,
+            padding: Array.isArray(labelStyle.padding) ? labelStyle.padding : undefined,
+            formatter: labelFormatter
+              ? (params: any) => String(labelFormatter).replace(/\{a\}/g, String(params?.name ?? '')).replace(/\{b\}/g, String(params?.value ?? ''))
+              : undefined,
+          },
+        }
+      })
+      const sankeyLinks = sankeyLayout.links.map((entry) => {
+        const style = { ...lineStyleCfg, ...(entry.raw.lineStyle && typeof entry.raw.lineStyle === 'object' ? entry.raw.lineStyle as Record<string, unknown> : {}) }
+        return {
+          source: entry.source,
+          target: entry.target,
+          value: entry.value,
+          lineStyle: {
+            color: chordColorToCss(style.color || lineStyleCfg.color || '#fff', '#fff'),
+            opacity: Math.max(0, Math.min(1, Number(style.opacity ?? lineStyleCfg.opacity ?? 0.4))),
+            curveness: Math.max(0, Math.min(1, Number(style.curveness ?? lineStyleCfg.curveness ?? 0.5))),
+          },
+        }
+      })
       return {
         ...base,
         tooltip: { ...base.tooltip, trigger: 'item' },
@@ -1436,9 +1570,16 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
             bottom: 16,
             nodeWidth: nodeW,
             nodeGap,
-            emphasis: { focus: 'adjacency' },
-            lineStyle: { color: 'gradient', curveness: 0.5, opacity: op },
-            label: { show: showLbl, color: '#e2e8f0', fontSize: 11 },
+            nodeAlign: sankeyCfg.dataAlign === 'right' ? 'right' : sankeyCfg.dataAlign === 'left' ? 'left' : sankeyCfg.dataAlign === 'none' ? 'left' : 'justify',
+            draggable: sankeyCfg.draggable,
+            emphasis: { focus: sankeyCfg.hoverStyle.focus === 'none' ? 'none' : sankeyCfg.hoverStyle.focus === 'self' ? 'self' : 'adjacency' },
+            lineStyle: { color: lineColor, curveness: Number(lineStyleCfg.curveness ?? 0.5), opacity: Number(lineStyleCfg.opacity ?? 0.4) },
+            label: {
+              show: showLbl,
+              color: chordColorToCss(labelStyleCfg.color || '#e2e8f0', '#e2e8f0'),
+              fontSize: labelFontSize,
+              fontFamily: labelFont.replace(/^.*?(\d+(?:\.\d+)?)px\s*/, '') || 'sans-serif',
+            },
             data: sankeyNodes,
             links: sankeyLinks,
           },
@@ -1447,49 +1588,40 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
     }
 
     case 'chart-sunburst': {
-      const innerR = cfg.innerRadius ?? 16
-      const outerR = cfg.outerRadius ?? 82
-      const br = cfg.barRadius ?? 4
-      const showLbl = cfg.showLabel !== false
-      const pieData = node.chartData?.pieItems
-      const sunburstData =
-        pieData && pieData.length > 0
-          ? pieData.map((it, i) => ({
-              name: it.name,
-              value: it.value,
-              itemStyle: { color: PALETTE[i % PALETTE.length] },
-              children: [
-                { name: `${it.name}-主`, value: Math.round(it.value * 0.62) },
-                { name: `${it.name}-备`, value: Math.max(1, Math.round(it.value * 0.38)) },
-              ],
-            }))
-          : [
-              {
-                name: '暖通',
-                itemStyle: { color: PALETTE[0] },
-                children: [
-                  { name: '冷机', value: 42 },
-                  { name: '水泵', value: 24 },
-                  { name: '冷却塔', value: 18 },
-                ],
+      const sunburstCfg = resolveSunburstConfig(node.widgetConfig ?? {}, node)
+      const sunburstItems = getSunburstItems(node, sunburstCfg)
+      const buildSunburstData = (items: typeof sunburstItems, depth = 0): any[] =>
+        items
+          .filter((item) => item.visible && (sunburstCfg.showZero || item.value > 0))
+          .map((item) => {
+            const itemStyle = mergeSunburstItemStyle(sunburstCfg, depth, item)
+            const labelStyle = mergeSunburstLabelStyle(sunburstCfg, depth, item)
+            const colorValue = itemStyle.color || item.color || sunburstCfg.colors[depth % Math.max(1, sunburstCfg.colors.length)] || '#69c1f2'
+            const borderColor = itemStyle.borderColor || sunburstCfg.borderColors[depth % Math.max(1, sunburstCfg.borderColors.length)] || '#ffffff'
+            const labelFont = String(labelStyle.font || '14px arial, sans-serif')
+            const labelFontSize = Number(/(\d+(?:\.\d+)?)px/.exec(labelFont)?.[1]) || 14
+            return {
+              name: getSunburstLabel(item),
+              ...(item.children.length === 0 ? { value: Math.max(0, item.value) } : {}),
+              itemStyle: {
+                color: chordColorToCss(colorValue, '#69c1f2'),
+                borderColor: chordColorToCss(borderColor, '#ffffff'),
+                borderWidth: Math.max(0, Number(itemStyle.borderWidth) || 0),
+                borderRadius: Math.max(0, Number(itemStyle.outerCornerRadius) || 0),
               },
-              {
-                name: '算力',
-                itemStyle: { color: PALETTE[1] },
-                children: [
-                  { name: 'GPU集群', value: 58 },
-                  { name: '存储', value: 22 },
-                ],
+              label: {
+                show: labelStyle.visible !== false,
+                color: chordColorToCss(labelStyle.color || '#ffffff', '#ffffff'),
+                fontFamily: labelFont.replace(/^.*?(\d+(?:\.\d+)?)px\s*/, '') || 'sans-serif',
+                fontSize: labelFontSize,
+                rotate: labelStyle.rotateType === 'radial' ? 'radial' : labelStyle.rotateType === 'tangential' ? 'tangential' : (Number(labelStyle.rotate) || 0),
               },
-              {
-                name: '配电',
-                itemStyle: { color: PALETTE[2] },
-                children: [
-                  { name: 'UPS', value: 26 },
-                  { name: '照明', value: 16 },
-                ],
-              },
-            ]
+              ...(item.children.length > 0 ? { children: buildSunburstData(item.children, depth + 1) } : {}),
+            }
+          })
+      const showLbl = sunburstCfg.labelStyle.visible !== false
+      const innerR = Math.max(0, Number(sunburstCfg.innerRadius) || 0) * 100
+      const outerR = Math.max(0, Number(sunburstCfg.outerRadius) || 1) * 100
       return {
         ...base,
         tooltip: { ...base.tooltip, trigger: 'item' },
@@ -1497,136 +1629,157 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
           {
             type: 'sunburst',
             radius: [`${innerR}%`, `${outerR}%`],
-            center: ['50%', node.text ? '55%' : '50%'],
-            sort: undefined,
-            itemStyle: { borderRadius: br, borderColor: '#0f172a', borderWidth: 1.5 },
-            label: { show: showLbl, color: '#f8fafc', fontSize: 10, rotate: 'radial' },
-            data: sunburstData,
-          },
-        ],
-      }
-    }
-
-    case 'chart-heatmap': {
-      const lowCol = cfg.lowColor || '#1e3a8a'
-      const highCol = cfg.highColor || '#ef4444'
-      const showLbl = cfg.showLabel !== false
-      const showVisualMap = node.chartShowLegend !== false
-      const xCats = customCats && customCats.length > 0 ? customCats : ['00h', '04h', '08h', '12h', '16h', '20h']
-      const ySeries =
-        customSeries && customSeries.length > 0
-          ? customSeries
-          : [
-              { name: 'A区机房', data: [22, 24, 28, 34, 31, 26] },
-              { name: 'B区冷站', data: [18, 19, 25, 30, 29, 23] },
-              { name: 'C区配电', data: [25, 27, 33, 38, 36, 30] },
-              { name: 'D区储能', data: [20, 22, 26, 32, 28, 24] },
-            ]
-      const yCats = ySeries.map((s) => s.name)
-      const points: Array<[number, number, number]> = []
-      let minV = Infinity
-      let maxV = -Infinity
-      ySeries.forEach((s, yi) => {
-        xCats.forEach((_, xi) => {
-          const val = Number(s.data[xi] ?? 0)
-          if (val < minV) minV = val
-          if (val > maxV) maxV = val
-          points.push([xi, yi, val])
-        })
-      })
-      if (!Number.isFinite(minV)) minV = 0
-      if (!Number.isFinite(maxV) || maxV <= minV) maxV = minV + 10
-      return {
-        ...base,
-        tooltip: { ...base.tooltip, position: 'top' },
-        grid: {
-          left: 56,
-          right: showVisualMap ? 56 : 16,
-          top: node.text ? 34 : 14,
-          bottom: 28,
-        },
-        xAxis: {
-          type: 'category',
-          name: cfg.xAxisName,
-          nameTextStyle: axisNameStyle,
-          data: xCats,
-          splitArea: { show: true, areaStyle: { color: ['rgba(15,23,42,0.2)', 'rgba(30,41,59,0.2)'] } },
-          axisLabel: xAxisLabel,
-          axisLine,
-          axisTick,
-        },
-        yAxis: {
-          type: 'category',
-          name: cfg.yAxisName,
-          nameTextStyle: axisNameStyle,
-          data: yCats,
-          splitArea: { show: true },
-          axisLabel,
-          axisLine,
-          axisTick,
-        },
-        visualMap: {
-          show: showVisualMap,
-          min: minV,
-          max: maxV,
-          calculable: false,
-          orient: 'vertical',
-          right: 6,
-          top: 'center',
-          itemWidth: 10,
-          itemHeight: 90,
-          textStyle: { color: '#94a3b8', fontSize: 10 },
-          inRange: {
-            color: [lowCol, '#38bdf8', '#f59e0b', highCol],
-          },
-        },
-        series: [
-          {
-            type: 'heatmap',
-            data: points,
-            label: { show: showLbl, color: '#f8fafc', fontSize: 10 },
-            itemStyle: { borderColor: '#0f172a', borderWidth: 1.5, borderRadius: 2 },
-          },
+            center: [`${Math.max(0, Number(sunburstCfg.centerX) || 0.5) * 100}%`, `${Math.max(0, Number(sunburstCfg.centerY) || 0.5) * 100}%`],
+            sort: sunburstCfg.sortType === 'asc' ? 'asc' : sunburstCfg.sortType === 'desc' ? 'desc' : undefined,
+            clockwise: sunburstCfg.clockwise,
+            startAngle: sunburstCfg.startAngle,
+            minAngle: sunburstCfg.minAngle,
+            minShowLabelAngle: sunburstCfg.minShowLabelAngle,
+            nodeClick: sunburstCfg.clickDrill ? 'zoom' : false,
+            itemStyle: {
+              color: chordColorToCss(sunburstCfg.colors[0] || '#69c1f2', '#69c1f2'),
+              borderColor: chordColorToCss(sunburstCfg.borderColors[0] || '#ffffff', '#ffffff'),
+              borderWidth: Math.max(0, Number(sunburstCfg.itemStyle.borderWidth) || 0),
+              borderRadius: Math.max(0, Number(sunburstCfg.itemStyle.innerCornerRadius) || 0),
+            },
+            label: {
+              show: showLbl,
+              color: chordColorToCss(sunburstCfg.labelStyle.color || '#f8fafc', '#f8fafc'),
+              fontSize: Number(/(\d+(?:\.\d+)?)px/.exec(String(sunburstCfg.labelStyle.font || ''))?.[1]) || 10,
+            },
+            emphasis: { focus: sunburstCfg.hoverStyle.focus === 'none' ? 'none' : sunburstCfg.hoverStyle.focus === 'self' ? 'self' : 'ancestor' },
+            data: buildSunburstData(sunburstItems),
+          } as any,
         ],
       }
     }
 
     case 'chart-axis': {
-      const isVertical = cfg.orient === 'TB' || cfg.orient === 'BT'
-      const minV = node.minValue ?? 0
-      const maxV = node.maxValue ?? 100
-      const splitNum = cfg.splitNumber ?? 5
-      const axCol = cfg.axisColor || '#64748b'
-      const lw = cfg.lineWidth ?? 1.5
-      const fs = cfg.axisFontSize ?? 11
-      const showLbl = cfg.showLabel !== false
-      const showSplit = Boolean(cfg.showSplitLine)
-      const axisSpec = {
-        type: 'value' as const,
-        min: minV,
-        max: maxV,
-        splitNumber: splitNum,
-        name: node.text?.trim() || undefined,
-        nameTextStyle: { color: '#cbd5e1', fontSize: fs },
-        axisLine: { show: true, lineStyle: { color: axCol, width: lw } },
-        axisTick: { show: true, lineStyle: { color: axCol, width: lw } },
-        axisLabel: { show: showLbl, color: '#94a3b8', fontSize: fs },
-        splitLine: { show: showSplit, lineStyle: { color: 'rgba(148,163,184,0.2)', type: 'dashed' as const } },
-      }
+      const axisCfg = resolveAxisChartConfig(node.widgetConfig)
+      const [padTop, padRight, padBottom, padLeft] = axisCfg.padding
+      const xStyle = axisCfg.xAxisStyle
+      const yStyle = axisCfg.yAxisStyle
+      const xLabel = xStyle.tickLabel as Record<string, any>
+      const yLabel = yStyle.tickLabel as Record<string, any>
+      const xLine = xStyle.axisLine as Record<string, any>
+      const yLine = yStyle.axisLine as Record<string, any>
+      const xTick = xStyle.tickLine as Record<string, any>
+      const yTick = yStyle.tickLine as Record<string, any>
+      const xPosition = String(xLine.vAlign || 'top') === 'top' ? 'top' : 'bottom'
+      const yPosition = String(yLine.align || 'left') === 'right' ? 'right' : 'left'
       return {
         ...base,
         title: { show: false },
         legend: { show: false },
-        grid: isVertical
-          ? { left: 48, right: 14, top: 24, bottom: 16 }
-          : { left: 16, right: 20, top: 14, bottom: 30 },
-        xAxis: isVertical
-          ? { type: 'value', min: 0, max: 1, show: false }
-          : axisSpec,
-        yAxis: isVertical
-          ? axisSpec
-          : { type: 'value', min: 0, max: 1, show: false },
+        grid: { left: padLeft, right: padRight, top: padTop, bottom: padBottom, containLabel: false },
+        xAxis: axisCfg.xVisible
+          ? {
+              type: 'value',
+              position: xPosition,
+              axisLine: { show: true, lineStyle: { color: xLine.color, width: xLine.width } },
+              axisTick: { show: true, lineStyle: { color: xTick.color } },
+              axisLabel: {
+                show: xLabel.visible !== false,
+                color: xLabel.color,
+                fontFamily: String(xLabel.font || ''),
+                rotate: Number(xLabel.rotate) || 0,
+                formatter: (value: number) => String(value),
+              },
+              splitLine: { show: false },
+            }
+          : { show: false, type: 'value' },
+        yAxis: axisCfg.yVisible
+          ? {
+              type: 'value',
+              position: yPosition,
+              axisLine: { show: true, lineStyle: { color: yLine.color, width: yLine.width } },
+              axisTick: { show: true, lineStyle: { color: yTick.color } },
+              axisLabel: {
+                show: yLabel.visible !== false,
+                color: yLabel.color,
+                fontFamily: String(yLabel.font || ''),
+                rotate: Number(yLabel.rotate) || 0,
+                formatter: (value: number) => String(value),
+              },
+              splitLine: { show: false },
+            }
+          : { show: false, type: 'value' },
         series: [{ type: 'line', data: [], silent: true }],
+      }
+    }
+
+    case 'chart-wordcloud': {
+      const wc = resolveWordCloudConfig(node.widgetConfig ?? {}, node)
+      if (wc.loading) {
+        return {
+          ...base,
+          title: { show: false },
+          legend: { show: false },
+          tooltip: { show: false },
+          grid: { show: false },
+          xAxis: { show: false },
+          yAxis: { show: false },
+          series: [],
+          graphic: [],
+        }
+      }
+      const layout = resolveWordCloudLayout(node, wc)
+      const toEChartsFill = (value: unknown): unknown => {
+        if (Array.isArray(value)) {
+          const kind = value[0]
+          if (kind === 'linear' || kind === 'radial') {
+            const stops: Array<{ offset: number; color: string }> = []
+            const start = kind === 'radial' ? 4 : 5
+            for (let i = start; i + 1 < value.length; i += 2) {
+              const color = String(value[i + 1] ?? '')
+              if (!color) continue
+              stops.push({ offset: Math.max(0, Math.min(1, Number(value[i]) || 0)), color })
+            }
+            if (stops.length > 0) {
+              if (kind === 'radial') return { type: 'radial', x: 0.5, y: 0.5, r: 0.5, colorStops: stops }
+              return {
+                type: 'linear',
+                x: Number(value[1]) || 0,
+                y: Number(value[2]) || 0,
+                x2: Number.isFinite(Number(value[3])) ? Number(value[3]) : 1,
+                y2: Number(value[4]) || 0,
+                colorStops: stops,
+              }
+            }
+          }
+        }
+        return wordCloudColorToCss(value)
+      }
+      const graphic = layout.wordItemList
+        .filter((word) => Boolean(word.centerPoint && word.text && (word.spite || layout.single)))
+        .map((word) => {
+          const finalFont = layout.single
+            ? word.font
+            : word.font.replace(/\d+px/, `${Math.max(1, 12 * word.scale).toFixed(2)}px`)
+          return {
+            type: 'text',
+            x: word.centerPoint!.x,
+            y: word.centerPoint!.y,
+            rotation: word.rotate,
+            style: {
+              text: word.text,
+              fill: toEChartsFill(word.color),
+              font: finalFont,
+              align: 'center',
+              verticalAlign: 'middle',
+            },
+          }
+        })
+      return {
+        ...base,
+        title: { show: false },
+        legend: { show: false },
+        tooltip: { show: false },
+        grid: { show: false },
+        xAxis: { show: false },
+        yAxis: { show: false },
+        series: [],
+        graphic,
       }
     }
 
@@ -1688,81 +1841,47 @@ export function buildEChartsOption(node: Node2D): echarts.EChartsOption {
     }
 
     case 'chart-tree': {
-      const showLbl = cfg.showLabel !== false
-      const layout = cfg.treeLayout ?? 'orthogonal'
-      const orient = cfg.orient ?? 'LR'
-      const edgeShape = cfg.treeEdgeShape ?? 'curve'
-      const symType = cfg.symbolType ?? 'circle'
-      const symSize = cfg.symbolSize ?? 10
-      const lw = cfg.lineWidth ?? 1.5
-      const rootName = node.text?.trim() || '智慧园区总控'
-      const pieData = node.chartData?.pieItems
-      const children =
-        pieData && pieData.length > 0
-          ? pieData.map((it, i) => ({
-              name: it.name,
-              value: it.value,
-              itemStyle: { color: PALETTE[i % PALETTE.length] },
-            }))
-          : [
-              {
-                name: '暖通冷站',
-                children: [{ name: '1# 离心冷机' }, { name: '2# 冷却塔' }],
-              },
-              {
-                name: '供配电',
-                children: [{ name: '高压进线柜' }, { name: '储能变流器' }],
-              },
-              {
-                name: '安防消防',
-                children: [{ name: '视频监控' }, { name: '烟感报警' }],
-              },
-            ]
+      const tidyCfg = resolveTidyTreeConfig(node.widgetConfig ?? {}, node)
+      const treeItems = getTidyTreeItems(node, tidyCfg)
+      const convertTree = (item: (typeof treeItems)[number]): Record<string, unknown> => ({
+        name: item.name,
+        value: item.value,
+        ...(item.children.length > 0 ? { children: item.children.map(convertTree) } : {}),
+      })
+      const data = treeItems.length > 0 ? [convertTree(treeItems[0]!)] : []
+      const lineColor = String(tidyCfg.lineStyle.color || 'rgb(66,117,255)')
+      const itemColor = String(tidyCfg.itemStyle.color || 'rgb(105,193,242)')
       return {
         ...base,
         tooltip: { ...base.tooltip, trigger: 'item', triggerOn: 'mousemove' },
         series: [
           {
             type: 'tree',
-            layout,
-            orient: layout === 'radial' ? undefined : orient,
-            edgeShape: layout === 'radial' ? 'curve' : edgeShape,
-            left: layout === 'radial' ? '18%' : orient === 'RL' ? '16%' : '18%',
-            right: layout === 'radial' ? '18%' : orient === 'LR' ? '22%' : '16%',
-            top: layout === 'radial' ? '14%' : orient === 'BT' ? '18%' : '12%',
-            bottom: layout === 'radial' ? '14%' : orient === 'TB' ? '18%' : '12%',
-            symbol: symType,
-            symbolSize: symSize,
-            initialTreeDepth: 3,
+            layout: tidyCfg.layout === 'radial' ? 'radial' : 'orthogonal',
+            orient: tidyCfg.layout === 'radial' ? undefined : (tidyCfg.orient as 'LR' | 'RL' | 'TB' | 'BT'),
+            edgeShape: tidyCfg.edgeShape === 'curve' ? 'curve' : 'polyline',
+            left: tidyCfg.padding[3]! <= 1 ? `${tidyCfg.padding[3]! * 100}%` : tidyCfg.padding[3],
+            right: tidyCfg.padding[1]! <= 1 ? `${tidyCfg.padding[1]! * 100}%` : tidyCfg.padding[1],
+            top: tidyCfg.padding[0]! <= 1 ? `${tidyCfg.padding[0]! * 100}%` : tidyCfg.padding[0],
+            bottom: tidyCfg.padding[2]! <= 1 ? `${tidyCfg.padding[2]! * 100}%` : tidyCfg.padding[2],
+            symbol: 'circle',
+            symbolSize: Math.max(4, Number(tidyCfg.itemStyle.width) || 8),
+            initialTreeDepth: tidyCfg.initialTreeDepth,
             itemStyle: {
-              color: primaryColor,
-              borderColor: '#e0f2fe',
-              borderWidth: 1.5,
+              color: itemColor,
+              borderWidth: Number(tidyCfg.itemStyle.borderWidth) || 1,
             },
             lineStyle: {
-              color: '#475569',
-              width: lw,
-              curveness: 0.45,
+              color: lineColor,
+              width: Number(tidyCfg.lineStyle.width) || 1,
+              curveness: Number(tidyCfg.lineStyle.curveness) || 0.5,
             },
             label: {
-              show: showLbl,
-              position: layout === 'radial' ? 'top' : orient === 'TB' ? 'top' : orient === 'BT' ? 'bottom' : orient === 'RL' ? 'right' : 'left',
-              verticalAlign: 'middle',
-              align: layout === 'radial' ? 'center' : orient === 'LR' ? 'right' : orient === 'RL' ? 'left' : 'center',
-              color: '#e2e8f0',
-              fontSize: 11,
+              show: tidyCfg.labelStyle.visible !== false,
+              color: String(tidyCfg.labelStyle.color || 'rgb(255,255,255)'),
+              fontSize: 14,
             },
-            leaves: {
-              label: {
-                show: showLbl,
-                position: layout === 'radial' ? 'top' : orient === 'TB' ? 'bottom' : orient === 'BT' ? 'top' : orient === 'RL' ? 'left' : 'right',
-                verticalAlign: 'middle',
-                align: layout === 'radial' ? 'center' : orient === 'LR' ? 'left' : orient === 'RL' ? 'right' : 'center',
-                color: '#cbd5e1',
-                fontSize: 10,
-              },
-            },
-            data: [{ name: rootName, children }],
+            data,
           },
         ],
       }

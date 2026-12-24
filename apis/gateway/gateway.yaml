@@ -357,7 +357,7 @@ components:
             - $ref: '#/components/schemas/LicenseInfo'
           description: >-
             License data. When status is unauthorized this returns the trial
-            quota (maxVariable 100) and the software run deadline.
+            quota (maxVariable 50) and the software run deadline.
     LicenseInfo:
       type: object
       properties:

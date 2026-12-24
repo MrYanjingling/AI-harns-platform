@@ -21,7 +21,7 @@ const (
 	StatusExpired = "expired"
 
 	// DefaultTrialMaxVariable is the variable quota when no license is installed.
-	DefaultTrialMaxVariable = 100
+	DefaultTrialMaxVariable = 50
 	// DefaultTrialDuration is the software run window from gateway initialization.
 	DefaultTrialDuration = 30 * 24 * time.Hour
 )

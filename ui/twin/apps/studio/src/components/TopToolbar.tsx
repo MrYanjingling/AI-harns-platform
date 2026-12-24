@@ -25,7 +25,7 @@ import {
 import { useRef, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 
-import { saveBlobFile } from '@/store/blob-storage'
+import { uploadToBackend } from '@/api/upload'
 import { useResourceStore } from '@/store/resource-store'
 import { useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
@@ -260,10 +260,10 @@ export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels,
             if (isIconDesign) {
               for (const file of files) {
                 if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') continue
-                const blobKey = `icon-svg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-                const url = await saveBlobFile(blobKey, file)
+                const url = await uploadToBackend(file, 'icon')
+                if (!url) continue
                 const size = await readSvgSize(file)
-                addImage2D(file.name.replace(/\.svg$/i, ''), url, blobKey, size)
+                addImage2D(file.name.replace(/\.svg$/i, ''), url, undefined, size)
               }
               e.target.value = ''
               return

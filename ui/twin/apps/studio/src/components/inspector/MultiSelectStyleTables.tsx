@@ -1,11 +1,19 @@
+import { useState } from 'react'
 import type { Node2D } from '@twin-studio/schema'
 import { Bold, Italic } from 'lucide-react'
 
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { CollapseImageDropField } from '@/components/inspector/CollapseStyleTables'
+import { DropdownOptionsDialog, DropdownOptionsTrigger } from '@/components/inspector/DropdownOptionsDialog'
+import { buildSelectDropdownOptionTabs } from '@/components/inspector/SelectStyleTables'
 import { ColorArrayField, DashPatternField } from '@/components/inspector/ArrayEditorFields'
 import { CollapsibleInspectorGroup, FontFamilySelect } from '@/components/inspector/common'
-import { GradientColorPicker, formatPaintDisplay } from '@twin-studio/engine-2d'
+import {
+  DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES,
+  GradientColorPicker,
+  formatPaintDisplay,
+  resolveDropdownProperties,
+} from '@twin-studio/engine-2d'
 
 function record(value: unknown): Record<string, any> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : {}
@@ -522,5 +530,54 @@ export function MultiSelectStyleTables({ node, onChange, locale = 'zh-CN', part 
       </CollapsibleInspectorGroup>        </>
       ) : null}
     </div>
+  )
+}
+
+
+export function MultiSelectDropdownOptionsFields({
+  node,
+  onChange,
+  locale = 'zh-CN',
+}: {
+  node: Node2D
+  onChange: (patch: Partial<Node2D>) => void
+  locale?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const en = locale === 'en-US'
+  const L = (zh: string, enText: string) => (en ? enText : zh)
+  const wc = (node.widgetConfig ?? {}) as Record<string, any>
+  const dd = resolveDropdownProperties(wc.dropdownProperties, DEFAULT_MULTI_SELECT_DROPDOWN_PROPERTIES)
+  const patchDropdown = (patch: Record<string, unknown>) =>
+    onChange({ widgetConfig: { ...wc, dropdownProperties: { ...dd, ...patch } } })
+  const patchDropdownNested = (key: string, patch: Record<string, unknown>) =>
+    onChange({
+      widgetConfig: {
+        ...wc,
+        dropdownProperties: {
+          ...dd,
+          [key]: { ...record(dd[key]), ...patch },
+        },
+      },
+    })
+  const tabs = buildSelectDropdownOptionTabs({
+    dd,
+    locale,
+    patchDropdown,
+    patchDropdownNested,
+    variant: 'multi',
+  })
+  return (
+    <>
+      <DropdownOptionsTrigger label={L('下拉选项', 'Dropdown Options')} locale={locale} onClick={() => setOpen(true)} />
+      <DropdownOptionsDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        locale={locale}
+        node={node}
+        kind="multi"
+        tabs={tabs}
+      />
+    </>
   )
 }

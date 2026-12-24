@@ -78,16 +78,20 @@ function createFieldHelpers(node: Node2D, onChange: (patch: Partial<Node2D>) => 
 
 export function NodeBasicSection({
   node,
+  layers = [],
   componentTypeLabel,
   onChange,
   locale = 'zh-CN',
 }: {
   node: Node2D
+  layers?: SceneLayer[]
   componentTypeLabel: string
   onChange: (patch: Partial<Node2D>) => void
   locale?: string
 }) {
   const T = (zh: string, en: string) => (locale === 'en-US' ? en : zh)
+  const effectiveLayers: SceneLayer[] = layers.length > 0 ? layers : [{ id: 'layer-default', name: T('默认业务层', 'Default Business Layer'), visible: true, locked: false, color: '#38bdf8' }]
+  const layerValue = node.layerId && effectiveLayers.some((l) => l.id === node.layerId) ? node.layerId : effectiveLayers[0]!.id
   return (
     <CollapsibleInspectorGroup title={T('属性', 'Properties')} defaultOpen>
       <div className="grid grid-cols-2 gap-1.5">
@@ -106,6 +110,20 @@ export function NodeBasicSection({
           />
         </label>
       </div>
+      <label className="block space-y-0.5">
+        <span className="block truncate text-[9px] leading-3 text-slate-500">{T('图层', 'Layer')}</span>
+        <select
+          value={layerValue}
+          onChange={(e) => onChange({ layerId: e.target.value || undefined })}
+          className={compactSelectClass}
+        >
+          {effectiveLayers.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="flex flex-wrap gap-3 text-[11px] text-slate-300">
         <label className="flex items-center gap-1">
           <input
@@ -164,7 +182,6 @@ function getLayoutPreviewStyle(node: Node2D): React.CSSProperties {
 
 export function NodeCommonSections({
   node,
-  layers,
   sceneNodes,
   onChange,
   locale = 'zh-CN',
@@ -203,21 +220,6 @@ export function NodeCommonSections({
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           {numField(T('角度', 'Angle'), 'rotation', 0)}
-          <label className="block min-w-0 space-y-0.5">
-            <span className="block truncate text-[9px] leading-3 text-slate-500">{T('图层', 'Layer')}</span>
-            <select
-              value={node.layerId ?? ''}
-              onChange={(e) => onChange({ layerId: e.target.value || undefined })}
-              className={compactSelectClass}
-            >
-              <option value="">{T('默认图层', 'Default Layer')}</option>
-              {layers.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
         <div className={hideKeys?.has('stretch') ? 'grid grid-cols-1 gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
           {hideKeys?.has('stretch') ? null : (

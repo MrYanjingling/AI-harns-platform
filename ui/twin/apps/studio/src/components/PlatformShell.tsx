@@ -11,6 +11,7 @@ import {
   Library,
   LogOut,
   Monitor,
+  Image as ImageIcon,
   Moon,
   Settings,
   Shapes,
@@ -36,6 +37,7 @@ const RESOURCE_LIBRARY_ICONS: Record<ResourceLibraryKind, typeof Box> = {
   'composite-model': Boxes,
   special: Sparkles,
   component: Layers,
+  image: ImageIcon,
   plugin: Layers,
   theme: Sparkles,
 }

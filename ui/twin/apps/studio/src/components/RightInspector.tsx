@@ -129,7 +129,7 @@ export function RightInspector({
   const env = doc.environment3d
 
   return (
-    <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
+    <aside data-twin-right-inspector className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
       {!embedded ? (
         <div
           onMouseDown={onDragHeaderMouseDown}
@@ -234,11 +234,14 @@ export function RightInspector({
               nodes2d={doc.nodes2d}
               onChange={(interactiveActions) => updateNode2D(node2d.id, { interactiveActions })}
               onHandlersChange={(eventHandlers) => updateNode2D(node2d.id, { eventHandlers })}
+              onPatchNode={(patch) => updateNode2D(node2d.id, patch)}
             />
           ) : effectiveTab === 'anim' ? (
             <Node2DAnimationPanel
               key={`anim-${node2d.id}`}
+              nodeId={node2d.id}
               animations={node2d.animations ?? []}
+              inheritedAnimations={linkedResourceAsset?.animBindings}
               nodes2d={doc.nodes2d}
               customProperties={node2d.customProperties ?? []}
               onChange={(animations) => updateNode2D(node2d.id, { animations })}
@@ -367,12 +370,11 @@ export function RightInspector({
               <div className="space-y-1 pt-1">
                 <div className="text-[10px] text-slate-400">所属业务图层</div>
                 <select
-                  value={node3d.layerId ?? ''}
+                  value={node3d.layerId && (doc.layers ?? []).some((l) => l.id === node3d.layerId) ? node3d.layerId : (doc.layers?.[0]?.id ?? 'layer-default')}
                   onChange={(e) => updateNode3D(node3d.id, { layerId: e.target.value || undefined })}
                   className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
                 >
-                  <option value="">默认图层</option>
-                  {(doc.layers ?? []).map((l) => (
+                  {(doc.layers && doc.layers.length > 0 ? doc.layers : [{ id: 'layer-default', name: '默认业务层', visible: true, locked: false, color: '#38bdf8' }]).map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.name}
                     </option>

@@ -270,9 +270,24 @@ export function FlopCanvas({
           return (
             <Group key={tile.key} x={tile.x} y={tileY} width={tileW} height={tileH}>
               {backImage ? (
-                <Group clipFunc={(ctx: any) => drawRoundedPath(ctx, tileW, tileH, backRadius)} listening={false}>
-                  <KonvaImage image={backImage} x={0} y={0} width={tileW} height={tileH} listening={false} />
-                </Group>
+                <>
+                  {hasBackShadow ? (
+                    <Rect
+                      width={tileW}
+                      height={tileH}
+                      cornerRadius={backRadius}
+                      fill="rgba(0,0,0,0.001)"
+                      shadowColor={backShadowColor}
+                      shadowBlur={config.backStyle.shadowBlur ?? 0}
+                      shadowOffsetX={config.backStyle.shadowOffsetX ?? 0}
+                      shadowOffsetY={config.backStyle.shadowOffsetY ?? 0}
+                      listening={false}
+                    />
+                  ) : null}
+                  <Group clipFunc={(ctx: any) => drawRoundedPath(ctx, tileW, tileH, backRadius)} listening={false}>
+                    <KonvaImage image={backImage} x={0} y={0} width={tileW} height={tileH} listening={false} />
+                  </Group>
+                </>
               ) : (
                 <Rect
                   width={tileW}

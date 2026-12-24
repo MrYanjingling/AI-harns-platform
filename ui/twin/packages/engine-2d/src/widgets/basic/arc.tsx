@@ -1,5 +1,6 @@
 import { Group, Line } from 'react-konva'
 import type { WidgetDefinition } from '../types'
+import { paintToKonvaProps } from './paint'
 
 export const arcWidget: WidgetDefinition = {
   type: 'arc',
@@ -30,9 +31,10 @@ export const arcWidget: WidgetDefinition = {
       arcPoints.push(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry)
     }
     const pts = closed ? [cx, cy, ...arcPoints] : arcPoints
+    const fillProps = closed ? paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill') : { fill: 'transparent' }
     return (
       <Group {...commonProps}>
-        <Line points={pts} closed={closed} fill={closed ? effectiveFill : 'transparent'} {...strokeProps} />
+        <Line points={pts} closed={closed} {...fillProps} {...strokeProps} />
         {dash3dProps ? <Line points={pts} closed={closed} fill="transparent" {...dash3dProps} /> : null}
       </Group>
     )

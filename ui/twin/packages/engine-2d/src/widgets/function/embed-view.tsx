@@ -45,7 +45,7 @@ export const embedViewWidget: WidgetDefinition = {
           width={w}
           height={h}
           cornerRadius={Math.max(0, node.cornerRadius ?? 0)}
-          fill={effectiveFill || '#ffffff'}
+          fill={effectiveFill === 'transparent' || effectiveFill === 'none' ? 'transparent' : (effectiveFill || '#0b1220')}
           stroke={node.stroke || '#ffffff'}
           strokeWidth={Math.max(0, node.strokeWidth ?? 0)}
           dash={dash}

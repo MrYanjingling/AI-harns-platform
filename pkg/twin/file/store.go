@@ -22,6 +22,8 @@ type ObjectStore interface {
 	Put(ctx context.Context, objectKey string, data []byte, contentType string) error
 	Get(ctx context.Context, objectKey string) (io.ReadCloser, string, int64, error)
 	Delete(ctx context.Context, objectKey string) error
+	// AccessURL returns the public API path for the stored object.
+	AccessURL(objectKey string) string
 }
 
 // MinIOStore persists objects directly in a MinIO/S3 bucket.
@@ -65,6 +67,10 @@ func (s *MinIOStore) Get(ctx context.Context, objectKey string) (io.ReadCloser, 
 
 func (s *MinIOStore) Delete(ctx context.Context, objectKey string) error {
 	return s.client.RemoveObject(ctx, s.bucket, objectKey, minio.RemoveObjectOptions{})
+}
+
+func (s *MinIOStore) AccessURL(objectKey string) string {
+	return fileAccessURL(objectKey)
 }
 
 // LocalStore persists objects under a local base directory (used when MinIO is disabled).
@@ -133,4 +139,12 @@ func (s *LocalStore) Delete(_ context.Context, objectKey string) error {
 		return err
 	}
 	return nil
+}
+
+func (s *LocalStore) AccessURL(objectKey string) string {
+	return fileAccessURL(objectKey)
+}
+
+func fileAccessURL(objectKey string) string {
+	return "/api/v1/files/" + strings.TrimPrefix(objectKey, "/")
 }

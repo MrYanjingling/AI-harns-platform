@@ -4,18 +4,20 @@ import {
   ChevronRight,
   Cylinder,
   Image as ImageIcon,
+  LayoutGrid,
   Package,
+  Shapes,
+  Plus,
   Search,
   Sun,
-  Upload,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ComponentGlyph, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
+import { ImageCreateModal } from '@/components/ImageCreateModal'
 import { ASSET_DRAG_MIME, type AssetDragPayload } from '@/components/IconAssetPanel'
-import { saveBlobFile } from '@/store/blob-storage'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
 import { ALL_WIDGETS, WIDGET_CATEGORY_META, type WidgetCategory } from '@twin-studio/engine-2d'
@@ -27,26 +29,58 @@ type Cat2D = 'all' | 'base' | 'feature' | 'data' | 'anim' | 'chart' | 'form' | '
 type Tab2D = 'component' | 'panel' | 'symbol' | 'image'
 type Scene2DCompCat = 'all' | WidgetCategory
 
+const IMAGE_PAGE_SIZE = 8
+
+function paginate<T>(items: T[], page: number, pageSize: number): { items: T[]; page: number; totalPages: number } {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  return {
+    items: items.slice((safePage - 1) * pageSize, safePage * pageSize),
+    page: safePage,
+    totalPages,
+  }
+}
+
+function LibraryPagination({
+  page,
+  totalPages,
+  onChange,
+}: {
+  page: number
+  totalPages: number
+  onChange: (page: number) => void
+}) {
+  return (
+    <div className="flex items-center gap-1 text-[10px] text-slate-400">
+      <button
+        type="button"
+        title="上一页"
+        aria-label="上一页"
+        disabled={page <= 1}
+        onClick={() => onChange(Math.max(1, page - 1))}
+        className="flex size-5 items-center justify-center rounded border border-slate-700 leading-none disabled:cursor-not-allowed disabled:opacity-40 hover:border-sky-500 hover:text-sky-300"
+      >
+        &lt;
+      </button>
+      <span className="tabular-nums">{page}/{totalPages}</span>
+      <button
+        type="button"
+        title="下一页"
+        aria-label="下一页"
+        disabled={page >= totalPages}
+        onClick={() => onChange(Math.min(totalPages, page + 1))}
+        className="flex size-5 items-center justify-center rounded border border-slate-700 leading-none disabled:cursor-not-allowed disabled:opacity-40 hover:border-sky-500 hover:text-sky-300"
+      >
+        &gt;
+      </button>
+    </div>
+  )
+}
+
 const SCENE_2D_COMP_CATS: Array<{ key: Scene2DCompCat; label: string }> = [
   { key: 'all', label: '全部' },
   ...WIDGET_CATEGORY_META.map((m) => ({ key: m.key, label: m.label })),
 ]
-
-function readImageDimensions(url: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve) => {
-    const img = new window.Image()
-    img.onload = () => {
-      const maxEdge = 320
-      const ratio = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
-      resolve({
-        width: Math.max(40, Math.round((img.naturalWidth || 200) * ratio)),
-        height: Math.max(40, Math.round((img.naturalHeight || 160) * ratio)),
-      })
-    }
-    img.onerror = () => resolve({ width: 200, height: 140 })
-    img.src = url
-  })
-}
 
 const DEVICES_3D: { kind: Device3DKind; label: string }[] = [
   { kind: 'server-rack', label: '算力机柜' },
@@ -187,8 +221,7 @@ export const ITEMS_2D: { type: Node2DType; label: string; cat: Exclude<Cat2D, 'a
   { type: 'tpl-multi-select', label: '模板多选', cat: 'data', sub: '数据组件 (24)' },
   { type: 'date-picker', label: '日期选择', cat: 'data', sub: '数据组件 (24)' },
   { type: 'color-picker', label: '颜色选择', cat: 'data', sub: '数据组件 (24)' },
-  { type: 'checkbox-group', label: '复选按钮组', cat: 'data', sub: '数据组件 (24)' },
-  { type: 'radio-group', label: '单选按钮组', cat: 'data', sub: '数据组件 (24)' },
+  { type: 'checkbox-button', label: '复选按钮', cat: 'data', sub: '数据组件 (24)' },
   { type: 'slider', label: '拉条滑块', cat: 'data', sub: '数据组件 (24)' },
   { type: 'range-slider', label: '范围拉条', cat: 'data', sub: '数据组件 (24)' },
   { type: 'multi-slider', label: '多滑块', cat: 'data', sub: '数据组件 (24)' },
@@ -217,44 +250,43 @@ export const ITEMS_2D: { type: Node2DType; label: string; cat: Exclude<Cat2D, 'a
   { type: 'anim-smoke', label: '烟雾特效', cat: 'anim', sub: '动画组件 (14)' },
   { type: 'anim-flame', label: '烟雾火焰', cat: 'anim', sub: '动画组件 (14)' },
 
-  // 图表组件 (33 = 3 仪表 + 30 ECharts)
-  { type: 'progress', label: '进度条', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'liquid', label: '水波图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'gauge', label: '仪表图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-pie', label: '饼图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-ring', label: '环图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-pie3d', label: '三维饼图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-rose', label: '玫瑰图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-radar', label: '雷达图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-treemap', label: '矩形树图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-tree', label: '架构图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-line', label: '折线图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-area', label: '面积图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-stacked-area', label: '堆叠面积图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-dot', label: '点图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-bubble', label: '气泡图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-bar', label: '柱状图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-stacked-column', label: '堆叠柱状图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-hbar', label: '条形图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-stacked-hbar', label: '堆叠条形图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-percent-hbar', label: '百分比条形图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-circle-pack', label: '圆堆图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-butterfly', label: '蝴蝶图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-histogram', label: '直方图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-candlestick', label: 'K 线图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-boxplot', label: '箱线图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-heatmap', label: '矩阵热力图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-map', label: '区域地图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-rank', label: '排行图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-axis', label: '坐标轴', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-wordcloud', label: '词云图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-funnel', label: '漏斗图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-chord', label: '和弦图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-sankey', label: '桑基图', cat: 'chart', sub: '图表组件 (33)' },
-  { type: 'chart-sunburst', label: '旭日图', cat: 'chart', sub: '图表组件 (33)' },
+  // 图表组件 (32 = 3 仪表 + 29 ECharts)
+  { type: 'progress', label: '进度条', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'liquid', label: '水波图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'gauge', label: '仪表图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-pie', label: '饼图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-ring', label: '环图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-pie3d', label: '三维饼图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-rose', label: '玫瑰图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-radar', label: '雷达图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-treemap', label: '矩形树图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-tree', label: '架构图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-line', label: '折线图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-area', label: '面积图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-stacked-area', label: '堆叠面积图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-dot', label: '点图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-bubble', label: '气泡图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-bar', label: '柱状图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-stacked-column', label: '堆叠柱状图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-hbar', label: '条形图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-stacked-hbar', label: '堆叠条形图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-percent-hbar', label: '百分比条形图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-circle-pack', label: '圆堆图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-butterfly', label: '蝴蝶图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-histogram', label: '直方图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-candlestick', label: 'K 线图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-boxplot', label: '箱线图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-rank', label: '排行图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-axis', label: '坐标轴', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-wordcloud', label: '词云图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-funnel', label: '漏斗图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-chord', label: '和弦图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-sankey', label: '桑基图', cat: 'chart', sub: '图表组件 (32)' },
+  { type: 'chart-sunburst', label: '旭日图', cat: 'chart', sub: '图表组件 (32)' },
 
   // 表单组件 (20 专属表单项 + 与数据组件联动)
   { type: 'form-box', label: '表单容器', cat: 'form', sub: '表单组件 (20)' },
+  { type: 'form-input', label: '文本输入', cat: 'form', sub: '表单组件 (20)' },
   { type: 'input-email', label: '邮箱输入', cat: 'form', sub: '表单组件 (20)' },
   { type: 'input-url', label: 'URL 输入', cat: 'form', sub: '表单组件 (20)' },
   { type: 'input-percent', label: '百分比输入', cat: 'form', sub: '表单组件 (20)' },
@@ -271,9 +303,7 @@ export const ITEMS_2D: { type: Node2DType; label: string; cat: Exclude<Cat2D, 'a
   { type: 'switch-group', label: '开关按钮组', cat: 'form', sub: '表单组件 (20)' },
   { type: 'file-upload', label: '文件上传', cat: 'form', sub: '表单组件 (20)' },
   { type: 'drop-upload', label: '拖拽上传', cat: 'form', sub: '表单组件 (20)' },
-  { type: 'input', label: '表单文本框', cat: 'form', sub: '表单组件 (20)' },
-  { type: 'radio-group', label: '表单单选组', cat: 'form', sub: '表单组件 (20)' },
-  { type: 'checkbox-group', label: '表单复选组', cat: 'form', sub: '表单组件 (20)' },
+  { type: 'checkbox-button', label: '表单复选组', cat: 'form', sub: '表单组件 (20)' },
 ]
 
 export const INDUSTRIAL_SYMBOLS: { id: NonNullable<Node2D['symbolId']>; label: string }[] = [
@@ -310,18 +340,22 @@ export function AssetVault({
   const [componentCat2d, setComponentCat2d] = useState<Scene2DCompCat>('all')
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({})
   const [hoverTip, setHoverTip] = useState<{ label: string; x: number; y: number } | null>(null)
-  const [uploadingImage, setUploadingImage] = useState(false)
+  const [libraryPage, setLibraryPage] = useState(1)
+  const [imageCreateOpen, setImageCreateOpen] = useState(false)
 
   const doc = useStudioStore((s) => s.document)
   const isDashboard = doc.sceneCategory === 'dashboard'
-  const effectiveTab2d: Tab2D = isDashboard && tab2d !== 'component' && tab2d !== 'image' ? 'component' : tab2d
-  const effectiveCompCat2d: Scene2DCompCat = isDashboard && componentCat2d === 'animation' ? 'all' : componentCat2d
-  const visibleCompCats2d = isDashboard
-    ? SCENE_2D_COMP_CATS.filter((c) => c.key !== 'animation')
-    : SCENE_2D_COMP_CATS
-  const visibleCategoryMeta = isDashboard
-    ? WIDGET_CATEGORY_META.filter((c) => c.key !== 'animation')
-    : WIDGET_CATEGORY_META
+  const hideFormComponents =
+    doc.sceneCategory === 'dashboard' || doc.sceneCategory === 'scada' || doc.sceneCategory === 'scene3d'
+  const effectiveTab2d: Tab2D = tab2d
+  const effectiveCompCat2d: Scene2DCompCat =
+    (isDashboard && componentCat2d === 'animation') || (hideFormComponents && componentCat2d === 'form') ? 'all' : componentCat2d
+  const visibleCompCats2d = SCENE_2D_COMP_CATS.filter(
+    (c) => (!isDashboard || c.key !== 'animation') && (!hideFormComponents || c.key !== 'form'),
+  )
+  const visibleCategoryMeta = WIDGET_CATEGORY_META.filter(
+    (c) => (!isDashboard || c.key !== 'animation') && (!hideFormComponents || c.key !== 'form'),
+  )
   const addPrimitive3D = useStudioStore((s) => s.addPrimitive3D)
   const addDevice3D = useStudioStore((s) => s.addDevice3D)
   const addNode2D = useStudioStore((s) => s.addNode2D)
@@ -340,6 +374,10 @@ export function AssetVault({
       void syncFromBackend()
     }
   }, [doc.mode, backendStatus, syncFromBackend])
+
+  useEffect(() => {
+    setLibraryPage(1)
+  }, [query, effectiveTab2d, doc.sceneCategory])
 
   const showTip = (el: HTMLElement, label: string) => {
     const rect = el.getBoundingClientRect()
@@ -381,9 +419,12 @@ export function AssetVault({
   )
   const resourceImageAssets2d = resourceAssets.filter(
     (a) =>
-      (a.kind as string) === 'image' &&
+      a.kind === 'image' &&
       (!q || a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q)),
   )
+  const panelPagination = paginate(resourcePanelAssets2d, libraryPage, IMAGE_PAGE_SIZE)
+  const symbolPagination = paginate(resourceSymbolAssets2d, libraryPage, IMAGE_PAGE_SIZE)
+  const imagePagination = paginate(resourceImageAssets2d, libraryPage, IMAGE_PAGE_SIZE)
 
   const filtered3d = ITEMS_3D.filter(
     (i) => (cat3d === 'all' || i.cat === cat3d) && (!q || i.label.toLowerCase().includes(q)),
@@ -393,6 +434,7 @@ export function AssetVault({
   const filteredSceneComponents = ALL_WIDGETS.filter(
     (w) =>
       (!isDashboard || w.category !== 'animation') &&
+      (!hideFormComponents || w.category !== 'form') &&
       (effectiveCompCat2d === 'all' || w.category === effectiveCompCat2d) &&
       (!q || w.label.toLowerCase().includes(q)),
   )
@@ -403,29 +445,6 @@ export function AssetVault({
       items: filteredSceneComponents.filter((item) => item.category === c.key),
     }))
     .filter((section) => section.items.length > 0)
-
-  const imageNodes2d = doc.nodes2d.filter(
-    (n) => n.type === 'image' && n.imageUrl && (!q || n.name.toLowerCase().includes(q)),
-  )
-
-  const handleUploadImage2D = async (file: File) => {
-    setUploadingImage(true)
-    try {
-      const blobKey = `scene-img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-      const url = await saveBlobFile(blobKey, file)
-      const size = await readImageDimensions(url)
-      const name = file.name.replace(/\.[^.]+$/, '') || '图片素材'
-      addImage2D(name, url, blobKey, size)
-    } finally {
-      setUploadingImage(false)
-    }
-  }
-
-  const insertExistingImage = (node: Node2D) => {
-    if (!node.imageUrl) return
-    const blobKey = node.iconName?.startsWith('idb:') ? node.iconName.slice(4) : undefined
-    addImage2D(node.name, node.imageUrl, blobKey, { width: node.width, height: node.height })
-  }
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
@@ -463,9 +482,7 @@ export function AssetVault({
             placeholder={
               doc.mode === '3d'
                 ? '检索构件 / 设备 / 特效…'
-                : isDashboard
-                  ? '检索组件 / 图片…'
-                  : '检索组件 / 面板 / 图标 / 图片…'
+                : '检索组件 / 面板 / 图标 / 图片…'
             }
             className="w-full rounded border border-slate-700 bg-slate-950 py-1 pr-2 pl-7 text-xs text-slate-200 outline-none focus:border-sky-500"
           />
@@ -495,25 +512,21 @@ export function AssetVault({
           </div>
         ) : (
           <div className="space-y-2">
-            <div className={`grid gap-1 ${isDashboard ? 'grid-cols-2' : 'grid-cols-4'}`}>
+            <div className="grid grid-cols-4 gap-1">
               {(
-                isDashboard
-                  ? ([
-                      ['component', '组件'],
-                      ['image', '图片'],
-                    ] as const)
-                  : ([
-                      ['component', '组件'],
-                      ['panel', '面板'],
-                      ['symbol', '图标'],
-                      ['image', '图片'],
-                    ] as const)
+                [
+                  ['component', '组件'],
+                  ['panel', '面板'],
+                  ['symbol', '图标'],
+                  ['image', '图片'],
+                ] as const
               ).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
                   onClick={() => {
                     setTab2d(k)
+                    setLibraryPage(1)
                     hideTip()
                   }}
                   className={`rounded py-1 text-center text-[11px] font-medium transition ${
@@ -706,9 +719,17 @@ export function AssetVault({
             ) : null}
 
             {effectiveTab2d === 'panel' ? (
-              resourcePanelAssets2d.length > 0 ? (
+              <>
+                <div className="mb-1.5 flex items-center justify-between gap-1">
+                  <h3 className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-sky-400">
+                    <LayoutGrid className="size-3" /> 面板库 ({resourcePanelAssets2d.length})
+                  </h3>
+                  <LibraryPagination page={panelPagination.page} totalPages={panelPagination.totalPages} onChange={setLibraryPage} />
+                </div>
+                {resourcePanelAssets2d.length > 0 ? (
+                <>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {resourcePanelAssets2d.map((asset) => (
+                  {panelPagination.items.map((asset) => (
                     <button
                       key={asset.id}
                       type="button"
@@ -725,14 +746,14 @@ export function AssetVault({
                       onFocus={(e) => showTip(e.currentTarget, asset.name)}
                       onBlur={hideTip}
                       onClick={() => void handleInstantiateResource(asset)}
-                      className="flex cursor-grab flex-col gap-1 overflow-hidden rounded border border-slate-800 bg-slate-950/80 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
+                      className="flex cursor-grab flex-col gap-1 overflow-hidden rounded border border-slate-800 bg-slate-950/70 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
                     >
                       {asset.thumbnailUrl ? (
                         <img
                           src={asset.thumbnailUrl}
                           alt={asset.name}
                           draggable={false}
-                          className="pointer-events-none h-14 w-full rounded bg-[#0b1220] object-contain p-0.5"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
                         />
                       ) : (
                         <Nodes2DThumbnail
@@ -740,22 +761,32 @@ export function AssetVault({
                           width={asset.width}
                           height={asset.height}
                           backgroundColor={asset.iconCanvas?.backgroundColor ?? '#0b1220'}
-                          className="pointer-events-none h-14 w-full rounded"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded"
                         />
                       )}
-                      <span className="w-full truncate text-center text-[10px] text-slate-200">{asset.name}</span>
+                      <span className="w-full shrink-0 truncate text-center text-[10px] text-slate-300">{asset.name}</span>
                     </button>
                   ))}
                 </div>
+                </>
               ) : (
                 <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
-              )
+              )}
+              </>
             ) : null}
 
             {effectiveTab2d === 'symbol' ? (
-              resourceSymbolAssets2d.length > 0 ? (
+              <>
+                <div className="mb-1.5 flex items-center justify-between gap-1">
+                  <h3 className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-sky-400">
+                    <Shapes className="size-3" /> 图标库 ({resourceSymbolAssets2d.length})
+                  </h3>
+                  <LibraryPagination page={symbolPagination.page} totalPages={symbolPagination.totalPages} onChange={setLibraryPage} />
+                </div>
+                {resourceSymbolAssets2d.length > 0 ? (
+                <>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {resourceSymbolAssets2d.map((asset) => (
+                  {symbolPagination.items.map((asset) => (
                     <button
                       key={asset.id}
                       type="button"
@@ -772,14 +803,14 @@ export function AssetVault({
                       onFocus={(e) => showTip(e.currentTarget, asset.name)}
                       onBlur={hideTip}
                       onClick={() => void handleInstantiateResource(asset)}
-                      className="flex cursor-grab flex-col gap-1 overflow-hidden rounded border border-slate-800 bg-slate-950/80 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
+                      className="flex cursor-grab flex-col gap-1 overflow-hidden rounded border border-slate-800 bg-slate-950/70 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
                     >
                       {asset.thumbnailUrl ? (
                         <img
                           src={asset.thumbnailUrl}
                           alt={asset.name}
                           draggable={false}
-                          className="pointer-events-none h-14 w-full rounded bg-[#0b1220] object-contain p-0.5"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
                         />
                       ) : (
                         <Nodes2DThumbnail
@@ -787,65 +818,61 @@ export function AssetVault({
                           width={asset.width}
                           height={asset.height}
                           backgroundColor={asset.iconCanvas?.backgroundColor ?? '#0b1220'}
-                          className="pointer-events-none h-14 w-full rounded"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded"
                         />
                       )}
-                      <span className="w-full truncate text-center text-[10px] text-slate-200">{asset.name}</span>
+                      <span className="w-full shrink-0 truncate text-center text-[10px] text-slate-300">{asset.name}</span>
                     </button>
                   ))}
                 </div>
+                </>
               ) : (
                 <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
-              )
+              )}
+              </>
             ) : null}
 
             {effectiveTab2d === 'image' ? (
-              <>
-                <section>
-                  <h3 className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-sky-400">
-                    <ImageIcon className="size-3" /> 上传图片
+              <section>
+                <div className="mb-1.5 flex items-center justify-between gap-1">
+                  <h3 className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-sky-400">
+                    <ImageIcon className="size-3" /> 图片库 ({resourceImageAssets2d.length})
                   </h3>
-                  <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-sky-300 hover:border-sky-500">
-                    <Upload className="size-3.5" />
-                    {uploadingImage ? '正在写入本地素材…' : '选择 PNG / JPG / SVG 图片'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) void handleUploadImage2D(file)
-                        e.target.value = ''
-                      }}
-                    />
-                  </label>
-                </section>
-
-                <section className="border-t border-slate-800 pt-2.5">
-                  <h3 className="mb-1.5 text-[11px] font-medium text-slate-400">
-                    资源库图片 ({resourceImageAssets2d.length})
-                  </h3>
-                  {resourceImageAssets2d.length === 0 ? (
-                    <div className="py-4 text-center text-[11px] text-slate-500">暂无数据</div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {resourceImageAssets2d.map((asset) => (
+                  <div className="flex items-center gap-1">
+                    <LibraryPagination page={imagePagination.page} totalPages={imagePagination.totalPages} onChange={setLibraryPage} />
+                    <button
+                      type="button"
+                      title="新建图片"
+                      aria-label="新建图片"
+                      onClick={() => setImageCreateOpen(true)}
+                      className="flex size-5 shrink-0 items-center justify-center rounded border border-slate-700 text-sky-400 transition hover:border-sky-500 hover:bg-slate-800 hover:text-sky-300"
+                    >
+                      <Plus className="size-3" />
+                    </button>
+                  </div>
+                </div>
+                {imagePagination.items.length === 0 ? (
+                  <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {imagePagination.items.map((asset) => {
+                      const imageUrl = asset.imageUrl || asset.thumbnailUrl
+                      return (
                         <button
                           key={asset.id}
                           type="button"
-                          draggable
+                          draggable={Boolean(imageUrl)}
                           aria-label={asset.name}
                           onDragStart={(e) => {
+                            if (!imageUrl) return
                             hideTip()
-                            const payload: AssetDragPayload = asset.thumbnailUrl
-                              ? {
-                                  kind: 'image',
-                                  name: asset.name,
-                                  imageUrl: asset.thumbnailUrl,
-                                  width: asset.width,
-                                  height: asset.height,
-                                }
-                              : { kind: 'resource-asset', assetId: asset.id }
+                            const payload: AssetDragPayload = {
+                              kind: 'image',
+                              name: asset.name,
+                              imageUrl,
+                              width: asset.width,
+                              height: asset.height,
+                            }
                             e.dataTransfer.setData(ASSET_DRAG_MIME, JSON.stringify(payload))
                             e.dataTransfer.effectAllowed = 'copy'
                           }}
@@ -854,74 +881,33 @@ export function AssetVault({
                           onFocus={(e) => showTip(e.currentTarget, asset.name)}
                           onBlur={hideTip}
                           onClick={() => {
-                            if (asset.thumbnailUrl) {
-                              addImage2D(asset.name, asset.thumbnailUrl, undefined, {
-                                width: asset.width,
-                                height: asset.height,
-                              })
-                            } else {
-                              void handleInstantiateResource(asset)
-                            }
+                            if (!imageUrl) return
+                            addImage2D(asset.name, imageUrl, undefined, {
+                              width: asset.width,
+                              height: asset.height,
+                            })
                           }}
-                          className="flex cursor-grab flex-col gap-1 rounded border border-slate-800 bg-slate-950/70 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
+                          className="flex cursor-grab flex-col gap-1 overflow-hidden rounded border border-slate-800 bg-slate-950/70 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
                         >
-                          {asset.thumbnailUrl ? (
+                          {imageUrl ? (
                             <img
-                              src={asset.thumbnailUrl}
+                              src={imageUrl}
                               alt={asset.name}
                               draggable={false}
-                              className="pointer-events-none h-14 w-full rounded object-contain"
+                              className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
                             />
-                          ) : null}
-                          <span className="w-full truncate text-center text-[10px] text-slate-300">{asset.name}</span>
+                          ) : (
+                            <div className="flex h-14 w-full items-center justify-center rounded bg-slate-900 text-[9px] text-slate-600">
+                              暂无图片
+                            </div>
+                          )}
+                          <span className="w-full shrink-0 truncate text-center text-[10px] text-slate-300">{asset.name}</span>
                         </button>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {imageNodes2d.length > 0 ? (
-                  <section className="border-t border-slate-800 pt-2.5">
-                    <h3 className="mb-1.5 text-[11px] font-medium text-slate-400">
-                      画布图片 ({imageNodes2d.length})
-                    </h3>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {imageNodes2d.map((node) => (
-                        <button
-                          key={node.id}
-                          type="button"
-                          draggable
-                          title={node.name}
-                          onDragStart={(e) => {
-                            if (!node.imageUrl) return
-                            const blobKey = node.iconName?.startsWith('idb:') ? node.iconName.slice(4) : undefined
-                            const payload: AssetDragPayload = {
-                              kind: 'image',
-                              name: node.name,
-                              imageUrl: node.imageUrl,
-                              blobKey,
-                              width: node.width,
-                              height: node.height,
-                            }
-                            e.dataTransfer.setData(ASSET_DRAG_MIME, JSON.stringify(payload))
-                            e.dataTransfer.effectAllowed = 'copy'
-                          }}
-                          onClick={() => insertExistingImage(node)}
-                          className="flex cursor-grab flex-col gap-1 rounded border border-slate-800 bg-slate-950/70 p-1 text-left transition hover:border-sky-500 active:cursor-grabbing"
-                        >
-                          <img
-                            src={node.imageUrl}
-                            alt={node.name}
-                            draggable={false}
-                            className="pointer-events-none h-14 w-full rounded object-contain"
-                          />
-                          <span className="w-full truncate text-center text-[10px] text-slate-300">{node.name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-              </>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
             ) : null}
           </>
         )}
@@ -943,6 +929,13 @@ export function AssetVault({
             document.body,
           )
         : null}
+      {imageCreateOpen ? (
+        <ImageCreateModal
+          open
+          onClose={() => setImageCreateOpen(false)}
+          onCreated={() => setLibraryPage(1)}
+        />
+      ) : null}
     </aside>
   )
 }

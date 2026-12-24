@@ -1,6 +1,8 @@
 import * as echarts from 'echarts'
+import { resolveLineChartConfig } from './lineChartStyle'
+import { registerVisualMap } from './visualMap'
 import Konva from 'konva'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Arc,
   Arrow,
@@ -21,7 +23,7 @@ import {
 } from 'react-konva'
 
 import type {
-  AnimationEasing,
+  Canvas2DSceneEventKey,
   Canvas2DConfig,
   CustomProperty,
   CustomSymbolSpec,
@@ -36,6 +38,17 @@ import type {
 
 import { resolveNodes2DBindings } from './binding-eval'
 import { buildEChartsOption } from './charts2d'
+import {
+  applyResolvedAnimationsToNode2D,
+  evaluateNodeAnimationCondition,
+  getNodeAnimationCycleMs,
+  hasAnyRunningNode2DAnimations,
+  makeRuntimeAnimKey,
+  resolveActiveNode2DAnimations,
+  type PreviewingNodeAnimation,
+  type ResolvedNodeAnimEntry,
+  type RuntimeNodeAnimPlayState,
+} from './node2d-animations'
 import { GradientColorPicker } from './GradientColorPicker'
 import { getCachedHtmlImage, renderExtendedWidget2D } from './ExtendedWidgets2D'
 import { SearchBoxPreview } from './SearchBoxPreview'
@@ -43,6 +56,7 @@ import { AreaSelectPreview } from './AreaSelectPreview'
 import { ButtonPreview } from './ButtonPreview'
 import { resolveButtonVisual } from './buttonStyle'
 import { parsePaint } from './GradientColorPicker'
+import { paintToKonvaProps } from './widgets/basic/paint'
 import { CollapsePanelPreview } from './CollapsePanelPreview'
 import { Video2DPreview } from './Video2DPreview'
 import { VideoWall2DPreview } from './VideoWall2DPreview'
@@ -51,6 +65,47 @@ import { MultiSelect2DPreview } from './MultiSelect2DPreview'
 import { TemplateSelect2DPreview } from './TemplateSelect2DPreview'
 import { Select2DPreview } from './Select2DPreview'
 import { Textarea2DPreview } from './Textarea2DPreview'
+import { AreaChart2DPreview } from './AreaChart2DPreview'
+import { BarChart2DPreview } from './BarChart2DPreview'
+import { HBarChart2DPreview } from './HBarChart2DPreview'
+import { CandlestickChart2DPreview } from './CandlestickChart2DPreview'
+import { BoxplotChart2DPreview } from './BoxplotChart2DPreview'
+import { ButterflyChart2DPreview } from './ButterflyChart2DPreview'
+import { RankChart2DPreview } from './RankChart2DPreview'
+import { SankeyChart2DPreview } from './SankeyChart2DPreview'
+import { AxisChart2DPreview } from './AxisChart2DPreview'
+import { WordCloud2DPreview } from './WordCloud2DPreview'
+import { Funnel2DPreview } from './Funnel2DPreview'
+import { Chord2DPreview } from './Chord2DPreview'
+import { ArcRangeSlider2DPreview, ArcSlider2DPreview } from './ArcSlider2DPreview'
+import { CheckboxButton2DPreview } from './CheckboxButton2DPreview'
+import { ColorPicker2DPreview } from './ColorPicker2DPreview'
+import { DatePicker2DPreview } from './DatePicker2DPreview'
+import { FormBox2DPreview } from './FormBox2DPreview'
+import { FormInput2DPreview } from './FormInput2DPreview'
+import { Gauge2DPreview } from './Gauge2DPreview'
+import { IconGroup2DPreview } from './IconGroup2DPreview'
+import { LineChart2DPreview } from './LineChart2DPreview'
+import { List2DPreview } from './List2DPreview'
+import { Pagination2DPreview } from './Pagination2DPreview'
+import { Pie2DPreview } from './Pie2DPreview'
+import { Pie3DPreview } from './Pie3DPreview'
+import { Progress2DPreview } from './Progress2DPreview'
+import { Radar2DPreview } from './Radar2DPreview'
+import { MultiSlider2DPreview, RangeSlider2DPreview } from './RangeSlider2DPreview'
+import { Ring2DPreview } from './Ring2DPreview'
+import { RosePreview } from './RosePreview'
+import { Slider2DPreview } from './Slider2DPreview'
+import { Table2DPreview } from './Table2DPreview'
+import { TidyTree2DPreview } from './TidyTree2DPreview'
+import { Tree2DPreview } from './Tree2DPreview'
+import { TreeMapPreview } from './TreeMapPreview'
+import { DotChart2DPreview } from './DotChart2DPreview'
+import { BubbleChart2DPreview } from './BubbleChart2DPreview'
+import { Sunburst2DPreview } from './Sunburst2DPreview'
+import { CirclePack2DPreview } from './CirclePack2DPreview'
+import { TreeTable2DPreview } from './TreeTable2DPreview'
+
 import { resolveSwitchVisual } from './switchStyle'
 import { drawPie3DCanvas } from './pie3d-canvas'
 import { VECTOR_ICON_CATALOG } from './vector-icons'
@@ -73,6 +128,7 @@ const LIVE_HTML_PREVIEW_TYPES = new Set([
   'select',
   'multi-select',
   'tpl-select',
+  'tpl-multi-select',
   'date-picker',
   'color-picker',
   'switch',
@@ -87,9 +143,92 @@ const LIVE_HTML_PREVIEW_TYPES = new Set([
   'audio2d',
 ])
 
+const CUSTOM_LIVE_PREVIEW_TYPES = new Set<string>([
+  'chart-area', 'chart-stacked-area', 'chart-bar', 'chart-stacked-column', 'chart-histogram', 'chart-candlestick', 'chart-hbar', 'chart-stacked-hbar', 'chart-percent-hbar', 'chart-line', 'chart-dot', 'chart-bubble', 'chart-pie', 'chart-pie3d', 'chart-ring', 'chart-rose', 'chart-radar', 'chart-tree', 'chart-treemap', 'chart-sunburst', 'chart-circle-pack', 'chart-butterfly', 'chart-rank', 'chart-sankey', 'chart-axis', 'chart-wordcloud', 'chart-funnel', 'chart-chord',
+  'arc-slider', 'arc-range-slider', 'range-slider', 'multi-slider', 'slider',
+  'checkbox-button', 'color-picker', 'date-picker', 'form-box', 'form-input', 'gauge', 'icon-group',
+  'data-list', 'data-tree', 'table', 'tree-table', 'pagination', 'progress',
+])
+
+const EDIT_SLIDER_LIVE_TYPES = new Set<string>(['slider', 'range-slider', 'multi-slider', 'arc-slider', 'arc-range-slider'])
+
+function renderCustomLivePreview(
+  node: Node2D,
+  scale: number,
+  onUpdateNode?: (id: string, patch: Partial<Node2D>) => void,
+  onNodeEvent?: (id: string, trigger: NodeEventTrigger, eventData?: Record<string, unknown>) => void,
+) {
+  const onEvent = (trigger: any, eventData?: Record<string, unknown>) => onNodeEvent?.(node.id, trigger, eventData)
+  switch (node.type) {
+    case 'chart-area':
+    case 'chart-stacked-area': return <AreaChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-bar':
+    case 'chart-stacked-column':
+    case 'chart-histogram': return <BarChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-candlestick': return <CandlestickChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-boxplot': return <BoxplotChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-hbar':
+    case 'chart-stacked-hbar':
+    case 'chart-percent-hbar': return <HBarChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-line': return <LineChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-dot': return <DotChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-bubble': return <BubbleChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-pie': return <Pie2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-pie3d': return <Pie3DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-ring': return <Ring2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-rose': return <RosePreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-radar': return <Radar2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-tree': return <TidyTree2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-treemap': return <TreeMapPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-sunburst': return <Sunburst2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-circle-pack': return <CirclePack2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-butterfly': return <ButterflyChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-rank': return <RankChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-sankey': return <SankeyChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-axis': return <AxisChart2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-wordcloud': return <WordCloud2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-funnel': return <Funnel2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'chart-chord': return <Chord2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'arc-slider': return <ArcSlider2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent as any} />
+    case 'arc-range-slider': return <ArcRangeSlider2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent as any} />
+    case 'range-slider': return <RangeSlider2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent as any} />
+    case 'multi-slider': return <MultiSlider2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent as any} />
+    case 'slider': return <Slider2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'checkbox-button': return <CheckboxButton2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'color-picker': return <ColorPicker2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'date-picker': return <DatePicker2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'form-box': return <FormBox2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'form-input': return <FormInput2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'gauge': return <Gauge2DPreview node={node} scale={scale} />
+    case 'icon-group': return <IconGroup2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'data-list': return <List2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'data-tree': return <Tree2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'table': return <Table2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'tree-table': return <TreeTable2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'pagination': return <Pagination2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={onEvent} />
+    case 'progress': return <Progress2DPreview node={node} scale={scale} />
+    default: return null
+  }
+}
+
+function parseInlineStyleAttribute(raw: string): React.CSSProperties {
+  const out: Record<string, string> = {}
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf(':')
+    if (idx <= 0) continue
+    const key = part.slice(0, idx).trim()
+    const value = part.slice(idx + 1).trim()
+    if (!key || !value) continue
+    if (key.startsWith('--')) out[key] = value
+    else out[key.replace(/-([a-z])/g, (_m, ch: string) => ch.toUpperCase())] = value
+  }
+  return out as React.CSSProperties
+}
+
 function isLiveHtmlPreviewNode(node: Node2D): boolean {
   return (
     LIVE_HTML_PREVIEW_TYPES.has(node.type) ||
+    CUSTOM_LIVE_PREVIEW_TYPES.has(node.type) ||
     (node.type === 'anim-gif' && Boolean(node.imageUrl || node.mediaUrl)) ||
     (node.type === 'anim-marquee' && Boolean(node.widgetConfig?.toolTipEnabled))
   )
@@ -124,6 +263,8 @@ export interface Viewport2DProps {
   resourceAssets?: ResourceAsset[]
   /** 自定义画布背景色（图标设计器使用） */
   backgroundColor?: string
+  maskText?: boolean
+  aloneShowIds?: string[] | null
   /** 是否显示网格（默认 true） */
   gridVisible?: boolean
   /** 网格步长（默认 28） */
@@ -140,6 +281,10 @@ export interface Viewport2DProps {
   activeState?: string | null
   /** 当前激活播放的 2D 图标动画列表 */
   activeAnimations?: NodeAnimation[]
+  /** 编辑态在右侧「动画」面板点击单条预览的节点动画 */
+  previewingNodeAnim?: PreviewingNodeAnimation | null
+  /** 预览运行态由「动画控制」动作或脚本动态控制的节点动画播放状态 */
+  runtimeNodeAnims?: Record<string, RuntimeNodeAnimPlayState>
   /** 当前场景/图标的自定义属性列表（用于实时求值节点属性绑定） */
   sceneProperties?: CustomProperty[]
   /** 预览态数据集执行结果（datasetId -> test 接口返回的 data） */
@@ -153,6 +298,7 @@ export interface Viewport2DProps {
   onAlign?: (type: Align2DType) => void
   onAutoLayout?: (type: Layout2DType) => void
   onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
+  onCanvasEvent?: (eventKey: Canvas2DSceneEventKey, eventData?: Record<string, unknown>) => void
   onNodeContextMenu?: (nodeId: string, clientX: number, clientY: number) => void
   onCanvasContextMenu?: (clientX: number, clientY: number, canvasPos: { x: number; y: number }) => void
   /** 从素材面板拖拽资产放置到 2D 画布时的回调（坐标已换算为画布世界坐标） */
@@ -1479,6 +1625,10 @@ function WidgetShape({
   listening = true,
   embeddedScenes = {},
   embedDepth = 0,
+  animNowMs = 0,
+  animElapsedMs = 0,
+  previewingNodeAnim = null,
+  runtimeNodeAnims,
 }: {
   node: Node2D
   dashOffset: number
@@ -1503,6 +1653,10 @@ function WidgetShape({
   canvasScale?: number
   embeddedScenes?: Record<string, SceneDocument>
   embedDepth?: number
+  animNowMs?: number
+  animElapsedMs?: number
+  previewingNodeAnim?: PreviewingNodeAnimation | null
+  runtimeNodeAnims?: Record<string, RuntimeNodeAnimPlayState>
 }) {
   const isGray = Boolean(node.gray)
   const inputBgImg = useHtmlImage(
@@ -1519,6 +1673,15 @@ function WidgetShape({
       ? linkedResourceAsset.thumbnailUrl
       : undefined,
   )
+  const legendScrollRef = useRef(0)
+  const legendDragRef = useRef<{ active: boolean; lastY: number; lastTime: number; velocity: number } | null>(null)
+  const legendRafRef = useRef<number | null>(null)
+  const [, setLegendTick] = useState(0)
+  const [legendHovered, setLegendHovered] = useState(false)
+  const [legendHiddenKeys, setLegendHiddenKeys] = useState<Record<string, boolean>>({})
+  useEffect(() => () => {
+    if (legendRafRef.current !== null) window.cancelAnimationFrame(legendRafRef.current)
+  }, [])
   const effectiveStrokeWidth =
     node.dashEnabled && node.dashWidth !== undefined ? node.dashWidth : node.strokeWidth
   const effectiveStroke = toGrayColor(
@@ -1535,7 +1698,7 @@ function WidgetShape({
   const perfectDraw = node.pixelPerfect !== false
   const border3dColor = toGrayColor(node.border3dColor ?? '#ffffff', isGray) ?? '#ffffff'
   const strokeProps = {
-    stroke: effectiveStroke,
+    ...paintToKonvaProps(effectiveStroke, '#38bdf8', w, h, 'stroke'),
     strokeWidth: effectiveStrokeWidth,
     dash: dashArray,
     dashOffset: node.dashOffset,
@@ -1545,6 +1708,7 @@ function WidgetShape({
     ...shapeShadowProps,
     ...(node.border3d && node.type !== 'pipe2d' && node.type !== 'edge'
       ? {
+          stroke: undefined,
           strokeLinearGradientStartPoint: { x: 0, y: 0 },
           strokeLinearGradientEndPoint: { x: w, y: h },
           strokeLinearGradientColorStops: [
@@ -1563,7 +1727,7 @@ function WidgetShape({
   const dash3dProps =
     node.dashEnabled && node.dash3d
       ? {
-          stroke: toGrayColor(node.dash3dColor ?? '#ffffff', isGray) ?? '#ffffff',
+          ...paintToKonvaProps(toGrayColor(node.dash3dColor ?? '#ffffff', isGray) ?? '#ffffff', '#ffffff', w, h, 'stroke'),
           strokeWidth: Math.max(1, effectiveStrokeWidth * 0.42),
           dash: dashArray,
           dashOffset: node.dashOffset,
@@ -1825,10 +1989,77 @@ function WidgetShape({
         node.customProperties && node.customProperties.length > 0 ? node.customProperties : asset.dataBindings
       const boundChildren =
         mode === 'preview' ? resolveNodes2DBindings(rawChildren, effectiveProps, datasetData) : rawChildren
+      const childScopedBindings = (asset.animBindings ?? []).filter(
+        (b) => b.targetNodeId && b.targetNodeId !== node.id && rawChildren.some((c) => c.id === b.targetNodeId),
+      )
+      const resolveChildAnimatedNode = (child: Node2D): Node2D => {
+        if (childScopedBindings.length === 0) return child
+        const entries: ResolvedNodeAnimEntry[] = []
+        for (const anim of childScopedBindings) {
+          if (anim.targetNodeId !== child.id) continue
+          if (mode === 'edit') {
+            if (previewingNodeAnim && previewingNodeAnim.nodeId === node.id && previewingNodeAnim.animId === anim.id) {
+              const elapsed = Math.max(0, animNowMs - previewingNodeAnim.startedAtMs)
+              const cycle = getNodeAnimationCycleMs(anim)
+              if (anim.loop === 'infinite' || elapsed <= cycle) {
+                entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: elapsed })
+              }
+            }
+            continue
+          }
+          const st =
+            runtimeNodeAnims?.[makeRuntimeAnimKey(node.id, anim.id)] ??
+            (anim.name
+              ? Object.values(runtimeNodeAnims ?? {}).find(
+                  (item) => item.nodeId === node.id && item.animName === anim.name,
+                )
+              : undefined)
+          if (st) {
+            if (st.status === 'stopped') {
+              if (st.seekToEnd) {
+                entries.push({
+                  anim: { ...anim, targetNodeId: child.id },
+                  elapsedMs: getNodeAnimationCycleMs(anim),
+                  backward: st.backward,
+                  forceEndFrame: true,
+                })
+              }
+              continue
+            }
+            const rawEl =
+              st.status === 'playing'
+                ? st.accumulatedMs + Math.max(0, animNowMs - st.startedAtMs) * st.speed
+                : st.accumulatedMs
+            if (anim.loop === 'once' && st.status === 'playing' && rawEl >= getNodeAnimationCycleMs(anim)) {
+              continue
+            }
+            entries.push({
+              anim: { ...anim, targetNodeId: child.id },
+              elapsedMs: rawEl,
+              backward: st.backward,
+            })
+            continue
+          }
+          if (anim.enabled === false) continue
+          if (anim.triggerMode === 'auto') {
+            if (anim.loop === 'once' && animElapsedMs >= getNodeAnimationCycleMs(anim)) continue
+            entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: animElapsedMs })
+          } else if (
+            (anim.triggerMode === 'datasource' || anim.triggerMode === 'expression') &&
+            evaluateNodeAnimationCondition(node, anim, effectiveProps, datasetData)
+          ) {
+            if (anim.loop === 'once' && animElapsedMs >= getNodeAnimationCycleMs(anim)) continue
+            entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: animElapsedMs })
+          }
+        }
+        return entries.length > 0 ? applyResolvedAnimationsToNode2D(child, entries, boundChildren) : child
+      }
       return (
         <Group {...commonProps}>
           <Group scaleX={sx} scaleY={sy} x={-minX * sx} y={-minY * sy} listening={false}>
-            {boundChildren.map((child) => (
+            {boundChildren.map((rawChild) => {
+              const child = resolveChildAnimatedNode(rawChild)
+              return (
               <WidgetShape
                 key={child.id}
                 node={child}
@@ -1848,7 +2079,8 @@ function WidgetShape({
                 embeddedScenes={embeddedScenes}
                 embedDepth={embedDepth}
               />
-            ))}
+              )
+            })}
           </Group>
           <Rect width={w} height={h} fill="transparent" />
         </Group>
@@ -2032,7 +2264,7 @@ function WidgetShape({
     )
   }
 
-  if (node.type === 'checkbox-group') {
+  if ((node.type as string) === 'checkbox-group') {
     const wc = node.widgetConfig ?? {}
     const isRadio = false
     const isMulti = !isRadio && wc.multiple !== false
@@ -2228,7 +2460,8 @@ function WidgetShape({
           width={w}
           height={h}
           cornerRadius={radius}
-          fill={node.fill || 'transparent'}
+          {...shapeShadowProps}
+          fill={node.fill || effectiveFill || 'transparent'}
           stroke={sw > 0 ? (node.stroke || '#ffffff') : undefined}
           strokeWidth={sw}
           dash={borderDash}
@@ -2316,15 +2549,24 @@ function WidgetShape({
     const tooltipImage = wc.legendToolTipImage ? getCachedHtmlImage(wc.legendToolTipImage) : null
     const legendIconImage = wc.legendIcon ? getCachedHtmlImage(wc.legendIcon) : null
     const legendScrollable = wc.legendScrollable !== false
+    const legendPannable = wc.legendPannable !== false
+    const legendMomentumScroll = wc.legendMomentumScroll !== false
+    const legendStopPropagation = Boolean(wc.legendStopPropagation)
+    const legendScrollSpeed = Math.max(0.05, Number(wc.legendScrollSpeed) || 1)
     const legendAutoHideScrollbar = Boolean(wc.legendAutoHideScrollbar)
+    const legendVisibleToggle = wc.visibleToggleEnabled !== false
     const scrollbarColor = wc.legendScrollbarColor ?? '#0097f7'
     const scrollbarGap = Math.max(0, wc.legendScrollbarGap ?? 0)
     const scrollbarWidth = Math.max(1, wc.legendScrollbarWidth ?? 5)
     const scrollbarWidthAbsolute = Boolean(wc.legendScrollbarWidthAbsolute)
+    const scrollbarInteractiveSize = Math.max(scrollbarWidth, Number(wc.legendScrollbarInteractiveSize) || 0)
+    const visualScrollbarWidth = scrollbarInteractiveSize > scrollbarWidth && legendHovered ? scrollbarInteractiveSize : scrollbarWidth
     const scrollPadding = Math.max(0, wc.legendScrollPadding ?? 0)
     const scrollTrackColor = wc.legendScrollTrackColor
-    const scrollTrackRadius = Math.max(0, wc.legendScrollTrackCornerRadius ?? 0)
+    const scrollTrackRadius = Math.max(1, wc.legendScrollTrackCornerRadius ?? 0)
     const scrollTrackExtend = Math.max(0, wc.legendScrollTrackExtendSize ?? 0)
+    const effectivePadTop = padTop + scrollPadding
+    const effectivePadBottom = padBottom + scrollPadding
 
     const formatLabel = (lbl: string, idx: number): string => {
       const getterCode = (wc.legendLabelGetFormatterCode ?? '').trim()
@@ -2354,7 +2596,11 @@ function WidgetShape({
       if (labelWidth > 0) return labelWidth
       let width = 0
       for (const ch of text) width += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
-      return Math.ceil(width) + 2
+      const measured = Math.ceil(width) + 2
+      if (overflow === 'break' || overflow === 'breakWord') {
+        return Math.min(measured, Math.max(60, w - padLeft - padRight - iconW - iconGap - 20))
+      }
+      return measured
     }
     const resolveItemSize = (lbl: string, idx: number): number | null => {
       const code = (wc.legendItemSizeCode ?? '').trim()
@@ -2431,22 +2677,53 @@ function WidgetShape({
     }
 
     const totalH = rows.reduce((sum, row) => sum + Math.max(...row.map((it) => it.itemH)), 0) + Math.max(0, rows.length - 1) * vGap
+    const availableH = Math.max(0, h - effectivePadTop - effectivePadBottom)
     const startY =
       vAlign === 'top'
-        ? padTop
+        ? effectivePadTop
         : vAlign === 'bottom'
-          ? Math.max(padTop, h - padBottom - totalH)
-          : Math.max(padTop, padTop + (h - padTop - padBottom - totalH) / 2)
+          ? Math.max(effectivePadTop, h - effectivePadBottom - totalH)
+          : Math.max(effectivePadTop, effectivePadTop + (h - effectivePadTop - effectivePadBottom - totalH) / 2)
 
-    const availableH = Math.max(0, h - padTop - padBottom - scrollPadding * 2)
     const contentOverflow = totalH > availableH + 0.5
+    const maxScroll = Math.max(0, totalH - availableH)
+    const scrollOffset = Math.max(0, Math.min(maxScroll, legendScrollRef.current))
     const showScrollbar =
-      contentOverflow && legendScrollable && !(legendAutoHideScrollbar && !contentOverflow)
+      contentOverflow && legendScrollable && (!legendAutoHideScrollbar || legendHovered)
+    const scaleFactor = Math.max(0.25, Number(canvasScale) || 1)
+    const visualScrollbarWidthCanvas = scrollbarWidthAbsolute ? visualScrollbarWidth * scaleFactor : visualScrollbarWidth
     const scrollbarRight = padRight + scrollbarGap
-    const scrollbarX = w - scrollbarRight - scrollbarWidth
+    const scrollbarX = w - scrollbarRight - visualScrollbarWidthCanvas
     const scrollbarTrackH = Math.max(0, availableH - scrollTrackExtend * 2)
-    const scrollbarThumbH = Math.max(16, scrollbarTrackH * (availableH / totalH))
-    const scrollbarTrackX = scrollbarX - Math.max(0, (scrollbarWidth - (scrollbarWidthAbsolute ? scrollbarWidth : scrollbarWidth)) / 2)
+    const scrollbarThumbH = Math.min(scrollbarTrackH, Math.max(16, scrollbarTrackH * (availableH / Math.max(1, totalH))))
+    const scrollbarTrackX = scrollbarX
+    const applyLegendScroll = (next: number) => {
+      const clamped = Math.max(0, Math.min(maxScroll, next))
+      legendScrollRef.current = clamped
+      setLegendTick((v) => v + 1)
+    }
+    const stopLegendMomentum = () => {
+      if (legendRafRef.current !== null) {
+        window.cancelAnimationFrame(legendRafRef.current)
+        legendRafRef.current = null
+      }
+    }
+    const startLegendMomentum = (initialVelocity: number) => {
+      stopLegendMomentum()
+      let velocity = initialVelocity
+      const step = () => {
+        if (Math.abs(velocity) < 0.15) {
+          legendRafRef.current = null
+          return
+        }
+        applyLegendScroll(legendScrollRef.current + velocity)
+        velocity *= 0.92
+        legendRafRef.current = window.requestAnimationFrame(step)
+      }
+      legendRafRef.current = window.requestAnimationFrame(step)
+    }
+
+    const tooltipBgWidthFallback = (text: string, size: number) => Math.max(36, text.length * size * 0.62 + 12)
 
     const renderIcon = (col: string, keyPrefix: string, itemIcon?: string) => {
       const fill = isDisabled ? iconDisabledColor : col
@@ -2503,7 +2780,52 @@ function WidgetShape({
     }
 
     return (
-      <Group {...commonProps}>
+      <Group
+        {...commonProps}
+        name={wc.legendThemeClass ? String(wc.legendThemeClass) : ((commonProps as Record<string, unknown>).name as string | undefined)}
+        onMouseEnter={(e) => {
+          setLegendHovered(true)
+          const handler = commonProps.onMouseEnter as ((event: Konva.KonvaEventObject<MouseEvent>) => void) | undefined
+          handler?.(e)
+        }}
+        onMouseLeave={(e) => {
+          setLegendHovered(false)
+          const handler = commonProps.onMouseLeave as ((event: Konva.KonvaEventObject<MouseEvent>) => void) | undefined
+          handler?.(e)
+        }}
+        onWheel={(e) => {
+          if (!legendScrollable || maxScroll <= 0) return
+          if (legendStopPropagation) e.cancelBubble = true
+          e.evt.preventDefault()
+          stopLegendMomentum()
+          applyLegendScroll(legendScrollRef.current + e.evt.deltaY * legendScrollSpeed)
+        }}
+        onMouseDown={(e) => {
+          if (!legendPannable || maxScroll <= 0) return
+          if (legendStopPropagation) e.cancelBubble = true
+          stopLegendMomentum()
+          legendDragRef.current = { active: true, lastY: e.evt.clientY, lastTime: performance.now(), velocity: 0 }
+        }}
+        onMouseMove={(e) => {
+          const drag = legendDragRef.current
+          if (!drag?.active || !legendPannable || maxScroll <= 0) return
+          const now = performance.now()
+          const dy = e.evt.clientY - drag.lastY
+          const dt = Math.max(1, now - drag.lastTime)
+          drag.velocity = (dy / dt) * 16.6667
+          drag.lastY = e.evt.clientY
+          drag.lastTime = now
+          applyLegendScroll(legendScrollRef.current - dy / scaleFactor)
+        }}
+        onMouseUp={() => {
+          const drag = legendDragRef.current
+          if (drag?.active && legendMomentumScroll && Math.abs(drag.velocity) > 0.15) {
+            startLegendMomentum(-drag.velocity / scaleFactor)
+          }
+          if (drag) drag.active = false
+          legendDragRef.current = null
+        }}
+      >
         <Rect
           width={w}
           height={h}
@@ -2514,6 +2836,7 @@ function WidgetShape({
           dash={legendBorderDash}
           dashOffset={legendBorderDashOffset}
         />
+        <Group clipX={0} clipY={effectivePadTop} clipWidth={w} clipHeight={availableH}>
         {rows.map((row, ri) => {
           const rowW = row.reduce((sum, it) => sum + it.itemW, 0) + Math.max(0, row.length - 1) * hGap
           const rowH = Math.max(...row.map((it) => it.itemH))
@@ -2523,12 +2846,30 @@ function WidgetShape({
               : textAlign === 'right'
                 ? Math.max(padLeft, w - padRight - rowW)
                 : padLeft
-          const rowY = startY + rows.slice(0, ri).reduce((sum, r) => sum + Math.max(...r.map((it) => it.itemH)) + vGap, 0)
+          const rowY = startY - scrollOffset + rows.slice(0, ri).reduce((sum, r) => sum + Math.max(...r.map((it) => it.itemH)) + vGap, 0)
           return row.map((it) => {
             const ix = cursorX
             cursorX += it.itemW + hGap
             const itemY = rowY + (rowH - it.itemH) / 2
             const col = palette[it.idx % palette.length]!
+            const hiddenKey = `${it.idx}:${it.lbl}`
+            const itemHidden = Boolean(legendHiddenKeys[hiddenKey])
+            const itemTextCol = itemHidden && !isDisabled ? iconDisabledColor : txtCol
+            const itemIconCol = itemHidden && !isDisabled ? iconDisabledColor : col
+            const customEllipsis = String(wc.legendLabelEllipsis ?? '').trim()
+            const displayText = (() => {
+              if (overflow !== 'ellipsis' || !customEllipsis) return it.display
+              const roughWidth = (value: string) => {
+                let width = 0
+                for (const ch of value) width += ch.charCodeAt(0) > 255 ? fontSize : fontSize * 0.62
+                return width
+              }
+              const maxW = labelWidth > 0 ? labelWidth : it.textW
+              if (roughWidth(it.display) <= maxW) return it.display
+              let text = it.display
+              while (text.length > 0 && roughWidth(text + customEllipsis) > maxW) text = text.slice(0, -1)
+              return text + customEllipsis
+            })()
             const labelBoxX =
               iconPos === 'right'
                 ? itemPadding
@@ -2593,6 +2934,16 @@ function WidgetShape({
                   if (typeof attrs.background === 'string') tooltipBackground = attrs.background
                   if (typeof attrs.borderColor === 'string') tooltipBorderColor = attrs.borderColor
                   if (typeof attrs.color === 'string') tooltipTextColor = attrs.color
+                  if (attrs.width !== undefined || attrs.height !== undefined) {
+                    const width = attrs.width !== undefined ? Number(attrs.width) : tooltipSize?.width
+                    const height = attrs.height !== undefined ? Number(attrs.height) : tooltipSize?.height
+                    if (Number.isFinite(width) || Number.isFinite(height)) {
+                      tooltipSize = {
+                        width: Number.isFinite(width) && Number(width) > 0 ? Number(width) : (tooltipSize?.width ?? tooltipBgWidthFallback(tooltipText, fontSize)),
+                        height: Number.isFinite(height) && Number(height) > 0 ? Number(height) : (tooltipSize?.height ?? Math.max(20, fontSize + 8)),
+                      }
+                    }
+                  }
                 }
               } catch (error) {
                 console.warn('[legend] tooltip attr function failed:', error)
@@ -2612,10 +2963,13 @@ function WidgetShape({
                   const bg = group.findOne('.legend-item-bg') as Konva.Rect | undefined
                   if (bg) {
                     bg.setAttr('fill', hoverBackground)
-                    if (hoverBorderColor) bg.setAttr('stroke', hoverBorderColor)
+                    if (hoverBorderColor) {
+                      bg.setAttr('stroke', hoverBorderColor)
+                      bg.setAttr('strokeWidth', Math.max(1, labelBorderWidth))
+                    }
                   }
                   const label = group.findOne('.legend-label') as Konva.Text | undefined
-                  if (label) label.setAttr('fill', hoverTextColor)
+                  if (label) label.setAttr('fill', itemHidden ? itemTextCol : hoverTextColor)
                   if (tooltipEnabled) {
                     const tip = group.findOne('.legend-tooltip') as Konva.Group | undefined
                     if (tip) {
@@ -2632,9 +2986,10 @@ function WidgetShape({
                   if (bg) {
                     bg.setAttr('fill', itemBackground ?? 'transparent')
                     bg.setAttr('stroke', labelBorderWidth > 0 ? labelBorderColor : 'transparent')
+                    bg.setAttr('strokeWidth', labelBorderWidth)
                   }
                   const label = group.findOne('.legend-label') as Konva.Text | undefined
-                  if (label) label.setAttr('fill', txtCol)
+                  if (label) label.setAttr('fill', itemTextCol)
                   if (tooltipEnabled) {
                     const tip = group.findOne('.legend-tooltip') as Konva.Group | undefined
                     if (tip) tip.visible(false)
@@ -2644,6 +2999,9 @@ function WidgetShape({
                 onClick={(e) => {
                   if (mode === 'preview') {
                     e.cancelBubble = true
+                    if (legendVisibleToggle) {
+                      setLegendHiddenKeys((prev) => ({ ...prev, [hiddenKey]: !prev[hiddenKey] }))
+                    }
                     runLegendHandle(it.lbl, it.idx)
                   }
                 }}
@@ -2661,7 +3019,7 @@ function WidgetShape({
                   listening
                 />
                 <Group x={iconX} y={iconY} listening={false}>
-                  {renderIcon(col, `icon-${it.idx}`, it.icon)}
+                  {renderIcon(itemIconCol, `icon-${it.idx}`, it.icon)}
                 </Group>
                 {labelBg || labelBorderWidth > 0 ? (
                   <Rect
@@ -2685,8 +3043,8 @@ function WidgetShape({
                   width={Math.max(4, it.textW + labelPad * 2 - labelPad * 2)}
                   height={it.textH}
                   verticalAlign="middle"
-                  text={it.display}
-                  fill={txtCol}
+                  text={displayText}
+                  fill={itemTextCol}
                   fontSize={fontSize}
                   fontFamily={fontFamily}
                   fontStyle={fontStyleValue}
@@ -2729,13 +3087,14 @@ function WidgetShape({
             )
           })
         })}
+        </Group>
         {showScrollbar ? (
           <Group listening={false}>
             {scrollTrackColor ? (
               <Rect
                 x={scrollbarTrackX}
-                y={padTop - scrollTrackExtend}
-                width={scrollbarWidth}
+                y={effectivePadTop - scrollTrackExtend}
+                width={visualScrollbarWidthCanvas}
                 height={availableH + scrollTrackExtend * 2}
                 cornerRadius={scrollTrackRadius}
                 fill={scrollTrackColor}
@@ -2743,8 +3102,8 @@ function WidgetShape({
             ) : null}
             <Rect
               x={scrollbarTrackX}
-              y={padTop - scrollTrackExtend}
-              width={scrollbarWidth}
+              y={effectivePadTop - scrollTrackExtend + (maxScroll > 0 ? (scrollOffset / maxScroll) * Math.max(0, scrollbarTrackH - scrollbarThumbH) : 0)}
+              width={visualScrollbarWidthCanvas}
               height={scrollbarThumbH}
               cornerRadius={scrollTrackRadius}
               fill={scrollbarColor}
@@ -3474,61 +3833,10 @@ function WidgetShape({
     )
   }
 
-  if (node.type === 'slider') {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const isVertical = Boolean(wc.vertical)
-    const isReverse = Boolean(wc.reverse)
-    const minV = node.minValue ?? 0
-    const maxV = Math.max(minV + 1, node.maxValue ?? 100)
-    const ratio = Math.max(0, Math.min(1, (node.value - minV) / (maxV - minV)))
-    const tSize = wc.trackSize ?? 8
-    const thumbR = Math.max(4, (wc.thumbSize ?? 14) / 2)
-    const pad = Math.max(12, thumbR + 4)
-    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? effectiveStroke)
-    const inactiveCol = isDisabled ? '#334155' : (wc.inactiveColor ?? 'rgba(148,163,184,0.22)')
-    const thumbCol = isDisabled ? '#94a3b8' : (wc.thumbColor ?? '#f8fafc')
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : effectiveFill
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : toGrayColor(node.stroke || 'rgba(148,163,184,0.22)', isGray)
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#cbd5e1')
-
-    if (isVertical) {
-      const trackLen = Math.max(16, h - pad * 2)
-      const cx = w / 2
-      const thumbY = isReverse ? pad + ratio * trackLen : pad + (1 - ratio) * trackLen
-      const fillY = isReverse ? pad : thumbY
-      const fillH = Math.max(2, ratio * trackLen)
-      return (
-        <Group {...commonProps}>
-          <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 8} fill={bgCol} stroke={borderCol} strokeWidth={node.strokeWidth ?? 1} {...shapeShadowProps} />
-          <Rect x={cx - tSize / 2} y={pad} width={tSize} height={trackLen} cornerRadius={tSize / 2} fill={inactiveCol} />
-          <Rect x={cx - tSize / 2} y={fillY} width={tSize} height={fillH} cornerRadius={tSize / 2} fill={activeCol} />
-          <Circle x={cx} y={thumbY} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2.2} />
-        </Group>
-      )
-    }
-
-    const trackW = Math.max(16, w - pad * 2)
-    const trackY = node.text ? h - tSize - Math.max(10, thumbR) : (h - tSize) / 2
-    const fillX = isReverse ? pad + (1 - ratio) * trackW : pad
-    const thumbX = isReverse ? pad + (1 - ratio) * trackW : pad + ratio * trackW
+  if (node.type === 'slider' || node.type === 'range-slider' || node.type === 'multi-slider' || node.type === 'arc-slider' || node.type === 'arc-range-slider') {
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 8} fill={bgCol} stroke={borderCol} strokeWidth={node.strokeWidth ?? 1} {...shapeShadowProps} />
-        {node.text ? <Text x={pad} y={6} text={`${node.text}  ${node.value}${node.unit ?? ''}`} fill={txtCol} fontSize={node.fontSize ?? 11} /> : null}
-        <Rect x={pad} y={trackY} width={trackW} height={tSize} cornerRadius={tSize / 2} fill={inactiveCol} />
-        <Rect x={fillX} y={trackY} width={trackW * ratio} height={tSize} cornerRadius={tSize / 2} fill={activeCol} />
-        {wc.showTicks
-          ? [0, 0.25, 0.5, 0.75, 1].map((t, i) => (
-              <Line
-                key={i}
-                points={[pad + t * trackW, trackY + tSize + 2, pad + t * trackW, trackY + tSize + 6]}
-                stroke="#64748b"
-                strokeWidth={1}
-              />
-            ))
-          : null}
-        <Circle x={thumbX} y={trackY + tSize / 2} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2.2} shadowColor={activeCol} shadowBlur={6} />
+        <Rect width={w} height={h} fill="transparent" />
       </Group>
     )
   }
@@ -3685,7 +3993,7 @@ function WidgetShape({
     const renderSwitchIcon = (raw: string, x: number, y: number, width: number, height: number, fallbackColor: string) => {
       const trimmed = raw.trim()
       if (!trimmed) return null
-      const isUrl = /^(https?:|data:|blob:)/i.test(trimmed)
+      const isUrl = /^(https?:|data:|blob:|\/|\.\/)/i.test(trimmed)
       const size = Math.max(4, Math.min(width, height) * 0.65)
       const ix = x + (width - size) / 2
       const iy = y + (height - size) / 2
@@ -3760,7 +4068,7 @@ function WidgetShape({
             textDecoration={sv.labelDecoration}
             stroke={sv.labelStrokeWidth > 0 ? sv.labelStrokeColor : undefined}
             strokeWidth={sv.labelStrokeWidth}
-            shadowEnabled={sv.labelShadowBlur > 0}
+            shadowEnabled={sv.labelShadowBlur > 0 || sv.labelShadowOffsetX !== 0 || sv.labelShadowOffsetY !== 0}
             shadowColor={sv.labelShadowColor}
             shadowBlur={sv.labelShadowBlur}
             shadowOffsetX={sv.labelShadowOffsetX}
@@ -3777,7 +4085,7 @@ function WidgetShape({
             fill={sv.backFill}
             stroke={sv.backBorderColor}
             strokeWidth={sv.backBorderWidth}
-            shadowEnabled={sv.backShadowBlur > 0}
+            shadowEnabled={sv.backShadowBlur > 0 || sv.backShadowOffsetX !== 0 || sv.backShadowOffsetY !== 0}
             shadowColor={sv.backShadowColor}
             shadowBlur={sv.backShadowBlur}
             shadowOffsetX={sv.backShadowOffsetX}
@@ -3792,7 +4100,7 @@ function WidgetShape({
               fill={sv.slideFill}
               stroke={sv.slideBorderColor}
               strokeWidth={sv.slideBorderWidth}
-              shadowEnabled={sv.slideShadowBlur > 0}
+              shadowEnabled={sv.slideShadowBlur > 0 || sv.slideShadowOffsetX !== 0 || sv.slideShadowOffsetY !== 0}
               shadowColor={sv.slideShadowColor}
               shadowBlur={sv.slideShadowBlur}
               shadowOffsetX={sv.slideShadowOffsetX}
@@ -4789,8 +5097,17 @@ function WidgetShape({
       }
     }
 
+    const scale = visual.scale ?? 1
+    const scaleOriginX = boxX + boxW / 2
+    const scaleOriginY = boxY + boxH / 2
     return (
       <Group {...commonProps}>
+        <Group
+          x={scaleOriginX * (1 - scale)}
+          y={scaleOriginY * (1 - scale)}
+          scaleX={scale}
+          scaleY={scale}
+        >
         <Rect
           x={boxX}
           y={boxY}
@@ -4835,6 +5152,7 @@ function WidgetShape({
           </Group>
         ) : null}
         {contentNode}
+        </Group>
       </Group>
     )
   }
@@ -5054,13 +5372,13 @@ function Embedded2DSceneContent({
   const scale = Math.min(width / sceneW, height / sceneH)
   const offsetX = (width - sceneW * scale) / 2
   const offsetY = (height - sceneH * scale) / 2
-  const hiddenLayerIds = new Set(
-    (scene.layers ?? []).filter((layer) => !layer.visible).map((layer) => layer.id),
-  )
+  const sceneLayers = scene.layers ?? []
+  const defaultLayerId = (sceneLayers.find((layer) => layer.id === 'layer-default') ?? sceneLayers[0])?.id ?? 'layer-default'
+  const hiddenLayerIds = new Set(sceneLayers.filter((layer) => !layer.visible).map((layer) => layer.id))
   const nodes = applyNodeLayouts(scene.nodes2d ?? []).filter(
     (child) =>
       child.visible !== false &&
-      (!child.layerId || !hiddenLayerIds.has(child.layerId)) &&
+      !hiddenLayerIds.has(child.layerId ?? defaultLayerId) &&
       !(child.type === 'embed-view' && (child.widgetConfig?.embedSceneId ?? '') === scene.id),
   )
   return (
@@ -5212,29 +5530,39 @@ function EmbeddedViewContent({
 
   useEffect(() => {
     if (!sceneId || !scene) return
-    const code = (wc.viewLoadedCode ?? '').trim()
+    const rawCode = wc.viewLoadedCode
+    const code = typeof rawCode === 'string' ? rawCode.trim() : ''
     if (!code) return
-    try {
-      const runner = new Function('view', 'data', 'event', code)
-      runner(
-        {
-          id: scene.id,
-          name: scene.name,
-          mode: scene.mode,
-          width: scene.canvas2d?.width ?? 1920,
-          height: scene.canvas2d?.height ?? 1080,
-          scene,
-        },
-        datasetData,
-        { type: 'loaded', sceneId },
-      )
-    } catch (error) {
-      console.warn('[embed-view] viewLoaded callback failed:', error)
+    let cancelled = false
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) return
+      try {
+        const runner = new Function('view', 'data', 'event', code)
+        runner(
+          {
+            id: scene.id,
+            name: scene.name,
+            mode: scene.mode,
+            width: scene.canvas2d?.width ?? 1920,
+            height: scene.canvas2d?.height ?? 1080,
+            scene,
+          },
+          datasetData,
+          { type: 'loaded', sceneId },
+        )
+      } catch (error) {
+        console.warn('[embed-view] viewLoaded callback failed:', error)
+      }
+    })
+    return () => {
+      cancelled = true
+      window.cancelAnimationFrame(frame)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneId, scene?.id, wc.viewLoadedCode])
 
   const radius = Math.max(0, Math.min(node.cornerRadius ?? 0, w / 2, h / 2))
+  const bgFill = fill === 'transparent' || fill === 'none' ? 'transparent' : (fill || '#0b1220')
   const canRenderScene = Boolean(scene) && embedDepth < 2
   const { dash: embedBorderDash, dashOffset: embedBorderDashOffset } = resolveBorderDash(node)
 
@@ -5255,7 +5583,7 @@ function EmbeddedViewContent({
           ctx.closePath()
         }}
       >
-        <Rect width={w} height={h} fill={fill || '#0b1220'} listening />
+        <Rect width={w} height={h} fill={bgFill} listening />
         {scene ? (
           <Group ref={contentRef} listening={false}>
             {canRenderScene ? (
@@ -5293,116 +5621,6 @@ function EmbeddedViewContent({
       ) : null}
     </Group>
   )
-}
-
-function applyEasing(t: number, easing: AnimationEasing = 'linear'): number {
-  const c = Math.max(0, Math.min(1, t))
-  if (easing === 'easeIn') return c * c
-  if (easing === 'easeOut') return 1 - (1 - c) * (1 - c)
-  if (easing === 'easeInOut') return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2
-  return c
-}
-
-function parseHexRgb(hex: string): [number, number, number] | null {
-  const clean = hex.trim().replace(/^#/, '')
-  if (clean.length === 3) {
-    return [
-      parseInt(clean[0]! + clean[0]!, 16),
-      parseInt(clean[1]! + clean[1]!, 16),
-      parseInt(clean[2]! + clean[2]!, 16),
-    ]
-  }
-  if (clean.length >= 6) {
-    return [
-      parseInt(clean.slice(0, 2), 16),
-      parseInt(clean.slice(2, 4), 16),
-      parseInt(clean.slice(4, 6), 16),
-    ]
-  }
-  return null
-}
-
-function lerpHexColor(a: string, b: string, t: number): string {
-  const ra = parseHexRgb(a)
-  const rb = parseHexRgb(b)
-  if (!ra || !rb) return t < 0.5 ? a : b
-  const r = Math.round(ra[0] + (rb[0] - ra[0]) * t)
-  const g = Math.round(ra[1] + (rb[1] - ra[1]) * t)
-  const bl = Math.round(ra[2] + (rb[2] - ra[2]) * t)
-  return `rgb(${r}, ${g}, ${bl})`
-}
-
-function applyAnimationsToNode(node: Node2D, animations: NodeAnimation[], elapsedMs: number): Node2D {
-  let out = node
-  for (const anim of animations) {
-    if (anim.targetNodeId && anim.targetNodeId !== node.id) continue
-    if (anim.type === 'custom' && anim.frames && anim.frames.length > 0) {
-      const total = anim.frames.reduce((sum, f) => sum + Math.max(100, f.durationMs), 0)
-      const cycle = anim.loop === 'infinite' ? elapsedMs % total : Math.min(elapsedMs, total)
-      let acc = 0
-      let prevRot = out.rotation
-      let prevOpacity = out.opacity
-      let prevScale = out.scaleX ?? 1
-      for (const frame of anim.frames) {
-        const dur = Math.max(100, frame.durationMs)
-        const targetRot = frame.attrs.rotation !== undefined ? Number(frame.attrs.rotation) : prevRot
-        const targetOpacity = frame.attrs.opacity !== undefined ? Number(frame.attrs.opacity) : prevOpacity
-        const targetScale = frame.attrs.scale !== undefined ? Number(frame.attrs.scale) : prevScale
-        if (cycle <= acc + dur) {
-          const p = applyEasing((cycle - acc) / dur, frame.easing)
-          out = {
-            ...out,
-            rotation: prevRot + (targetRot - prevRot) * p,
-            opacity: Math.max(0, Math.min(1, prevOpacity + (targetOpacity - prevOpacity) * p)),
-            scaleX: prevScale + (targetScale - prevScale) * p,
-            scaleY: prevScale + (targetScale - prevScale) * p,
-          }
-          break
-        }
-        acc += dur
-        prevRot = targetRot
-        prevOpacity = targetOpacity
-        prevScale = targetScale
-      }
-      continue
-    }
-
-    const dur = Math.max(100, anim.durationMs || 1200)
-    let rawT = anim.loop === 'infinite' ? (elapsedMs % dur) / dur : Math.min(1, elapsedMs / dur)
-    if (anim.retrace) {
-      rawT = rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2
-    }
-    const t = applyEasing(rawT, anim.easing ?? 'linear')
-
-    if (anim.type === 'rotation') {
-      const start = anim.startValue ?? 0
-      const end = anim.endValue ?? 360
-      out = { ...out, rotation: out.rotation + start + (end - start) * t }
-    } else if (anim.type === 'blink') {
-      const start = anim.startValue ?? 1
-      const end = anim.endValue ?? 0.2
-      out = { ...out, opacity: Math.max(0, Math.min(1, start + (end - start) * t)) }
-    } else if (anim.type === 'blend') {
-      const col = lerpHexColor(anim.startColor ?? '#38bdf8', anim.endColor ?? '#ef4444', t)
-      out = { ...out, fill: col, stroke: col }
-    } else if (anim.type === 'scale' || anim.type === 'heartbeat') {
-      const start = anim.startValue ?? 1
-      const end = anim.endValue ?? 1.15
-      const factor =
-        anim.type === 'heartbeat'
-          ? start + (end - start) * Math.abs(Math.sin(t * Math.PI * 2))
-          : start + (end - start) * t
-      out = { ...out, scaleX: (out.scaleX ?? 1) * factor, scaleY: (out.scaleY ?? 1) * factor }
-    } else if (anim.type === 'position' || anim.type === 'throb') {
-      const ox = anim.offsetX ?? 0
-      const oy = anim.offsetY ?? (anim.type === 'throb' ? -10 : 0)
-      out = { ...out, x: out.x + ox * t, y: out.y + oy * t }
-    } else if (anim.type === 'flow') {
-      const speed = anim.flowSpeed ?? 20
-      out = { ...out, dashEnabled: true, dashOffset: (out.dashOffset ?? 0) - (elapsedMs / 1000) * speed }
-    }
-  }
-  return out
 }
 
 function evalDriverEasing(t: number, easing?: string): number {
@@ -5536,7 +5754,7 @@ export function Viewport2D({
   customSymbols = [],
   resourceAssets = [],
   backgroundColor,
-  gridVisible = true,
+  gridVisible = false,
   gridSize = 28,
   iconCanvas,
   canvas2d,
@@ -5544,6 +5762,8 @@ export function Viewport2D({
   artboardSize,
   activeState,
   activeAnimations = [],
+  previewingNodeAnim = null,
+  runtimeNodeAnims,
   sceneProperties = [],
   datasetData = {},
   theme = 'dark',
@@ -5563,16 +5783,25 @@ export function Viewport2D({
   onCancelDraw2D,
   onCreateEdge2D,
 }: Viewport2DProps) {
+  const defaultLayerId = (layers.find((l) => l.id === 'layer-default') ?? layers[0])?.id ?? 'layer-default'
+  const resolveLayerId = (node: { layerId?: string }) => node.layerId ?? defaultLayerId
   const hiddenLayerIds = new Set(layers.filter((l) => !l.visible).map((l) => l.id))
   const lockedLayerIds = new Set(layers.filter((l) => l.locked).map((l) => l.id))
+  const isLayerHidden = (node: { layerId?: string }) => hiddenLayerIds.has(resolveLayerId(node))
+  const isLayerLockedFor = (node: { layerId?: string }) => lockedLayerIds.has(resolveLayerId(node))
   const resolvedNodes = useMemo(() => {
     const base = mode === 'preview' ? resolveNodes2DBindings(nodes, sceneProperties, datasetData) : nodes
     return applyNodeLayouts(base)
   }, [nodes, sceneProperties, datasetData, mode])
+  for (const n of resolvedNodes) {
+    if (n.type !== 'chart-line') continue
+    const cfg = resolveLineChartConfig(n.widgetConfig ?? {}, n)
+    if (cfg.visualMap?.mode === 'builtin') registerVisualMap(cfg.visualMap)
+  }
   const visibleNodes = resolvedNodes.filter(
     (n) =>
       n.visible &&
-      (!n.layerId || !hiddenLayerIds.has(n.layerId)) &&
+      !isLayerHidden(n) &&
       (!activeState || !n.state || n.state === activeState),
   )
   const orderedRenderNodes = useMemo(() => {
@@ -5588,7 +5817,7 @@ export function Viewport2D({
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map((item) => item.n)
   }, [visibleNodes])
-  const rawBg = iconCanvas?.backgroundColor ?? backgroundColor
+  const rawBg = iconCanvas?.backgroundColor ?? backgroundColor ?? '#ffffff'
   const isDefaultDarkBg = !rawBg || ['#0b1220', '#020617', '#0f172a'].includes(rawBg.trim().toLowerCase())
   const effectiveBg = theme === 'light' && isDefaultDarkBg ? '#f1f5f9' : rawBg
   const isDefaultDarkGrid = (c?: string) => !c || ['#162238', '#1e293b', '#1e3050', '#334155'].includes(c.trim().toLowerCase())
@@ -5774,7 +6003,7 @@ export function Viewport2D({
     for (const n of visibleNodes) {
       if (n.type === 'edge' || n.type === 'cross-line' || n.type === 'edge2d') continue
       if (n.selectable === false) continue
-      if (n.layerId && lockedLayerIds.has(n.layerId)) continue
+      if (isLayerLockedFor(n)) continue
       for (const anchor of EDGE_ATTACH_ANCHORS) {
         const world = getEdgeAttachWorldPoint(n, anchor.x, anchor.y)
         points.push({
@@ -5899,6 +6128,7 @@ export function Viewport2D({
   }
   const [dashOffset, setDashOffset] = useState(0)
   const [animElapsedMs, setAnimElapsedMs] = useState(0)
+  const [animNowMs, setAnimNowMs] = useState(0)
   const [marqueeMode, setMarqueeMode] = useState(false)
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -6017,7 +6247,30 @@ export function Viewport2D({
       ),
     [nodes],
   )
-  const hasActiveAnimations = activeAnimations.length > 0 || commonAnimDrivers.length > 0
+  const hasNodeAnims = useMemo(
+    () =>
+      hasAnyRunningNode2DAnimations({
+        nodes: visibleNodes,
+        mode,
+        activeAnimations,
+        previewingAnim: previewingNodeAnim,
+        runtimeAnimStates: runtimeNodeAnims,
+        resourceAssets,
+        sceneProperties,
+        datasetData,
+      }),
+    [
+      visibleNodes,
+      mode,
+      activeAnimations,
+      previewingNodeAnim,
+      runtimeNodeAnims,
+      resourceAssets,
+      sceneProperties,
+      datasetData,
+    ],
+  )
+  const hasActiveAnimations = hasNodeAnims || commonAnimDrivers.length > 0
   useEffect(() => {
     if (!hasActiveAnimations) {
       setAnimElapsedMs(0)
@@ -6025,13 +6278,35 @@ export function Viewport2D({
     }
     let rafId = 0
     const startedAt = performance.now()
+    setAnimNowMs(startedAt)
     const tick = (now: number) => {
+      setAnimNowMs(now)
       setAnimElapsedMs(now - startedAt)
       rafId = window.requestAnimationFrame(tick)
     }
     rafId = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(rafId)
   }, [hasActiveAnimations])
+
+  const resolveAnimatedNode2D = (rawNode: Node2D): Node2D => {
+    const entries = resolveActiveNode2DAnimations({
+      node: rawNode,
+      mode,
+      nowMs: animNowMs,
+      globalElapsedMs: animElapsedMs,
+      activeAnimations,
+      previewingAnim: previewingNodeAnim,
+      runtimeAnimStates: runtimeNodeAnims,
+      resourceAssets,
+      sceneProperties,
+      datasetData,
+    })
+    const animNode =
+      entries.length > 0 ? applyResolvedAnimationsToNode2D(rawNode, entries, visibleNodes) : rawNode
+    return commonAnimDrivers.length > 0
+      ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs)
+      : animNode
+  }
 
   useEffect(() => {
     const tr = trRef.current
@@ -6046,7 +6321,7 @@ export function Viewport2D({
     for (const id of activeIds) {
       const target = shapeRefs.current.get(id)
       const node = nodes.find((n) => n.id === id)
-      const isLayerLocked = Boolean(node?.layerId && lockedLayerIds.has(node.layerId))
+      const isLayerLocked = Boolean(node && isLayerLockedFor(node))
       if (
         target &&
         node &&
@@ -6606,11 +6881,10 @@ export function Viewport2D({
                 ),
             )
             .map((rawNode) => {
-            const animNode = activeAnimations.length > 0 ? applyAnimationsToNode(rawNode, activeAnimations, animElapsedMs) : rawNode
-            const animatedNode = commonAnimDrivers.length > 0 ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs) : animNode
+            const animatedNode = resolveAnimatedNode2D(rawNode)
             const node = resolveEdgeRenderNode(animatedNode, visibleNodes)
             const isConnectedEdge = (node.type === 'edge' || node.type === 'cross-line') && Boolean(node.sourceId && node.targetId)
-            const isLayerLocked = Boolean(rawNode.layerId && lockedLayerIds.has(rawNode.layerId))
+            const isLayerLocked = isLayerLockedFor(rawNode)
             return (
               <Group key={node.id}>
               <WidgetShape
@@ -6691,6 +6965,10 @@ export function Viewport2D({
                 canvasScale={scale}
                 embeddedScenes={embeddedScenes}
                 selected={selectedId === node.id || selectedIds.includes(node.id)}
+                animNowMs={animNowMs}
+                animElapsedMs={animElapsedMs}
+                previewingNodeAnim={previewingNodeAnim}
+                runtimeNodeAnims={runtimeNodeAnims}
               />
               <NodeCommonOverlay node={node} />
               {node.shadowEnabled && node.shadowInset ? <NodeInsetShadowOverlay node={node} /> : null}
@@ -6854,12 +7132,15 @@ export function Viewport2D({
           {orderedRenderNodes
             .filter((n) => {
               if (!n.visible) return false
-              if (mode === 'edit') return n.type === 'iframe2d' || n.type === 'html-box' || n.type === 'audio2d'
+              if (mode === 'edit') {
+                return n.type === 'iframe2d' || n.type === 'html-box' || n.type === 'audio2d' || EDIT_SLIDER_LIVE_TYPES.has(n.type)
+              }
               return isLiveHtmlPreviewNode(n)
             })
             .map((rawNode) => {
-              const animNode = activeAnimations.length > 0 ? applyAnimationsToNode(rawNode, activeAnimations, animElapsedMs) : rawNode
-              const node = commonAnimDrivers.length > 0 ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs) : animNode
+              const node = resolveAnimatedNode2D(rawNode)
+              const hasActiveBlendOverlay =
+                Boolean(node.blendColor) && node.blendColor !== rawNode.blendColor
               const ox = node.anchorX !== undefined ? node.width * node.anchorX : 0
               const oy = node.anchorY !== undefined ? node.height * node.anchorY : 0
               const left = stagePos.x + (node.x - ox) * scale
@@ -6868,6 +7149,70 @@ export function Viewport2D({
               const height = node.height * scale
               const sx = node.scaleX ?? 1
               const sy = node.scaleY ?? 1
+              const customPreview = mode === 'preview' || EDIT_SLIDER_LIVE_TYPES.has(node.type)
+                ? renderCustomLivePreview(node, scale, onUpdateNode, onNodeEvent)
+                : null
+              if (customPreview) {
+                return (
+                  <div
+                    key={`live-${node.id}`}
+                    onClick={() => {
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'click')
+                    }}
+                    onDoubleClick={() => {
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'dblclick')
+                    }}
+                    onMouseEnter={() => {
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseenter')
+                    }}
+                    onMouseLeave={() => {
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseleave')
+                    }}
+                    onMouseDown={() => {
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mousedown')
+                    }}
+                    onMouseUp={() => {
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseup')
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      if (node.interactive !== false) onNodeEvent?.(node.id, 'contextmenu')
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left,
+                      top,
+                      width,
+                      height,
+                      opacity: node.opacity,
+                      cursor: node.cursor ?? 'default',
+                      filter: node.gray ? 'grayscale(100%)' : undefined,
+                      transform:
+                        node.rotation !== 0 || sx !== 1 || sy !== 1
+                          ? `rotate(${node.rotation}deg) scale(${sx}, ${sy})`
+                          : undefined,
+                      transformOrigin:
+                        node.anchorX !== undefined || node.anchorY !== undefined
+                          ? `${(node.anchorX ?? 0) * 100}% ${(node.anchorY ?? 0) * 100}%`
+                          : '0 0',
+                      pointerEvents: mode === 'edit' || node.interactive === false ? 'none' : 'auto',
+                    }}
+                    className="flex items-center"
+                  >
+                    {customPreview}
+                    {hasActiveBlendOverlay ? (
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          backgroundColor: node.blendColor,
+                          opacity: 0.35,
+                          borderRadius: node.cornerRadius ?? 0,
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                )
+              }
               return (
                 <div
                   key={`live-${node.id}`}
@@ -6968,36 +7313,47 @@ export function Viewport2D({
                       onEvent={(trigger) => onNodeEvent?.(node.id, trigger)}
                     />
                   ) : node.type === 'iframe2d' || node.type === 'html-box' ? (() => {
-                    const attrList = node.widgetConfig?.iframeAttrs ?? []
-                    const attrMap = new Map(
-                      attrList
-                        .filter((a) => a.key.trim().length > 0)
-                        .map((a) => [a.key.trim().toLowerCase(), a.value]),
-                    )
-                    const sandboxAttr =
-                      attrMap.get('sandbox') ?? (node.type === 'html-box' ? 'allow-scripts' : undefined)
+                    const rawAttrList = node.widgetConfig?.iframeAttrs
+                    const normalizedAttrs: Array<{ key: string; value: string }> = Array.isArray(rawAttrList)
+                      ? rawAttrList
+                          .map((entry: unknown) => {
+                            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null
+                            const rec = entry as Record<string, unknown>
+                            if (typeof rec.key !== 'string') return null
+                            return {
+                              key: rec.key.trim(),
+                              value: rec.value === undefined || rec.value === null ? '' : String(rec.value),
+                            }
+                          })
+                          .filter((entry: { key: string; value: string } | null): entry is { key: string; value: string } => Boolean(entry && entry.key))
+                      : []
+                    const attrMap = new Map(normalizedAttrs.map((a) => [a.key.toLowerCase(), a.value]))
+                    const hasSandboxAttr = attrMap.has('sandbox')
+                    const sandboxAttr = hasSandboxAttr
+                      ? attrMap.get('sandbox')
+                      : (node.type === 'html-box' ? 'allow-scripts' : undefined)
                     const allowAttr = attrMap.get('allow')
-                    const referrerAttr = attrMap.get('referrerpolicy') as
-                      | React.HTMLAttributeReferrerPolicy
-                      | undefined
+                    const referrerRaw = attrMap.get('referrerpolicy')
+                    const referrerAttr = referrerRaw as React.HTMLAttributeReferrerPolicy | undefined
+                    const titleOverride = attrMap.get('title')
+                    const customInlineStyle = attrMap.get('style') ? parseInlineStyleAttribute(String(attrMap.get('style'))) : {}
                     const extraAttrs: Record<string, unknown> = {}
-                    for (const item of attrList) {
-                      const key = item.key.trim()
-                      if (!key) continue
+                    for (const item of normalizedAttrs) {
+                      const key = item.key
                       const lower = key.toLowerCase()
                       if (
-                        ['sandbox', 'allow', 'referrerpolicy', 'src', 'srcdoc', 'title'].includes(lower) ||
+                        ['sandbox', 'allow', 'referrerpolicy', 'src', 'srcdoc', 'title', 'style'].includes(lower) ||
                         lower.startsWith('on')
                       ) {
                         continue
                       }
                       if (lower === 'class') extraAttrs.className = item.value
                       else if (lower === 'allowfullscreen') extraAttrs.allowFullScreen = true
-                      else if (lower === 'referrerpolicy') extraAttrs.referrerPolicy = item.value
                       else extraAttrs[key] = item.value
                     }
                     const runLoadedCallback = (iframeEl: HTMLIFrameElement) => {
-                      const code = (node.widgetConfig?.iframeLoadedCode ?? '').trim()
+                      const rawCode = node.widgetConfig?.iframeLoadedCode
+                      const code = typeof rawCode === 'string' ? rawCode.trim() : ''
                       if (!code) return
                       try {
                         const runner = new Function('iframe', 'data', 'event', code)
@@ -7006,30 +7362,63 @@ export function Viewport2D({
                         console.warn('[iframe] iframeLoaded callback failed:', error)
                       }
                     }
+                    const strokeWidth = Math.max(0, Number(node.strokeWidth) || 0)
+                    const strokeColor = String(node.stroke || '#ffffff')
+                    const borderType = String(node.widgetConfig?.borderType ?? 'solid')
+                    const { dash: borderDash, dashOffset: borderDashOffset } = resolveBorderDash(node)
+                    const hasPatternBorder = strokeWidth > 0 && Boolean(borderDash && borderDash.length > 0)
+                    const mediaUrl = typeof node.mediaUrl === 'string' ? node.mediaUrl : ''
+                    const borderRadius = Math.max(0, node.cornerRadius ?? 0)
+                    const backgroundFill = node.fill === 'transparent' || node.fill === 'none'
+                      ? 'transparent'
+                      : (node.fill || '#ffffff')
                     return (
-                      <iframe
-                        {...extraAttrs}
-                        src={node.type === 'iframe2d' ? (node.mediaUrl || 'about:blank') : undefined}
-                        srcDoc={node.type === 'html-box' ? (node.mediaUrl || '') : undefined}
-                        title={node.text || node.name}
-                        sandbox={sandboxAttr}
-                        allow={allowAttr}
-                        referrerPolicy={referrerAttr}
-                        onLoad={(e) => runLoadedCallback(e.currentTarget)}
-                        style={{
-                          display: 'block',
-                          width: '100%',
-                          height: '100%',
-                          border:
-                            (node.strokeWidth ?? 0) > 0
-                              ? `${node.strokeWidth}px ${node.widgetConfig?.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
-                              : 'none',
-                          boxSizing: 'border-box',
-                          background:
-                            node.fill && node.fill !== 'transparent' ? node.fill : '#ffffff',
-                          borderRadius: Math.max(0, node.cornerRadius ?? 0),
-                        }}
-                      />
+                      <>
+                        <iframe
+                          {...extraAttrs}
+                          src={node.type === 'iframe2d' ? (mediaUrl || 'about:blank') : undefined}
+                          srcDoc={node.type === 'html-box' ? mediaUrl : undefined}
+                          title={titleOverride || node.text || node.name}
+                          sandbox={sandboxAttr}
+                          allow={allowAttr}
+                          referrerPolicy={referrerAttr}
+                          onLoad={(e) => runLoadedCallback(e.currentTarget)}
+                          style={{
+                            ...customInlineStyle,
+                            display: 'block',
+                            width: '100%',
+                            height: '100%',
+                            border:
+                              strokeWidth > 0 && !hasPatternBorder
+                                ? `${strokeWidth}px ${borderType} ${strokeColor}`
+                                : 'none',
+                            boxSizing: 'border-box',
+                            background: backgroundFill,
+                            borderRadius,
+                          }}
+                        />
+                        {hasPatternBorder ? (
+                          <svg
+                            viewBox={`0 0 ${Math.max(1, node.width)} ${Math.max(1, node.height)}`}
+                            preserveAspectRatio="none"
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+                          >
+                            <rect
+                              x={strokeWidth / 2}
+                              y={strokeWidth / 2}
+                              width={Math.max(0, node.width - strokeWidth)}
+                              height={Math.max(0, node.height - strokeWidth)}
+                              rx={borderRadius}
+                              ry={borderRadius}
+                              fill="none"
+                              stroke={strokeColor}
+                              strokeWidth={strokeWidth}
+                              strokeDasharray={borderDash?.join(' ')}
+                              strokeDashoffset={borderDashOffset}
+                            />
+                          </svg>
+                        ) : null}
+                      </>
                     )
                   })() : node.type === 'roam-panel' ? (() => {
                     const wc = node.widgetConfig ?? {}
@@ -7043,22 +7432,47 @@ export function Viewport2D({
                     const textColor = node.textColor || '#334155'
                     const fill = node.fill || '#ffffff'
                     const stroke = node.stroke || '#ffffff'
+                    const roamBorder = resolveBorderDash(node)
+                    const hasRoamPatternBorder = (node.strokeWidth ?? 0) > 0 && Boolean(roamBorder.dash && roamBorder.dash.length > 0)
+                    const roamShadowBlur = Number(node.shadowBlur) || 0
+                    const roamShadowX = Number(node.shadowOffsetX) || 0
+                    const roamShadowY = Number(node.shadowOffsetY) || 0
+                    const roamShadow = node.shadowEnabled || roamShadowBlur > 0 || roamShadowX !== 0 || roamShadowY !== 0
+                      ? `${node.shadowInset ? 'inset ' : ''}${roamShadowX}px ${roamShadowY}px ${roamShadowBlur}px ${node.shadowColor || 'rgba(2, 6, 23, 0.35)'}`
+                      : undefined
+                    const roamBorderWidth = node.strokeWidth ?? 0
+                    const roamRadius = Math.max(0, node.cornerRadius ?? 0)
                     return (
                       <div
-                        className="flex h-full w-full flex-col p-2"
+                        className="relative flex h-full w-full flex-col p-2"
                         style={{
                           background: fill,
-                          border:
-                            (node.strokeWidth ?? 0) > 0
-                              ? `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${stroke}`
-                              : 'none',
-                          borderRadius: Math.max(0, node.cornerRadius ?? 0),
-                          boxShadow:
-                            node.shadowBlur
-                              ? `${node.shadowOffsetX ?? 0}px ${node.shadowOffsetY ?? 4}px ${node.shadowBlur}px ${node.shadowColor || 'rgba(2, 6, 23, 0.35)'}`
-                              : undefined,
+                          border: roamBorderWidth > 0 ? `${roamBorderWidth}px solid ${hasRoamPatternBorder ? 'transparent' : stroke}` : 'none',
+                          borderRadius: roamRadius,
+                          boxShadow: roamShadow,
                         }}
                       >
+                        {hasRoamPatternBorder ? (
+                          <svg
+                            viewBox={`0 0 ${Math.max(1, node.width)} ${Math.max(1, node.height)}`}
+                            preserveAspectRatio="none"
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+                          >
+                            <rect
+                              x={roamBorderWidth / 2}
+                              y={roamBorderWidth / 2}
+                              width={Math.max(0, node.width - roamBorderWidth)}
+                              height={Math.max(0, node.height - roamBorderWidth)}
+                              rx={roamRadius}
+                              ry={roamRadius}
+                              fill="none"
+                              stroke={stroke}
+                              strokeWidth={roamBorderWidth}
+                              strokeDasharray={roamBorder.dash?.join(' ')}
+                              strokeDashoffset={roamBorder.dashOffset}
+                            />
+                          </svg>
+                        ) : null}
                         <div className="flex min-h-0 flex-1 gap-1">
                           {buttons.map((btn) => {
                             const active = state === btn.key
@@ -7076,6 +7490,7 @@ export function Viewport2D({
                                   backgroundColor: active ? activeColor : '#f1f5f9',
                                   color: active ? '#ffffff' : textColor,
                                   border: `1px solid ${active ? activeColor : stroke}`,
+                                  fontSize: node.fontSize ?? 11,
                                   fontWeight: node.fontWeight === 'bold' ? 700 : 400,
                                   cursor: 'pointer',
                                 }}
@@ -7093,40 +7508,67 @@ export function Viewport2D({
                     <VideoWall2DPreview node={node} mode={mode} scale={scale} />
                   ) : node.type === 'audio2d' ? (() => {
                     const wc = node.widgetConfig ?? {}
-                    const muted = wc.muted !== undefined ? Boolean(wc.muted) : node.checked === false
+                    const muted = wc.muted !== undefined ? Boolean(wc.muted) : false
                     const rawVol = wc.volume ?? 1
                     const volume = Math.max(0, Math.min(1, rawVol > 1 ? rawVol / 100 : rawVol))
                     const vol = muted ? 0 : volume
                     const rate = Math.max(0.5, Math.min(2, wc.playbackRate ?? 1))
+                    const strokeWidth = Math.max(0, node.strokeWidth ?? 0)
+                    const radius = Math.max(0, node.cornerRadius ?? 0)
+                    const { dash: audioDash, dashOffset: audioDashOffset } = resolveBorderDash(node)
+                    const hasPatternBorder = strokeWidth > 0 && Boolean(audioDash && audioDash.length > 0)
                     return (
-                      <audio
-                        src={node.mediaUrl || undefined}
-                        title={node.text?.trim() || undefined}
-                        controls={wc.showControls !== false}
-                        autoPlay={mode === 'preview' && wc.autoPlay !== false}
-                        loop={Boolean(wc.loop)}
-                        muted={muted}
-                        preload={wc.preload ?? 'auto'}
-                        ref={(el) => {
-                          if (el) {
-                            el.volume = vol
-                            el.playbackRate = rate
-                          }
-                        }}
-                        onLoadedMetadata={(e) => {
-                          e.currentTarget.volume = vol
-                          e.currentTarget.playbackRate = rate
-                        }}
-                        className="h-full w-full"
-                        style={{
-                          background: node.fill || '#ffffff',
-                          border:
-                            (node.strokeWidth ?? 0) > 0
-                              ? `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
-                              : 'none',
-                          borderRadius: node.cornerRadius ?? 0,
-                        }}
-                      />
+                      <div className="relative h-full w-full">
+                        <audio
+                          src={node.mediaUrl || undefined}
+                          title={node.text?.trim() || undefined}
+                          controls={wc.showControls !== false}
+                          autoPlay={mode === 'preview' && wc.autoPlay !== false}
+                          loop={Boolean(wc.loop)}
+                          muted={muted}
+                          preload={wc.preload ?? 'auto'}
+                          ref={(el) => {
+                            if (el) {
+                              el.volume = vol
+                              el.playbackRate = rate
+                            }
+                          }}
+                          onLoadedMetadata={(e) => {
+                            e.currentTarget.volume = vol
+                            e.currentTarget.playbackRate = rate
+                          }}
+                          className="h-full w-full"
+                          style={{
+                            background: node.fill || '#ffffff',
+                            border:
+                              strokeWidth > 0 && !hasPatternBorder
+                                ? `${strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
+                                : 'none',
+                            borderRadius: radius,
+                          }}
+                        />
+                        {hasPatternBorder ? (
+                          <svg
+                            viewBox={`0 0 ${Math.max(1, node.width)} ${Math.max(1, node.height)}`}
+                            preserveAspectRatio="none"
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+                          >
+                            <rect
+                              x={strokeWidth / 2}
+                              y={strokeWidth / 2}
+                              width={Math.max(0, node.width - strokeWidth)}
+                              height={Math.max(0, node.height - strokeWidth)}
+                              rx={radius}
+                              ry={radius}
+                              fill="none"
+                              stroke={node.stroke || '#ffffff'}
+                              strokeWidth={strokeWidth}
+                              strokeDasharray={audioDash?.join(' ')}
+                              strokeDashoffset={audioDashOffset}
+                            />
+                          </svg>
+                        ) : null}
+                      </div>
                     )
                   })() : node.type === 'textarea' ? (
                     <Textarea2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
@@ -7236,9 +7678,9 @@ export function Viewport2D({
                         })}
                       </div>
                     )
-                  })() : node.type === 'checkbox-group' || node.type === 'radio-group' ? (() => {
+                  })() : (node.type as string) === 'checkbox-group' || (node.type as string) === 'radio-group' ? (() => {
                     const wc = node.widgetConfig ?? {}
-                    const isRadio = node.type === 'radio-group'
+                    const isRadio = (node.type as string) === 'radio-group'
                     const isMulti = !isRadio && wc.multiple !== false
                     const opts = node.options && node.options.length > 0 ? node.options : ['选项1', '选项2', '选项3']
                     const isDisabled = Boolean(node.disabled)
@@ -7311,6 +7753,8 @@ export function Viewport2D({
                     <AreaSelectPreview node={node} scale={scale} onUpdateNode={onUpdateNode} onEvent={(trigger) => onNodeEvent?.(node.id, trigger)} />
                   ) : node.type === 'multi-select' ? (
                     <MultiSelect2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
+                  ) : node.type === 'tpl-multi-select' ? (
+                    <MultiSelect2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} variant="template-multi" />
                   ) : node.type === 'tpl-select' ? (
                     <TemplateSelect2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
                   ) : node.type === 'select' ? (
@@ -7371,13 +7815,15 @@ export function Viewport2D({
                     const wc = node.widgetConfig ?? {}
                     const S = scale
                     const px = (v: number) => v * S
+                    const switchBorder = resolveBorderDash(node)
+                    const hasSwitchPatternBorder = (node.strokeWidth ?? 0) > 0 && Boolean(switchBorder.dash && switchBorder.dash.length > 0)
                     const backLight = /#fff|#ffffff|white|rgb\(255,\s*255,\s*255/i.test(sv.backFill)
                     const slideLight = /#fff|#ffffff|white|rgb\(255,\s*255,\s*255/i.test(sv.slideFill)
                     const renderDomIcon = (raw: string, wpx: number, hpx: number, color: string, factor = 0.65) => {
                       const trimmed = raw.trim()
                       if (!trimmed) return null
                       const size = Math.max(4, Math.min(wpx, hpx) * factor)
-                      const isUrl = /^(https?:|data:|blob:)/i.test(trimmed)
+                      const isUrl = /^(https?:|data:|blob:|\/|\.\/)/i.test(trimmed)
                       if (isUrl) {
                         return <img src={trimmed} alt="" style={{ width: size, height: size, objectFit: 'contain', pointerEvents: 'none' }} />
                       }
@@ -7415,7 +7861,9 @@ export function Viewport2D({
                           background: 'transparent',
                           border:
                             (node.strokeWidth ?? 0) > 0
-                              ? `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
+                              ? hasSwitchPatternBorder
+                                ? `${node.strokeWidth}px solid transparent`
+                                : `${node.strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
                               : 'none',
                           borderRadius: node.cornerRadius ?? 0,
                           padding: 0,
@@ -7526,6 +7974,27 @@ export function Viewport2D({
                             )
                           })()}
                         </span>
+                        {hasSwitchPatternBorder ? (
+                          <svg
+                            viewBox={`0 0 ${Math.max(1, node.width)} ${Math.max(1, node.height)}`}
+                            preserveAspectRatio="none"
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+                          >
+                            <rect
+                              x={(node.strokeWidth ?? 0) / 2}
+                              y={(node.strokeWidth ?? 0) / 2}
+                              width={Math.max(0, node.width - (node.strokeWidth ?? 0))}
+                              height={Math.max(0, node.height - (node.strokeWidth ?? 0))}
+                              rx={Math.max(0, node.cornerRadius ?? 0)}
+                              ry={Math.max(0, node.cornerRadius ?? 0)}
+                              fill="none"
+                              stroke={node.stroke || '#ffffff'}
+                              strokeWidth={node.strokeWidth ?? 0}
+                              strokeDasharray={switchBorder.dash?.join(' ')}
+                              strokeDashoffset={switchBorder.dashOffset}
+                            />
+                          </svg>
+                        ) : null}
                       </button>
                     )
                   })() : node.type === 'toggle-button' ? (() => {
@@ -7533,6 +8002,8 @@ export function Viewport2D({
                     const isDisabled = Boolean(node.disabled)
                     const isCircle = wc.buttonShape === 'circle'
                     const selected = Boolean(node.checked)
+                    const toggleBorder = resolveBorderDash(node)
+                    const hasTogglePatternBorder = (node.strokeWidth ?? 1.5) > 0 && Boolean(toggleBorder.dash && toggleBorder.dash.length > 0)
                     const defaultIconRaw = (wc.icon ?? '').trim()
                     const getStateIcon = (state: 'default' | 'hover' | 'active' | 'select' | 'selectHover' | 'selectActive' | 'disabled') => {
                       const map = {
@@ -7550,6 +8021,27 @@ export function Viewport2D({
                     const iconUrl = /^(https?:|data:|blob:)/i.test(rawIcon) ? rawIcon : ''
                     const iconText = rawIcon && !iconUrl ? rawIcon : (wc.prefixText ?? '')
                     const iconPos = wc.iconPosition ?? 'left'
+                    const rawIconW = Array.isArray(wc.iconWidth) ? wc.iconWidth[0] : wc.iconWidth
+                    const rawIconH = Array.isArray(wc.iconHeight) ? wc.iconHeight[0] : wc.iconHeight
+                    const iconWidth = Number(rawIconW ?? wc.iconSize ?? 14) || 14
+                    const iconHeight = Number(rawIconH ?? wc.iconSize ?? 14) || 14
+                    const stateBgImage = (state: 'default' | 'hover' | 'active' | 'select' | 'selectHover' | 'selectActive' | 'disabled') => {
+                      const value = state === 'disabled'
+                        ? (wc.disabledBgImage ?? node.imageUrl)
+                        : state === 'active'
+                          ? (selected ? (wc.selectActiveBgImage ?? wc.selectBgImage ?? node.imageUrl) : (wc.activeBgImage ?? node.imageUrl))
+                          : state === 'hover'
+                            ? (selected ? (wc.selectHoverBgImage ?? wc.selectBgImage ?? node.imageUrl) : (wc.hoverBgImage ?? node.imageUrl))
+                            : state === 'selectActive'
+                              ? (wc.selectActiveBgImage ?? wc.selectBgImage ?? node.imageUrl)
+                              : state === 'selectHover'
+                                ? (wc.selectHoverBgImage ?? wc.selectBgImage ?? node.imageUrl)
+                                : state === 'select'
+                                  ? (wc.selectBgImage ?? node.imageUrl)
+                                  : node.imageUrl
+                      return typeof value === 'string' ? value.trim() : ''
+                    }
+                    const baseBgImage = stateBgImage(isDisabled ? 'disabled' : selected ? 'select' : 'default')
                     const labelText = selected ? (wc.checkedText ?? 'ON') : (node.text ?? 'OFF')
                     const labelVisible = wc.toggleLabelVisible !== false
                     const selectedBg = wc.activeColor ?? wc.focusBgColor ?? '#0284c7'
@@ -7609,6 +8101,9 @@ export function Viewport2D({
                         : baseLabelDecoration
                     const baseScale = isDisabled ? disabledScale : selected ? selectedScale : 1
                     const hoverExtra = {
+                      shadowColor: selected
+                        ? (wc.selectHoverLabelShadowColor ?? wc.selectLabelShadowColor ?? wc.hoverLabelShadowColor ?? wc.toggleLabelShadowColor ?? '#000000')
+                        : (wc.hoverLabelShadowColor ?? wc.toggleLabelShadowColor ?? '#000000'),
                       fontSize: selected
                         ? (wc.selectHoverFontSize ?? wc.hoverFontSize ?? labelFontSize)
                         : (wc.hoverFontSize ?? labelFontSize),
@@ -7620,6 +8115,9 @@ export function Viewport2D({
                         : (wc.hoverScale ?? baseScale),
                     }
                     const activeExtra = {
+                      shadowColor: selected
+                        ? (wc.selectActiveLabelShadowColor ?? wc.selectLabelShadowColor ?? wc.activeLabelShadowColor ?? wc.toggleLabelShadowColor ?? '#000000')
+                        : (wc.activeLabelShadowColor ?? wc.toggleLabelShadowColor ?? '#000000'),
                       fontSize: selected
                         ? (wc.selectActiveFontSize ?? wc.activeFontSize ?? labelFontSize)
                         : (wc.activeFontSize ?? labelFontSize),
@@ -7632,7 +8130,7 @@ export function Viewport2D({
                     }
                     const applyStateVisuals = (
                       el: HTMLButtonElement,
-                      next: { fontSize: number; decoration: string; scale: number },
+                      next: { fontSize: number; decoration: string; scale: number; shadowColor?: string },
                     ) => {
                       const labelEl = el.querySelector<HTMLElement>('[data-toggle-label]')
                       if (labelEl) {
@@ -7644,6 +8142,13 @@ export function Viewport2D({
                           wc.toggleLabelLineHeight && wc.toggleLabelLineHeight > 0
                             ? `${Math.max(0.6, wc.toggleLabelLineHeight / next.fontSize)}`
                             : '1.2'
+                        const shadowBlur = Math.max(0, Number(wc.toggleLabelShadowBlur) || 0)
+                        const shadowX = Number(wc.toggleLabelShadowOffsetX) || 0
+                        const shadowY = Number(wc.toggleLabelShadowOffsetY) || 0
+                        labelEl.style.textShadow =
+                          shadowBlur > 0 || shadowX !== 0 || shadowY !== 0
+                            ? `${shadowX}px ${shadowY}px ${shadowBlur}px ${next.shadowColor ?? wc.toggleLabelShadowColor ?? '#000000'}`
+                            : ''
                       }
                       el.style.transform = `scale(${next.scale})`
                     }
@@ -7654,6 +8159,25 @@ export function Viewport2D({
                     const labelShadowColor = wc.toggleLabelShadowColor ?? '#000000'
                     const labelShadowOffsetX = wc.toggleLabelShadowOffsetX ?? 0
                     const labelShadowOffsetY = wc.toggleLabelShadowOffsetY ?? 0
+                    const baseLabelShadowColor = isDisabled
+                      ? (wc.disabledLabelShadowColor ?? labelShadowColor)
+                      : selected
+                        ? (wc.selectLabelShadowColor ?? labelShadowColor)
+                        : labelShadowColor
+                    const applyIconState = (el: HTMLButtonElement, state: 'default' | 'hover' | 'active' | 'select' | 'selectHover' | 'selectActive' | 'disabled') => {
+                      const stateIcon = getStateIcon(state)
+                      const iconEl = el.querySelector<HTMLElement>('[data-toggle-icon]')
+                      if (!iconEl) return
+                      if (/^(https?:|data:|blob:|\/|\.\/)/i.test(stateIcon)) {
+                        if (iconEl.tagName === 'IMG') (iconEl as HTMLImageElement).src = stateIcon
+                        return
+                      }
+                      if (iconEl.tagName === 'IMG') {
+                        iconEl.style.display = 'none'
+                        return
+                      }
+                      iconEl.textContent = stateIcon || (wc.prefixText ?? '')
+                    }
                     const labelStyle: React.CSSProperties = {
                       transform: `translate(${labelOffsetX}px, ${labelOffsetY}px)`,
                       fontFamily: node.fontFamily,
@@ -7665,8 +8189,8 @@ export function Viewport2D({
                       marginTop: labelDecoration === 'overline' ? '-0.2em' : undefined,
                       letterSpacing: `${labelLetterSpacing}px`,
                       WebkitTextStroke: labelStrokeWidth > 0 ? `${labelStrokeWidth}px ${labelStrokeColor}` : undefined,
-                      textShadow: labelShadowBlur > 0
-                        ? `${labelShadowOffsetX}px ${labelShadowOffsetY}px ${labelShadowBlur}px ${labelShadowColor}`
+                      textShadow: labelShadowBlur > 0 || labelShadowOffsetX !== 0 || labelShadowOffsetY !== 0
+                        ? `${labelShadowOffsetX}px ${labelShadowOffsetY}px ${labelShadowBlur}px ${baseLabelShadowColor}`
                         : undefined,
                     }
                     const flexDir =
@@ -7707,52 +8231,60 @@ export function Viewport2D({
                           const el = e.currentTarget
                           if (hoverBg) el.style.backgroundColor = hoverBg
                           if (hoverBorder) el.style.borderColor = hoverBorder
+                          if (hoverBorder) el.style.setProperty('--toggle-border-color', hoverBorder)
                           if (hoverText) el.style.color = hoverText
                           if (hoverIcon) el.style.setProperty('--toggle-icon-color', hoverIcon)
+                          const hoverBgImage = stateBgImage(selected ? 'selectHover' : 'hover')
+                          el.style.backgroundImage = hoverBgImage ? `url(${hoverBgImage})` : ''
                           applyStateVisuals(el, hoverExtra)
-                          const img = el.querySelector('img')
-                          const stateIcon = getStateIcon(selected ? 'selectHover' : 'hover')
-                          if (img && /^(https?:|data:|blob:)/i.test(stateIcon)) img.src = stateIcon
+                          applyIconState(el, selected ? 'selectHover' : 'hover')
                         }}
                         onMouseLeave={(e) => {
                           if (isDisabled) return
                           const el = e.currentTarget
                           el.style.backgroundColor = baseBg
                           el.style.borderColor = baseBorder
+                          el.style.setProperty('--toggle-border-color', baseBorder)
                           el.style.color = baseText
                           el.style.setProperty('--toggle-icon-color', baseIcon)
-                          applyStateVisuals(el, { fontSize: labelFontSize, decoration: labelDecoration, scale: baseScale })
-                          const img = el.querySelector('img')
-                          if (img && iconUrl) img.src = iconUrl
+                          el.style.backgroundImage = baseBgImage ? `url(${baseBgImage})` : ''
+                          applyStateVisuals(el, { fontSize: labelFontSize, decoration: labelDecoration, scale: baseScale, shadowColor: baseLabelShadowColor })
+                          applyIconState(el, isDisabled ? 'disabled' : selected ? 'select' : 'default')
                         }}
                         onMouseDown={(e) => {
                           if (isDisabled) return
                           const el = e.currentTarget
                           el.style.backgroundColor = activeBg
                           el.style.borderColor = activeBorder
+                          el.style.setProperty('--toggle-border-color', activeBorder)
                           el.style.color = activeText
                           el.style.setProperty('--toggle-icon-color', activeIcon)
+                          const activeBgImage = stateBgImage(selected ? 'selectActive' : 'active')
+                          el.style.backgroundImage = activeBgImage ? `url(${activeBgImage})` : ''
                           applyStateVisuals(el, activeExtra)
-                          const img = el.querySelector('img')
-                          const stateIcon = getStateIcon(selected ? 'selectActive' : 'active')
-                          if (img && /^(https?:|data:|blob:)/i.test(stateIcon)) img.src = stateIcon
+                          applyIconState(el, selected ? 'selectActive' : 'active')
                         }}
                         onMouseUp={(e) => {
                           if (isDisabled) return
                           const el = e.currentTarget
                           el.style.backgroundColor = hoverBg ?? baseBg
                           el.style.borderColor = hoverBorder ?? baseBorder
+                          el.style.setProperty('--toggle-border-color', hoverBorder ?? baseBorder)
                           el.style.color = hoverText ?? baseText
+                          const hoverBgImage = stateBgImage(selected ? 'selectHover' : 'hover')
+                          el.style.backgroundImage = hoverBgImage ? `url(${hoverBgImage})` : ''
                           applyStateVisuals(el, hoverExtra)
+                          applyIconState(el, selected ? 'selectHover' : 'hover')
                         }}
                         className={`flex h-full w-full items-center justify-center transition ${flexDir}`}
                         style={{
                           backgroundColor: baseBg,
-                          borderColor: baseBorder,
+                          borderColor: hasTogglePatternBorder ? 'transparent' : baseBorder,
                           borderWidth: node.strokeWidth ?? 1.5,
-                          borderStyle: wc.borderType ?? 'solid',
+                          borderStyle: hasTogglePatternBorder ? 'solid' : (wc.borderType ?? 'solid'),
                           borderRadius: isCircle ? '9999px' : (node.cornerRadius ?? 6),
-                          backgroundImage: (selected ? (wc.selectBgImage ?? node.imageUrl) : node.imageUrl) ? `url(${selected ? (wc.selectBgImage ?? node.imageUrl) : node.imageUrl})` : undefined,
+                          backgroundImage: baseBgImage ? `url(${baseBgImage})` : undefined,
+                          ...({ '--toggle-icon-color': baseIcon, '--toggle-border-color': baseBorder } as CSSProperties),
                           transform: `scale(${baseScale})`,
                           backgroundSize: 'cover',
                           backgroundPosition: 'center',
@@ -7772,13 +8304,15 @@ export function Viewport2D({
                       >
                         {iconUrl ? (
                           <img
+                            data-toggle-icon="1"
                             src={iconUrl}
                             alt=""
+                            draggable={false}
                             style={{
-                              width: wc.iconSize ?? 14,
-                              height: wc.iconSize ?? 14,
+                              width: iconWidth,
+                              height: iconHeight,
                               objectFit: 'contain',
-                              color: baseIcon,
+                              color: 'var(--toggle-icon-color)',
                               marginLeft: wc.iconOffsetX ?? 0,
                               marginTop: wc.iconOffsetY ?? 0,
                               opacity: isDisabled ? 0.55 : 1,
@@ -7786,7 +8320,16 @@ export function Viewport2D({
                             className="shrink-0"
                           />
                         ) : iconText ? (
-                          <span style={{ color: baseIcon, fontSize: wc.iconSize ?? 14, marginLeft: wc.iconOffsetX ?? 0, marginTop: wc.iconOffsetY ?? 0 }}>
+                          <span
+                            data-toggle-icon="1"
+                            style={{
+                              color: 'var(--toggle-icon-color)',
+                              fontSize: Math.max(8, Math.min(iconWidth, iconHeight) * 0.82),
+                              lineHeight: 1,
+                              marginLeft: wc.iconOffsetX ?? 0,
+                              marginTop: wc.iconOffsetY ?? 0,
+                            }}
+                          >
                             {iconText}
                           </span>
                         ) : null}
@@ -7794,6 +8337,41 @@ export function Viewport2D({
                           <span data-toggle-label className="truncate" style={labelStyle}>
                             {labelText}
                           </span>
+                        ) : null}
+                        {hasTogglePatternBorder ? (
+                          <svg
+                            viewBox={`0 0 ${Math.max(1, node.width)} ${Math.max(1, node.height)}`}
+                            preserveAspectRatio="none"
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
+                          >
+                            {isCircle ? (
+                              <ellipse
+                                cx={node.width / 2}
+                                cy={node.height / 2}
+                                rx={Math.max(0, node.width / 2 - (node.strokeWidth ?? 1.5) / 2)}
+                                ry={Math.max(0, node.height / 2 - (node.strokeWidth ?? 1.5) / 2)}
+                                fill="none"
+                                stroke="var(--toggle-border-color)"
+                                strokeWidth={node.strokeWidth ?? 1.5}
+                                strokeDasharray={toggleBorder.dash?.join(' ')}
+                                strokeDashoffset={toggleBorder.dashOffset}
+                              />
+                            ) : (
+                              <rect
+                                x={(node.strokeWidth ?? 1.5) / 2}
+                                y={(node.strokeWidth ?? 1.5) / 2}
+                                width={Math.max(0, node.width - (node.strokeWidth ?? 1.5))}
+                                height={Math.max(0, node.height - (node.strokeWidth ?? 1.5))}
+                                rx={Math.max(0, node.cornerRadius ?? 6)}
+                                ry={Math.max(0, node.cornerRadius ?? 6)}
+                                fill="none"
+                                stroke="var(--toggle-border-color)"
+                                strokeWidth={node.strokeWidth ?? 1.5}
+                                strokeDasharray={toggleBorder.dash?.join(' ')}
+                                strokeDashoffset={toggleBorder.dashOffset}
+                              />
+                            )}
+                          </svg>
                         ) : null}
                       </button>
                     )

@@ -2,6 +2,7 @@ import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Group, Image as KonvaImage, Line, Rect, Shape, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import {
   normalizeCarouselItemStyle,
@@ -389,25 +390,18 @@ function CarouselCanvas(ctx: WidgetCanvasContext) {
     if (type === 'clickData' || type === 'clickNavigation' || type === 'clickPagination') {
       onNodeEvent?.(node.id, 'click')
     }
-    const code = (wc.carouselEventHandler ?? '').trim()
-    if (!code) return
     const label = slides[index] ?? ''
-    const data = {
+    const itemData = {
       name: label,
       label,
       displayName: label,
       backImage: frameImages[index] ?? itemFallbackImage,
     }
-    try {
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { type, data, index, ...extra },
-        data,
-        { width: w, height: h, id: node.id, name: node.name, type: node.type, index, active: index === activeIdx },
-      )
-    } catch (error) {
-      console.warn('[carousel] event handler failed:', error)
-    }
+    runNodeComponentEvent(
+      node,
+      { kind: type, type, data: itemData, index, ...extra },
+      { width: w, height: h, id: node.id, name: node.name, type: node.type, index, active: index === activeIdx },
+    )
   }
 
   const goToSlide = (index: number) => {
@@ -506,7 +500,7 @@ function CarouselCanvas(ctx: WidgetCanvasContext) {
     const drawH = Math.max(1, Number(customItemStyle.height ?? itemH) || itemH)
     const backgroundImage = customItemStyle.backImage || ''
     const image = frameImages[index] || itemFallbackImage
-    const opacity = clamp(Number(customItemStyle.opacity ?? (isActive ? selectOpacity : itemOpacity)), 0, 1)
+    const opacity = clamp(Number(customItemStyle.opacity ?? itemOpacity), 0, 1)
     const listen = mode === 'preview'
     const drawCode = (customItemStyle.draw ?? wc.carouselItemDraw ?? '').trim()
     const itemBgProps = paintToKonvaProps(
@@ -659,6 +653,7 @@ function CarouselCanvas(ctx: WidgetCanvasContext) {
             key={`carousel-pagination-${index}`}
             x={x + iw / 2}
             y={y + ih / 2}
+            opacity={current ? selectOpacity : 1}
             listening={mode === 'preview'}
             onMouseDown={(e) => {
               e.cancelBubble = true

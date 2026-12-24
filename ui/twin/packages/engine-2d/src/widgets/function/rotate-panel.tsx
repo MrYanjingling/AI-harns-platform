@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Ellipse, Group, Image as KonvaImage, Rect, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from '../../component-event'
 import { parsePaint } from '../../GradientColorPicker'
 import { paintToKonvaProps } from '../../weatherStyle'
 import type { WidgetCanvasContext, WidgetDefinition } from '../types'
@@ -386,18 +387,11 @@ function RotatePanelCanvas({ node, w, h, mode, commonProps, updateNode }: Widget
   }, [autoRotate, isSelectFront, clockwiseRotate, rotateSpeed, stayTime, activeIdx, step, mode, panels.length])
 
   const fireEvent = (kind: string, detail: Record<string, unknown>) => {
-    const code = String(wc.rotatePanelEventHandler ?? wc.handleEvent ?? '').trim()
-    if (!code) return
-    try {
-      const runner = new Function('event', 'data', 'view', code)
-      runner(
-        { kind, type: kind, ...detail },
-        { items: panels.map((p) => p.label), states: panels.map((p) => ({ label: p.label, offsetAngle: p.offsetAngle })) },
-        { width: w, height: h, id: node.id, name: node.name, type: node.type },
-      )
-    } catch (error) {
-      console.warn('[rotate-panel] event handler failed:', error)
-    }
+    runNodeComponentEvent(
+      node,
+      { kind, type: kind, ...detail },
+      { width: w, height: h, id: node.id, name: node.name, type: node.type },
+    )
   }
 
   const positioned = panels

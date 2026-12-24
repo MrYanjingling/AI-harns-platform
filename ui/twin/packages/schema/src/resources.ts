@@ -9,6 +9,7 @@ export const resourceLibraryKindSchema = z.enum([
   'composite-model',
   'special',
   'component',
+  'image',
   'plugin',
   'theme',
 ])
@@ -111,8 +112,10 @@ export const resourceAssetSchema = z.object({
   width: z.number().positive().default(160),
   height: z.number().positive().default(120),
   description: z.string().default(''),
+  createdAt: z.string().optional(),
   updatedAt: z.string(),
   thumbnailUrl: z.string().optional(),
+  imageUrl: z.string().optional(),
   nodes2d: z.array(node2dSchema).default([]),
   nodes3d: z.array(node3dSchema).default([]),
   states: z.array(resourceStateSchema).default([]),
@@ -178,6 +181,13 @@ export const RESOURCE_LIBRARY_META: ResourceLibraryMeta[] = [
     shortLabel: '组件',
     defaultMode: '2d',
     description: '将多个 2D/3D 组件与交互编排封装为可复用业务组件块',
+  },
+  {
+    kind: 'image',
+    label: '图片库',
+    shortLabel: '图片',
+    defaultMode: '2d',
+    description: '上传和管理场景、设备、材质等业务图片素材',
   },
   {
     kind: 'plugin',

@@ -19,6 +19,7 @@ import {
   type CollapseIconItem,
   type ResolvedCollapseStyles,
 } from './collapseStyle'
+import { runNodeComponentEvent } from './component-event'
 
 function fontCss(font: string): CSSProperties {
   const parts = parseCollapseFont(font)
@@ -387,6 +388,18 @@ export function CollapsePanelPreview({
     }
     commitExpanded(next)
     onEvent?.('click')
+    runNodeComponentEvent(
+      node,
+      {
+        kind: willExpand ? 'expand' : 'collapse',
+        type: willExpand ? 'expand' : 'collapse',
+        key,
+        expanded: willExpand,
+        data: item,
+        expandedKeys: Array.from(next),
+      },
+      { width: node.width, height: node.height, id: node.id, name: node.name },
+    )
   }
 
   const runIsDraggable = (item: CollapseDataNode, index: number): boolean => {

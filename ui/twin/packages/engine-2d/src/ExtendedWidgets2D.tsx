@@ -3,9 +3,12 @@ import { Heatmap2DCanvas } from './Heatmap2DCanvas'
 import { useEffect, useState } from 'react'
 import { Arc, Circle, Ellipse, Group, Image as KonvaImage, Line, Rect, Star, Text } from 'react-konva'
 
+import { runNodeComponentEvent } from './component-event'
 import { resolveBorderDash } from './widgets/helpers'
 import { TimelineBoxCanvas } from './widgets/function/timeline-box'
 import { normalizeWeatherKey } from './weatherStyle'
+import { listLabelVisual, listPaddingX, resolveListConfig } from './listStyle'
+import { resolveMultiSliderData, resolveSliderConfig, sliderClampValue, sliderCornerRadius, sliderFormatValue, sliderMaxValue, sliderMinValue, sliderValueToFraction } from './sliderStyle'
 
 const animImageCache = new Map<string, HTMLImageElement>()
 
@@ -160,7 +163,7 @@ function ClockLiveText({
   const language: 'zh' | 'en' | 'custom' =
     wc.timeLanguage === 'en' ? 'en' : wc.timeLanguage === 'custom' ? 'custom' : 'zh'
   const rawFmt = wc.dateFormat || (showSec ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD HH:mm')
-  const fmt = showSec ? rawFmt : rawFmt.replace(/[:：\s]*s{1,2}/g, '').trim()
+  const fmt = showSec ? rawFmt : rawFmt.replace(/[:：\s]*s{1,2}(?:[.,]S{1,3})?/g, '').replace(/[.,:：\s]*S{1,3}/g, '').trim()
   const customWeek = [
     wc.clockSunday,
     wc.clockMonday,
@@ -197,7 +200,7 @@ function ClockLiveText({
       // ignore invalid user formatter
     }
   }
-  const pad = wc.inputPadding ?? 10
+  const pad = wc.inputPadding ?? 8
   const fontSize = Math.max(8, node.fontSize ?? 16)
   const lineHeight = wc.clockLineHeight && wc.clockLineHeight > 0 ? Math.max(0.7, wc.clockLineHeight / fontSize) : 1.2
   const align = node.textAlign ?? 'center'
@@ -207,9 +210,9 @@ function ClockLiveText({
   return (
     <Text
       x={pad + offsetX}
-      y={offsetY}
+      y={pad + offsetY}
       width={Math.max(12, w - pad * 2)}
-      height={h}
+      height={Math.max(12, h - pad * 2)}
       align={align}
       verticalAlign={vAlign}
       lineHeight={lineHeight}
@@ -1032,7 +1035,10 @@ export function renderExtendedWidget2D({
     const isCircle = wc.buttonShape === 'circle'
     const pad = wc.inputPadding ?? 10
     const sw = node.strokeWidth ?? 1.5
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
+    const resolvedToggleBorder = resolveBorderDash(node)
+    const borderDash = wc.borderType === 'dashed' || wc.borderType === 'dotted'
+      ? (resolvedToggleBorder.dash && resolvedToggleBorder.dash.length > 0 ? resolvedToggleBorder.dash : (wc.borderType === 'dashed' ? [5, 3] : [2, 2]))
+      : undefined
     const bgCol = isDisabled
       ? (wc.disabledBgColor ?? '#1e293b')
       : active
@@ -1062,7 +1068,7 @@ export function renderExtendedWidget2D({
           ? (wc.selectIconImage ?? wc.icon)
           : wc.icon) ?? ''
     const toggleIconRaw = String(rawToggleIcon).trim()
-    const toggleIconUrl = /^(https?:|data:|blob:)/i.test(toggleIconRaw) ? toggleIconRaw : ''
+    const toggleIconUrl = /^(https?:|data:|blob:|\/|\.\/)/i.test(toggleIconRaw) ? toggleIconRaw : ''
     const toggleIconImg = toggleIconUrl ? getCachedHtmlImage(toggleIconUrl) : null
     const iconText = toggleIconRaw && !toggleIconUrl ? toggleIconRaw : (wc.prefixText ?? '')
     const iconPos = wc.iconPosition ?? 'left'
@@ -1155,19 +1161,20 @@ export function renderExtendedWidget2D({
           if (mode === 'edit') return
           e.cancelBubble = true
           if (isDisabled) return
-          const clickCode = (wc.toggleClickCode ?? '').trim()
-          if (clickCode) {
-            try {
-              const fn = new Function('event', 'data', 'view', clickCode)
-              fn(
-                { type: 'click', kind: 'click', nodeId: node.id, data: node },
-                node,
-                { width: w, height: h, id: node.id, name: node.name, type: node.type },
-              )
-            } catch (error) {
-              console.warn('[toggle-button] click function failed:', error)
-            }
-          }
+          const prevChecked = Boolean(node.checked)
+          runNodeComponentEvent(
+            node,
+            {
+              type: 'click',
+              kind: 'click',
+              nodeId: node.id,
+              data: node,
+              oldValue: prevChecked,
+              newValue: !prevChecked,
+              checked: !prevChecked,
+            },
+            { width: w, height: h, id: node.id, name: node.name, type: node.type },
+          )
           onToggleSwitch?.()
         }}
       >
@@ -1289,7 +1296,7 @@ export function renderExtendedWidget2D({
     const bgImg = getCachedHtmlImage(node.imageUrl)
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={node.fill || '#ffffff'} stroke={node.stroke || '#ffffff'} strokeWidth={sw} dash={borderDash} dashOffset={borderDashOffset} />
+        <Rect width={w} height={h} cornerRadius={radius} fill={effectiveFill === 'transparent' || effectiveFill === 'none' ? 'transparent' : (effectiveFill || '#ffffff')} stroke={effectiveStroke || node.stroke || '#ffffff'} strokeWidth={sw} dash={borderDash} dashOffset={borderDashOffset} {...shapeShadowProps} />
         {bgImg ? <KonvaImage image={bgImg} width={w} height={h} listening={false} /> : null}
         <ClockLiveText node={node} w={w} h={h} />
       </Group>
@@ -1650,144 +1657,145 @@ export function renderExtendedWidget2D({
 
   if (node.type === 'range-slider' || node.type === 'multi-slider') {
     const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const isVertical = Boolean(wc.vertical)
-    const isReverse = Boolean(wc.reverse)
-    const minV = node.minValue ?? 0
-    const maxV = Math.max(minV + 1, node.maxValue ?? 100)
-    const rawMin = wc.rangeMin ?? Math.round(minV + (maxV - minV) * 0.25)
-    const rawMax = wc.rangeMax ?? Math.round(minV + (maxV - minV) * 0.75)
-    const lo = Math.max(minV, Math.min(maxV, Math.min(rawMin, rawMax)))
-    const hi = Math.max(minV, Math.min(maxV, Math.max(rawMin, rawMax)))
-    const p1 = (lo - minV) / (maxV - minV)
-    const p2 = (hi - minV) / (maxV - minV)
-    const midVal = Math.max(lo, Math.min(hi, node.value ?? Math.round((lo + hi) / 2)))
-    const pMid = (midVal - minV) / (maxV - minV)
-    const tSize = wc.trackSize ?? 6
-    const thumbR = Math.max(4, (wc.thumbSize ?? 14) / 2)
-    const pad = Math.max(12, thumbR + 6)
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || 'rgba(15,23,42,0.5)')
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || 'transparent')
-    const inactiveCol = isDisabled ? '#334155' : (wc.inactiveColor ?? '#334155')
-    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? '#38bdf8')
-    const thumbCol = isDisabled ? '#94a3b8' : (wc.thumbColor ?? '#f8fafc')
-    const radius = node.cornerRadius ?? 6
-    const sw = node.strokeWidth ?? 1
-
-    const mapPos = (ratio: number, len: number) => (isReverse ? pad + (1 - ratio) * len : pad + ratio * len)
+    const config = resolveSliderConfig(wc)
+    const isDisabled = Boolean(node.disabled || config.disabled)
+    const isVertical = config.vertical
+    const isReverse = config.reverse
+    const minV = sliderMinValue(node)
+    const maxV = sliderMaxValue(node)
+    const rawMin = Number(wc.rangeMin)
+    const rawMax = Number(wc.rangeMax)
+    const lo = sliderClampValue(Math.min(Number.isFinite(rawMin) ? rawMin : minV + (maxV - minV) * 0.25, Number.isFinite(rawMax) ? rawMax : minV + (maxV - minV) * 0.75), minV, maxV, config.step)
+    const hi = sliderClampValue(Math.max(Number.isFinite(rawMin) ? rawMin : minV + (maxV - minV) * 0.25, Number.isFinite(rawMax) ? rawMax : minV + (maxV - minV) * 0.75), minV, maxV, config.step)
+    const multiItems = node.type === 'multi-slider'
+      ? resolveMultiSliderData(wc, node.value).filter((item) => item.visible !== false).map((item) => ({ ...item, value: sliderClampValue(item.value, minV, maxV, config.step) }))
+      : []
+    const values = node.type === 'multi-slider' ? multiItems.map((item) => item.value) : [lo, hi]
+    const bar = config.barStyle
+    const vbar = config.valueBarStyle
+    const thumb = config.sliderStyle
+    const ds = config.disabledStyle
+    const tSize = Math.max(1, Number(bar.width) || 4)
+    const thumbW = Math.max(1, Number(thumb.width) || 8)
+    const thumbH = Math.max(1, Number(thumb.height) || 8)
+    const thumbR = Math.max(thumbW, thumbH) / 2
+    const pad = Math.max(12, thumbR + 4)
+    const colorOf = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? (v.startsWith('linear-gradient') || v.startsWith('radial-gradient') ? /#[0-9a-f]{3,8}|rgba?\([^)]+\)/i.exec(v)?.[0] ?? fallback : v) : fallback)
+    const inactiveCol = colorOf(isDisabled && ds.barBackground ? ds.barBackground : bar.background, 'rgba(91,181,249,0.25)')
+    const activeCol = colorOf(isDisabled && ds.valueBarBackground ? ds.valueBarBackground : vbar.background, '#5bb5f9')
+    const thumbCol = colorOf(isDisabled && ds.sliderBackground ? ds.sliderBackground : thumb.background, '#ffffff')
+    const thumbBorder = colorOf(isDisabled && ds.sliderBorderColor ? ds.sliderBorderColor : thumb.borderColor, 'rgba(91,181,249,0.6)')
+    const bgCol = node.fill && node.fill !== 'transparent' ? node.fill : 'transparent'
     const trackLen = Math.max(16, (isVertical ? h : w) - pad * 2)
-    const c1 = mapPos(p1, trackLen)
-    const c2 = mapPos(p2, trackLen)
-    const cMid = mapPos(pMid, trackLen)
-    const segStart = Math.min(c1, c2)
-    const segLen = Math.max(2, Math.abs(c2 - c1))
-    const midAxis = isVertical ? w / 2 : h / 2
-
+    const axis = isVertical ? w / 2 : h / 2
+    const pointOf = (v: number) => {
+      const f = sliderValueToFraction(v, minV, maxV)
+      return isVertical ? pad + (isReverse ? f : 1 - f) * trackLen : pad + (isReverse ? 1 - f : f) * trackLen
+    }
+    const positions = values.map(pointOf)
+    const segStart = Math.min(positions[0]!, positions[positions.length - 1]!)
+    const segLen = Math.max(2, Math.abs(positions[positions.length - 1]! - positions[0]!))
+    const corners = Math.min(sliderCornerRadius(bar.cornerRadius, tSize), tSize / 2)
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={bgCol} stroke={borderCol} strokeWidth={sw} />
+        <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 0} fill={bgCol} stroke={node.strokeWidth ? node.stroke : undefined} strokeWidth={node.strokeWidth ?? 0} />
+        <Rect width={w} height={h} fill="transparent" />
         {isVertical ? (
           <>
-            <Rect x={midAxis - tSize / 2} y={pad} width={tSize} height={trackLen} cornerRadius={tSize / 2} fill={inactiveCol} />
-            <Rect x={midAxis - tSize / 2} y={segStart} width={tSize} height={segLen} cornerRadius={tSize / 2} fill={activeCol} />
-            {wc.showTicks
-              ? [0, 0.25, 0.5, 0.75, 1].map((t, i) => (
-                  <Line
-                    key={i}
-                    points={[midAxis + tSize / 2 + 3, pad + t * trackLen, midAxis + tSize / 2 + 7, pad + t * trackLen]}
-                    stroke="#64748b"
-                    strokeWidth={1}
-                  />
-                ))
-              : null}
-            <Circle x={midAxis} y={c1} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2} />
-            {node.type === 'multi-slider' ? (
-              <Circle x={midAxis} y={cMid} radius={thumbR} fill={thumbCol} stroke="#34d399" strokeWidth={2} />
-            ) : null}
-            <Circle x={midAxis} y={c2} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2} />
+            <Rect x={axis - tSize / 2} y={pad} width={tSize} height={trackLen} cornerRadius={corners} fill={inactiveCol} listening={false} />
+            {node.type === 'range-slider' ? <Rect x={axis - tSize / 2} y={segStart} width={tSize} height={segLen} cornerRadius={corners} fill={activeCol} listening={false} /> : null}
+            {values.map((_v, idx) => {
+              const item = multiItems[idx]
+              const w = Math.max(1, Number(item?.width) || thumbW)
+              const h = Math.max(1, Number(item?.height) || thumbH)
+              return <Rect key={idx} x={axis + (Number(item?.offsetX ?? thumb.offsetX) || 0) - w / 2} y={positions[idx]! + (Number(item?.offsetY ?? thumb.offsetY) || 0) - h / 2} width={w} height={h} cornerRadius={sliderCornerRadius(thumb.cornerRadius, Math.min(w, h))} fill={item?.background ? colorOf(item.background, thumbCol) : thumbCol} stroke={item?.borderColor ? colorOf(item.borderColor, thumbBorder) : thumbBorder} strokeWidth={Number(item?.borderWidth ?? thumb.borderWidth) || 0} listening={false} />
+            })}
           </>
         ) : (
           <>
-            <Rect x={pad} y={midAxis - tSize / 2} width={trackLen} height={tSize} cornerRadius={tSize / 2} fill={inactiveCol} />
-            <Rect x={segStart} y={midAxis - tSize / 2} width={segLen} height={tSize} cornerRadius={tSize / 2} fill={activeCol} />
-            {wc.showTicks
-              ? [0, 0.25, 0.5, 0.75, 1].map((t, i) => (
-                  <Line
-                    key={i}
-                    points={[pad + t * trackLen, midAxis + tSize / 2 + 3, pad + t * trackLen, midAxis + tSize / 2 + 7]}
-                    stroke="#64748b"
-                    strokeWidth={1}
-                  />
-                ))
-              : null}
-            <Circle x={c1} y={midAxis} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2} />
-            {node.type === 'multi-slider' ? (
-              <Circle x={cMid} y={midAxis} radius={thumbR} fill={thumbCol} stroke="#34d399" strokeWidth={2} />
-            ) : null}
-            <Circle x={c2} y={midAxis} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2} />
+            <Rect x={pad} y={axis - tSize / 2} width={trackLen} height={tSize} cornerRadius={corners} fill={inactiveCol} listening={false} />
+            {node.type === 'range-slider' ? <Rect x={segStart} y={axis - tSize / 2} width={segLen} height={tSize} cornerRadius={corners} fill={activeCol} listening={false} /> : null}
+            {values.map((_v, idx) => {
+              const item = multiItems[idx]
+              const w = Math.max(1, Number(item?.width) || thumbW)
+              const h = Math.max(1, Number(item?.height) || thumbH)
+              return <Rect key={idx} x={positions[idx]! + (Number(item?.offsetX ?? thumb.offsetX) || 0) - w / 2} y={axis + (Number(item?.offsetY ?? thumb.offsetY) || 0) - h / 2} width={w} height={h} cornerRadius={sliderCornerRadius(thumb.cornerRadius, Math.min(w, h))} fill={item?.background ? colorOf(item.background, thumbCol) : thumbCol} stroke={item?.borderColor ? colorOf(item.borderColor, thumbBorder) : thumbBorder} strokeWidth={Number(item?.borderWidth ?? thumb.borderWidth) || 0} listening={false} />
+            })}
           </>
         )}
+        {config.valueTipStyle.enabled ? (
+          <Text
+            x={8}
+            y={h - Math.max(12, Number(config.valueTipStyle.font ? parseFloat(String(config.valueTipStyle.font)) : 14)) - 4}
+            width={w - 16}
+            align="center"
+            text={values.map((v) => sliderFormatValue(v, minV, maxV, config.step)).join(' - ')}
+            fill={typeof config.valueTipStyle.labelColor === 'string' ? config.valueTipStyle.labelColor : '#a3d7ff'}
+            fontSize={Number(config.valueTipStyle.font ? parseFloat(String(config.valueTipStyle.font)) : 14) || 14}
+            listening={false}
+          />
+        ) : null}
       </Group>
     )
   }
 
   if (node.type === 'arc-slider' || node.type === 'arc-range-slider') {
     const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
+    const config = resolveSliderConfig(wc)
+    const isDisabled = Boolean(node.disabled || config.disabled)
     const isRange = node.type === 'arc-range-slider'
-    const minV = node.minValue ?? 0
-    const maxV = Math.max(minV + 1, node.maxValue ?? 100)
-    const startDeg = wc.startAngle ?? 150
-    const endDeg = wc.endAngle ?? 390
-    const totalSpan = Math.max(30, endDeg - startDeg)
-    const tSize = wc.trackSize ?? 8
-    const thumbR = Math.max(4, (wc.thumbSize ?? 14) / 2)
-    const r = Math.max(16, Math.min(w, h) * 0.36)
+    const minV = sliderMinValue(node)
+    const maxV = sliderMaxValue(node)
+    const startDeg = Number.isFinite(Number(config.startAngle)) ? Number(config.startAngle) : -180
+    let endDeg = Number.isFinite(Number(config.endAngle)) ? Number(config.endAngle) : 0
+    if (endDeg <= startDeg) endDeg += 360
+    const totalSpan = Math.max(1, endDeg - startDeg)
+    const bar = config.barStyle
+    const vbar = config.valueBarStyle
+    const thumb = config.sliderStyle
+    const ds = config.disabledStyle
+    const tSize = Math.max(1, Number(bar.width) || 4)
+    const thumbW = Math.max(1, Number(thumb.width) || 8)
+    const thumbH = Math.max(1, Number(thumb.height) || 8)
+    const r = Math.max(8, Math.min(w, h) / 2 - (Number(config.arcPadding) || 10) - Math.max(thumbW, thumbH, tSize) / 2)
     const cx = w / 2
-    const cy = h / 2 + 6
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a')
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155')
-    const inactiveCol = isDisabled ? '#334155' : (wc.inactiveColor ?? '#334155')
-    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? '#38bdf8')
-    const thumbCol = isDisabled ? '#94a3b8' : (wc.thumbColor ?? '#f8fafc')
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#e2e8f0')
-    const unit = node.unit ?? '%'
-
-    const rawLo = wc.rangeMin ?? Math.round(minV + (maxV - minV) * 0.3)
-    const rawHi = wc.rangeMax ?? Math.round(minV + (maxV - minV) * 0.8)
-    const lo = Math.max(minV, Math.min(maxV, Math.min(rawLo, rawHi)))
-    const hi = Math.max(minV, Math.min(maxV, Math.max(rawLo, rawHi)))
-    const val = Math.max(minV, Math.min(maxV, node.value ?? 68))
-
-    const pStart = isRange ? (lo - minV) / (maxV - minV) : 0
-    const pEnd = isRange ? (hi - minV) / (maxV - minV) : (val - minV) / (maxV - minV)
-    const activeStartDeg = startDeg + pStart * totalSpan
-    const activeSweep = Math.max(2, (pEnd - pStart) * totalSpan)
-    const midR = r - tSize / 2
-    const ptAt = (deg: number) => {
-      const rad = (deg * Math.PI) / 180
-      return { x: cx + Math.cos(rad) * midR, y: cy + Math.sin(rad) * midR }
+    const cy = h / 2
+    const colorOf = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? (v.startsWith('linear-gradient') || v.startsWith('radial-gradient') ? /#[0-9a-f]{3,8}|rgba?\([^)]+\)/i.exec(v)?.[0] ?? fallback : v) : fallback)
+    const inactiveCol = colorOf(isDisabled && ds.barBackground ? ds.barBackground : bar.background, 'rgba(91,181,249,0.25)')
+    const activeCol = colorOf(isDisabled && ds.valueBarBackground ? ds.valueBarBackground : vbar.background, '#5bb5f9')
+    const thumbCol = colorOf(isDisabled && ds.sliderBackground ? ds.sliderBackground : thumb.background, '#ffffff')
+    const thumbBorder = colorOf(isDisabled && ds.sliderBorderColor ? ds.sliderBorderColor : thumb.borderColor, 'rgba(91,181,249,0.6)')
+    const rawLo = Number(wc.rangeMin)
+    const rawHi = Number(wc.rangeMax)
+    const lo = sliderClampValue(Math.min(Number.isFinite(rawLo) ? rawLo : minV + (maxV - minV) * 0.25, Number.isFinite(rawHi) ? rawHi : minV + (maxV - minV) * 0.75), minV, maxV, config.step)
+    const hi = sliderClampValue(Math.max(Number.isFinite(rawLo) ? rawLo : minV + (maxV - minV) * 0.25, Number.isFinite(rawHi) ? rawHi : minV + (maxV - minV) * 0.75), minV, maxV, config.step)
+    const value = sliderClampValue(node.value, minV, maxV, config.step)
+    const values = isRange ? [lo, hi] : [value]
+    const fractionOf = (v: number) => {
+      const f = sliderValueToFraction(v, minV, maxV)
+      return config.reverse ? 1 - f : f
     }
-    const thumb1 = ptAt(activeStartDeg)
-    const thumb2 = ptAt(activeStartDeg + activeSweep)
-
+    const angleOf = (v: number) => startDeg + fractionOf(v) * totalSpan
+    const pointOf = (v: number) => {
+      const rad = (angleOf(v) * Math.PI) / 180
+      return { x: cx + Math.cos(rad) * r, y: cy + Math.sin(rad) * r }
+    }
+    const startFrac = isRange ? fractionOf(lo) : 0
+    const endFrac = isRange ? fractionOf(hi) : fractionOf(value)
+    const activeStartDeg = startDeg + Math.min(startFrac, endFrac) * totalSpan
+    const activeSweep = Math.max(0.1, Math.abs(endFrac - startFrac) * totalSpan)
     return (
       <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={node.cornerRadius ?? 8} fill={bgCol} stroke={borderCol} strokeWidth={node.strokeWidth ?? 1} />
-        <Arc x={cx} y={cy} innerRadius={Math.max(4, r - tSize)} outerRadius={r} angle={totalSpan} rotation={startDeg} fill={inactiveCol} />
-        <Arc x={cx} y={cy} innerRadius={Math.max(4, r - tSize)} outerRadius={r} angle={activeSweep} rotation={activeStartDeg} fill={activeCol} />
-        {isRange ? <Circle x={thumb1.x} y={thumb1.y} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2} /> : null}
-        <Circle x={thumb2.x} y={thumb2.y} radius={thumbR} fill={thumbCol} stroke={activeCol} strokeWidth={2} />
-        <Text
-          x={0}
-          y={cy - (node.fontSize ?? 13) / 2}
-          width={w}
-          align="center"
-          text={isRange ? `${lo}-${hi}${unit}` : `${val}${unit}`}
-          fill={txtCol}
-          fontSize={node.fontSize ?? 13}
-          fontStyle={node.fontWeight === 'normal' ? 'normal' : 'bold'}
-        />
+        <Rect width={w} height={h} fill="transparent" />
+        <Arc x={cx} y={cy} innerRadius={Math.max(1, r - tSize / 2)} outerRadius={r + tSize / 2} angle={totalSpan} rotation={startDeg} fill={inactiveCol} listening={false} />
+        <Arc x={cx} y={cy} innerRadius={Math.max(1, r - tSize / 2)} outerRadius={r + tSize / 2} angle={activeSweep} rotation={activeStartDeg} fill={activeCol} listening={false} />
+        {values.map((v, idx) => {
+          const pt = pointOf(v)
+          return <Rect key={idx} x={pt.x - thumbW / 2} y={pt.y - thumbH / 2} width={thumbW} height={thumbH} cornerRadius={sliderCornerRadius(thumb.cornerRadius, Math.min(thumbW, thumbH))} fill={thumbCol} stroke={thumbBorder} strokeWidth={Number(thumb.borderWidth) || 0} listening={false} />
+        })}
+        {config.valueTipStyle.enabled ? (
+          <Text x={0} y={h - 24} width={w} align="center" text={values.map((v) => sliderFormatValue(v, minV, maxV, config.step)).join(' - ')} fill={typeof config.valueTipStyle.labelColor === 'string' ? config.valueTipStyle.labelColor : '#a3d7ff'} fontSize={14} listening={false} />
+        ) : null}
       </Group>
     )
   }
@@ -1795,27 +1803,30 @@ export function renderExtendedWidget2D({
   if (node.type === 'data-list' || node.type === 'data-tree') {
     const wc = node.widgetConfig ?? {}
     const isTree = node.type === 'data-tree'
+    const cfg = resolveListConfig(wc, isTree)
     const isDisabled = Boolean(node.disabled)
-    const rowH = Math.max(20, wc.rowHeight ?? 32)
-    const padX = wc.rowPadding ?? 10
-    const rowRadius = wc.rowClipRadius ?? 0
-    const radius = node.cornerRadius ?? 8
-    const sw = node.strokeWidth ?? 1.2
-    const borderDash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a')
-    const borderCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155')
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#cbd5e1')
-    const activeCol = isDisabled ? '#64748b' : (wc.activeColor ?? wc.focusBgColor ?? '#38bdf8')
-    const striped = wc.striped !== false
-    const oddBg = wc.oddRowBgColor ?? 'transparent'
-    const evenBg = wc.evenRowBgColor ?? 'rgba(30,41,59,0.45)'
+    const rowH = Math.max(12, cfg.rowHeight)
+    const padX = listPaddingX(cfg, 10)
+    const rowRadius = cfg.rowClipRadius
+    const radius = Number((cfg.borderStyle as any).cornerRadius) || node.cornerRadius || 0
+    const sw = Number((cfg.borderStyle as any).width) || 0
+    const borderDash = Array.isArray((cfg.borderStyle as any).pattern) && (cfg.borderStyle as any).pattern.length ? [5, 3] : undefined
+    const bgCol = node.fill && node.fill !== 'transparent' ? node.fill : 'transparent'
+    const borderCol = isDisabled ? String(cfg.disabledStyle.background || '#334155') : String((cfg.borderStyle as any).color || node.stroke || 'rgba(0,0,0,0)')
+    const labelVisual = listLabelVisual(cfg, node, isDisabled ? 'disabled' : 'normal')
+    const txtCol = labelVisual.color
+    const activeCol = String((cfg.selectStyle as any).labelColor || labelVisual.color)
+    const pattern = Array.isArray(cfg.rowBackgroundPattern) ? cfg.rowBackgroundPattern.filter((c) => String(c).trim()) : []
+    const striped = pattern.length > 0 || wc.striped !== false
+    const oddBg = pattern.length > 0 ? String(pattern[0]) : (wc.oddRowBgColor ?? 'transparent')
+    const evenBg = pattern.length > 1 ? String(pattern[1]) : (wc.evenRowBgColor ?? 'rgba(30,41,59,0.45)')
     const showRowLine = wc.bordered !== false
     const rowLineCol = wc.rowLineColor ?? '#1e293b'
     const rowLineW = wc.rowLineWidth ?? 1
     const rowLineDash = wc.rowLineType === 'dashed' ? [4, 3] : wc.rowLineType === 'dotted' ? [2, 2] : undefined
-    const showCheck = Boolean(wc.showCheckbox)
-    const checkSize = wc.checkIconSize ?? 14
-    const checkBorder = wc.checkBorderColor ?? '#64748b'
+    const showCheck = Boolean(cfg.checkMode || wc.showCheckbox)
+    const checkSize = Number((cfg.checkIconStyle as any).width) || 14
+    const checkBorder = String((cfg.hoverStyle as any).borderColor || '#64748b')
     const showBadge = Boolean(wc.showBadge)
     const badgeBg = wc.badgeBgColor ?? '#0284c7'
     const badgeTxt = wc.badgeTextColor ?? '#f8fafc'
@@ -1824,14 +1835,14 @@ export function renderExtendedWidget2D({
     const scrollCol = wc.scrollbarColor ?? '#475569'
     const scrollTrack = wc.scrollbarTrackColor ?? '#0f172a'
     const indent = wc.treeIndent ?? 16
-    const expandCol = wc.expandIconColor ?? '#38bdf8'
-    const expandSize = wc.expandIconSize ?? 12
+    const expandCol = String((cfg.selectStyle as any).labelColor || '#38bdf8')
+    const expandSize = Number((cfg.expandIconStyle as any).width) || 12
     const showLink = isTree && wc.showLinkLine !== false
-    const linkCol = wc.linkLineColor ?? '#334155'
-    const linkW = wc.linkLineWidth ?? 1
+    const linkCol = String((cfg.linkLineStyle as any).color || wc.linkLineColor || '#334155')
+    const linkW = Number((cfg.linkLineStyle as any).width) || 1
     const linkDash = wc.linkLineType === 'solid' ? undefined : wc.linkLineType === 'dotted' ? [2, 2] : [3, 3]
-    const fontSize = node.fontSize ?? 12
-    const fontStyle = node.fontWeight === 'bold' ? 'bold' : 'normal'
+    const fontSize = labelVisual.fontSize
+    const fontStyle = /bold/i.test(labelVisual.font) || node.fontWeight === 'bold' ? 'bold' : 'normal'
     const customItems = wc.items && wc.items.length > 0 ? wc.items : undefined
     const treeRows: Array<{ label: string; level: number; isParent?: boolean }> = isTree
       ? wc.collapsed
@@ -1954,77 +1965,6 @@ export function renderExtendedWidget2D({
             <Rect width={scrollW} height={Math.max(18, (h - 8) * 0.45)} cornerRadius={scrollW / 2} fill={scrollCol} />
           </Group>
         ) : null}
-      </Group>
-    )
-  }
-
-  if (node.type === 'icon-group') {
-    const wc = node.widgetConfig ?? {}
-    const isDisabled = Boolean(node.disabled)
-    const pad = wc.inputPadding ?? 6
-    const gap = wc.iconGap ?? 6
-    const items = wc.items && wc.items.length > 0 ? wc.items : ['⚡', '❄', '💧', '🔥', '📡']
-    const cols = Math.max(1, Math.min(items.length, wc.iconColumns ?? items.length))
-    const rows = Math.max(1, Math.ceil(items.length / cols))
-    const activeCol = wc.activeColor ?? '#38bdf8'
-    const radius = node.cornerRadius ?? 6
-    const sw = node.strokeWidth ?? 1
-    const dash = wc.borderType === 'dashed' ? [5, 3] : wc.borderType === 'dotted' ? [2, 2] : undefined
-    const bgCol = isDisabled ? (wc.disabledBgColor ?? '#1e293b') : (node.fill || '#0f172a')
-    const bdCol = isDisabled ? (wc.disabledBorderColor ?? '#334155') : (node.stroke || '#334155')
-    const txtCol = isDisabled ? (wc.disabledTextColor ?? '#64748b') : (node.textColor || '#e2e8f0')
-    const cellW = Math.max(16, (w - pad * 2 - (cols - 1) * gap) / cols)
-    const cellH = Math.max(16, (h - pad * 2 - (rows - 1) * gap) / rows)
-    const fSize = node.fontSize ?? 12
-    const activeIdx = node.selectedOption ? Math.max(0, items.indexOf(node.selectedOption)) : 0
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={radius} fill={bgCol} stroke={bdCol} strokeWidth={sw} dash={dash} />
-        {items.map((ic, i) => {
-          const col = i % cols
-          const row = Math.floor(i / cols)
-          const isAct = !isDisabled && i === activeIdx
-          return (
-            <Group key={`${ic}-${i}`} x={pad + col * (cellW + gap)} y={pad + row * (cellH + gap)}>
-              <Rect
-                width={cellW}
-                height={cellH}
-                cornerRadius={Math.max(2, radius - 2)}
-                fill={isAct ? (wc.focusBgColor ?? '#1e293b') : '#1e293b'}
-                stroke={isAct ? activeCol : bdCol}
-                strokeWidth={1}
-              />
-              <Text
-                width={cellW}
-                height={cellH}
-                align="center"
-                verticalAlign="middle"
-                text={ic}
-                fill={isAct ? activeCol : txtCol}
-                fontSize={fSize}
-                fontStyle={node.fontWeight === 'bold' ? 'bold' : 'normal'}
-                ellipsis
-              />
-            </Group>
-          )
-        })}
-      </Group>
-    )
-  }
-
-  // ── 表单组件扩展 ──
-  if (node.type === 'form-box') {
-    return (
-      <Group {...commonProps}>
-        <Rect width={w} height={h} cornerRadius={10} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.2} />
-        <Rect width={w} height={30} cornerRadius={[10, 10, 0, 0]} fill="#1e293b" />
-        <Text x={12} y={8} text={node.text || '设备参数配置表单'} fill="#f1f5f9" fontSize={12} fontStyle="bold" />
-        <Text x={12} y={42} text="设备名称" fill="#94a3b8" fontSize={10} />
-        <Rect x={12} y={56} width={w - 24} height={26} cornerRadius={4} fill="#020617" stroke="#334155" strokeWidth={1} />
-        <Text x={12} y={92} text="告警阈值" fill="#94a3b8" fontSize={10} />
-        <Rect x={12} y={106} width={w - 24} height={26} cornerRadius={4} fill="#020617" stroke="#334155" strokeWidth={1} />
-        <Rect x={w - 84} y={h - 36} width={72} height={26} cornerRadius={5} fill="#0284c7" />
-        <Text x={w - 84} y={h - 36} width={72} height={26} align="center" verticalAlign="middle" text="提交" fill="#fff" fontSize={11} />
       </Group>
     )
   }

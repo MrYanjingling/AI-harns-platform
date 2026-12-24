@@ -292,6 +292,23 @@ type TestByIDRequest struct {
 	SyncSchema bool              `json:"syncSchema,omitempty"`
 }
 
+// MQTTSchemaSyncRequest is the payload for POST /api/v1/datasets/sync-mqtt-schema.
+type MQTTSchemaSyncRequest struct {
+	DatasourceID string `json:"datasourceId" binding:"required"`
+	Topic        string `json:"topic"`
+	QoS          int    `json:"qos"`
+	ResponsePath string `json:"responsePath"`
+}
+
+// MQTTSchemaSyncResult is returned after sampling one MQTT message to infer schema.
+type MQTTSchemaSyncResult struct {
+	Payload   string        `json:"payload"`
+	Data      any           `json:"data,omitempty"`
+	DataShape string        `json:"dataShape"`
+	Fields    []FieldSchema `json:"fields"`
+	Message   string        `json:"message"`
+}
+
 // TestResult is returned by dataset test/preview endpoints.
 type TestResult struct {
 	OK        bool          `json:"ok"`

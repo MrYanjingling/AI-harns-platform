@@ -92,6 +92,121 @@ export function legendDataToItems(data: LegendDataNode[]): string[] {
   return data.map((item) => item.displayName)
 }
 
+export function parseLegendBindingPayload(raw: unknown): {
+  items?: unknown
+  selectedOption?: string
+} | null {
+  let value = raw
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        value = JSON.parse(trimmed) as unknown
+      } catch {
+        return null
+      }
+    } else {
+      return { items: trimmed }
+    }
+  }
+  if (Array.isArray(value)) return { items: value }
+  if (!value || typeof value !== 'object') return null
+  const obj = value as Record<string, unknown>
+  const itemsRaw = obj.items ?? obj.dataModel ?? obj.data ?? obj.datas ?? obj.legendData
+  const selectedRaw = obj.selectedOption ?? obj.selected ?? obj.value
+  let selectedOption: string | undefined
+  if (typeof selectedRaw === 'string') selectedOption = selectedRaw
+  else if (Array.isArray(selectedRaw)) selectedOption = selectedRaw.map((v) => String(v ?? '')).filter(Boolean).join(',')
+  if (itemsRaw === undefined && selectedOption === undefined) return null
+  return {
+    ...(itemsRaw !== undefined ? { items: itemsRaw } : {}),
+    ...(selectedOption !== undefined ? { selectedOption } : {}),
+  }
+}
+
+const LEGEND_BINDING_DATA_KEYS = new Set(['displayName', 'name', 'label', 'title', 'icon'])
+
+export function mergeLegendBindingData(rawItems: unknown, staticItems: LegendDataNode[] = []): LegendDataNode[] {
+  let value = rawItems
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return []
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        value = JSON.parse(trimmed) as unknown
+      } catch {
+        return []
+      }
+    } else {
+      value = trimmed.split(/[,，\n]/).map((item) => item.trim()).filter(Boolean)
+    }
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const obj = value as Record<string, unknown>
+    value = obj.items ?? obj.dataModel ?? obj.data ?? obj.datas ?? obj.legendData
+  }
+  if (!Array.isArray(value)) return []
+  const existing = Array.isArray(staticItems) ? staticItems : []
+  const template = existing[0]
+  const used = new Set<number>()
+  let fallbackCursor = 0
+  const identityKeys = ['displayName', 'name', 'label', 'title'] as const
+  const findStatic = (rec: Record<string, unknown> | null, text: string): number => {
+    if (rec) {
+      for (const key of identityKeys) {
+        const candidate = rec[key]
+        if (candidate === undefined || candidate === null || candidate === '') continue
+        const found = existing.findIndex((item, idx) => {
+          if (used.has(idx)) return false
+          const raw = item as unknown as Record<string, unknown>
+          return String(raw[key] ?? item.displayName ?? '') === String(candidate)
+        })
+        if (found >= 0) return found
+      }
+    } else if (text) {
+      const found = existing.findIndex((item, idx) => !used.has(idx) && (item.displayName === text || String(item.name ?? '') === text))
+      if (found >= 0) return found
+    }
+    for (let idx = fallbackCursor; idx < existing.length; idx += 1) {
+      if (!used.has(idx)) {
+        fallbackCursor = idx + 1
+        return idx
+      }
+    }
+    return -1
+  }
+  return value.map((entry, index) => {
+    const rec = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : null
+    const text = typeof entry === 'string' || typeof entry === 'number' ? String(entry) : ''
+    const matchIndex = findStatic(rec, text)
+    const matched = matchIndex >= 0 ? existing[matchIndex] : undefined
+    if (matchIndex >= 0) used.add(matchIndex)
+    const out: LegendDataNode = matched ? { ...matched } : { displayName: '' }
+    if (!matched && template) {
+      for (const [key, item] of Object.entries(template as Record<string, unknown>)) {
+        if (LEGEND_BINDING_DATA_KEYS.has(key)) continue
+        if (item && typeof item === 'object') out[key] = Array.isArray(item) ? item.map((v) => (v && typeof v === 'object' ? { ...(v as Record<string, unknown>) } : v)) : { ...(item as Record<string, unknown>) }
+        else out[key] = item
+      }
+    }
+    if (rec) {
+      const displayRaw = rec.displayName ?? rec.label ?? rec.title ?? rec.name
+      if (displayRaw !== undefined) out.displayName = displayRaw === null ? '' : String(displayRaw)
+      if (rec.icon !== undefined) {
+        const icon = rec.icon === null ? '' : String(rec.icon).trim()
+        if (icon) out.icon = icon
+        else delete out.icon
+      }
+      if (rec.name !== undefined && displayRaw === undefined) out.displayName = rec.name === null ? '' : String(rec.name)
+    } else if (text) {
+      out.displayName = text
+    }
+    if (!out.displayName) out.displayName = `图例${index + 1}`
+    return out
+  })
+}
+
 export function resolveLegendData(widgetConfig: Record<string, unknown> | undefined): LegendDataNode[] {
   const wc = widgetConfig ?? {}
   const fromData = normalizeLegendData(wc.legendData, [])

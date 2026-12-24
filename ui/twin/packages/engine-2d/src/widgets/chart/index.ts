@@ -25,8 +25,6 @@ import { chartButterflyWidget } from './chart-butterfly'
 import { chartHistogramWidget } from './chart-histogram'
 import { chartCandlestickWidget } from './chart-candlestick'
 import { chartBoxplotWidget } from './chart-boxplot'
-import { chartHeatmapWidget } from './chart-heatmap'
-import { chartMapWidget } from './chart-map'
 import { chartRankWidget } from './chart-rank'
 import { chartAxisWidget } from './chart-axis'
 import { chartWordcloudWidget } from './chart-wordcloud'
@@ -61,8 +59,6 @@ export const CHART_WIDGETS: WidgetDefinition[] = [
   chartHistogramWidget,
   chartCandlestickWidget,
   chartBoxplotWidget,
-  chartHeatmapWidget,
-  chartMapWidget,
   chartRankWidget,
   chartAxisWidget,
   chartWordcloudWidget,

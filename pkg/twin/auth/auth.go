@@ -152,6 +152,9 @@ func (s *Service) Auth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rawToken := extractBearerToken(c.GetHeader(s.cfg.TokenHeader))
 		if rawToken == "" {
+			rawToken = extractBearerToken(c.Query("token"))
+		}
+		if rawToken == "" {
 			response.WriteError(c, response.ErrUnauthorized(""))
 			c.Abort()
 			return
