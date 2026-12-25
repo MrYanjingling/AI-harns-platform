@@ -48,6 +48,8 @@ export function ScenesPage({
 }) {
   const { t } = useI18n()
   const scenes = useSceneListStore((s) => s.scenesByCategory[category])
+  const loading = useSceneListStore((s) => s.loading)
+  const syncFromBackend = useSceneListStore((s) => s.syncFromBackend)
   const createScene = useSceneListStore((s) => s.createScene)
   const updateSceneMeta = useSceneListStore((s) => s.updateSceneMeta)
   const duplicateScene = useSceneListStore((s) => s.duplicateScene)
@@ -64,6 +66,13 @@ export function ScenesPage({
   const [editTarget, setEditTarget] = useState<SceneDocument | null>(null)
   const [editName, setEditName] = useState('')
   const [editDesc, setEditDesc] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    void syncFromBackend().catch((err) => {
+      toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
+    })
+  }, [category, syncFromBackend])
 
   const meta = CATEGORY_META[category]
   const is3d = category === 'scene3d'
@@ -104,7 +113,8 @@ export function ScenesPage({
     setCreateOpen(true)
   }
 
-  const handleCreateSubmit = () => {
+  const handleCreateSubmit = async () => {
+    if (saving) return
     const trimmedName = newName.trim()
     const trimmedDesc = newDesc.trim()
     if (!trimmedName) {
@@ -115,9 +125,16 @@ export function ScenesPage({
       toast.warning('请输入描述')
       return
     }
-    createScene(trimmedName, category, trimmedDesc)
-    setCreateOpen(false)
-    toast.success('创建成功')
+    setSaving(true)
+    try {
+      await createScene(trimmedName, category, trimmedDesc)
+      setCreateOpen(false)
+      toast.success('创建成功')
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '创建失败')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const openEditModal = (scene: SceneDocument) => {
@@ -126,8 +143,8 @@ export function ScenesPage({
     setEditDesc(scene.description ?? '')
   }
 
-  const handleEditSubmit = () => {
-    if (!editTarget) return
+  const handleEditSubmit = async () => {
+    if (!editTarget || saving) return
     const trimmedName = editName.trim()
     const trimmedDesc = editDesc.trim()
     if (!trimmedName) {
@@ -138,9 +155,19 @@ export function ScenesPage({
       toast.warning('请输入描述')
       return
     }
-    updateSceneMeta(editTarget.id, category, { name: trimmedName, description: trimmedDesc })
-    setEditTarget(null)
-    toast.success('修改成功')
+    setSaving(true)
+    try {
+      await updateSceneMeta(editTarget.id, category, {
+        name: trimmedName,
+        description: trimmedDesc,
+      })
+      setEditTarget(null)
+      toast.success('修改成功')
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '修改失败')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -192,7 +219,9 @@ export function ScenesPage({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {filtered.length === 0 ? (
-          <div className="flex h-48 items-center justify-center text-xs text-muted">暂无数据</div>
+          <div className="flex h-48 items-center justify-center text-xs text-muted">
+            {loading ? '加载中…' : '暂无数据'}
+          </div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pagedScenes.map((scene) => {
@@ -297,10 +326,14 @@ export function ScenesPage({
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 setOpenMenuId(null)
-                                duplicateScene(scene.id, category)
-                                toast.success('复制成功')
+                                try {
+                                  await duplicateScene(scene.id, category)
+                                  toast.success('复制成功')
+                                } catch (err) {
+                                  toast.warning(err instanceof Error ? err.message : '复制失败')
+                                }
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                             >
@@ -310,10 +343,14 @@ export function ScenesPage({
                             <div className="my-1 border-t border-border" />
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 setOpenMenuId(null)
-                                deleteScene(scene.id, category)
-                                toast.success('删除成功')
+                                try {
+                                  await deleteScene(scene.id, category)
+                                  toast.success('删除成功')
+                                } catch (err) {
+                                  toast.warning(err instanceof Error ? err.message : '删除失败')
+                                }
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
                             >
@@ -406,8 +443,9 @@ export function ScenesPage({
               </button>
               <button
                 type="button"
-                onClick={handleCreateSubmit}
-                className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover"
+                disabled={saving}
+                onClick={() => void handleCreateSubmit()}
+                className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
                 保存
               </button>
@@ -479,8 +517,9 @@ export function ScenesPage({
               </button>
               <button
                 type="button"
-                onClick={handleEditSubmit}
-                className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover"
+                disabled={saving}
+                onClick={() => void handleEditSubmit()}
+                className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
                 保存
               </button>

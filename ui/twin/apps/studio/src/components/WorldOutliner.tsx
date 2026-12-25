@@ -161,7 +161,7 @@ export function WorldOutliner({
   const showToast = useStudioStore((s) => s.showToast)
   const saveAssetFromNodes = useResourceStore((s) => s.saveAssetFromNodes)
 
-  const saveSelected3DToLibrary = () => {
+  const saveSelected3DToLibrary = async () => {
     const ids = selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
     if (ids.length === 0) return
     const picked = new Set<string>(ids)
@@ -180,17 +180,21 @@ export function WorldOutliner({
     if (nodes3d.length === 0) return
     const first = nodes3d[0]!
     const isComposite = nodes3d.length > 1 || first.type === 'group'
-    saveAssetFromNodes({
-      kind: isComposite ? 'composite-model' : 'model',
-      name: first.name,
-      category: '场景沉淀',
-      description: `由场景「${doc.name}」保存，共 ${nodes3d.length} 个 3D 节点`,
-      canvasMode: '3d',
-      nodes3d,
-      dataBindings: first.customProperties ?? [],
-      animBindings: first.animations ?? [],
-    })
-    showToast(`已将「${first.name}」存入${isComposite ? '组合模型库' : '模型库'}，可跨场景复用`)
+    try {
+      await saveAssetFromNodes({
+        kind: isComposite ? 'composite-model' : 'model',
+        name: first.name,
+        category: '场景沉淀',
+        description: `由场景「${doc.name}」保存，共 ${nodes3d.length} 个 3D 节点`,
+        canvasMode: '3d',
+        nodes3d,
+        dataBindings: first.customProperties ?? [],
+        animBindings: first.animations ?? [],
+      })
+      showToast(`已将「${first.name}」存入${isComposite ? '组合模型库' : '模型库'}，可跨场景复用`)
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '保存资产失败')
+    }
   }
 
   const activeTab = doc.mode === '2d' && tab === 'groups' ? 'nodes' : doc.mode === '3d' && tab === 'data' ? 'nodes' : tab
@@ -838,7 +842,7 @@ export function WorldOutliner({
                 {doc.mode === '3d' && (selectedId || selectedIds.length > 0) ? (
                   <button
                     type="button"
-                    onClick={saveSelected3DToLibrary}
+                    onClick={() => void saveSelected3DToLibrary()}
                     className="rounded bg-amber-600/80 px-2 py-0.5 text-[11px] text-white hover:bg-amber-500"
                   >
                     存入模型库

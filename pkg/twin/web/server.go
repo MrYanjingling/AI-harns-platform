@@ -25,6 +25,7 @@ import (
 	"harns-platform/pkg/twin/i18n"
 	"harns-platform/pkg/twin/mock"
 	"harns-platform/pkg/twin/resource"
+	"harns-platform/pkg/twin/scene"
 	"harns-platform/pkg/twin/user"
 )
 
@@ -209,6 +210,15 @@ func (s *Server) installHandlers() error {
 	resGroup.PUT("/:id/save", resSvc.SaveAssetHandler)
 	resGroup.POST("/:id/duplicate", resSvc.DuplicateAssetHandler)
 	resGroup.DELETE("/:id", resSvc.DeleteAssetHandler)
+
+	sceneSvc := scene.NewService(scene.NewMySQLStore(s.deps.DB))
+	sceneGroup := v1.Group("/scenes", authSvc.Auth())
+	sceneGroup.GET("", sceneSvc.ListHandler)
+	sceneGroup.GET("/:id", sceneSvc.GetHandler)
+	sceneGroup.POST("", sceneSvc.CreateHandler)
+	sceneGroup.PUT("/:id", sceneSvc.UpdateHandler)
+	sceneGroup.DELETE("/:id", sceneSvc.DeleteHandler)
+	sceneGroup.POST("/:id/duplicate", sceneSvc.DuplicateHandler)
 
 	dsStore := datasource.NewMySQLStore(s.deps.DB)
 	dsSvc := datasource.NewService(dsStore)

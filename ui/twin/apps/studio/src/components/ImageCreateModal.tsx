@@ -6,15 +6,6 @@ import { CategoryCombobox } from '@/components/ResourceCategoryCombobox'
 import { toast } from '@/components/ToastHost'
 import { useResourceStore } from '@/store/resource-store'
 
-function readFileAsDataUrl(file: File): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(file)
-  })
-}
-
 function readImageDimensions(url: string): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
     const image = new Image()
@@ -86,43 +77,25 @@ export function ImageCreateModal({
       return
     }
     setSaving(true)
-    let uploadFallback = false
     try {
-      let imageFilePath: string | undefined
-      let imageUrl: string | undefined
-      try {
-        const info = await uploadRemoteFile(imageFile, 'image')
-        imageFilePath = info.path
-        imageUrl = info.url
-      } catch {
-        const fallback = await readFileAsDataUrl(imageFile)
-        if (!fallback) {
-          toast.warning('读取图片失败，请重新选择')
-          return
-        }
-        imageUrl = fallback
-        uploadFallback = true
-      }
+      const info = await uploadRemoteFile(imageFile, 'image')
       const title = name.trim() || `新建图片 ${imageCount + 1}`
       const detectedSize =
         imageSize ?? (imagePreview ? await readImageDimensions(imagePreview) : null)
-      const { asset: created, synced } = await createAssetRemote('image', title, {
+      const { asset: created } = await createAssetRemote('image', title, {
         categoryId: categoryId || undefined,
         categoryName: trimmedCatName || undefined,
         description: description.trim(),
         canvasMode: '2d',
-        ...(imageFilePath ? { imageFilePath } : {}),
-        ...(imageUrl ? { imageUrl } : {}),
+        imageFilePath: info.path,
+        imageUrl: info.url,
         ...(detectedSize ? { width: detectedSize.width, height: detectedSize.height } : {}),
       })
       onCreated?.()
       onClose()
-      if (synced) {
-        toast.success(`创建成功「${created.name}」`)
-      } else {
-        toast.warning(`已本地创建「${created.name}」，后端未同步`)
-        if (uploadFallback) toast.warning('图片已保存在本地，尚未上传到服务端')
-      }
+      toast.success(`创建成功「${created.name}」`)
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '创建图片失败')
     } finally {
       setSaving(false)
     }

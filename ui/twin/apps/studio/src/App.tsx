@@ -518,6 +518,7 @@ export function App() {
   const activeIconState = useResourceStore((s) => s.activeIconState)
   const playingAnimId = useResourceStore((s) => s.playingAnimId)
   const saveSceneToCatalog = useSceneListStore((s) => s.saveScene)
+  const syncScenesFromBackend = useSceneListStore((s) => s.syncFromBackend)
   const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
   const embeddedScenes = useMemo(() => {
     const map: Record<string, SceneDocument> = {}
@@ -639,6 +640,12 @@ export function App() {
           return []
         })()
       : undefined
+
+  useEffect(() => {
+    void syncScenesFromBackend().catch((err) => {
+      toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
+    })
+  }, [syncScenesFromBackend])
 
   const hydratedResourceIdsRef = useRef<Set<string>>(new Set())
 
@@ -1009,16 +1016,27 @@ export function App() {
             return
           }
           const snapshot = captureRef.current?.() ?? undefined
-          saveSceneToCatalog(snapshot ? { ...doc, thumbnailUrl: snapshot } : doc)
-          setActiveMenu(resolveSceneCategory(doc))
-          setWorkspaceView('platform')
+          const sceneToSave = snapshot ? { ...doc, thumbnailUrl: snapshot } : doc
+          void (async () => {
+            try {
+              await saveSceneToCatalog(sceneToSave)
+            } catch (err) {
+              toast.warning(err instanceof Error ? err.message : '保存场景失败')
+            }
+            setActiveMenu(resolveSceneCategory(sceneToSave))
+            setWorkspaceView('platform')
+          })()
         }}
-        onSaveScene={() => {
+        onSaveScene={async () => {
           const snapshot = captureRef.current?.() ?? undefined
           const nextDoc = snapshot ? { ...doc, thumbnailUrl: snapshot } : doc
           useStudioStore.getState().saveDraftNow(true)
-          saveSceneToCatalog(nextDoc)
-          toast.success('保存成功')
+          try {
+            await saveSceneToCatalog(nextDoc)
+            toast.success('保存成功')
+          } catch (err) {
+            toast.warning(err instanceof Error ? err.message : '保存场景失败')
+          }
         }}
         onSaveAsset={async () => {
           const snapshot = captureRef.current?.() ?? null

@@ -1,0 +1,54 @@
+import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
+
+import { requestJson } from '@/api/resource-api'
+
+export interface RemoteScenePage {
+  list: SceneDocument[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export async function listRemoteScenes(params: {
+  category?: SceneCategory
+  keyword?: string
+  page?: number
+  pageSize?: number
+}): Promise<RemoteScenePage> {
+  const qs = new URLSearchParams()
+  if (params.category) qs.set('category', params.category)
+  if (params.keyword?.trim()) qs.set('keyword', params.keyword.trim())
+  qs.set('page', String(params.page ?? 1))
+  qs.set('pageSize', String(params.pageSize ?? 100))
+  return requestJson<RemoteScenePage>(`/api/v1/scenes?${qs.toString()}`)
+}
+
+export async function createRemoteScene(scene: SceneDocument): Promise<SceneDocument> {
+  return requestJson<SceneDocument>('/api/v1/scenes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(scene),
+  })
+}
+
+export async function updateRemoteScene(scene: SceneDocument): Promise<SceneDocument> {
+  return requestJson<SceneDocument>(`/api/v1/scenes/${encodeURIComponent(scene.id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(scene),
+  })
+}
+
+export async function deleteRemoteScene(id: string): Promise<void> {
+  await requestJson<unknown>(`/api/v1/scenes/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function duplicateRemoteScene(id: string, name?: string): Promise<SceneDocument> {
+  return requestJson<SceneDocument>(`/api/v1/scenes/${encodeURIComponent(id)}/duplicate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(name ? { name } : {}),
+  })
+}

@@ -758,7 +758,6 @@ export interface ResourceStoreState {
   ) => Promise<boolean>
   duplicateAssetRemote: (id: string) => Promise<boolean>
   deleteAssetRemote: (id: string) => Promise<boolean>
-  createAsset: (kind: ResourceLibraryKind, name: string, canvasMode?: '2d' | '3d') => ResourceAsset
   saveAssetFromNodes: (input: {
     kind: ResourceLibraryKind
     name: string
@@ -769,7 +768,7 @@ export interface ResourceStoreState {
     nodes3d?: Node3D[]
     dataBindings?: CustomProperty[]
     animBindings?: NodeAnimation[]
-  }) => ResourceAsset
+  }) => Promise<ResourceAsset>
   hydrateAssetBlobs: () => Promise<void>
   updateAsset: (id: string, patch: Partial<ResourceAsset>) => void
   duplicateAsset: (id: string) => void
@@ -878,26 +877,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       } else {
         set({ backendStatus: 'offline' })
       }
-      let local = get().createAsset(kind, name, mode)
-      const matchedCat = categoryId ? get().categories.find((c) => c.id === categoryId) : undefined
-      const resolvedCatName = matchedCat?.name ?? categoryName
-      if (
-        options?.description?.trim() ||
-        resolvedCatName ||
-        options?.imageUrl ||
-        options?.width ||
-        options?.height
-      ) {
-        get().updateAsset(local.id, {
-          ...(options?.description?.trim() ? { description: options.description.trim() } : {}),
-          ...(resolvedCatName ? { category: resolvedCatName } : {}),
-          ...(options?.imageUrl ? { imageUrl: options.imageUrl } : {}),
-          ...(options?.width ? { width: options.width } : {}),
-          ...(options?.height ? { height: options.height } : {}),
-        })
-        local = get().assets.find((a) => a.id === local.id) ?? local
-      }
-      return { asset: local, synced: false }
+      throw err
     }
   },
 
@@ -1014,13 +994,10 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         set({ backendStatus: 'unauth' })
+      } else {
+        set({ backendStatus: 'offline' })
       }
-      get().updateAsset(id, {
-        name: trimmedName,
-        category: resolvedCatName,
-        description: trimmedDesc,
-      })
-      return false
+      throw err
     }
   },
 
@@ -1036,9 +1013,10 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         set({ backendStatus: 'unauth' })
+      } else {
+        set({ backendStatus: 'offline' })
       }
-      get().duplicateAsset(id)
-      return false
+      throw err
     }
   },
 
@@ -1051,88 +1029,11 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         set({ backendStatus: 'unauth' })
+      } else {
+        set({ backendStatus: 'offline' })
       }
-      get().deleteAsset(id)
-      return false
+      throw err
     }
-  },
-
-  createAsset: (kind, name, canvasMode) => {
-    const mode: '2d' | '3d' =
-      canvasMode ?? (['model', 'composite-model', 'special'].includes(kind) ? '3d' : '2d')
-    const id = `res-${kind}-${Date.now().toString(36)}`
-    const asset: ResourceAsset = {
-      id,
-      name: name.trim() || `新建${kind}`,
-      kind,
-      category: '自定义',
-      tags: [],
-      canvasMode: mode,
-      width: kind === 'symbol' ? 60 : 360,
-      height: kind === 'symbol' ? 60 : 240,
-      description: '',
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
-      nodes2d:
-        kind !== 'image' && mode === '2d'
-          ? [
-              makeBaseNode2D({
-                id: `n2-${Date.now().toString(36)}`,
-                name: name.trim() || '基础图元',
-                type: kind === 'panel' ? 'panel-status' : kind === 'symbol' ? 'symbol' : 'rect',
-                x: kind === 'symbol' ? 8 : 60,
-                y: kind === 'symbol' ? 8 : 60,
-                width: kind === 'symbol' ? 44 : 280,
-                height: kind === 'symbol' ? 44 : 160,
-                text: name.trim() || '新建资产',
-              }),
-            ]
-          : [],
-      nodes3d:
-        kind !== 'image' && mode === '3d'
-          ? [
-              makeBaseNode3D({
-                id: `n3-${Date.now().toString(36)}`,
-                name: name.trim() || '基础模型',
-                type: kind === 'special' ? 'particle' : kind === 'model' ? 'device3d' : 'box',
-                ...(kind === 'model' ? { device3d: { kind: 'server-rack', accentColor: '#38bdf8' } } : {}),
-              }),
-            ]
-          : [],
-      states: kind === 'image' ? [] : [{ id: 'st-default', name: '默认态' }],
-      dataBindings: [],
-      animBindings: [],
-      ...(kind === 'plugin'
-        ? {
-            plugin: {
-              pluginType: 'snippet',
-              namespace: 'customPlugin',
-              funcName: 'run',
-              params: [],
-              code: 'export function run(ctx) {\n  return ctx\n}\n',
-            },
-          }
-        : {}),
-      ...(kind === 'theme'
-        ? {
-            theme: {
-              palette: [],
-              tokens: {
-                canvasBg: '#0b1220',
-                surface: '#0f172a',
-                primary: '#38bdf8',
-                accent: '#34d399',
-                text: '#e2e8f0',
-                border: '#1e293b',
-              },
-            },
-          }
-        : {}),
-    }
-    const next = [asset, ...get().assets]
-    persistResources(next)
-    set({ assets: next })
-    return asset
   },
 
   updateAsset: (id, patch) => {
@@ -1141,30 +1042,45 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     set({ assets: next })
   },
 
-  saveAssetFromNodes: (input) => {
-    const id = `res-${input.kind}-${Date.now().toString(36)}`
-    const asset: ResourceAsset = {
-      id,
-      name: input.name.trim() || '导入资产',
+  saveAssetFromNodes: async (input) => {
+    const name = input.name.trim() || '导入资产'
+    const category = input.category ?? '导入资源'
+    const description = input.description ?? ''
+    const { asset: created } = await get().createAssetRemote(input.kind, name, {
+      categoryName: category,
+      description,
+      canvasMode: input.canvasMode,
+    })
+    const draft: ResourceAsset = {
+      ...created,
+      name,
       kind: input.kind,
-      category: input.category ?? '导入资源',
+      category: created.category || category,
       tags: [],
       canvasMode: input.canvasMode,
       width: input.kind === 'symbol' ? 60 : 360,
       height: input.kind === 'symbol' ? 60 : 240,
-      description: input.description ?? '',
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
+      description,
       nodes2d: structuredClone(input.nodes2d ?? []),
       nodes3d: structuredClone((input.nodes3d ?? []).filter((n) => n.type !== 'light')),
-      states: [{ id: 'st-default', name: '默认态' }],
+      states: input.kind === 'image' ? [] : [{ id: 'st-default', name: '默认态' }],
       dataBindings: structuredClone(input.dataBindings ?? []),
       animBindings: structuredClone(input.animBindings ?? []),
     }
-    const next = [asset, ...get().assets]
-    persistResources(next)
-    set({ assets: next })
-    return asset
+    try {
+      const meta = await saveRemoteAssetDesign(created.id, draft)
+      const synced = mergeRemoteMetaToResourceAsset(meta, draft, draft)
+      const next = get().assets.map((a) => (a.id === created.id ? synced : a))
+      persistResources(next)
+      set({ assets: next, backendStatus: 'online' })
+      return synced
+    } catch (err) {
+      void deleteRemoteAsset(created.id).catch(() => undefined)
+      const next = get().assets.filter((a) => a.id !== created.id)
+      persistResources(next)
+      set({ assets: next })
+      throw err
+    }
   },
 
   hydrateAssetBlobs: async () => {

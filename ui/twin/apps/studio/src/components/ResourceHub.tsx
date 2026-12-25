@@ -200,7 +200,7 @@ export function ResourceHub({
     setSavingCreate(true)
     try {
       const title = newName.trim() || `新建${currentMeta.shortLabel} ${list.length + 1}`
-      const { asset: created, synced } = await createAssetRemote(currentMeta.kind, title, {
+      const { asset: created } = await createAssetRemote(currentMeta.kind, title, {
         categoryId: newCategoryId || undefined,
         categoryName: trimmedCatName || undefined,
         description: newDesc.trim(),
@@ -208,11 +208,9 @@ export function ResourceHub({
       })
       resetCreateForm()
       setCreateModalOpen(false)
-      if (synced) {
-        toast.success(`创建成功「${created.name}」`)
-      } else {
-        toast.warning(`已本地创建「${created.name}」，后端未同步`)
-      }
+      toast.success(`创建成功「${created.name}」`)
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '创建失败')
     } finally {
       setSavingCreate(false)
     }
@@ -249,18 +247,16 @@ export function ResourceHub({
     }
     setSavingEdit(true)
     try {
-      const synced = await updateAssetRemote(editTarget.id, {
+      await updateAssetRemote(editTarget.id, {
         name: editName.trim(),
         categoryId: editCategoryId || undefined,
         categoryName: trimmedCatName || undefined,
         description: editDesc.trim(),
       })
       setEditTarget(null)
-      if (synced) {
-        toast.success('修改成功')
-      } else {
-        toast.warning('已本地修改，后端未同步')
-      }
+      toast.success('修改成功')
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '修改失败')
     } finally {
       setSavingEdit(false)
     }
@@ -282,7 +278,7 @@ export function ResourceHub({
   const handleImportFile = async (file: File) => {
     const lower = file.name.toLowerCase()
     const baseName = file.name.replace(/\.[^.]+$/, '')
-
+    try {
     if (currentMeta.kind === 'symbol') {
       if (lower.endsWith('.dxf')) {
         const nodes2d = parseDxfToNodes2D(await file.text())
@@ -290,7 +286,7 @@ export function ResourceHub({
           toast.warning('DXF 文件中未检测到可解析的 2D 线条或圆')
           return
         }
-        saveAssetFromNodes({
+        await saveAssetFromNodes({
           kind: 'symbol',
           name: baseName,
           category: 'CAD 2D 图纸',
@@ -303,7 +299,7 @@ export function ResourceHub({
       }
       const url = await uploadToBackend(file, 'icon')
       if (!url) return
-      saveAssetFromNodes({
+      await saveAssetFromNodes({
         kind: 'symbol',
         name: baseName,
         category: '导入图片/SVG',
@@ -348,7 +344,7 @@ export function ResourceHub({
         toast.warning('IFC 文件未解析出有效 3D 构件')
         return
       }
-      saveAssetFromNodes({
+      await saveAssetFromNodes({
         kind: targetKind,
         name: baseName,
         category: 'BIM 模型',
@@ -365,7 +361,7 @@ export function ResourceHub({
         toast.warning('DXF 文件未解析出有效 3D 建筑轮廓')
         return
       }
-      saveAssetFromNodes({
+      await saveAssetFromNodes({
         kind: targetKind,
         name: baseName,
         category: 'CAD 3D 建筑',
@@ -383,7 +379,7 @@ export function ResourceHub({
     }
     const persistedUrl = await uploadToBackend(file, 'resource')
     if (!persistedUrl) return
-    saveAssetFromNodes({
+    await saveAssetFromNodes({
       kind: targetKind,
       name: baseName,
       category: `${modelNode.model.format.toUpperCase()} 模型`,
@@ -397,6 +393,9 @@ export function ResourceHub({
       ],
     })
     toast.success(`已将模型「${baseName}」存入${currentMeta.label}`)
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '保存资产失败')
+    }
   }
 
   const canImportCurrent = ['model', 'composite-model'].includes(currentMeta.kind)
@@ -669,9 +668,12 @@ export function ResourceHub({
                               type="button"
                               onClick={async () => {
                                 setOpenMenuId(null)
-                                const synced = await duplicateAssetRemote(asset.id)
-                                if (synced) toast.success('复制成功')
-                                else toast.warning('已本地复制，后端未同步')
+                                try {
+                                  await duplicateAssetRemote(asset.id)
+                                  toast.success('复制成功')
+                                } catch (err) {
+                                  toast.warning(err instanceof Error ? err.message : '复制失败')
+                                }
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                             >
@@ -682,9 +684,12 @@ export function ResourceHub({
                               type="button"
                               onClick={async () => {
                                 setOpenMenuId(null)
-                                const synced = await deleteAssetRemote(asset.id)
-                                if (synced) toast.success('删除成功')
-                                else toast.warning('已本地删除，后端未同步')
+                                try {
+                                  await deleteAssetRemote(asset.id)
+                                  toast.success('删除成功')
+                                } catch (err) {
+                                  toast.warning(err instanceof Error ? err.message : '删除失败')
+                                }
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
                             >

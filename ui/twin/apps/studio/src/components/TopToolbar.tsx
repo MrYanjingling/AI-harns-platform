@@ -382,7 +382,7 @@ export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels,
                   }
                 } else {
                   saveDraftNow()
-                  useSceneListStore.getState().saveScene(doc)
+                  void useSceneListStore.getState().saveScene(doc).catch(() => undefined)
                 }
               }}
               className="flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
