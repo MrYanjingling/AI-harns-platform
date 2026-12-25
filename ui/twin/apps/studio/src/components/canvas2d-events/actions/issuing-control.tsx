@@ -64,7 +64,7 @@ function HarnsGatewayControlForm({
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    void listDatasets({ page: 1, pageSize: 200, type: 'harnsGateway', status: '1' })
+    void listDatasets({ type: 'harnsGateway', status: '1' })
       .then((res) => {
         if (cancelled) return
         const list = res?.list ?? []
@@ -140,83 +140,82 @@ function HarnsGatewayControlForm({
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1 text-[11px] text-slate-400">
           <span>采集通道（数据集）</span>
-          {sortedDatasets.length > 0 ? (
-            <select
-              value={selectedDataset?.id ?? datasetId}
-              onChange={(e) => {
-                const nextId = e.target.value
-                setParam('datasetId', nextId)
-                const nextDs = sortedDatasets.find((d) => d.id === nextId)
-                const nextWritable = (nextDs?.fieldsSchema ?? []).filter(isFieldWritable)
-                if (nextWritable.length > 0 && !nextWritable.some((f) => f.fieldKey === variableName)) {
-                  const first = nextWritable[0]!
-                  setParam('variableName', first.fieldKey)
-                  const nextBool =
-                    first.valueType === 'boolean' ||
-                    first.rawDataType?.toLowerCase().includes('bool') ||
-                    first.rawDataType?.toLowerCase() === 'bit'
-                  setParam('valueType', nextBool ? 'boolean' : first.valueType === 'number' ? 'number' : 'string')
-                }
-              }}
-              className={INPUT_CLS}
-            >
-              <option value="">{loading ? '加载通道中…' : '请选择网关采集通道'}</option>
-              {sortedDatasets.map((ds) => {
-                const inScene = sceneDatasetIds.has(ds.id)
-                const driver = ds.description ? ` (${ds.description})` : ''
-                return (
-                  <option key={ds.id} value={ds.id}>
-                    {inScene ? '★ ' : ''}
-                    {ds.name || ds.id}
-                    {driver}
-                  </option>
-                )
-              })}
-            </select>
-          ) : (
-            <input
-              value={datasetId}
-              onChange={(e) => setParam('datasetId', e.target.value)}
-              placeholder={loading ? '加载通道中…' : '输入网关通道数据集 ID 或连接名'}
-              className={INPUT_CLS}
-            />
-          )}
+          <select
+            value={selectedDataset?.id ?? datasetId}
+            onChange={(e) => {
+              const nextId = e.target.value
+              setParam('datasetId', nextId)
+              const nextDs = sortedDatasets.find((d) => d.id === nextId)
+              const nextWritable = (nextDs?.fieldsSchema ?? []).filter(isFieldWritable)
+              if (nextWritable.length > 0 && !nextWritable.some((f) => f.fieldKey === variableName)) {
+                const first = nextWritable[0]!
+                setParam('variableName', first.fieldKey)
+                const nextBool =
+                  first.valueType === 'boolean' ||
+                  first.rawDataType?.toLowerCase().includes('bool') ||
+                  first.rawDataType?.toLowerCase() === 'bit'
+                setParam('valueType', nextBool ? 'boolean' : first.valueType === 'number' ? 'number' : 'string')
+              }
+            }}
+            className={INPUT_CLS}
+          >
+            <option value="">
+              {loading
+                ? '加载通道中…'
+                : sortedDatasets.length === 0
+                  ? '暂无可用网关采集通道'
+                  : '请选择网关采集通道'}
+            </option>
+            {!selectedDataset && datasetId ? <option value={datasetId}>{datasetId}</option> : null}
+            {sortedDatasets.map((ds) => {
+              const inScene = sceneDatasetIds.has(ds.id)
+              const driver = ds.description ? ` (${ds.description})` : ''
+              return (
+                <option key={ds.id} value={ds.id}>
+                  {inScene ? '★ ' : ''}
+                  {ds.name || ds.id}
+                  {driver}
+                </option>
+              )
+            })}
+          </select>
         </label>
 
         <label className="space-y-1 text-[11px] text-slate-400">
           <span>控制点位</span>
-          {selectedDataset && writableFields.length > 0 ? (
-            <select
-              value={variableName}
-              onChange={(e) => {
-                const nextKey = e.target.value
-                setParam('variableName', nextKey)
-                const f = writableFields.find((it) => it.fieldKey === nextKey)
-                if (f) {
-                  const nextBool =
-                    f.valueType === 'boolean' ||
-                    f.rawDataType?.toLowerCase().includes('bool') ||
-                    f.rawDataType?.toLowerCase() === 'bit'
-                  setParam('valueType', nextBool ? 'boolean' : f.valueType === 'number' ? 'number' : 'string')
-                }
-              }}
-              className={INPUT_CLS}
-            >
-              <option value="">请选择可写点位</option>
-              {writableFields.map((f) => (
-                <option key={f.fieldKey} value={f.fieldKey}>
-                  {formatFieldBadge(f)}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              value={variableName}
-              onChange={(e) => setParam('variableName', e.target.value)}
-              placeholder="输入网关可写变量名 (如 a)"
-              className={INPUT_CLS}
-            />
-          )}
+          <select
+            value={variableName}
+            disabled={!selectedDataset || writableFields.length === 0}
+            onChange={(e) => {
+              const nextKey = e.target.value
+              setParam('variableName', nextKey)
+              const f = writableFields.find((it) => it.fieldKey === nextKey)
+              if (f) {
+                const nextBool =
+                  f.valueType === 'boolean' ||
+                  f.rawDataType?.toLowerCase().includes('bool') ||
+                  f.rawDataType?.toLowerCase() === 'bit'
+                setParam('valueType', nextBool ? 'boolean' : f.valueType === 'number' ? 'number' : 'string')
+              }
+            }}
+            className={`${INPUT_CLS} disabled:cursor-not-allowed disabled:opacity-60`}
+          >
+            <option value="">
+              {!selectedDataset
+                ? '请先选择采集通道'
+                : writableFields.length === 0
+                  ? '当前通道无可写点位'
+                  : '请选择可写点位'}
+            </option>
+            {variableName && !writableFields.some((f) => f.fieldKey === variableName) ? (
+              <option value={variableName}>{variableName}</option>
+            ) : null}
+            {writableFields.map((f) => (
+              <option key={f.fieldKey} value={f.fieldKey}>
+                {formatFieldBadge(f)}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
 

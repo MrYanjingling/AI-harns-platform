@@ -7,7 +7,7 @@ import type {
   Node2D,
 } from '@twin-studio/schema'
 import { ChevronDown, ClipboardPaste, Code2, Copy, Plus, Search, Trash2, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import {
@@ -152,14 +152,16 @@ function ActionDetailForm({
 }) {
   const canonicalType = normalizeActionType(action.type)
   const def = getActionDefinition(canonicalType)
+  const pendingParamsRef = useRef<Record<string, unknown>>(action.params ?? {})
+  pendingParamsRef.current = action.params ?? {}
 
   const setParam = (key: string, value: unknown) => {
-    onUpdate({
-      params: {
-        ...(action.params ?? {}),
-        [key]: value,
-      },
-    })
+    const nextParams = {
+      ...pendingParamsRef.current,
+      [key]: value,
+    }
+    pendingParamsRef.current = nextParams
+    onUpdate({ params: nextParams })
   }
 
   return (
