@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { GatewaySelect } from '@/components/GatewaySelect'
 import { IconActionButton } from '@/components/IconActionButton'
 import { TruncatedCell } from '@/components/TruncatedCell'
@@ -249,6 +250,8 @@ export function DatasourceManager({
   const [syncingId, setSyncingId] = useState<string | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<DatasourceItem | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false)
@@ -574,14 +577,22 @@ export function DatasourceManager({
     }
   }
 
-  const handleDelete = async (item: DatasourceItem) => {
-    if (!window.confirm(`确定删除数据源「${item.name}」吗？`)) return
+  const handleDelete = (item: DatasourceItem) => {
+    setDeleteTarget(item)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
     try {
-      await deleteDatasource(item.id, apiLang)
+      await deleteDatasource(deleteTarget.id, apiLang)
       toast.success('数据源已删除')
+      setDeleteTarget(null)
       await fetchList()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '删除失败')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -1309,6 +1320,24 @@ export function DatasourceManager({
             document.body,
           )
         : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="确认删除数据源"
+        description={
+          deleteTarget ? (
+            <>
+              确定要删除数据源 <span className="font-semibold text-fg">{deleteTarget.name}</span>{' '}
+              吗？删除后无法恢复。
+            </>
+          ) : null
+        }
+        loading={deleting}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null)
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   )
 }

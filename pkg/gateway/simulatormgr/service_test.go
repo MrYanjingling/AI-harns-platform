@@ -115,11 +115,56 @@ func TestSimulationModes(t *testing.T) {
 	require.NoError(t, err)
 	_, err = svc.AddPoint(2, "", "", DataTypeInt16, ModeDecrement)
 	require.NoError(t, err)
+	_, err = svc.AddPoint(3, "", "", DataTypeInt16, ModeFixed)
+	require.NoError(t, err)
 	svc.simulateOnce()
 	state := svc.State()
-	require.Len(t, state.Points, 2)
+	require.Len(t, state.Points, 3)
 	assert.Equal(t, uint16(1), state.Points[0].Value)
 	assert.Equal(t, uint16(65535), state.Points[1].Value)
+	assert.Equal(t, uint16(0), state.Points[2].Value)
+}
+
+func TestFixedModeInitializesZeroAndOnlyChangesByWrite(t *testing.T) {
+	svc := NewService()
+	port := openService(t, svc)
+	t.Cleanup(func() { _, _ = svc.Close(context.Background()) })
+
+	_, err := svc.AddPoint(10, "fixed-int16", "", DataTypeInt16, ModeFixed)
+	require.NoError(t, err)
+	_, err = svc.AddPoint(12, "fixed-int32", "", DataTypeInt32, ModeFixed)
+	require.NoError(t, err)
+	_, err = svc.AddPoint(14, "fixed-float", "", DataTypeFloat, ModeFixed)
+	require.NoError(t, err)
+
+	svc.simulateOnce()
+	state := svc.State()
+	require.Len(t, state.Points, 3)
+	assert.Equal(t, uint16(0), state.Points[0].Value)
+	assert.Equal(t, int32(0), state.Points[1].Value)
+	assert.Equal(t, float32(0), state.Points[2].Value)
+
+	svc.writeInt32Locked(12, 123456)
+	svc.writeFloatLocked(14, 12.5)
+	svc.simulateOnce()
+	state = svc.State()
+	assert.Equal(t, int32(123456), state.Points[1].Value)
+	assert.Equal(t, float32(12.5), state.Points[2].Value)
+
+	client, err := modbus.NewClient(&modbus.ClientConfiguration{
+		URL:     fmt.Sprintf("tcp://127.0.0.1:%d", port),
+		Timeout: time.Second,
+	})
+	require.NoError(t, err)
+	require.NoError(t, client.Open())
+	t.Cleanup(func() { _ = client.Close() })
+	client.SetUnitId(DefaultUnitID)
+	require.NoError(t, client.WriteRegister(10, 321))
+	svc.simulateOnce()
+	state = svc.State()
+	assert.Equal(t, uint16(321), state.Points[0].Value)
+	assert.Equal(t, int32(123456), state.Points[1].Value)
+	assert.Equal(t, float32(12.5), state.Points[2].Value)
 }
 
 func TestPointDataTypesAddressRangesAndValues(t *testing.T) {

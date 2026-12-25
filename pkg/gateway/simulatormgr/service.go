@@ -182,7 +182,9 @@ func (s *Service) AddPoint(address uint16, name, description, dataType string, m
 		Mode:         mode,
 	}
 	for index := uint16(0); index < words; index++ {
-		if _, exists := s.registers[address+index]; !exists {
+		if mode == ModeFixed {
+			s.registers[address+index] = 0
+		} else if _, exists := s.registers[address+index]; !exists {
 			s.registers[address+index] = 0
 		}
 	}
@@ -284,6 +286,9 @@ func (s *Service) simulateOnce() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for address, point := range s.points {
+		if point.Mode == ModeFixed {
+			continue
+		}
 		switch point.DataType {
 		case DataTypeInt32:
 			s.simulateInt32Locked(address, point.Mode)

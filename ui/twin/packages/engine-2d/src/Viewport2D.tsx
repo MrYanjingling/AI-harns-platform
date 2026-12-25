@@ -295,8 +295,10 @@ export interface Viewport2DProps {
   runtimeNodeAnims?: Record<string, RuntimeNodeAnimPlayState>
   /** 当前场景/图标的自定义属性列表（用于实时求值节点属性绑定） */
   sceneProperties?: CustomProperty[]
-  /** 预览态数据集执行结果（datasetId -> test 接口返回的 data） */
+  /** 预览态数据集执行结果（datasetId -> test/stream 返回的 data） */
   datasetData?: Record<string, unknown>
+  /** 预览态反控交互下发期间的节点乐观覆盖值（收到网关回执/新数据或失败回滚时自动清除） */
+  optimisticNodePatches?: Record<string, Partial<Node2D>>
   /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
   theme?: 'light' | 'dark'
   mode: 'edit' | 'preview'
@@ -5889,6 +5891,7 @@ export function Viewport2D({
   runtimeNodeAnims,
   sceneProperties = [],
   datasetData = {},
+  optimisticNodePatches,
   theme = 'dark',
   mode,
   onSelect,
@@ -5936,8 +5939,14 @@ export function Viewport2D({
       mode === 'preview'
         ? resolveNodes2DBindings(withResourceProps, sceneProperties, datasetData)
         : withResourceProps
-    return applyNodeLayouts(base)
-  }, [nodes, sceneProperties, datasetData, mode, resourceAssets])
+    const withOptimistic =
+      mode === 'preview' && optimisticNodePatches && Object.keys(optimisticNodePatches).length > 0
+        ? base.map((node) =>
+            optimisticNodePatches[node.id] ? { ...node, ...optimisticNodePatches[node.id] } : node,
+          )
+        : base
+    return applyNodeLayouts(withOptimistic)
+  }, [nodes, sceneProperties, datasetData, optimisticNodePatches, mode, resourceAssets])
   for (const n of resolvedNodes) {
     if (n.type !== 'chart-line') continue
     const cfg = resolveLineChartConfig(n.widgetConfig ?? {}, n)

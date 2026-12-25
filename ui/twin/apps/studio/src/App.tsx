@@ -14,7 +14,7 @@ import {
 } from '@/api/resource-api'
 import type { DatasourceType } from '@/api/datasource-api'
 import { getDataset, testDatasetById } from '@/api/dataset-api'
-import { openDatasetStream } from '@/api/dataset-stream'
+import { datasetStreamManager, isStreamingDatasetType } from '@/api/dataset-stream'
 import { AnimationTimeline } from '@/components/AnimationTimeline'
 import { ContextMenuPositioner } from '@/components/ContextMenuPositioner'
 import { AssetVault } from '@/components/AssetVault'
@@ -162,7 +162,11 @@ export function App() {
     id: string
     type: DatasourceType
   } | null>(null)
-  const [datasetRuntimeData, setDatasetRuntimeData] = useState<Record<string, unknown>>({})
+  const datasetRuntimeData = useStudioStore((s) => s.datasetRuntimeData)
+  const optimisticNodePatches = useStudioStore((s) => s.optimisticNodePatches)
+  const setDatasetRuntimeEntry = useStudioStore((s) => s.setDatasetRuntimeEntry)
+  const clearDatasetRuntimeData = useStudioStore((s) => s.clearDatasetRuntimeData)
+  const registerKnownDatasets = useStudioStore((s) => s.registerKnownDatasets)
 
   const assetOriginRef = useRef<'platform' | 'designer'>(loadAssetDesignSession()?.origin ?? 'platform')
   const assetDesignRestoredRef = useRef(false)
@@ -350,6 +354,16 @@ export function App() {
   const boundDatasetIds = useMemo(() => {
     if (studioMode !== 'preview') return []
     const ids = new Set<string>()
+    const connections = doc.connections ?? []
+    const resolveConnKeyToId = (rawKey: string): string => {
+      const trimmed = rawKey.trim()
+      if (!trimmed) return ''
+      const hit = connections.find(
+        (c) => c.id === trimmed || c.name === trimmed || c.datasetId === trimmed,
+      )
+      return hit?.datasetId || trimmed
+    }
+
     for (const node of doc.nodes2d ?? []) {
       for (const binding of node.bindings ?? []) {
         if (binding.sourceType !== 'dataset' || !binding.datasetConfig) continue
@@ -362,58 +376,98 @@ export function App() {
           if (item.datasetId) ids.add(item.datasetId)
         }
       }
+      for (const list of Object.values(node.interactiveActions ?? {})) {
+        for (const act of list ?? []) {
+          if (act.type === 'issuingControl') {
+            const rawTarget = String(act.params?.datasetId ?? act.params?.dataset ?? '')
+            const dsId = resolveConnKeyToId(rawTarget)
+            if (dsId) ids.add(dsId)
+          }
+        }
+      }
     }
-    for (const connection of doc.connections ?? []) {
+    for (const connection of connections) {
       if (connection.datasetId) ids.add(connection.datasetId)
     }
     return Array.from(ids).sort()
   }, [doc.nodes2d, doc.connections, studioMode])
-  const boundDatasetKey = boundDatasetIds.join(',')
+  const boundDatasetKey = useMemo(() => {
+    const connManualSignature = (doc.connections ?? [])
+      .map((c) => `${c.id}:${c.datasetId ?? ''}:${c.manual ? 1 : 0}`)
+      .join('|')
+    return `${boundDatasetIds.join(',')}::${connManualSignature}`
+  }, [boundDatasetIds, doc.connections])
 
   useEffect(() => {
-    if (studioMode !== 'preview' || boundDatasetIds.length === 0) {
-      setDatasetRuntimeData((prev) => (Object.keys(prev).length > 0 ? {} : prev))
+    if (studioMode !== 'preview') {
+      datasetStreamManager.stopSession()
+      clearDatasetRuntimeData()
       return
     }
+
     let cancelled = false
     const timers: number[] = []
-    const closeStreams: Array<() => void> = []
+
+    datasetStreamManager.startSession({
+      onOpen: (datasetId) => {
+        if (!cancelled) runConnectionHandlers(datasetId, 'open', { datasetId })
+      },
+      onData: (datasetId, data) => {
+        if (cancelled) return
+        setDatasetRuntimeEntry(datasetId, data)
+        runConnectionHandlers(datasetId, 'message', data)
+      },
+      onClose: (datasetId) => {
+        if (!cancelled) runConnectionHandlers(datasetId, 'close', { datasetId })
+      },
+    })
+
+    if (boundDatasetIds.length === 0) {
+      clearDatasetRuntimeData()
+      return () => {
+        cancelled = true
+        datasetStreamManager.stopSession()
+      }
+    }
+
     const loadOne = async (id: string) => {
       try {
         const res = await testDatasetById(id)
         if (!cancelled && res.ok) {
-          setDatasetRuntimeData((prev) => ({ ...prev, [id]: res.data }))
+          setDatasetRuntimeEntry(id, res.data)
         }
       } catch {
         // 预览态拉取失败时保留上一次的值
       }
     }
+
+    const shouldAutoConnectStream = (datasetId: string): boolean => {
+      const matchingConns = (doc.connections ?? []).filter((c) => c.datasetId === datasetId)
+      if (matchingConns.length === 0) return true
+      // 若场景连接配置了该数据集，仅在存在非手动（manual !== true）连接时进入预览态自动建连
+      return matchingConns.some((c) => !c.manual)
+    }
+
     const start = async () => {
       const metas = await Promise.all(
         boundDatasetIds.map(async (id) => {
           try {
             const dataset = await getDataset(id)
-            return { id, type: dataset.type, interval: dataset.refreshIntervalMs ?? 1000 }
+            return { id, name: dataset.name, type: dataset.type, interval: dataset.refreshIntervalMs ?? 1000 }
           } catch {
-            return { id, type: '', interval: 1000 }
+            return { id, name: '', type: '', interval: 1000 }
           }
         }),
       )
       if (cancelled) return
-      setDatasetRuntimeData({})
+      registerKnownDatasets(metas.filter((m) => m.name))
+      clearDatasetRuntimeData()
+
       for (const meta of metas) {
-        if (meta.type === 'websocket' || meta.type === 'mqtt' || meta.type === 'kafka') {
-          closeStreams.push(
-            openDatasetStream(meta.id, {
-              onOpen: () => runConnectionHandlers(meta.id, 'open', { datasetId: meta.id }),
-              onData: (data) => {
-                if (cancelled) return
-                setDatasetRuntimeData((prev) => ({ ...prev, [meta.id]: data }))
-                runConnectionHandlers(meta.id, 'message', data)
-              },
-              onClose: () => runConnectionHandlers(meta.id, 'close', { datasetId: meta.id }),
-            }),
-          )
+        if (isStreamingDatasetType(meta.type)) {
+          if (shouldAutoConnectStream(meta.id)) {
+            datasetStreamManager.connect(meta.id)
+          }
           continue
         }
         void loadOne(meta.id)
@@ -427,7 +481,7 @@ export function App() {
     return () => {
       cancelled = true
       timers.forEach((timer) => window.clearInterval(timer))
-      closeStreams.forEach((close) => close())
+      datasetStreamManager.stopSession()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studioMode, boundDatasetKey])
@@ -1178,6 +1232,7 @@ export function App() {
                 runtimeNodeAnims={runtimeNodeAnims}
                 sceneProperties={isIconDesign && editingAsset ? editingAsset.dataBindings : []}
                 datasetData={mergedDatasetRuntimeData}
+                optimisticNodePatches={optimisticNodePatches}
                 theme={theme}
                 mode={studioMode}
                 maskText={studioMode === 'preview' ? maskPreviewText : maskText}

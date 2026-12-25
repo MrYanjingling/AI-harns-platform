@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { useI18n } from '../../i18n'
+import { copyText } from '../../lib/clipboard'
 import { cn } from '../../lib/cn'
 
 export function CopyButton({
@@ -18,7 +19,7 @@ export function CopyButton({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value)
+      if (!(await copyText(value))) throw new Error('copy failed')
       setCopied(true)
       toast.success(label ?? t('components.copy.success'), { duration: 1500 })
       window.setTimeout(() => setCopied(false), 1500)

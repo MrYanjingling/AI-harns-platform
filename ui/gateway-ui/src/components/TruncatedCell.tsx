@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Tooltip, cn, useI18n } from '@harns/core'
+import { copyText, Tooltip, cn, useI18n } from '@harns/core'
 
 /** Wrap content with a tooltip only when it is wider than the available cell. */
 export function OverflowTooltip({
@@ -43,7 +43,7 @@ export function OverflowTooltip({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text)
+      if (!(await copyText(text))) throw new Error('copy failed')
       toast.success(t('components.copy.success'), { duration: 1500 })
     } catch {
       toast.error(t('components.copy.failed'))

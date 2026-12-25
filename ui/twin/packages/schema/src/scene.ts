@@ -525,7 +525,7 @@ export const sceneConnectionSchema = z.object({
   id: z.string(),
   name: z.string().default(''),
   datasetId: z.string().optional(),
-  manual: z.boolean().default(true),
+  manual: z.boolean().default(false),
   isDefault: z.boolean().default(false),
   onOpenHandlers: z.array(sceneConnectionActionSchema).optional(),
   onMessageHandlers: z.array(sceneConnectionActionSchema).optional(),

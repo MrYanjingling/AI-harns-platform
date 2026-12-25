@@ -124,7 +124,10 @@ func (s *StringList) UnmarshalJSON(data []byte) error {
 type FieldSchema struct {
 	FieldKey    string `json:"fieldKey"`
 	FieldName   string `json:"fieldName"`
-	ValueType   string `json:"valueType"` // string / number / boolean / object / array
+	ValueType   string `json:"valueType"`             // string / number / boolean / object / array
+	RawDataType string `json:"rawDataType,omitempty"` // gateway raw dataType: bool / bit / int16 / float32 ...
+	AccessMode  string `json:"accessMode,omitempty"`  // r / w / rw
+	Writable    bool   `json:"writable,omitempty"`    // !isCalculated && (accessMode == "w" || accessMode == "rw")
 	Unit        string `json:"unit,omitempty"`
 	SampleValue any    `json:"sampleValue,omitempty"`
 }
@@ -277,6 +280,22 @@ type UpdateStatusRequest struct {
 // BatchDeleteRequest is the payload for POST /api/v1/datasets/batch-delete.
 type BatchDeleteRequest struct {
 	IDs []string `json:"ids" binding:"required,min=1,max=500,dive,required"`
+}
+
+// ControlActionItem represents one variable write command.
+type ControlActionItem struct {
+	Name  string `json:"name"`
+	Value any    `json:"value"`
+}
+
+// ControlRequest is the payload for dataset reverse control (via WS control frame or POST /api/v1/datasets/:id/control).
+type ControlRequest struct {
+	Actions []ControlActionItem `json:"actions"`
+}
+
+// ControlResult describes the outcome of a reverse control execution.
+type ControlResult struct {
+	Accepted int `json:"accepted"`
 }
 
 // TestRequest is the payload for POST /api/v1/datasets/test.

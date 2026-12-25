@@ -33,11 +33,30 @@ type gatewayCollectionItem struct {
 }
 
 type gatewayVariableItem struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	DataType string `json:"dataType"`
-	Address  string `json:"address"`
-	Value    any    `json:"value"`
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	DataType     string `json:"dataType"`
+	Address      string `json:"address"`
+	AccessMode   string `json:"accessMode"`
+	IsCalculated bool   `json:"isCalculated"`
+	Value        any    `json:"value"`
+}
+
+func normalizeGatewayAccessMode(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "r", "w", "rw":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return ""
+	}
+}
+
+func isGatewayVariableWritable(accessMode string, isCalculated bool) bool {
+	if isCalculated {
+		return false
+	}
+	mode := normalizeGatewayAccessMode(accessMode)
+	return mode == "w" || mode == "rw"
 }
 
 // SyncHarnsGatewayCollections fetches all collection channels from a Harns Gateway
@@ -72,10 +91,18 @@ func (s *Service) SyncHarnsGatewayCollections(ctx context.Context, ds *datasourc
 			if strings.TrimSpace(v.Name) == "" {
 				continue
 			}
+			rawDT := strings.TrimSpace(v.DataType)
+			if rawDT == "" {
+				rawDT = strings.TrimSpace(v.Type)
+			}
+			accessMode := normalizeGatewayAccessMode(v.AccessMode)
 			fields = append(fields, FieldSchema{
 				FieldKey:    v.Name,
 				FieldName:   v.Name,
-				ValueType:   mapGatewayDataType(v.DataType, v.Value),
+				ValueType:   mapGatewayDataType(rawDT, v.Value),
+				RawDataType: rawDT,
+				AccessMode:  accessMode,
+				Writable:    isGatewayVariableWritable(accessMode, v.IsCalculated),
 				SampleValue: v.Value,
 			})
 		}
@@ -201,6 +228,16 @@ func harnsGatewayToken(ctx context.Context, cfg datasource.HarnsGatewayConfig) (
 	return token, nil
 }
 
+func invalidateHarnsGatewayToken(serverURL string) {
+	key := strings.TrimRight(strings.TrimSpace(serverURL), "/")
+	if key == "" {
+		return
+	}
+	hgTokenMu.Lock()
+	delete(hgTokenCache, key)
+	hgTokenMu.Unlock()
+}
+
 // fetchGatewayID reads the public gateway id from the health endpoint. The
 // gateway id is used as the token audience so a token cannot be replayed on a
 // different gateway.
@@ -319,7 +356,7 @@ func mapGatewayDataType(dt string, sample any) string {
 	switch {
 	case strings.Contains(low, "bool"):
 		return "boolean"
-	case strings.Contains(low, "int"), strings.Contains(low, "float"), strings.Contains(low, "double"),
+	case low == "bit", strings.Contains(low, "int"), strings.Contains(low, "float"), strings.Contains(low, "double"),
 		strings.Contains(low, "uint"), strings.Contains(low, "number"), strings.Contains(low, "word"),
 		strings.Contains(low, "decimal"), strings.Contains(low, "real"):
 		return "number"

@@ -40,6 +40,7 @@ import {
   type HTTPDatasetQueryConfig,
 } from '@/api/dataset-api'
 import { listDatasources, type DatasourceItem, type DatasourceType } from '@/api/datasource-api'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { GatewaySelect } from '@/components/GatewaySelect'
 import { DatasetFieldsSchemaEditor } from '@/components/DatasetFieldsSchemaEditor'
 import { TruncatedCell } from '@/components/TruncatedCell'
@@ -238,6 +239,9 @@ export function DatasetManager({
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [batchDeleting, setBatchDeleting] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<DatasetItem | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
 
   // 2-step HTTP Dataset Wizard modal
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -828,26 +832,39 @@ export function DatasetManager({
     }
   }
 
-  const handleDelete = async (item: DatasetItem) => {
-    if (!window.confirm(`确定删除数据集「${item.name}」吗？`)) return
+  const handleDelete = (item: DatasetItem) => {
+    setDeleteTarget(item)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
     try {
-      await deleteDataset(item.id, apiLang)
+      await deleteDataset(deleteTarget.id, apiLang)
       toast.success('数据集已删除')
+      setDeleteTarget(null)
       await fetchList()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '删除失败')
+    } finally {
+      setDeleting(false)
     }
   }
 
-  const handleBatchDelete = async () => {
+  const handleBatchDelete = () => {
     if (selectedIds.length === 0) return
-    if (!window.confirm(`确定删除选中的 ${selectedIds.length} 个数据集吗？`)) return
+    setBatchDeleteOpen(true)
+  }
+
+  const handleConfirmBatchDelete = async () => {
+    if (selectedIds.length === 0 || batchDeleting) return
     setBatchDeleting(true)
     try {
       const res = await batchDeleteDatasets(selectedIds, apiLang)
       toast.success(`已删除 ${res.deleted} 个数据集`)
       setSelectedIds([])
       setSelectionMode(false)
+      setBatchDeleteOpen(false)
       await fetchList()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '批量删除失败')
@@ -2484,6 +2501,40 @@ export function DatasetManager({
             document.body,
           )
         : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="确认删除数据集"
+        description={
+          deleteTarget ? (
+            <>
+              确定要删除数据集 <span className="font-semibold text-fg">{deleteTarget.name}</span>{' '}
+              吗？删除后无法恢复。
+            </>
+          ) : null
+        }
+        loading={deleting}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null)
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        title="确认批量删除数据集"
+        description={
+          <>
+            确定要删除选中的 <span className="font-semibold text-fg">{selectedIds.length}</span>{' '}
+            个数据集吗？删除后无法恢复。
+          </>
+        }
+        loading={batchDeleting}
+        onClose={() => {
+          if (!batchDeleting) setBatchDeleteOpen(false)
+        }}
+        onConfirm={() => void handleConfirmBatchDelete()}
+      />
     </div>
   )
 }

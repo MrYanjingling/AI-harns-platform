@@ -1,3 +1,5 @@
+import { useStudioStore } from '@/store/studio-store'
+
 import { getParamBool, getParamPairs, getParamStr, INPUT_CLS, KeyValueListEditor, RadioRow } from '../controls'
 import type { EventActionDefinition } from '../types'
 
@@ -5,10 +7,12 @@ export const queryControlAction: EventActionDefinition = {
   type: 'queryControl',
   label: '接口控制',
   group: '低代码与反馈',
-  tooltip: '控制低代码接口/连接查询',
+  tooltip: '控制低代码接口请求或打开/关闭场景连接',
   hasBottomDbCheck: true,
   renderForm: ({ action, onUpdate, setParam }) => {
     const qType = getParamStr(action, 'type', 'query')
+    const connections = useStudioStore.getState().document.connections ?? []
+    const currentConnId = getParamStr(action, 'connectionId')
     return (
       <div className="space-y-2.5">
         <div className="grid grid-cols-2 gap-2.5">
@@ -23,16 +27,31 @@ export const queryControlAction: EventActionDefinition = {
           />
           <label className="space-y-1 text-[11px] text-slate-400">
             <span>{qType === 'connection' ? '连接' : '接口'}</span>
-            <input
-              value={qType === 'connection' ? getParamStr(action, 'connectionId') : (action.url ?? '')}
-              onChange={(e) =>
-                qType === 'connection'
-                  ? setParam('connectionId', e.target.value)
-                  : onUpdate({ url: e.target.value })
-              }
-              placeholder={qType === 'connection' ? '输入连接标识' : '输入接口标识或 /api/v1/...'}
-              className={INPUT_CLS}
-            />
+            {qType === 'connection' && connections.length > 0 ? (
+              <select
+                value={currentConnId}
+                onChange={(e) => setParam('connectionId', e.target.value)}
+                className={INPUT_CLS}
+              >
+                <option value="">请选择场景连接</option>
+                {connections.map((conn) => (
+                  <option key={conn.id} value={conn.name || conn.id}>
+                    {conn.name || conn.id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={qType === 'connection' ? currentConnId : (action.url ?? '')}
+                onChange={(e) =>
+                  qType === 'connection'
+                    ? setParam('connectionId', e.target.value)
+                    : onUpdate({ url: e.target.value })
+                }
+                placeholder={qType === 'connection' ? '输入场景连接名称或标识' : '输入接口标识或 /api/v1/...'}
+                className={INPUT_CLS}
+              />
+            )}
           </label>
         </div>
 
@@ -40,10 +59,17 @@ export const queryControlAction: EventActionDefinition = {
           <RadioRow
             label="动作"
             value={getParamStr(action, 'action', 'trigger')}
-            options={[
-              { value: 'trigger', label: '触发' },
-              { value: 'stop', label: '停止' },
-            ]}
+            options={
+              qType === 'connection'
+                ? [
+                    { value: 'trigger', label: '打开连接' },
+                    { value: 'stop', label: '关闭连接' },
+                  ]
+                : [
+                    { value: 'trigger', label: '触发' },
+                    { value: 'stop', label: '停止' },
+                  ]
+            }
             onChange={(v) => setParam('action', v)}
           />
           {qType !== 'connection' ? (

@@ -466,7 +466,7 @@ export interface PushCommandEvent {
   payload: unknown
 }
 
-export type SimulatorMode = 'random' | 'increment' | 'decrement'
+export type SimulatorMode = 'random' | 'increment' | 'decrement' | 'fixed'
 export type SimulatorDataType = 'int16' | 'int32' | 'float'
 
 export interface SimulatorPoint {

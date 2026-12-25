@@ -31,6 +31,7 @@ func InstallHandler(group *gin.RouterGroup, svc *Service) {
 	group.PUT("/:id", svc.UpdateHandler)
 	group.PATCH("/:id/status", svc.UpdateStatusHandler)
 	group.POST("/:id/test", svc.TestByIDHandler)
+	group.POST("/:id/control", svc.ControlByIDHandler)
 	group.DELETE("/:id", svc.DeleteHandler)
 	group.POST("/batch-delete", svc.BatchDeleteHandler)
 }
@@ -173,6 +174,20 @@ func (s *Service) SyncMQTTSchemaHandler(c *gin.Context) {
 		return
 	}
 	res, err := s.SyncMQTTSchema(c.Request.Context(), req)
+	if err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	response.WriteOK(c, res)
+}
+
+// ControlByIDHandler handles POST /api/v1/datasets/:id/control.
+func (s *Service) ControlByIDHandler(c *gin.Context) {
+	var req ControlRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	res, err := s.ControlByID(c.Request.Context(), c.Param("id"), req, operatorFromContext(c))
 	if err != nil {
 		response.WriteError(c, err)
 		return

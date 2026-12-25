@@ -31,7 +31,7 @@ import {
 } from '@/api/hooks'
 import type { SimulatorDataType, SimulatorMode } from '@/api/types'
 
-const modes: SimulatorMode[] = ['random', 'increment', 'decrement']
+const modes: SimulatorMode[] = ['random', 'increment', 'decrement', 'fixed']
 const dataTypes: SimulatorDataType[] = ['int16', 'int32', 'float']
 
 interface PointRow {

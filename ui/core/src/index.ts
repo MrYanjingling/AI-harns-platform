@@ -1,6 +1,7 @@
 /* 业务无关的公共层:网络、格式化、主题、国际化、UI 原语与应用外壳。 */
 
 export { cn } from './lib/cn'
+export { copyText } from './lib/clipboard'
 export {
   buildQuery,
   errorMessage,

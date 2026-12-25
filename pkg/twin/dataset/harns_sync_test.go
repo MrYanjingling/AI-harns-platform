@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/datasource"
@@ -265,6 +269,16 @@ func TestSyncHarnsGatewayCollectionsAndExecute(t *testing.T) {
 	if plcDS.RefreshIntervalMs != 2000 || len(plcDS.FieldsSchema) != 2 {
 		t.Fatalf("unexpected dataset metadata: refresh=%d fields=%+v", plcDS.RefreshIntervalMs, plcDS.FieldsSchema)
 	}
+	fieldMap := make(map[string]FieldSchema)
+	for _, f := range plcDS.FieldsSchema {
+		fieldMap[f.FieldKey] = f
+	}
+	if fieldMap["temperature"].Writable || fieldMap["temperature"].AccessMode != "r" {
+		t.Fatalf("expected temperature to be read-only, got %+v", fieldMap["temperature"])
+	}
+	if !fieldMap["running"].Writable || fieldMap["running"].AccessMode != "rw" || fieldMap["running"].RawDataType != "bool" {
+		t.Fatalf("expected running to be writable bool, got %+v", fieldMap["running"])
+	}
 
 	testRes, err := svc.TestByID(ctx, plcDS.ID, TestByIDRequest{}, "admin")
 	if err != nil {
@@ -276,5 +290,232 @@ func TestSyncHarnsGatewayCollectionsAndExecute(t *testing.T) {
 	m, ok := testRes.Data.(map[string]any)
 	if !ok || m["temperature"] != 42.5 || m["running"] != true {
 		t.Fatalf("unexpected live variable data: %#v", testRes.Data)
+	}
+}
+
+func TestHarnsGatewayFullDuplexStreamAndReverseControl(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	var stateMu sync.Mutex
+	fanRunning := true
+	coilBit := 1
+	targetFreq := 50.0
+
+	gwServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/collections":
+			_, _ = w.Write([]byte(`{
+				"code": 200,
+				"data": {
+					"items": [
+						{
+							"id": "ch_fan_01",
+							"name": "1号风机通道",
+							"driverType": "s7",
+							"driverModel": "S7-1500",
+							"collectStatus": "running",
+							"enable": true,
+							"collectorCycleMs": 5000
+						}
+					],
+					"total": 1
+				}
+			}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/collections/ch_fan_01/variables":
+			stateMu.Lock()
+			curRun := fanRunning
+			curBit := coilBit
+			curFreq := targetFreq
+			stateMu.Unlock()
+			resp, _ := json.Marshal(map[string]any{
+				"code": 200,
+				"data": map[string]any{
+					"items": []map[string]any{
+						{"name": "a", "type": "bool", "dataType": "bool", "address": "DB1.DBX0.0", "accessMode": "rw", "value": curRun},
+						{"name": "coilBit", "type": "bit", "dataType": "bit", "address": "DB1.DBX0.1", "accessMode": "w", "value": curBit},
+						{"name": "freq", "type": "float32", "dataType": "float32", "address": "DB1.DBD2", "accessMode": "rw", "value": curFreq},
+						{"name": "temp", "type": "float32", "dataType": "float32", "address": "DB1.DBD6", "accessMode": "r", "value": 36.8},
+						{"name": "calcPower", "type": "float32", "dataType": "float32", "address": "", "accessMode": "rw", "isCalculated": true, "value": 12.4},
+					},
+					"total": 5,
+				},
+			})
+			_, _ = w.Write(resp)
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/collections/ch_fan_01/action":
+			var body gatewayActionRequestPayload
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"code":400,"message":"bad json"}`))
+				return
+			}
+			stateMu.Lock()
+			for _, act := range body.Actions {
+				switch act.Name {
+				case "a":
+					if act.Value != "true" && act.Value != "false" {
+						stateMu.Unlock()
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = w.Write([]byte(`{"code":10400,"message":"validation failed","errors":[{"field":"actions[0].value","message":"bool 值非法"}]}`))
+						return
+					}
+					fanRunning = act.Value == "true"
+				case "coilBit":
+					if act.Value != "0" && act.Value != "1" {
+						stateMu.Unlock()
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = w.Write([]byte(`{"code":10400,"message":"validation failed","errors":[{"field":"actions[0].value","message":"bit 值必须为 0 或 1"}]}`))
+						return
+					}
+					if act.Value == "1" {
+						coilBit = 1
+					} else {
+						coilBit = 0
+					}
+				case "freq":
+					if act.Value == "0" {
+						targetFreq = 0
+					} else if act.Value == "45.5" {
+						targetFreq = 45.5
+					}
+				default:
+					stateMu.Unlock()
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`{"code":10400,"message":"变量不可写"}`))
+					return
+				}
+			}
+			stateMu.Unlock()
+			_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"accepted":` + string(rune('0'+len(body.Actions))) + `}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer gwServer.Close()
+
+	cfgBytes, _ := json.Marshal(datasource.HarnsGatewayConfig{
+		ServerURL:       gwServer.URL,
+		HealthURL:       "/api/v1/health",
+		AutoSyncDataset: true,
+	})
+	ds := &datasource.Datasource{
+		ID:     "01ARZ3NDEKTSV4RRFFQ69G5FB0",
+		Name:   "风机网关",
+		Type:   datasource.TypeHarnsGateway,
+		Status: datasource.StatusEnabled,
+		Config: cfgBytes,
+	}
+
+	dsetStore := newMemDatasetStore()
+	svc := NewService(dsetStore, &staticDSReader{ds: ds})
+	ctx := context.Background()
+
+	if _, err := svc.SyncHarnsGatewayCollections(ctx, ds, "admin"); err != nil {
+		t.Fatalf("sync collections failed: %v", err)
+	}
+	list, _, _ := dsetStore.List(ctx, ListQuery{DatasourceID: ds.ID})
+	if len(list) != 1 {
+		t.Fatalf("expected 1 synced dataset, got %d", len(list))
+	}
+	fanDS := list[0]
+
+	// Verify writable flags (including calculated point blocked even when accessMode=="rw").
+	writableMap := make(map[string]bool)
+	for _, f := range fanDS.FieldsSchema {
+		writableMap[f.FieldKey] = f.Writable
+	}
+	if !writableMap["a"] || !writableMap["coilBit"] || !writableMap["freq"] {
+		t.Fatalf("expected a, coilBit, freq to be writable: %+v", writableMap)
+	}
+	if writableMap["temp"] || writableMap["calcPower"] {
+		t.Fatalf("expected temp and calcPower to NOT be writable: %+v", writableMap)
+	}
+
+	// Spin up Twin HTTP + WS server for /api/v1/datasets/:id/stream.
+	router := gin.New()
+	g := router.Group("/api/v1/datasets")
+	InstallHandler(g, svc)
+	g.GET("/:id/stream", svc.StreamHandler)
+	twinServer := httptest.NewServer(router)
+	defer twinServer.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(twinServer.URL, "http") + "/api/v1/datasets/" + fanDS.ID + "/stream"
+	wsConn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial dataset stream ws failed: %v", err)
+	}
+	defer func() { _ = wsConn.Close() }()
+
+	readNextFrame := func() datasetStreamMessage {
+		_ = wsConn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		var msg datasetStreamMessage
+		if rErr := wsConn.ReadJSON(&msg); rErr != nil {
+			t.Fatalf("read ws frame failed: %v", rErr)
+		}
+		return msg
+	}
+
+	// 1. Initial upstream push arrives immediately with a == true.
+	initial := readNextFrame()
+	if initial.Type != "data" {
+		t.Fatalf("expected initial frame type 'data', got %+v", initial)
+	}
+	initRow, _ := initial.Data.(map[string]any)
+	if initRow["a"] != true {
+		t.Fatalf("expected initial a == true, got %+v", initRow)
+	}
+
+	// 2. Send downstream reverse control over the SAME WebSocket: turn fan off (a=false, coilBit=false, freq=45.5).
+	err = wsConn.WriteJSON(map[string]any{
+		"type":      "control",
+		"requestId": "req-off-1",
+		"actions": []map[string]any{
+			{"name": "a", "value": false},
+			{"name": "coilBit", "value": false},
+			{"name": "freq", "value": 45.5},
+		},
+	})
+	if err != nil {
+		t.Fatalf("send control frame failed: %v", err)
+	}
+
+	// Expect both control_ack (ok=true) AND immediate upstream data push (a=false) without waiting 5000ms refreshInterval!
+	var gotAck, gotUpdatedData bool
+	for i := 0; i < 2; i++ {
+		frame := readNextFrame()
+		switch frame.Type {
+		case "control_ack":
+			if frame.RequestID != "req-off-1" || frame.OK == nil || !*frame.OK || frame.Accepted != 3 {
+				t.Fatalf("unexpected control_ack: %+v", frame)
+			}
+			gotAck = true
+		case "data":
+			row, _ := frame.Data.(map[string]any)
+			if row["a"] == false && row["coilBit"] == float64(0) && row["freq"] == 45.5 {
+				gotUpdatedData = true
+			}
+		}
+	}
+	if !gotAck || !gotUpdatedData {
+		t.Fatalf("expected both control_ack and immediate updated data push, gotAck=%v gotUpdatedData=%v", gotAck, gotUpdatedData)
+	}
+
+	// 3. Attempting to control read-only variable "temp" returns control_ack with ok=false.
+	err = wsConn.WriteJSON(map[string]any{
+		"type":      "control",
+		"requestId": "req-ro-2",
+		"actions": []map[string]any{
+			{"name": "temp", "value": 20},
+		},
+	})
+	if err != nil {
+		t.Fatalf("send read-only control frame failed: %v", err)
+	}
+	roAck := readNextFrame()
+	if roAck.Type != "control_ack" || roAck.RequestID != "req-ro-2" || roAck.OK == nil || *roAck.OK {
+		t.Fatalf("expected failed control_ack for read-only point, got %+v", roAck)
+	}
+	if !strings.Contains(roAck.Message, "只读") {
+		t.Fatalf("expected read-only error message, got %q", roAck.Message)
 	}
 }

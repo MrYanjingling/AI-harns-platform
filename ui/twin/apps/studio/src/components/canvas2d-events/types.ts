@@ -3,6 +3,13 @@ import type { ReactNode } from 'react'
 
 export type CanonicalActionType = Exclude<Canvas2DEventActionType, 'nodeControl' | 'apiCall' | 'fireEvent'>
 
+export function normalizeActionType(t: Canvas2DEventActionType): CanonicalActionType {
+  if (t === 'nodeControl') return 'dataControl'
+  if (t === 'apiCall') return 'queryControl'
+  if (t === 'fireEvent') return 'notifierFire'
+  return t
+}
+
 export type ActionGroup = '脚本与自定义' | '页面与设备' | '视图与控制' | '低代码与反馈'
 
 export interface EventActionFormProps {

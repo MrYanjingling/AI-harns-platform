@@ -206,11 +206,13 @@ import { create } from 'zustand'
 import {
   collectNode2DAnimations,
   makeRuntimeAnimKey,
+  resolveNodes2DBindings,
   type PreviewingNodeAnimation,
   type RuntimeNodeAnimPlayState,
 } from '@twin-studio/engine-2d'
 import type { TransformSpace, TransformToolMode } from '@twin-studio/engine-3d'
 
+import { datasetStreamManager } from '@/api/dataset-stream'
 import {
   Canvas2DPreviewSession,
   createScadaRuntime,
@@ -259,8 +261,15 @@ export interface StudioState {
   previewingNodeAnim: PreviewingNodeAnimation | null
   runtimeNodeAnims: Record<string, RuntimeNodeAnimPlayState>
   previewStartedAtMs: number
+  datasetRuntimeData: Record<string, unknown>
+  optimisticNodePatches: Record<string, Partial<Node2D>>
+  knownDatasetNameMap: Record<string, string>
 
   setStudioMode: (mode: 'edit' | 'preview') => void
+  setDatasetRuntimeEntry: (datasetId: string, data: unknown) => void
+  clearDatasetRuntimeData: () => void
+  registerKnownDatasets: (items: Array<{ id: string; name?: string }>) => void
+  rollbackNodeControlValue: (nodeId: string, eventObj: Record<string, unknown>) => void
   setPreviewingNodeAnim: (target: { nodeId: string; animId: string } | null) => void
   controlRuntimeNodeAnimation: (opts: {
     nodeIdOrTag: string
@@ -2503,6 +2512,66 @@ type DeletedIconNodeTemplate = {
 }
 let lastDeletedIconNodeTemplate: DeletedIconNodeTemplate | null = null
 
+function resolveConnectionOrDatasetIds(state: StudioState, rawKey: string): string[] {
+  const trimmed = (rawKey || '').trim()
+  const connections = state.document.connections ?? []
+  if (!trimmed) {
+    const def = connections.find((c) => c.isDefault && c.datasetId)
+    if (def?.datasetId) return [def.datasetId]
+    if (connections.length === 1 && connections[0]?.datasetId) return [connections[0].datasetId]
+    return []
+  }
+  const matched = connections
+    .filter((c) => c.id === trimmed || c.name === trimmed || c.datasetId === trimmed)
+    .map((c) => (c.datasetId || '').trim())
+    .filter(Boolean)
+  if (matched.length > 0) return Array.from(new Set(matched))
+  const mappedId = state.knownDatasetNameMap[trimmed]
+  return [mappedId || trimmed]
+}
+
+function nodeReferencesDataset(node: Node2D, datasetId: string): boolean {
+  for (const b of node.bindings ?? []) {
+    if (b.sourceType !== 'dataset' || !b.datasetConfig) continue
+    if (b.datasetConfig.items.some((it) => it.datasetId === datasetId)) return true
+  }
+  if (node.chartData?.sourceMode === 'datasource' && node.chartData.bindingSlot?.datasetConfig) {
+    if (node.chartData.bindingSlot.datasetConfig.items.some((it) => it.datasetId === datasetId)) {
+      return true
+    }
+  }
+  return false
+}
+
+function nodeHasAnyDatasetBinding(node: Node2D): boolean {
+  for (const b of node.bindings ?? []) {
+    if (b.sourceType === 'dataset' && (b.datasetConfig?.items?.length ?? 0) > 0) return true
+  }
+  if (
+    node.chartData?.sourceMode === 'datasource' &&
+    (node.chartData.bindingSlot?.datasetConfig?.items?.length ?? 0) > 0
+  ) {
+    return true
+  }
+  return false
+}
+
+function buildMergedPreviewDatasetData(state: StudioState): Record<string, unknown> {
+  return {
+    ...state.datasetRuntimeData,
+    ...state.runtimeQueries,
+    ...state.runtimeVariables,
+    variables: state.runtimeVariables,
+    queries: state.runtimeQueries,
+  }
+}
+
+function resolveEffectivePreviewNode(node: Node2D, state: StudioState): Node2D {
+  const bound = resolveNodes2DBindings([node], [], buildMergedPreviewDatasetData(state))[0] ?? node
+  const optimistic = state.optimisticNodePatches[node.id]
+  return optimistic ? { ...bound, ...optimistic } : bound
+}
+
 export function buildStudioRuntimeHost(
   get: () => StudioState,
   set: (partial: Partial<StudioState> | ((state: StudioState) => Partial<StudioState>)) => void,
@@ -2551,6 +2620,33 @@ export function buildStudioRuntimeHost(
     getRuntimeNodeAnims: () => get().runtimeNodeAnims,
     controlRuntimeNodeAnimation: (opts) => get().controlRuntimeNodeAnimation(opts),
     controlRuntimeSeriesAnimation: (opts) => get().controlRuntimeSeriesAnimation(opts),
+    connectDatasetStream: (connectionNameOrDatasetId) => {
+      const ids = resolveConnectionOrDatasetIds(get(), connectionNameOrDatasetId)
+      let ok = false
+      for (const id of ids) {
+        if (datasetStreamManager.connect(id)) ok = true
+      }
+      return ok
+    },
+    disconnectDatasetStream: (connectionNameOrDatasetId) => {
+      const ids = resolveConnectionOrDatasetIds(get(), connectionNameOrDatasetId)
+      let ok = false
+      for (const id of ids) {
+        if (datasetStreamManager.disconnect(id)) ok = true
+      }
+      return ok
+    },
+    controlGatewayDataset: async (datasetIdOrName, actions) => {
+      const ids = resolveConnectionOrDatasetIds(get(), datasetIdOrName)
+      const targetId = ids[0] || datasetIdOrName.trim()
+      return datasetStreamManager.sendControl(targetId, actions)
+    },
+    rollbackNodeControlValue: (nodeId, eventObj) => {
+      get().rollbackNodeControlValue(nodeId, eventObj)
+    },
+    schedulePreviewTimeout: (fn, delayMs) => {
+      previewSession.registerTimeout(fn, delayMs)
+    },
   }
 }
 
@@ -2606,6 +2702,87 @@ export const useStudioStore = create<StudioState>()(
       previewingNodeAnim: null,
       runtimeNodeAnims: {},
       previewStartedAtMs: 0,
+      datasetRuntimeData: {},
+      optimisticNodePatches: {},
+      knownDatasetNameMap: {},
+
+      setDatasetRuntimeEntry: (datasetId, data) =>
+        set((state) => {
+          let nextOptimistic = state.optimisticNodePatches
+          if (Object.keys(nextOptimistic).length > 0) {
+            const copy = { ...nextOptimistic }
+            let changed = false
+            for (const n of state.document.nodes2d) {
+              if (copy[n.id] && nodeReferencesDataset(n, datasetId)) {
+                delete copy[n.id]
+                changed = true
+              }
+            }
+            if (changed) nextOptimistic = copy
+          }
+          return {
+            datasetRuntimeData: { ...state.datasetRuntimeData, [datasetId]: data },
+            optimisticNodePatches: nextOptimistic,
+          }
+        }),
+
+      clearDatasetRuntimeData: () =>
+        set({
+          datasetRuntimeData: {},
+          optimisticNodePatches: {},
+        }),
+
+      registerKnownDatasets: (items) =>
+        set((state) => {
+          const nextMap = { ...state.knownDatasetNameMap }
+          let changed = false
+          for (const it of items) {
+            const id = (it.id || '').trim()
+            const name = (it.name || '').trim()
+            if (id && name && nextMap[name] !== id) {
+              nextMap[name] = id
+              changed = true
+            }
+          }
+          return changed ? { knownDatasetNameMap: nextMap } : state
+        }),
+
+      rollbackNodeControlValue: (nodeId, eventObj) => {
+        const state = get()
+        const node = state.document.nodes2d.find((n) => n.id === nodeId)
+        if (!node) return
+
+        // 移除乐观覆盖态，让绑定组件立即回到上行真实投影值
+        if (state.optimisticNodePatches[nodeId]) {
+          const nextOpt = { ...state.optimisticNodePatches }
+          delete nextOpt[nodeId]
+          set({ optimisticNodePatches: nextOpt })
+        }
+
+        if (eventObj.oldValue === undefined) return
+        const prop = String(eventObj.property ?? '')
+        const oldVal = eventObj.oldValue
+        const restorePatch: Partial<Node2D> = {}
+        if (prop === 'checked' || node.type === 'switch' || node.type === 'toggle-button') {
+          restorePatch.checked = Boolean(oldVal)
+        } else if (prop === 'selectedOption' || node.type === 'select' || node.type === 'area-select') {
+          restorePatch.selectedOption = String(oldVal ?? '')
+        } else if (prop === 'text') {
+          restorePatch.text = String(oldVal ?? '')
+        } else if (prop === 'value') {
+          const num = Number(oldVal)
+          if (Number.isFinite(num)) restorePatch.value = num
+        }
+
+        if (Object.keys(restorePatch).length > 0) {
+          suppressValueChangeEmit = true
+          try {
+            get().updateNode2D(nodeId, restorePatch)
+          } finally {
+            suppressValueChangeEmit = false
+          }
+        }
+      },
 
       setPreviewingNodeAnim: (target) => {
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -2778,6 +2955,7 @@ export const useStudioStore = create<StudioState>()(
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
         if (prevMode === 'preview' && studioMode !== 'preview') {
           previewSession.stop(host, true)
+          datasetStreamManager.stopSession()
         }
         set({
           studioMode,
@@ -2787,7 +2965,9 @@ export const useStudioStore = create<StudioState>()(
           previewingNodeAnim: null,
           runtimeNodeAnims: {},
           previewStartedAtMs: studioMode === 'preview' ? now : 0,
-          ...(studioMode !== 'preview' ? { runtimeDialog: null } : {}),
+          ...(studioMode !== 'preview'
+            ? { runtimeDialog: null, datasetRuntimeData: {}, optimisticNodePatches: {} }
+            : {}),
         })
         if (prevMode !== 'preview' && studioMode === 'preview') {
           previewSession.start(host)
@@ -3147,7 +3327,7 @@ export const useStudioStore = create<StudioState>()(
           id: `conn-${Date.now().toString(36)}`,
           name: input?.name?.trim() || `连接 ${existing.length + 1}`,
           datasetId: input?.datasetId,
-          manual: input?.manual ?? true,
+          manual: input?.manual ?? false,
           isDefault: input?.isDefault ?? false,
           onOpenHandlers: input?.onOpenHandlers ?? [],
           onMessageHandlers: input?.onMessageHandlers ?? [],
@@ -6223,12 +6403,39 @@ export const useStudioStore = create<StudioState>()(
       updateNode2D: (id, patch) => {
         const prevState = get()
         const prevNode = prevState.document.nodes2d.find((n) => n.id === id)
+        const effectivePrevNode =
+          prevState.studioMode === 'preview' && prevNode
+            ? resolveEffectivePreviewNode(prevNode, prevState)
+            : prevNode
         const valueDiff =
-          prevState.studioMode === 'preview' && !suppressValueChangeEmit && prevNode
-            ? detectNode2DValueChange(prevNode, patch)
+          prevState.studioMode === 'preview' && !suppressValueChangeEmit && effectivePrevNode
+            ? detectNode2DValueChange(effectivePrevNode, patch)
             : null
 
         set((state) => {
+          let optimisticUpdate: Partial<Pick<StudioState, 'optimisticNodePatches'>> = {}
+          if (
+            state.studioMode === 'preview' &&
+            !suppressValueChangeEmit &&
+            valueDiff &&
+            prevNode &&
+            nodeHasAnyDatasetBinding(prevNode)
+          ) {
+            const optPatch: Partial<Node2D> = { ...(state.optimisticNodePatches[id] ?? {}) }
+            if (patch.checked !== undefined) optPatch.checked = patch.checked
+            if (patch.value !== undefined) optPatch.value = patch.value
+            if (patch.selectedOption !== undefined) optPatch.selectedOption = patch.selectedOption
+            if (patch.text !== undefined) optPatch.text = patch.text
+            if (Object.keys(optPatch).length > 0) {
+              optimisticUpdate = {
+                optimisticNodePatches: {
+                  ...state.optimisticNodePatches,
+                  [id]: optPatch,
+                },
+              }
+            }
+          }
+
           const nodes = state.document.nodes2d
           const target = nodes.find((n) => n.id === id)
           if (!target || target.type !== 'group2d') {
@@ -6257,6 +6464,7 @@ export const useStudioStore = create<StudioState>()(
               }
             }
             return {
+              ...optimisticUpdate,
               document: {
                 ...state.document,
                 nodes2d: nodes.map((n) => (n.id === id ? { ...n, ...nextPatch } : n)),

@@ -7,6 +7,7 @@ import { listDatasets } from '@/api/dataset-api'
 import type { DatasourceType } from '@/api/datasource-api'
 
 const STREAM_DATASOURCE_TYPES: Array<{ value: DatasourceType; label: string }> = [
+  { value: 'harnsGateway', label: 'Harns Gateway' },
   { value: 'harnsIot', label: 'Harns IoT' },
   { value: 'websocket', label: 'WebSocket' },
   { value: 'mqtt', label: 'MQTT' },
@@ -38,7 +39,7 @@ export function ConnectionDatasetPicker({
   onClose: () => void
 }) {
   const [datasets, setDatasets] = useState<PickerDataset[]>([])
-  const [activeType, setActiveType] = useState<DatasourceType>('harnsIot')
+  const [activeType, setActiveType] = useState<DatasourceType>('harnsGateway')
   const [selectedId, setSelectedId] = useState(value ?? '')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)

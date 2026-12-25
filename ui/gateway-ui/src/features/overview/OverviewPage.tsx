@@ -22,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  copyText,
   Dialog,
   ErrorState,
   GaugeRing,
@@ -454,7 +455,7 @@ function SecretCopyButton({ value }: { value: string }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value)
+      if (!(await copyText(value))) return
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {

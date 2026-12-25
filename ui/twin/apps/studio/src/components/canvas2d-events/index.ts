@@ -26,9 +26,10 @@ import { updateProjectConfigAction } from './actions/update-project-config'
 import { validateFormAction } from './actions/validate-form'
 import { variableControlAction } from './actions/variable-control'
 import { videoControlAction } from './actions/video-control'
-import type { ActionGroup, CanonicalActionType, EventActionDefinition } from './types'
+import { normalizeActionType, type ActionGroup, type CanonicalActionType, type EventActionDefinition } from './types'
 
 export { DbCheckFields, InlineCodeEditor } from './controls'
+export { normalizeActionType }
 export type { ActionGroup, CanonicalActionType, EventActionDefinition, EventActionFormProps } from './types'
 
 export const ACTION_GROUPS: ActionGroup[] = ['脚本与自定义', '页面与设备', '视图与控制', '低代码与反馈']
@@ -73,13 +74,6 @@ export const EVENT_ACTION_REGISTRY: EventActionDefinition[] = [
 const ACTION_MAP = new Map<CanonicalActionType, EventActionDefinition>(
   EVENT_ACTION_REGISTRY.map((def) => [def.type, def]),
 )
-
-export function normalizeActionType(t: Canvas2DEventActionType): CanonicalActionType {
-  if (t === 'nodeControl') return 'dataControl'
-  if (t === 'apiCall') return 'queryControl'
-  if (t === 'fireEvent') return 'notifierFire'
-  return t
-}
 
 export function getActionDefinition(t: Canvas2DEventActionType): EventActionDefinition {
   const canonical = normalizeActionType(t)

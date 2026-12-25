@@ -17,7 +17,7 @@ import {
   type SceneLayer,
 } from '@twin-studio/schema'
 
-import { normalizeActionType } from '@/components/canvas2d-events'
+import { normalizeActionType } from '@/components/canvas2d-events/types'
 import { useSceneListStore } from '@/store/scene-list-store'
 
 export interface RuntimeDialogState {
@@ -68,6 +68,14 @@ export interface StudioRuntimeHost {
     speed?: number
     seekToEnd?: boolean
   }) => void
+  connectDatasetStream?: (connectionNameOrDatasetId: string) => boolean
+  disconnectDatasetStream?: (connectionNameOrDatasetId: string) => boolean
+  controlGatewayDataset?: (
+    datasetIdOrName: string,
+    actions: Array<{ name: string; value: unknown }>,
+  ) => Promise<{ accepted: number }>
+  rollbackNodeControlValue?: (nodeId: string, eventObj: Record<string, unknown>) => void
+  schedulePreviewTimeout?: (fn: () => void, delayMs: number) => void
 }
 
 function getNodeTag(node: Node2D): string {
@@ -483,10 +491,30 @@ export function createScadaRuntime(host: StudioRuntimeHost) {
       }
       return false
     },
-    connect: () => undefined,
-    disconnect: () => undefined,
-    subscribe: () => undefined,
-    unSubscribe: () => undefined,
+    connect: (connectionNameOrId?: string) => {
+      return host.connectDatasetStream?.(String(connectionNameOrId ?? '')) ?? false
+    },
+    disconnect: (connectionNameOrId?: string) => {
+      return host.disconnectDatasetStream?.(String(connectionNameOrId ?? '')) ?? false
+    },
+    subscribe: (connectionNameOrId?: string) => {
+      return host.connectDatasetStream?.(String(connectionNameOrId ?? '')) ?? false
+    },
+    unSubscribe: (connectionNameOrId?: string) => {
+      return host.disconnectDatasetStream?.(String(connectionNameOrId ?? '')) ?? false
+    },
+    controlGateway: async (
+      datasetIdOrName: string,
+      actionsInput:
+        | Record<string, unknown>
+        | Array<{ name: string; value: unknown }>,
+    ) => {
+      const normalized = normalizeGatewayControlActions(actionsInput)
+      if (!host.controlGatewayDataset) {
+        throw new Error('当前运行时未启用网关反控通道')
+      }
+      return host.controlGatewayDataset(String(datasetIdOrName ?? ''), normalized)
+    },
     playAnimation: (tagOrId: string, animName?: string, seriesId?: string) => {
       host.controlRuntimeNodeAnimation?.({
         nodeIdOrTag: tagOrId,
@@ -790,7 +818,12 @@ export function executeCanvas2DActions(
     if (action.dbCheck && typeof window !== 'undefined' && typeof window.confirm === 'function') {
       const title = action.dbCheckTitle?.trim() || '二次确认'
       const msg = action.dbCheckMessage?.trim() || '确定执行该操作吗？'
-      if (!window.confirm(`${title}\n\n${msg}`)) continue
+      if (!window.confirm(`${title}\n\n${msg}`)) {
+        if (normalizeActionType(action.type) === 'issuingControl' && options.sourceNode) {
+          host.rollbackNodeControlValue?.(options.sourceNode.id, eventObj)
+        }
+        continue
+      }
     }
 
     const type = normalizeActionType(action.type)
@@ -1026,8 +1059,17 @@ export function executeCanvas2DActions(
         case 'queryControl': {
           const qType = typeof params.type === 'string' ? params.type : 'query'
           const act = typeof params.action === 'string' ? params.action : 'trigger'
+          if (qType === 'connection') {
+            const connKey = String(params.connectionId ?? '').trim()
+            if (act === 'stop') {
+              host.disconnectDatasetStream?.(connKey)
+            } else {
+              host.connectDatasetStream?.(connKey)
+            }
+            break
+          }
           if (act === 'stop') break
-          const targetKey = qType === 'connection' ? String(params.connectionId ?? '') : (action.url ?? '')
+          const targetKey = action.url ?? ''
           const pairs = Array.isArray(params.extraParams)
             ? (params.extraParams as Array<{ key?: string; value?: string; isScript?: boolean }>)
             : []
@@ -1206,16 +1248,21 @@ export function executeCanvas2DActions(
         }
 
         case 'issuingControl': {
-          const transport = typeof params.transport === 'string' ? params.transport : 'ws'
-          let controlPayload: unknown = {
-            equipUuid: params.equipUuid,
-            controlCode: params.controlCode,
-            value: action.propertyValue ?? params.controlValue,
-          }
+          const rawTransport = typeof params.transport === 'string' ? params.transport : ''
+          const transport =
+            rawTransport === 'harnsGateway' || rawTransport === 'http' || rawTransport === 'ws'
+              ? rawTransport
+              : typeof params.httpQueryId === 'string' && params.httpQueryId.trim()
+                ? 'http'
+                : typeof params.equipUuid === 'string' && params.equipUuid.trim()
+                  ? 'ws'
+                  : 'harnsGateway'
+
           if (transport === 'http') {
             const pairs = Array.isArray(params.httpParams)
               ? (params.httpParams as Array<{ key?: string; value?: string; isScript?: boolean }>)
               : []
+            let controlPayload: unknown = {}
             const map: Record<string, unknown> = {}
             for (const p of pairs) {
               const k = (p.key ?? '').trim()
@@ -1225,20 +1272,153 @@ export function executeCanvas2DActions(
                 : (p.value ?? '')
             }
             controlPayload = map
+            if (typeof params.paramsFilterAction === 'string' && params.paramsFilterAction.trim()) {
+              const filterFn = new Function('rt', 'view', 'data', 'controlParams', params.paramsFilterAction)
+              controlPayload = filterFn(rt, view, dataProxy, controlPayload)
+            }
+            if (typeof params.httpQueryId === 'string' && params.httpQueryId.trim()) {
+              void rt.triggerQuery(
+                params.httpQueryId.trim(),
+                controlPayload && typeof controlPayload === 'object'
+                  ? (controlPayload as Record<string, unknown>)
+                  : { value: controlPayload },
+              )
+            }
+            host.showToast('控制指令已下发')
+            break
           }
-          if (typeof params.paramsFilterAction === 'string' && params.paramsFilterAction.trim()) {
-            const filterFn = new Function('rt', 'view', 'data', 'controlParams', params.paramsFilterAction)
-            controlPayload = filterFn(rt, view, dataProxy, controlPayload)
+
+          // Harns Gateway 全双工 WebSocket 反控（同时兼容未设 equipUuid 的 ws 点位模式）
+          const targetDatasetKey = String(params.datasetId ?? params.dataset ?? '').trim()
+          const rawCode = String(params.variableName ?? params.controlParam ?? params.controlCode ?? '').trim()
+          const variableName = rawCode.startsWith('point@') ? rawCode.slice('point@'.length).trim() : rawCode
+          const controlType = typeof params.controlType === 'string' ? params.controlType : ''
+          const valueType = typeof params.valueType === 'string' ? params.valueType : 'boolean'
+          const valueMode =
+            typeof params.valueMode === 'string'
+              ? params.valueMode
+              : valueType === 'custom'
+                ? 'script'
+                : params.controlValue !== undefined && String(params.controlValue).trim() !== ''
+                  ? 'fixed'
+                  : 'widget'
+          const intervalMs = Math.max(50, Number(params.interval ?? 1000) || 1000)
+          const sourceNode = options.sourceNode
+
+          const sendStep = (stepActions: Array<{ name: string; value: unknown }>, isInitialStep: boolean) => {
+            if (!host.controlGatewayDataset) {
+              host.showToast('当前运行时未启用网关反控通道')
+              return
+            }
+            host
+              .controlGatewayDataset(targetDatasetKey, stepActions)
+              .then(() => {
+                if (isInitialStep) {
+                  host.showToast('控制指令下发成功')
+                }
+              })
+              .catch((err) => {
+                if (sourceNode) {
+                  host.rollbackNodeControlValue?.(sourceNode.id, eventObj)
+                }
+                const msg = err instanceof Error ? err.message : String(err)
+                host.showToast(`反控下发失败：${msg}`)
+              })
           }
-          if (transport === 'http' && typeof params.httpQueryId === 'string' && params.httpQueryId.trim()) {
-            void rt.triggerQuery(
-              params.httpQueryId.trim(),
-              controlPayload && typeof controlPayload === 'object'
-                ? (controlPayload as Record<string, unknown>)
-                : { value: controlPayload },
+
+          const scheduleStep = (fn: () => void, delay: number) => {
+            if (host.schedulePreviewTimeout) {
+              host.schedulePreviewTimeout(fn, delay)
+            } else {
+              setTimeout(fn, delay)
+            }
+          }
+
+          if (controlType === '10' || controlType === '01') {
+            if (!variableName) {
+              host.showToast('反控未配置目标点位名称')
+              break
+            }
+            const firstBit = controlType === '10' ? 1 : 0
+            const secondBit = controlType === '10' ? 0 : 1
+            sendStep([{ name: variableName, value: coerceControlPrimitive(firstBit, valueType) }], true)
+            scheduleStep(() => {
+              sendStep([{ name: variableName, value: coerceControlPrimitive(secondBit, valueType) }], false)
+            }, intervalMs)
+            break
+          }
+
+          if (controlType === 'custom') {
+            if (!variableName) {
+              host.showToast('反控未配置目标点位名称')
+              break
+            }
+            const seq = String(params.values ?? '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter((s) => s.length > 0)
+            if (seq.length === 0) {
+              host.showToast('自定义序列下发值不能为空')
+              break
+            }
+            seq.forEach((rawItem, idx) => {
+              const stepVal = coerceControlPrimitive(rawItem, valueType)
+              if (idx === 0) {
+                sendStep([{ name: variableName, value: stepVal }], true)
+              } else {
+                scheduleStep(() => {
+                  sendStep([{ name: variableName, value: stepVal }], false)
+                }, idx * intervalMs)
+              }
+            })
+            break
+          }
+
+          // 单次下发
+          const liveWidgetVal = resolveLiveWidgetControlValue(sourceNode, eventObj)
+          let actionsToSend: Array<{ name: string; value: unknown }> = []
+
+          if (valueMode === 'script' && typeof params.paramsFilterAction === 'string' && params.paramsFilterAction.trim()) {
+            const filterFn = new Function(
+              'rt',
+              'view',
+              'data',
+              'event',
+              'value',
+              'controlParams',
+              params.paramsFilterAction,
             )
+            const initialMap = variableName ? { [variableName]: liveWidgetVal } : {}
+            const computed = filterFn(rt, view, dataProxy, eventObj, liveWidgetVal, initialMap)
+            if (Array.isArray(computed)) {
+              actionsToSend = normalizeGatewayControlActions(
+                computed as Array<{ name: string; value: unknown }>,
+              )
+            } else if (computed && typeof computed === 'object') {
+              actionsToSend = normalizeGatewayControlActions(computed as Record<string, unknown>)
+            } else if (variableName) {
+              actionsToSend = [{ name: variableName, value: computed }]
+            }
+          } else if (valueMode === 'fixed') {
+            if (!variableName) {
+              host.showToast('反控未配置目标点位名称')
+              break
+            }
+            const rawFixed = action.propertyValue ?? params.controlValue ?? ''
+            actionsToSend = [{ name: variableName, value: coerceControlPrimitive(rawFixed, valueType) }]
+          } else {
+            if (!variableName) {
+              host.showToast('反控未配置目标点位名称')
+              break
+            }
+            actionsToSend = [{ name: variableName, value: liveWidgetVal }]
           }
-          host.showToast(`控制指令已下发`)
+
+          if (actionsToSend.length === 0) {
+            host.showToast('反控未生成有效的下发点位参数')
+            break
+          }
+          sendStep(actionsToSend, true)
           break
         }
 
@@ -1588,10 +1768,75 @@ export function detectNode2DValueChange(
   return null
 }
 
+export function normalizeGatewayControlActions(
+  input: Record<string, unknown> | Array<{ name: string; value: unknown }>,
+): Array<{ name: string; value: unknown }> {
+  if (Array.isArray(input)) {
+    return input
+      .map((it) => ({
+        name: String(it?.name ?? '').trim(),
+        value: it?.value,
+      }))
+      .filter((it) => it.name.length > 0 && it.value !== undefined)
+  }
+  if (input && typeof input === 'object') {
+    return Object.entries(input)
+      .map(([k, v]) => ({ name: k.trim(), value: v }))
+      .filter((it) => it.name.length > 0 && it.value !== undefined)
+  }
+  return []
+}
+
+function coerceControlPrimitive(raw: unknown, valueType: string): unknown {
+  if (valueType === 'boolean') {
+    if (typeof raw === 'boolean') return raw
+    if (typeof raw === 'number') return raw !== 0
+    const s = String(raw ?? '').trim().toLowerCase()
+    return s === 'true' || s === '1' || s === 'on' || s === 'yes'
+  }
+  if (valueType === 'number') {
+    if (typeof raw === 'number') return raw
+    if (typeof raw === 'boolean') return raw ? 1 : 0
+    const n = Number(String(raw ?? '').trim())
+    return Number.isFinite(n) ? n : 0
+  }
+  return String(raw ?? '')
+}
+
+function resolveLiveWidgetControlValue(
+  node: Node2D | undefined,
+  eventObj: Record<string, unknown>,
+): unknown {
+  if (eventObj.newValue !== undefined) return eventObj.newValue
+  if (eventObj.value !== undefined) return eventObj.value
+  if (!node) return undefined
+  if (node.type === 'switch' || node.type === 'toggle-button') return Boolean(node.checked)
+  if (node.type === 'select' || node.type === 'area-select') return node.selectedOption ?? node.text ?? ''
+  if (
+    node.type === 'input' ||
+    node.type === 'text-box' ||
+    node.type === 'textarea' ||
+    node.type === 'input-password' ||
+    node.type === 'search-box'
+  ) {
+    return node.text ?? ''
+  }
+  return node.value
+}
+
 export class Canvas2DPreviewSession {
-  private timers: number[] = []
+  private timers: Array<ReturnType<typeof setTimeout>> = []
+  private intervals: Array<ReturnType<typeof setInterval>> = []
   private channel: BroadcastChannel | null = null
   private active = false
+
+  registerTimeout(fn: () => void, delayMs: number): void {
+    const handle = setTimeout(() => {
+      if (!this.active) return
+      fn()
+    }, Math.max(0, delayMs))
+    this.timers.push(handle)
+  }
 
   start(host: StudioRuntimeHost): void {
     this.stop(host, false)
@@ -1626,18 +1871,16 @@ export class Canvas2DPreviewSession {
       const interval = Math.max(100, t.intervalMs || 3000)
       const delay = Math.max(0, t.delayMs || 0)
       if (t.mode === 'duration' || !t.loop) {
-        if (typeof window !== 'undefined') {
-          this.timers.push(window.setTimeout(runOnce, delay > 0 ? delay : interval))
-        }
-      } else if (typeof window !== 'undefined') {
+        this.timers.push(setTimeout(runOnce, delay > 0 ? delay : interval))
+      } else {
         const startLoop = () => {
           runOnce()
-          this.timers.push(window.setInterval(runOnce, interval))
+          this.intervals.push(setInterval(runOnce, interval))
         }
         if (delay > 0) {
-          this.timers.push(window.setTimeout(startLoop, delay))
+          this.timers.push(setTimeout(startLoop, delay))
         } else {
-          this.timers.push(window.setInterval(runOnce, interval))
+          this.intervals.push(setInterval(runOnce, interval))
         }
       }
     }
@@ -1661,13 +1904,14 @@ export class Canvas2DPreviewSession {
       executeCanvas2DSceneEvent(host, 'leave')
     }
     this.active = false
-    if (typeof window !== 'undefined') {
-      for (const id of this.timers) {
-        window.clearTimeout(id)
-        window.clearInterval(id)
-      }
+    for (const id of this.timers) {
+      clearTimeout(id)
+    }
+    for (const id of this.intervals) {
+      clearInterval(id)
     }
     this.timers = []
+    this.intervals = []
     if (this.channel) {
       this.channel.close()
       this.channel = null

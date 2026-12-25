@@ -10,6 +10,7 @@ const (
 	ModeRandom    Mode = "random"
 	ModeIncrement Mode = "increment"
 	ModeDecrement Mode = "decrement"
+	ModeFixed     Mode = "fixed"
 
 	RegisterTypeHolding = "holdingRegister"
 
@@ -35,7 +36,7 @@ var (
 
 func validMode(mode Mode) bool {
 	switch mode {
-	case ModeRandom, ModeIncrement, ModeDecrement:
+	case ModeRandom, ModeIncrement, ModeDecrement, ModeFixed:
 		return true
 	default:
 		return false

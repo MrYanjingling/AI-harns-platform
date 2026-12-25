@@ -7,8 +7,20 @@ export interface DatasetFieldSchema {
   fieldKey: string
   fieldName: string
   valueType: 'string' | 'number' | 'boolean' | 'object' | 'array' | string
+  rawDataType?: string
+  accessMode?: 'r' | 'w' | 'rw' | string
+  writable?: boolean
   unit?: string
   sampleValue?: unknown
+}
+
+export interface DatasetControlActionItem {
+  name: string
+  value: unknown
+}
+
+export interface DatasetControlResult {
+  accepted: number
 }
 
 export interface HTTPQueryParam {
@@ -215,5 +227,17 @@ export async function syncMqttDatasetSchema(
     method: 'POST',
     headers: jsonHeaders(lang),
     body: JSON.stringify(payload),
+  })
+}
+
+export async function controlDatasetById(
+  id: string,
+  actions: DatasetControlActionItem[],
+  lang?: string,
+): Promise<DatasetControlResult> {
+  return requestJson<DatasetControlResult>(`/api/v1/datasets/${encodeURIComponent(id)}/control`, {
+    method: 'POST',
+    headers: jsonHeaders(lang),
+    body: JSON.stringify({ actions }),
   })
 }

@@ -1435,7 +1435,12 @@ export async function handleGateway(
       badRequest(res, 'invalid simulator address')
       return true
     }
-    if (mode !== 'random' && mode !== 'increment' && mode !== 'decrement') {
+    if (
+      mode !== 'random' &&
+      mode !== 'increment' &&
+      mode !== 'decrement' &&
+      mode !== 'fixed'
+    ) {
       badRequest(res, 'invalid simulator mode')
       return true
     }

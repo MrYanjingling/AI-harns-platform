@@ -162,7 +162,7 @@ validate.variable_calculated_read_only: "Calculated variables must be read-only.
 validate.variable_expression_empty: "Normal variable expression must be empty."
 validate.simulator_port_invalid: "Simulator port must be between 1 and 65535."
 validate.simulator_address_invalid: "Simulator address must start from 1."
-validate.simulator_mode_invalid: "Simulator mode must be random, increment or decrement."
+validate.simulator_mode_invalid: "Simulator mode must be random, increment, decrement or fixed."
 validate.simulator_data_type_invalid: "Simulator data format must be int16, int32 or float."
 validate.simulator_point_exists: "Simulator address [%d] already exists."
 validate.simulator_point_not_found: "Simulator address [%d] does not exist."
