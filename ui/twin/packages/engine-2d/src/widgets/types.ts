@@ -7,14 +7,14 @@ export type WidgetCfgKey = keyof NonNullable<Node2D['widgetConfig']>
 
 type FieldSpecUnion =
   | { kind: 'text'; key: keyof Node2D; label: string; placeholder?: string }
-  | { kind: 'number'; key: keyof Node2D; label: string; min?: number; max?: number; step?: number }
+  | { kind: 'number'; key: keyof Node2D; label: string; min?: number; max?: number; step?: number; fallback?: number }
   | { kind: 'range'; key: keyof Node2D; label: string; min: number; max: number; step?: number; suffix?: string }
   | { kind: 'color'; key: keyof Node2D; label: string; fallback?: string }
   | { kind: 'boolean'; key: keyof Node2D; label: string }
   | { kind: 'select'; key: keyof Node2D; label: string; options: Array<{ value: string; label: string }> }
   | { kind: 'tags'; key: 'options' | 'tableColumns'; label: string; placeholder?: string }
-  | { kind: 'dashPattern'; key: 'borderDashPattern'; label: string }
-  | { kind: 'imageUpload'; key: 'imageUrl'; label: string }
+  | { kind: 'dashPattern'; key: 'borderDashPattern' | 'dashCustomPattern'; label: string }
+  | { kind: 'imageUpload'; key: 'imageUrl' | 'shapeRepeatImage'; label: string }
   | { kind: 'videoUpload'; key: 'mediaUrl'; label: string; placeholder?: string }
   | { kind: 'imagePicker'; key: 'imageUrl'; label: string; bindable?: boolean }
   | { kind: 'audioPicker'; key: 'mediaUrl'; label: string; bindable?: boolean }
@@ -132,6 +132,10 @@ export interface WidgetCanvasContext {
   shapeShadowProps: Record<string, unknown>
   strokeProps: Record<string, unknown>
   dash3dProps: Record<string, unknown> | null
+  /** 基础图形 CDP「虚线」主图层 */
+  shapeDashProps?: Record<string, unknown> | null
+  /** 基础图形 CDP「图案叠加」填充图层 */
+  shapePatternProps?: Record<string, unknown> | null
   commonProps: Record<string, unknown>
   /** 当前节点是否处于选中态，供自绘组件显示选中反馈 */
   selected?: boolean

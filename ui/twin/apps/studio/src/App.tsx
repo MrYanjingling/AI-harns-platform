@@ -1,8 +1,8 @@
-import { Viewport2D } from '@twin-studio/engine-2d'
+import { isDataDrivenNodeAnimation, Viewport2D } from '@twin-studio/engine-2d'
 import { Viewport3D, type PerfStats3D } from '@twin-studio/engine-3d'
 import { createDefaultMaterial, DEFAULT_ICON_CANVAS, type SceneDocument, type Vec3 } from '@twin-studio/schema'
 import { Layers, Package, PanelLeft, PanelRight, SlidersHorizontal, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   AUTH_EXPIRED_EVENT,
@@ -16,6 +16,7 @@ import type { DatasourceType } from '@/api/datasource-api'
 import { getDataset, testDatasetById } from '@/api/dataset-api'
 import { openDatasetStream } from '@/api/dataset-stream'
 import { AnimationTimeline } from '@/components/AnimationTimeline'
+import { ContextMenuPositioner } from '@/components/ContextMenuPositioner'
 import { AssetVault } from '@/components/AssetVault'
 import { type AssetDragPayload, IconAssetPanel } from '@/components/IconAssetPanel'
 import { IconConfigPanel } from '@/components/IconConfigPanel'
@@ -37,6 +38,11 @@ import { UserManagementPage } from '@/components/UserManagementPage'
 import { WorldOutliner } from '@/components/WorldOutliner'
 import { useI18n } from '@/providers/I18nProvider'
 import { useTheme } from '@/providers/ThemeProvider'
+import {
+  clearAssetDesignSession,
+  loadAssetDesignSession,
+  updateAssetDesignSessionDocument,
+} from '@/store/asset-design-session'
 import { useResourceStore } from '@/store/resource-store'
 import { runConnectionHandlers } from '@/store/connection-handlers'
 import { resolveSceneCategory, useSceneListStore } from '@/store/scene-list-store'
@@ -62,6 +68,28 @@ const PANEL_LABELS: Record<FloatingPanelKey, { zh: string; en: string }> = {
 type WorkspaceView = 'platform' | 'designer'
 type CaptureFn = (options?: { width?: number; height?: number }) => string
 const WORKSPACE_VIEW_STORAGE_KEY = 'twin-studio:workspace-view:v1'
+const ACTIVE_MENU_STORAGE_KEY = 'twin-studio:active-menu:v1'
+const PLATFORM_MENU_KEYS: readonly PlatformMenuKey[] = [
+  'dashboard',
+  'scada',
+  'scene3d',
+  'resources',
+  'datasources',
+  'datasets',
+  'users',
+]
+
+function loadInitialActiveMenu(): PlatformMenuKey {
+  try {
+    const saved = window.localStorage.getItem(ACTIVE_MENU_STORAGE_KEY)
+    if (saved && PLATFORM_MENU_KEYS.includes(saved as PlatformMenuKey)) {
+      return saved as PlatformMenuKey
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'dashboard'
+}
 
 function loadInitialWorkspaceView(): WorkspaceView {
   try {
@@ -78,42 +106,6 @@ function persistWorkspaceView(view: WorkspaceView) {
   } catch {
     // ignore storage errors
   }
-}
-
-function ContextMenuPositioner(props: {
-  x: number
-  y: number
-  className: string
-  children: ReactNode
-}) {
-  const { x, y, className, children } = props
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ left: x, top: y })
-  useLayoutEffect(() => {
-    const update = () => {
-      const el = menuRef.current
-      if (!el) return
-      const rect = el.getBoundingClientRect()
-      const gap = 8
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-      const left = rect.width > vw - gap * 2 ? gap : Math.min(x, Math.max(gap, vw - gap - rect.width))
-      const top = rect.height > vh - gap * 2 ? gap : Math.min(y, Math.max(gap, vh - gap - rect.height))
-      setPos((prev) => (prev.left === left && prev.top === top ? prev : { left, top }))
-    }
-    update()
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [x, y])
-  return (
-    <div
-      ref={menuRef}
-      style={{ left: pos.left, top: pos.top, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }}
-      className={className}
-    >
-      {children}
-    </div>
-  )
 }
 
 export function App() {
@@ -157,7 +149,14 @@ export function App() {
     persistWorkspaceView(view)
     setWorkspaceViewState(view)
   }, [])
-  const [activeMenu, setActiveMenu] = useState<PlatformMenuKey>('dashboard')
+  const [activeMenu, setActiveMenu] = useState<PlatformMenuKey>(loadInitialActiveMenu)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ACTIVE_MENU_STORAGE_KEY, activeMenu)
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeMenu])
   const [datasetFilterSourceId, setDatasetFilterSourceId] = useState('')
   const [datasetCreateSource, setDatasetCreateSource] = useState<{
     id: string
@@ -165,7 +164,8 @@ export function App() {
   } | null>(null)
   const [datasetRuntimeData, setDatasetRuntimeData] = useState<Record<string, unknown>>({})
 
-  const assetOriginRef = useRef<'platform' | 'designer'>('platform')
+  const assetOriginRef = useRef<'platform' | 'designer'>(loadAssetDesignSession()?.origin ?? 'platform')
+  const assetDesignRestoredRef = useRef(false)
 
   const captureRef = useRef<CaptureFn | null>(null)
   const previewAreaRef = useRef<HTMLElement | null>(null)
@@ -433,6 +433,7 @@ export function App() {
   }, [studioMode, boundDatasetKey])
 
   const selectedId = useStudioStore((s) => s.selectedId)
+  const activeLayerId = useStudioStore((s) => s.activeLayerId)
   const selectedIds = useStudioStore((s) => s.selectedIds)
   const copiedStyle = useStudioStore((s) => s.copiedStyle)
   const copiedNodeId = useStudioStore((s) => s.copiedNodeId)
@@ -469,6 +470,7 @@ export function App() {
   )
 
   const setSelectedId = useStudioStore((s) => s.setSelectedId)
+  const setActiveLayerId = useStudioStore((s) => s.setActiveLayerId)
   const setSelectedIds = useStudioStore((s) => s.setSelectedIds)
   const groupSelected = useStudioStore((s) => s.groupSelected)
   const ungroupSelected = useStudioStore((s) => s.ungroupSelected)
@@ -613,18 +615,75 @@ export function App() {
   const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(editingAsset?.iconCanvas ?? {}) }
   const activeIconAnimations =
     isIconDesign && editingAsset
-      ? playingAnimId
-        ? editingAsset.animBindings.filter((a) => a.id === playingAnimId)
-        : studioMode === 'preview'
-          ? editingAsset.animBindings.filter((a) => a.enabled !== false && a.triggerMode === 'auto')
-          : []
+      ? (() => {
+          const validTarget = (a: (typeof editingAsset.animBindings)[number]) => {
+            if (!a.targetNodeId) return a
+            const target = doc.nodes2d.find((node) => node.id === a.targetNodeId)
+            if (!target || target.type === 'group2d') return { ...a, targetNodeId: undefined }
+            return a
+          }
+          if (playingAnimId) {
+            return editingAsset.animBindings
+              .filter((a) => a.id === playingAnimId)
+              .map(validTarget)
+          }
+          if (studioMode === 'preview') {
+            return editingAsset.animBindings
+              .filter(
+                (a) =>
+                  a.enabled !== false &&
+                  (a.triggerMode === 'auto' || isDataDrivenNodeAnimation(a)),
+              )
+              .map(validTarget)
+          }
+          return []
+        })()
       : undefined
 
   const hydratedResourceIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
+    const layers =
+      doc.layers && doc.layers.length > 0
+        ? doc.layers
+        : [{ id: 'layer-default', name: '默认业务层', visible: true, locked: false, color: '#38bdf8' }]
+    if (!layers.some((layer) => layer.id === activeLayerId)) {
+      setActiveLayerId(layers[0]?.id ?? 'layer-default')
+    }
+  }, [doc.layers, activeLayerId, setActiveLayerId])
+
+  useEffect(() => {
     void hydrateAssetBlobs()
   }, [hydrateAssetBlobs])
+
+  useLayoutEffect(() => {
+    if (assetDesignRestoredRef.current) return
+    if (workspaceView !== 'designer') return
+    const session = loadAssetDesignSession()
+    if (!session) return
+    assetDesignRestoredRef.current = true
+    assetOriginRef.current = session.origin
+    const hasAsset = useResourceStore.getState().assets.some((a) => a.id === session.editingAssetId)
+    if (!hasAsset) {
+      void loadAssetForDesign(session.editingAssetId)
+    }
+    if (session.designDocument) {
+      replaceDocument(session.designDocument)
+    }
+  }, [workspaceView, loadAssetForDesign, replaceDocument])
+
+  useEffect(() => {
+    if (workspaceView !== 'designer' || !editingAsset) return
+    if (!doc.id.startsWith('asset-design-')) return
+    updateAssetDesignSessionDocument(doc)
+  }, [workspaceView, editingAsset, doc])
+
+  useEffect(() => {
+    if (workspaceView !== 'platform') return
+    if (!useResourceStore.getState().editingAssetId) return
+    clearAssetDesignSession()
+    useResourceStore.setState({ editingAssetId: null, savedMainDocument: null })
+  }, [workspaceView])
 
   useEffect(() => {
     if (doc.mode !== '2d') return
@@ -785,7 +844,7 @@ export function App() {
   }, [studioMode])
 
   useEffect(() => {
-    if (studioMode !== 'preview' || !maskPreviewText || typeof CanvasRenderingContext2D === 'undefined') return
+    if (studioMode !== 'preview' || doc.mode !== '3d' || !maskPreviewText || typeof CanvasRenderingContext2D === 'undefined') return
     const proto = CanvasRenderingContext2D.prototype
     const original = proto.fillText
     proto.fillText = function (text: string, x: number, y: number, maxWidth?: number) {
@@ -796,12 +855,14 @@ export function App() {
     return () => {
       proto.fillText = original
     }
-  }, [maskPreviewText, studioMode])
+  }, [doc.mode, maskPreviewText, studioMode])
 
   useEffect(() => {
     const onExpired = () => {
       setSignedIn(false)
       setAuthUser(null)
+      clearAssetDesignSession()
+      useResourceStore.setState({ editingAssetId: null, savedMainDocument: null })
       setWorkspaceView('platform')
     }
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
@@ -827,6 +888,8 @@ export function App() {
     await logoutBackend()
     setSignedIn(false)
     setAuthUser(null)
+    clearAssetDesignSession()
+    useResourceStore.setState({ editingAssetId: null, savedMainDocument: null })
     setWorkspaceView('platform')
     toast.success('已退出登录')
   }, [])
@@ -865,7 +928,7 @@ export function App() {
               mode="page"
               onDesignAsset={(asset) => {
                 assetOriginRef.current = 'platform'
-                const designDoc = beginAssetDesign(asset.id, doc)
+                const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
                 if (designDoc) {
                   replaceDocument(designDoc)
                   setWorkspaceView('designer')
@@ -995,7 +1058,7 @@ export function App() {
       <ResourceHub
         onDesignAsset={(asset) => {
           assetOriginRef.current = 'designer'
-          const designDoc = beginAssetDesign(asset.id, doc)
+          const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
           if (designDoc) {
             replaceDocument(designDoc)
             toast.info(`进入「${asset.name}」设计模式`)
@@ -1099,7 +1162,7 @@ export function App() {
                 datasetData={mergedDatasetRuntimeData}
                 theme={theme}
                 mode={studioMode}
-                maskText={maskText}
+                maskText={studioMode === 'preview' ? maskPreviewText : maskText}
                 aloneShowIds={aloneShowIds}
                 onSelect={setSelectedId}
                 onSelectMany={setSelectedIds}

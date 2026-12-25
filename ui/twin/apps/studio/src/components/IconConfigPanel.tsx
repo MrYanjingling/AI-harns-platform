@@ -1,24 +1,27 @@
 import { NumberInput } from '@/components/NumberInput'
-import { ChevronDown, ChevronRight, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, SlidersHorizontal, X } from 'lucide-react'
 import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { useState, type ReactNode } from 'react'
 
 import { ChartDataBindingPanel } from '@/components/ChartDataBindingPanel'
+import { CodeEditorModal } from '@/components/CodeEditorModal'
 import { ComponentStyleInspector } from '@/components/ComponentStyleInspector'
-import { Node2DAnimationPanel } from '@/components/Node2DAnimationPanel'
-import { NodeEventsPanel } from '@/components/NodeMetaPanels'
+import { IconAnchorModal, IconAttachPointsModal } from '@/components/IconPointEditModals'
+import { IconNodeEventsPanel } from '@/components/IconNodeEventsPanel'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
 
 import {
   DEFAULT_ICON_CANVAS,
+  getDefaultResourceStateValue,
+  getResourceStateValue,
   supportsNodeDataBinding,
   type CustomProperty,
   type IconCanvasSpec,
   type Node2DType,
 } from '@twin-studio/schema'
 
-type ConfigTab = 'props' | 'events' | 'data' | 'anim'
+type ConfigTab = 'props' | 'events' | 'data'
 
 /** 右侧额外显示独立「数据」页签的数据驱动型组件（全部数据型图表 + 功能/数据列表与数值组件） */
 const DATA_TAB_NODE_TYPES = new Set<Node2DType>([
@@ -183,6 +186,7 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
   const [tab, setTab] = useState<ConfigTab>('props')
   const [anchorEditOpen, setAnchorEditOpen] = useState(false)
   const [attachPointsOpen, setAttachPointsOpen] = useState(false)
+  const [codeEditor, setCodeEditor] = useState<'clip' | 'cacheRule' | null>(null)
 
   const doc = useStudioStore((s) => s.document)
   const selectedId = useStudioStore((s) => s.selectedId)
@@ -190,6 +194,8 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
 
   const asset = useResourceStore((s) => s.assets.find((a) => a.id === s.editingAssetId))
   const updateAsset = useResourceStore((s) => s.updateAsset)
+  const activeIconState = useResourceStore((s) => s.activeIconState)
+  const setActiveIconState = useResourceStore((s) => s.setActiveIconState)
 
   if (!asset) return null
 
@@ -206,12 +212,10 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
         ['props', '属性'],
         ['events', '事件'],
         ['data', '数据'],
-        ['anim', '动画'],
       ]
     : [
         ['props', '属性'],
         ['events', '事件'],
-        ['anim', '动画'],
       ]
 
   const handleCreateIconProp = (prop: CustomProperty) => {
@@ -248,7 +252,7 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
       ) : null}
 
       {node ? (
-        <div className={`grid border-b border-slate-800 ${hasDataTab ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        <div className={`grid border-b border-slate-800 ${hasDataTab ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {configTabs.map(([key, label]) => (
             <button
               key={key}
@@ -336,7 +340,7 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setAnchorEditOpen((v) => !v)}
+                  onClick={() => setAnchorEditOpen(true)}
                   className={`rounded border px-2 py-1 text-[11px] transition ${anchorEditOpen ? 'border-sky-500 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-slate-950/40 text-slate-300 hover:border-sky-500/60'}`}
                 >
                   锚点编辑
@@ -344,68 +348,56 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
                 <button
                   type="button"
                   title="吸附点用于图标被引用时的连接锚点"
-                  onClick={() => setAttachPointsOpen((v) => !v)}
+                  onClick={() => setAttachPointsOpen(true)}
                   className={`rounded border px-2 py-1 text-[11px] transition ${attachPointsOpen ? 'border-sky-500 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-slate-950/40 text-slate-300 hover:border-sky-500/60'}`}
                 >
                   吸附点编辑
                 </button>
               </div>
-              {anchorEditOpen ? (
-                <div className="grid grid-cols-2 gap-2 rounded border border-slate-800/70 bg-slate-950/35 p-2">
-                  <NumberRow label="锚点 X" value={canvas.anchorX} min={0} max={1} step={0.01} onChange={(anchorX) => updateCanvas({ anchorX: Math.min(1, Math.max(0, anchorX)) })} />
-                  <NumberRow label="锚点 Y" value={canvas.anchorY} min={0} max={1} step={0.01} onChange={(anchorY) => updateCanvas({ anchorY: Math.min(1, Math.max(0, anchorY)) })} />
-                </div>
-              ) : null}
-              {attachPointsOpen ? (
-                <div className="space-y-1.5 rounded border border-slate-800/70 bg-slate-950/35 p-2">
-                  {canvas.attachPoints.map((point, index) => (
-                    <div key={index} className="flex items-center gap-1">
-                      <span className="w-14 shrink-0 text-[10px] text-slate-400">吸附点 {index + 1}</span>
-                      <NumberInput
-                        value={point.x}
-                        onChange={(e) => {
-                          const next = Number(e.target.value)
-                          if (!Number.isFinite(next)) return
-                          updateCanvas({
-                            attachPoints: canvas.attachPoints.map((item, i) => (i === index ? { ...item, x: next } : item)),
-                          })
-                        }}
-                        className="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right text-[10px] text-slate-100"
-                      />
-                      <NumberInput
-                        value={point.y}
-                        onChange={(e) => {
-                          const next = Number(e.target.value)
-                          if (!Number.isFinite(next)) return
-                          updateCanvas({
-                            attachPoints: canvas.attachPoints.map((item, i) => (i === index ? { ...item, y: next } : item)),
-                          })
-                        }}
-                        className="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right text-[10px] text-slate-100"
-                      />
-                      <button
-                        type="button"
-                        title="删除吸附点"
-                        onClick={() => updateCanvas({ attachPoints: canvas.attachPoints.filter((_, i) => i !== index) })}
-                        className="rounded p-0.5 text-slate-500 hover:text-rose-400"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </div>
-                  ))}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <ToggleRow
+                      label="裁切"
+                      checked={canvas.clip}
+                      onChange={(clip) => updateCanvas(clip ? { clip } : { clip, clipFunc: undefined, clipNodeId: undefined })}
+                    />
+                  </div>
                   <button
                     type="button"
-                    onClick={() => updateCanvas({ attachPoints: [...canvas.attachPoints, { x: 0.5, y: 0.5 }] })}
-                    className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[10px] text-sky-300 hover:border-sky-500"
+                    title="裁切函数"
+                    onClick={() => setCodeEditor('clip')}
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold italic transition ${
+                      canvas.clipFunc?.trim()
+                        ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'
+                    }`}
                   >
-                    <Plus className="size-3" /> 添加吸附点
+                    fx
                   </button>
                 </div>
-              ) : null}
-              <div className="grid grid-cols-2 gap-1.5">
-                <ToggleRow label="裁切" checked={canvas.clip} onChange={(clip) => updateCanvas({ clip })} />
-                <ToggleRow label="2D 缓存" checked={canvas.cacheRule} onChange={(cacheRule) => updateCanvas({ cacheRule })} />
-                <ToggleRow label="贴图缓存" checked={canvas.textureCache} onChange={(textureCache) => updateCanvas({ textureCache })} />
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <ToggleRow
+                      label="2D 缓存"
+                      checked={canvas.cacheRule}
+                      onChange={(cacheRule) => updateCanvas(cacheRule ? { cacheRule } : { cacheRule, cacheRuleFunc: undefined })}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    title="2D 缓存函数"
+                    onClick={() => setCodeEditor('cacheRule')}
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold italic transition ${
+                      canvas.cacheRuleFunc?.trim()
+                        ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-sky-500 hover:text-white'
+                    }`}
+                  >
+                    fx
+                  </button>
+                </div>
+                <ToggleRow label="3D 缓存" checked={canvas.textureCache} onChange={(textureCache) => updateCanvas({ textureCache })} />
               </div>
             </CollapsibleSection>
 
@@ -470,24 +462,13 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
             onCreateIconProp={handleCreateIconProp}
             onChange={(patch) => updateNode2D(node.id, patch)}
           />
-        ) : effectiveTab === 'anim' ? (
-          <Node2DAnimationPanel
-            key={`icon-node-anim-${node.id}`}
-            nodeId={node.id}
-            animations={node.animations ?? []}
-            nodes2d={doc.nodes2d}
-            customProperties={node.customProperties ?? []}
-            onChange={(animations) => updateNode2D(node.id, { animations })}
-          />
         ) : effectiveTab === 'events' ? (
-          <NodeEventsPanel
-            mode="2d"
-            events={node.events ?? []}
-            handlers={node.eventHandlers ?? {}}
-            targetOptions={doc.nodes2d.map((n) => ({ id: n.id, name: n.name }))}
+          <IconNodeEventsPanel
+            node={node}
+            nodes2d={doc.nodes2d}
             layers={doc.layers ?? []}
-            nodeAnimations={node.animations ?? []}
-            onChange={(events) => updateNode2D(node.id, { events })}
+            handlers={node.eventHandlers ?? {}}
+            onChange={(interactiveActions) => updateNode2D(node.id, { interactiveActions, events: undefined })}
             onHandlersChange={(eventHandlers) => updateNode2D(node.id, { eventHandlers })}
           />
         ) : (
@@ -499,8 +480,13 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
               iconMode
               stateOptions={asset.states.map((state) => ({
                 label: state.name,
-                value: (state.value ?? '').trim() || state.name,
+                value: getResourceStateValue(state),
               }))}
+              iconActiveState={activeIconState}
+              onIconActiveStateChange={(nextState) => {
+                if (nextState) setActiveIconState(nextState)
+                else setActiveIconState(getDefaultResourceStateValue(asset) ?? null)
+              }}
               availableIconProps={asset.dataBindings}
               onCreateIconProp={handleCreateIconProp}
               onChange={(patch) => updateNode2D(node.id, patch)}
@@ -516,6 +502,41 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
           </>
         )}
       </div>
+      <IconAnchorModal
+        open={anchorEditOpen}
+        asset={asset}
+        value={{ x: canvas.anchorX, y: canvas.anchorY }}
+        onClose={() => setAnchorEditOpen(false)}
+        onSave={(value) => updateCanvas({ anchorX: value.x, anchorY: value.y })}
+      />
+      <IconAttachPointsModal
+        open={attachPointsOpen}
+        asset={asset}
+        value={canvas.attachPoints}
+        onClose={() => setAttachPointsOpen(false)}
+        onSave={(attachPoints) => updateCanvas({ attachPoints })}
+      />
+      <CodeEditorModal
+        open={codeEditor !== null}
+        title={codeEditor === 'clip' ? '裁切函数' : '2D 缓存函数'}
+        mode="function"
+        functionArgs={codeEditor === 'clip' ? 'g, width, height, data, view, image' : 'data, view'}
+        value={codeEditor === 'clip' ? (canvas.clipFunc ?? '') : (canvas.cacheRuleFunc ?? '')}
+        sampleCode={
+          codeEditor === 'clip'
+            ? 'g.beginPath();\n  g.rect(0, 0, width / 2, height);\n  g.closePath();'
+            : '  return true;'
+        }
+        onClose={() => setCodeEditor(null)}
+        onSave={(next) => {
+          const code = next.trim()
+          if (codeEditor === 'clip') {
+            updateCanvas({ clip: code ? true : canvas.clip, clipFunc: code || undefined, clipNodeId: code ? undefined : canvas.clipNodeId })
+          } else {
+            updateCanvas({ cacheRule: code ? true : canvas.cacheRule, cacheRuleFunc: code || undefined })
+          }
+        }}
+      />
     </aside>
   )
 }

@@ -4,11 +4,14 @@ import { describe, it } from 'node:test'
 import {
   applyResolvedAnimationsToNode2D,
   canNode2DRotate,
+  collectNode2DAnimations,
+  getResourceInstanceEffectiveProperties,
   hasAnyRunningNode2DAnimations,
   makeRuntimeAnimKey,
   resolveActiveNode2DAnimations,
+  resolveNodes2DBindings,
 } from '@twin-studio/engine-2d'
-import { node2dSchema, type Node2D, type NodeAnimation } from '@twin-studio/schema'
+import { node2dSchema, type Node2D, type NodeAnimation, type ResourceAsset } from '@twin-studio/schema'
 
 function makeNode(overrides: Partial<Node2D> & { id: string; name: string }): Node2D {
   return node2dSchema.parse({
@@ -193,6 +196,97 @@ describe('Shared 2D Node Animation Engine', () => {
     assert.equal(midCustom.customProperties?.[0]?.value, 50)
   })
 
+  it('drives associated custom attributes into bound node properties', () => {
+    const boundRotation = makeNode({
+      id: 'bound-rotation',
+      name: '角度绑定图元',
+      bindings: [
+        {
+          id: 'bind-rotation',
+          property: 'rotation',
+          sourceType: 'attr',
+          sourceId: 'attr@angle',
+          expression: 'return v1;',
+        },
+      ],
+    })
+    const rotationAnim: NodeAnimation = {
+      id: 'attr-rotation',
+      name: '关联属性旋转',
+      type: 'rotation',
+      triggerMode: 'auto',
+      loop: 'infinite',
+      retrace: false,
+      durationMs: 1000,
+      direction: 'clockwise',
+      rotationAttr: 'angle',
+    }
+    const rotated = applyResolvedAnimationsToNode2D(
+      boundRotation,
+      [{ anim: rotationAnim, elapsedMs: 250 }],
+      [],
+      [{ key: 'angle', label: '角度', type: 'angle', value: 0, bindable: true }],
+    )
+    assert.equal(rotated.rotation, 90)
+
+    const boundOpacity = makeNode({
+      id: 'bound-opacity',
+      name: '透明度绑定图元',
+      bindings: [
+        {
+          id: 'bind-opacity',
+          property: 'opacity',
+          sourceType: 'attr',
+          sourceId: 'attr@fade',
+          expression: 'return v1;',
+        },
+      ],
+    })
+    const blinkAnim: NodeAnimation = {
+      id: 'attr-blink',
+      name: '关联属性闪烁',
+      type: 'blink',
+      triggerMode: 'auto',
+      loop: 'infinite',
+      retrace: false,
+      durationMs: 1000,
+      opacityAttr: 'fade',
+    }
+    const blinked = applyResolvedAnimationsToNode2D(
+      boundOpacity,
+      [{ anim: blinkAnim, elapsedMs: 500 }],
+      [],
+      [{ key: 'fade', label: '透明度', type: 'opacity', value: 1, bindable: true }],
+    )
+    assert.ok(blinked.opacity < 0.2)
+
+    const customAnim: NodeAnimation = {
+      id: 'attr-custom',
+      name: '关联属性自定义帧',
+      type: 'custom',
+      triggerMode: 'auto',
+      loop: 'infinite',
+      retrace: false,
+      durationMs: 1000,
+      frames: [
+        {
+          id: 'frame-1',
+          durationMs: 1000,
+          easing: 'linear',
+          attrs: {},
+          properties: [{ id: 'prop-1', attr: 'angle', value: 90 }],
+        },
+      ],
+    }
+    const customRotated = applyResolvedAnimationsToNode2D(
+      boundRotation,
+      [{ anim: customAnim, elapsedMs: 500 }],
+      [],
+      [{ key: 'angle', label: '角度', type: 'angle', value: 0, bindable: true }],
+    )
+    assert.equal(customRotated.rotation, 45)
+  })
+
   it('resolves edit preview, auto/manual/datasource triggers, once completion, and runtime controls', () => {
     const node = makeNode({
       id: 'dev-1',
@@ -291,5 +385,204 @@ describe('Shared 2D Node Animation Engine', () => {
     )
     // accumulated 100ms + (1700 - 1500) * 2 = 500ms
     assert.equal(previewAt700[0]?.elapsedMs, 500)
+  })
+
+  it('uses current asset animations for 2D icon instances and evaluates data triggers for all six icon animation types', () => {
+    const child = makeNode({ id: 'icon-child', name: '图标形状', x: 0, y: 0, width: 64, height: 64 })
+    const makeIconAnim = (type: NodeAnimation['type'], extra: Partial<NodeAnimation> = {}): NodeAnimation => ({
+      id: `asset-${type}`,
+      name: `图标${type}`,
+      type,
+      enabled: true,
+      triggerMode: 'data',
+      loop: 'infinite',
+      retrace: false,
+      durationMs: 1000,
+      intervalMs: 0,
+      direction: type === 'rotation' ? 'anticlockwise' : type === 'throb' ? 'v' : undefined,
+      distance: type === 'throb' ? 20 : undefined,
+      blendColor: type === 'blend' ? '#ff0000' : undefined,
+      condition: [[{ value1: 'attr:running', operator: '=', value2: 'true' }]],
+      ...extra,
+    })
+    const assetAnims: NodeAnimation[] = [
+      makeIconAnim('rotation'),
+      makeIconAnim('blink'),
+      makeIconAnim('blend'),
+      makeIconAnim('throb'),
+      makeIconAnim('heartbeat'),
+      makeIconAnim('custom', {
+        totalFrames: 60,
+        customFrames: [
+          { frame: 0, attr: 'custom:angle', value: '0', easing: 'linear' },
+          { frame: 60, attr: 'custom:angle', value: '90', easing: 'linear' },
+        ],
+      }),
+    ]
+    const asset = {
+      id: 'icon-asset',
+      name: '风机图标',
+      kind: 'icon',
+      canvasMode: '2d',
+      width: 64,
+      height: 64,
+      nodes2d: [child],
+      dataBindings: [
+        { key: 'running', label: '运行', type: 'boolean', value: true, bindable: true },
+        { key: 'angle', label: '角度', type: 'number', value: 0, bindable: true },
+      ],
+      animBindings: assetAnims,
+      states: [],
+    } as unknown as ResourceAsset
+    const inst = makeNode({
+      id: 'icon-inst',
+      name: '风机图标实例',
+      type: 'resource-instance',
+      resourceAssetId: 'icon-asset',
+      x: 100,
+      y: 120,
+      width: 64,
+      height: 64,
+      fill: 'transparent',
+      customProperties: [
+        { key: 'running', label: '运行', type: 'boolean', value: true, bindable: true },
+        { key: 'angle', label: '角度', type: 'number', value: 0, bindable: true },
+      ],
+      // 旧版插入时复制的实例快照，不应覆盖资源库中已更新的数据触发动画
+      animations: assetAnims.map((a) => ({ ...a, triggerMode: 'auto' as const, condition: undefined })),
+      bindings: [
+        {
+          id: 'bind-running',
+          property: 'a:running',
+          sourceType: 'dataset',
+          sourceId: 'ds.running',
+          datasetConfig: {
+            items: [{ datasetId: 'ds', datasetName: 'ds', fieldKey: 'running', fieldName: 'running', valueType: 'boolean', datasourceType: 'http', variate: 'v1' }],
+          },
+        },
+      ],
+    })
+
+    const effective = getResourceInstanceEffectiveProperties(inst, [asset])
+    assert.deepEqual(
+      effective.map((prop) => [prop.key, prop.value]),
+      [
+        ['running', true],
+        ['angle', 0],
+      ],
+    )
+    const collected = collectNode2DAnimations(inst, [asset], true)
+    assert.equal(collected.length, 6)
+    assert.ok(collected.every((anim) => anim.triggerMode === 'data'))
+    assert.ok(!collected.some((anim) => anim.id.includes('stale')))
+
+    const resolvedFalse = resolveNodes2DBindings([inst], [], { ds: { running: false } })[0]!
+    const resolvedTrue = resolveNodes2DBindings([inst], [], { ds: { running: true } })[0]!
+    assert.equal(resolvedFalse.customProperties?.find((p) => p.key === 'running')?.value, false)
+    assert.equal(resolvedTrue.customProperties?.find((p) => p.key === 'running')?.value, true)
+    assert.equal(
+      resolveActiveNode2DAnimations({
+        node: resolvedFalse,
+        mode: 'preview',
+        nowMs: 500,
+        globalElapsedMs: 500,
+        resourceAssets: [asset],
+        datasetData: { ds: { running: false } },
+      }).length,
+      0,
+    )
+    assert.equal(
+      hasAnyRunningNode2DAnimations({
+        nodes: [resolvedFalse],
+        mode: 'preview',
+        resourceAssets: [asset],
+        datasetData: { ds: { running: false } },
+      }),
+      false,
+    )
+    const activeEntries = resolveActiveNode2DAnimations({
+      node: resolvedTrue,
+      mode: 'preview',
+      nowMs: 500,
+      globalElapsedMs: 500,
+      resourceAssets: [asset],
+      datasetData: { ds: { running: true } },
+    })
+    assert.equal(activeEntries.length, 6)
+    assert.equal(
+      hasAnyRunningNode2DAnimations({
+        nodes: [resolvedTrue],
+        mode: 'preview',
+        resourceAssets: [asset],
+        datasetData: { ds: { running: true } },
+      }),
+      true,
+    )
+
+    const applyType = (type: NodeAnimation['type'], elapsed: number) => {
+      const entry = activeEntries.find((e) => e.anim.id === `asset-${type}`)!
+      return applyResolvedAnimationsToNode2D(
+        resolvedTrue,
+        [{ ...entry, elapsedMs: elapsed }],
+        [],
+        effective,
+      )
+    }
+    assert.equal(applyType('rotation', 500).rotation, -180)
+    assert.ok((applyType('blink', 500).opacity ?? 1) < 0.2)
+    assert.equal(applyType('blend', 250).blendColor, 'rgba(255, 0, 0, 0.5)')
+    assert.equal(applyType('throb', 500).y, 100)
+    assert.ok((applyType('heartbeat', 500).scaleX ?? 1) > 1.19)
+    assert.equal(
+      applyType('custom', 500).customProperties?.find((p) => p.key === 'angle')?.value,
+      45,
+    )
+  })
+
+  it('applies dataPoint/device transform bindings and legacy whole JSON bindings to resource instances', () => {
+    const makeInst = (bindings: Node2D['bindings'], extra: Partial<Node2D> = {}) =>
+      makeNode({
+        id: 'bind-inst',
+        name: '图标绑定',
+        type: 'resource-instance',
+        resourceAssetId: 'a1',
+        customProperties: [
+          { key: 'value', label: '值', type: 'number', value: 0, bindable: true },
+          { key: 'flag', label: '标志', type: 'boolean', value: true, bindable: true },
+        ],
+        bindings,
+        ...extra,
+      })
+    const pointInst = makeInst([
+      { id: 'p', property: 'a:value', sourceType: 'dataPoint', sourceId: 'point1', expression: 'return v1 * 3;' },
+    ])
+    assert.equal(
+      resolveNodes2DBindings([pointInst], [], { point1: 7 })[0]?.customProperties?.find((p) => p.key === 'value')?.value,
+      21,
+    )
+    const deviceInst = makeInst([
+      { id: 'd', property: 'a:value', sourceType: 'device', sourceId: 'dev1.prop', expression: 'return v1 + 5;' },
+    ])
+    assert.equal(
+      resolveNodes2DBindings([deviceInst], [], { 'dev1.prop': 7 })[0]?.customProperties?.find((p) => p.key === 'value')?.value,
+      12,
+    )
+    const wholeInst = makeInst(undefined, {
+      chartData: {
+        sourceMode: 'static',
+        bindingSlot: {
+          id: 'whole',
+          property: 'dataModel',
+          sourceType: 'dataset',
+          datasetConfig: { items: [{ datasetId: 'ds', datasetName: 'ds', fieldKey: 'payload', fieldName: 'payload', valueType: 'object', variate: 'v1' }] },
+        },
+      },
+    })
+    assert.equal(
+      resolveNodes2DBindings([wholeInst], [], { ds: { payload: { flag: false } } })[0]?.customProperties?.find(
+        (p) => p.key === 'flag',
+      )?.value,
+      false,
+    )
   })
 })

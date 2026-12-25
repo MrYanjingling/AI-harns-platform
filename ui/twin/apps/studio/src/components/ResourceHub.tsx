@@ -317,10 +317,10 @@ export function ResourceHub({
             parentId: null,
             visible: true,
             locked: false,
-            x: 40,
-            y: 40,
-            width: 140,
-            height: 140,
+            x: 8,
+            y: 8,
+            width: 44,
+            height: 44,
             rotation: 0,
             fill: 'transparent',
             stroke: '#38bdf8',
@@ -554,13 +554,15 @@ export function ResourceHub({
                         <img
                           src={asset.imageUrl || asset.thumbnailUrl}
                           alt={asset.name}
-                          className="h-44 w-full bg-surface-2 object-contain p-1.5"
+                          style={{ backgroundColor: '#ffffff' }}
+                          className="h-44 w-full object-contain p-1.5"
                         />
                       ) : asset.thumbnailUrl ? (
                         <img
                           src={asset.thumbnailUrl}
                           alt={asset.name}
-                          className="h-44 w-full bg-[#0b1220] object-contain p-1.5"
+                          style={{ backgroundColor: '#ffffff' }}
+                          className="h-44 w-full object-contain p-1.5"
                         />
                       ) : asset.canvasMode === '2d' && asset.nodes2d.length > 0 ? (
                         <Nodes2DThumbnail

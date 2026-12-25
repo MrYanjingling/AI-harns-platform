@@ -87,12 +87,14 @@ export function Nodes2DThumbnail({
   height = 120,
   backgroundColor = '#0b1220',
   className = 'h-14 w-full rounded',
+  fitBounds = true,
 }: {
   nodes: Node2D[]
   width?: number
   height?: number
   backgroundColor?: string
   className?: string
+  fitBounds?: boolean
 }) {
   const safeW = Math.max(20, width)
   const safeH = Math.max(20, height)
@@ -101,17 +103,17 @@ export function Nodes2DThumbnail({
   let minY = 0
   let maxX = safeW
   let maxY = safeH
-  if (nodes.length > 0) {
+  if (fitBounds && nodes.length > 0) {
     minX = Math.min(...nodes.map((n) => n.x))
     minY = Math.min(...nodes.map((n) => n.y))
     maxX = Math.max(...nodes.map((n) => n.x + Math.max(20, n.width)))
     maxY = Math.max(...nodes.map((n) => n.y + Math.max(20, n.height)))
   }
-  const pad = 8
+  const pad = fitBounds ? 8 : 0
   const vbX = minX - pad
   const vbY = minY - pad
-  const vbW = Math.max(40, maxX - minX + pad * 2)
-  const vbH = Math.max(40, maxY - minY + pad * 2)
+  const vbW = Math.max(fitBounds ? 40 : 1, maxX - minX + pad * 2)
+  const vbH = Math.max(fitBounds ? 40 : 1, maxY - minY + pad * 2)
 
   return (
     <svg

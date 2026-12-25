@@ -228,7 +228,7 @@ export function ImagePickerModal({
                         src={previewUrl}
                         alt={asset.name}
                         draggable={false}
-                        className="h-20 w-full rounded object-contain"
+                        className="h-20 w-full rounded bg-white object-contain"
                       />
                     ) : (
                       <Nodes2DThumbnail

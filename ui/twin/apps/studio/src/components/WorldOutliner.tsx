@@ -113,6 +113,7 @@ export function WorldOutliner({
 
   const doc = useStudioStore((s) => s.document)
   const selectedId = useStudioStore((s) => s.selectedId)
+  const activeLayerId = useStudioStore((s) => s.activeLayerId)
   const selectedIds = useStudioStore((s) => s.selectedIds)
   const copiedStyle = useStudioStore((s) => s.copiedStyle)
   const roamActive = useStudioStore((s) => s.roamActive)
@@ -129,6 +130,7 @@ export function WorldOutliner({
   const copyStyle = useStudioStore((s) => s.copyStyle)
   const pasteStyle = useStudioStore((s) => s.pasteStyle)
   const convertSelectedToSymbol = useStudioStore((s) => s.convertSelectedToSymbol)
+  const setActiveLayerId = useStudioStore((s) => s.setActiveLayerId)
   const addLayer = useStudioStore((s) => s.addLayer)
   const updateLayer = useStudioStore((s) => s.updateLayer)
   const deleteLayer = useStudioStore((s) => s.deleteLayer)
@@ -192,6 +194,24 @@ export function WorldOutliner({
   }
 
   const activeTab = doc.mode === '2d' && tab === 'groups' ? 'nodes' : doc.mode === '3d' && tab === 'data' ? 'nodes' : tab
+  const effectiveLayers =
+    doc.layers && doc.layers.length > 0
+      ? doc.layers
+      : [
+          {
+            id: 'layer-default',
+            name: '默认业务层',
+            visible: true,
+            locked: false,
+            selectable: true,
+            movable: true,
+            editable: true,
+            color: '#38bdf8',
+          },
+        ]
+  const currentLayerId = effectiveLayers.some((layer) => layer.id === activeLayerId)
+    ? activeLayerId
+    : (effectiveLayers[0]?.id ?? 'layer-default')
   const connections = doc.connections ?? []
   const filtered3d = doc.nodes3d.filter((n) => n.name.toLowerCase().includes(query.trim().toLowerCase()))
   const filtered2d = doc.nodes2d.filter((n) => n.name.toLowerCase().includes(query.trim().toLowerCase()))
@@ -546,7 +566,7 @@ export function WorldOutliner({
       ) : activeTab === 'layers' ? (
         <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-400">业务图层（整层显隐 / 锁定）</span>
+            <span className="text-[11px] text-slate-400">业务图层（点击设为当前层 / 显隐 / 锁定）</span>
             <button
               type="button"
               onClick={() => {
@@ -564,46 +584,94 @@ export function WorldOutliner({
             </button>
           </div>
           <ul className="space-y-1">
-            {(
-              doc.layers ?? [
-                { id: 'layer-default', name: '默认业务层', visible: true, locked: false, color: '#38bdf8' },
-              ]
-            ).map((layer) => (
-              <li
-                key={layer.id}
-                className="flex items-center justify-between gap-1 rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5"
-              >
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: layer.color }} />
-                  <span className="truncate text-slate-200">{layer.name}</span>
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => updateLayer(layer.id, { visible: !layer.visible })}
-                    className="rounded p-0.5 text-slate-400 hover:text-white"
-                  >
-                    {layer.visible ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5 text-slate-600" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateLayer(layer.id, { locked: !layer.locked })}
-                    className="rounded p-0.5 text-slate-400 hover:text-white"
-                  >
-                    {layer.locked ? <Lock className="size-3.5 text-amber-400" /> : <Unlock className="size-3.5" />}
-                  </button>
-                  {doc.layers && doc.layers.length > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => deleteLayer(layer.id)}
-                      className="rounded p-0.5 text-slate-500 hover:text-red-400"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
+            {effectiveLayers.map((layer) => {
+              const isCurrent = currentLayerId === layer.id
+              return (
+                <li
+                  key={layer.id}
+                  onClick={() => setActiveLayerId(layer.id)}
+                  className={`flex cursor-pointer flex-col gap-1.5 rounded border px-2 py-1.5 transition ${
+                    isCurrent
+                      ? 'border-sky-500 bg-sky-500/15 text-sky-200'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-200 hover:border-slate-600'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: layer.color }} />
+                      <span className="truncate">{layer.name}</span>
+                      {isCurrent ? (
+                        <span className="shrink-0 rounded bg-sky-500/20 px-1 text-[9px] text-sky-300">当前</span>
+                      ) : null}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        title={layer.visible ? '隐藏图层' : '显示图层'}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          updateLayer(layer.id, { visible: !layer.visible })
+                        }}
+                        className="rounded p-0.5 text-slate-400 hover:text-white"
+                      >
+                        {layer.visible ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5 text-slate-600" />}
+                      </button>
+                      <button
+                        type="button"
+                        title={layer.locked ? '解锁图层（恢复选择/移动/编辑）' : '锁定图层（禁止选择/移动/编辑）'}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          updateLayer(layer.id, { locked: !layer.locked })
+                        }}
+                        className="rounded p-0.5 text-slate-400 hover:text-white"
+                      >
+                        {layer.locked ? <Lock className="size-3.5 text-amber-400" /> : <Unlock className="size-3.5" />}
+                      </button>
+                      {effectiveLayers.length > 1 ? (
+                        <button
+                          type="button"
+                          title="删除图层"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            deleteLayer(layer.id)
+                          }}
+                          className="rounded p-0.5 text-slate-500 hover:text-red-400"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 pl-4">
+                    {(
+                      [
+                        ['selectable', '可选', layer.selectable !== false],
+                        ['movable', '可移', layer.movable !== false],
+                        ['editable', '可编', layer.editable !== false],
+                      ] as const
+                    ).map(([key, label, enabled]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={layer.locked}
+                        title={`${enabled ? '关闭' : '开启'}图层${label === '可选' ? '选择' : label === '可移' ? '移动' : '编辑'}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          updateLayer(layer.id, { [key]: !enabled })
+                        }}
+                        className={`rounded border px-1 text-[9px] leading-4 transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                          enabled
+                            ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                            : 'border-slate-700 bg-slate-900 text-slate-500'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         </div>
       ) : activeTab === 'groups' ? (

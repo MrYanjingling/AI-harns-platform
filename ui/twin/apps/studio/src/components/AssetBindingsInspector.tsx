@@ -21,6 +21,8 @@ export interface AssetBindingsInspectorProps {
   onChangeProperties: (next: CustomProperty[]) => void
   /** 更新节点实例的数据源绑定槽位（写入 node.bindings） */
   onChangeBindings: (next: BindingSlot[]) => void
+  /** 隐藏分组标题（用于嵌入组件数据绑定面板） */
+  hideGroupHeader?: boolean
 }
 
 /**
@@ -51,6 +53,7 @@ export function AssetBindingsInspector({
   bindings,
   onChangeProperties,
   onChangeBindings,
+  hideGroupHeader = false,
 }: AssetBindingsInspectorProps) {
   const [bindingTarget, setBindingTarget] = useState<CustomProperty | null>(null)
 
@@ -116,10 +119,12 @@ export function AssetBindingsInspector({
 
       {groupedProps.map(([groupName, items]) => (
         <section key={groupName} className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/40 p-2.5">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
-            <span>{groupName}</span>
-            <span className="text-[10px] text-slate-500">{items.length}</span>
-          </div>
+          {!hideGroupHeader ? (
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-300">
+              <span>{groupName}</span>
+              <span className="text-[10px] text-slate-500">{items.length}</span>
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             {items.map((prop) => {

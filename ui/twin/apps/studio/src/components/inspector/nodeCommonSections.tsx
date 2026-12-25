@@ -1,4 +1,5 @@
 import { Bold, Italic } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { GradientColorPicker } from '@twin-studio/engine-2d'
 import { CollapsibleInspectorGroup, FontFamilySelect, NOTE_POSITION_OPTIONS, POSITION_OPTIONS, compactSelectClass } from '@/components/inspector/common'
@@ -78,20 +79,16 @@ function createFieldHelpers(node: Node2D, onChange: (patch: Partial<Node2D>) => 
 
 export function NodeBasicSection({
   node,
-  layers = [],
   componentTypeLabel,
   onChange,
   locale = 'zh-CN',
 }: {
   node: Node2D
-  layers?: SceneLayer[]
   componentTypeLabel: string
   onChange: (patch: Partial<Node2D>) => void
   locale?: string
 }) {
   const T = (zh: string, en: string) => (locale === 'en-US' ? en : zh)
-  const effectiveLayers: SceneLayer[] = layers.length > 0 ? layers : [{ id: 'layer-default', name: T('默认业务层', 'Default Business Layer'), visible: true, locked: false, color: '#38bdf8' }]
-  const layerValue = node.layerId && effectiveLayers.some((l) => l.id === node.layerId) ? node.layerId : effectiveLayers[0]!.id
   return (
     <CollapsibleInspectorGroup title={T('属性', 'Properties')} defaultOpen>
       <div className="grid grid-cols-2 gap-1.5">
@@ -110,20 +107,6 @@ export function NodeBasicSection({
           />
         </label>
       </div>
-      <label className="block space-y-0.5">
-        <span className="block truncate text-[9px] leading-3 text-slate-500">{T('图层', 'Layer')}</span>
-        <select
-          value={layerValue}
-          onChange={(e) => onChange({ layerId: e.target.value || undefined })}
-          className={compactSelectClass}
-        >
-          {effectiveLayers.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-      </label>
       <div className="flex flex-wrap gap-3 text-[11px] text-slate-300">
         <label className="flex items-center gap-1">
           <input
@@ -182,10 +165,12 @@ function getLayoutPreviewStyle(node: Node2D): React.CSSProperties {
 
 export function NodeCommonSections({
   node,
+  layers = [],
   sceneNodes,
   onChange,
   locale = 'zh-CN',
   hideKeys,
+  stateField,
 }: {
   node: Node2D
   layers: SceneLayer[]
@@ -193,11 +178,31 @@ export function NodeCommonSections({
   onChange: (patch: Partial<Node2D>) => void
   locale?: string
   hideKeys?: Set<keyof Node2D>
+  stateField?: ReactNode
 }) {
   const T = (zh: string, en: string) => (locale === 'en-US' ? en : zh)
   const { numField, rangeField, colorField, textField } = createFieldHelpers(node, onChange)
   const { parentOptions, hostOptions } = getCommonSelectionOptions(sceneNodes, node.id)
   const layoutPreviewStyle = getLayoutPreviewStyle(node)
+  const effectiveLayers: SceneLayer[] =
+    layers.length > 0
+      ? layers
+      : [
+          {
+            id: 'layer-default',
+            name: T('默认业务层', 'Default Business Layer'),
+            visible: true,
+            locked: false,
+            selectable: true,
+            movable: true,
+            editable: true,
+            color: '#38bdf8',
+          },
+        ]
+  const layerValue =
+    node.layerId && effectiveLayers.some((l) => l.id === node.layerId)
+      ? node.layerId
+      : effectiveLayers[0]!.id
 
   return (
     <>
@@ -221,6 +226,20 @@ export function NodeCommonSections({
         <div className="grid grid-cols-2 gap-1.5">
           {numField(T('角度', 'Angle'), 'rotation', 0)}
         </div>
+        <label className="block min-w-0 space-y-0.5">
+          <span className="block truncate text-[9px] leading-3 text-slate-500">{T('图层', 'Layer')}</span>
+          <select
+            value={layerValue}
+            onChange={(e) => onChange({ layerId: e.target.value || undefined })}
+            className={compactSelectClass}
+          >
+            {effectiveLayers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className={hideKeys?.has('stretch') ? 'grid grid-cols-1 gap-1.5' : 'grid grid-cols-2 gap-1.5'}>
           {hideKeys?.has('stretch') ? null : (
             <label className="block min-w-0 space-y-0.5">
@@ -236,7 +255,7 @@ export function NodeCommonSections({
               </select>
             </label>
           )}
-          {textField(T('状态', 'State'), 'state', T('默认', 'Default'))}
+          {stateField ?? textField(T('状态', 'State'), 'state', T('默认', 'Default'))}
         </div>
         <label className="block space-y-1">
           <div className="flex items-center justify-between text-[10px] text-slate-400">

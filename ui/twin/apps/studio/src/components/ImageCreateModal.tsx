@@ -15,6 +15,19 @@ function readFileAsDataUrl(file: File): Promise<string | null> {
   })
 }
 
+function readImageDimensions(url: string): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => {
+      const width = image.naturalWidth || image.width
+      const height = image.naturalHeight || image.height
+      resolve(width > 0 && height > 0 ? { width, height } : null)
+    }
+    image.onerror = () => resolve(null)
+    image.src = url
+  })
+}
+
 export function ImageCreateModal({
   open,
   onClose,
@@ -35,6 +48,7 @@ export function ImageCreateModal({
   const [description, setDescription] = useState('')
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -45,6 +59,7 @@ export function ImageCreateModal({
     setDescription('')
     setImageFile(null)
     setImagePreview(null)
+    setImageSize(null)
     setSaving(false)
     void syncCategoriesFromBackend()
   }, [open, syncCategoriesFromBackend])
@@ -89,6 +104,8 @@ export function ImageCreateModal({
         uploadFallback = true
       }
       const title = name.trim() || `新建图片 ${imageCount + 1}`
+      const detectedSize =
+        imageSize ?? (imagePreview ? await readImageDimensions(imagePreview) : null)
       const { asset: created, synced } = await createAssetRemote('image', title, {
         categoryId: categoryId || undefined,
         categoryName: trimmedCatName || undefined,
@@ -96,6 +113,7 @@ export function ImageCreateModal({
         canvasMode: '2d',
         ...(imageFilePath ? { imageFilePath } : {}),
         ...(imageUrl ? { imageUrl } : {}),
+        ...(detectedSize ? { width: detectedSize.width, height: detectedSize.height } : {}),
       })
       onCreated?.()
       onClose()
@@ -179,8 +197,13 @@ export function ImageCreateModal({
                     toast.warning('请选择图片文件')
                     return
                   }
+                  const previewUrl = URL.createObjectURL(file)
                   setImageFile(file)
-                  setImagePreview(URL.createObjectURL(file))
+                  setImagePreview(previewUrl)
+                  setImageSize(null)
+                  void readImageDimensions(previewUrl).then((dimensions) => {
+                    if (dimensions) setImageSize(dimensions)
+                  })
                 }}
               />
             </label>

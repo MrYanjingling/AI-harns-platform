@@ -172,6 +172,7 @@ import {
 import {
   createBlankScene,
   createDefaultMaterial,
+  getDefaultResourceStateValue,
   createFactoryDemoScene,
   createGisDemoScene,
   createParkDemoScene,
@@ -222,6 +223,8 @@ import {
   type RuntimeDialogState,
   type StudioRuntimeHost,
 } from '@/store/canvas2d-event-runtime'
+import { adjustNodeColors, type HslAdjustment } from '@/utils/colorAdjust'
+import { getNodeSegments } from '@/utils/node2d-edit'
 import { useResourceStore } from '@/store/resource-store'
 
 export interface StudioState {
@@ -252,6 +255,7 @@ export interface StudioState {
   runtimeQueries: Record<string, unknown>
   runtimeDialog: RuntimeDialogState | null
   sceneHistoryStack: SceneDocument[]
+  activeLayerId: string
   previewingNodeAnim: PreviewingNodeAnimation | null
   runtimeNodeAnims: Record<string, RuntimeNodeAnimPlayState>
   previewStartedAtMs: number
@@ -299,7 +303,18 @@ export interface StudioState {
   showToast: (msg: string | null) => void
   saveDraftNow: (silent?: boolean) => void
 
-  addLayer: (name: string, options?: { color?: string; visible?: boolean; locked?: boolean }) => void
+  setActiveLayerId: (id: string) => void
+  addLayer: (
+    name: string,
+    options?: {
+      color?: string
+      visible?: boolean
+      locked?: boolean
+      selectable?: boolean
+      movable?: boolean
+      editable?: boolean
+    },
+  ) => void
   updateLayer: (id: string, patch: Partial<SceneLayer>) => void
   deleteLayer: (id: string) => void
   addSceneConnection: (input?: Partial<SceneConnection>) => SceneConnection
@@ -368,6 +383,8 @@ export interface StudioState {
   copyStyle: (id: string) => void
   pasteStyle: (id: string) => void
   toggleTextMask: () => void
+  splitSelectedSegments2D: () => void
+  adjustNodesColors2D: (ids: string[], adjustment: HslAdjustment) => void
   toggleAloneShow: (ids?: string[]) => void
   toggleFreezeOthers: (ids?: string[]) => void
   invertSelection: () => void
@@ -682,6 +699,37 @@ function component3DPreset(type: Node3DType): Partial<Node3D> | null {
 }
 
 const NODE_LOCALE_KEY = 'harns-twin-locale'
+
+function getEditingIconState(): string | undefined {
+  const rs = useResourceStore.getState()
+  if (!rs.editingAssetId) return undefined
+  return rs.activeIconState ?? undefined
+}
+
+function readImageNaturalSize(
+  url: string,
+): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || typeof window.Image === 'undefined') {
+      resolve(null)
+      return
+    }
+    const image = new window.Image()
+    image.onload = () => {
+      const width = image.naturalWidth || image.width
+      const height = image.naturalHeight || image.height
+      resolve(width > 0 && height > 0 ? { width, height } : null)
+    }
+    image.onerror = () => resolve(null)
+    image.src = url
+  })
+}
+
+function resolveActiveLayerId(doc: SceneDocument, preferred?: string): string {
+  const layers = doc.layers && doc.layers.length > 0 ? doc.layers : [{ id: 'layer-default' }]
+  if (preferred && layers.some((layer) => layer.id === preferred)) return preferred
+  return layers[0]?.id ?? 'layer-default'
+}
 
 type LocalizedDefaultName = { zh: string; en: string }
 const LOCALIZED_DEFAULT_NAMES: Partial<Record<Node2D['type'], LocalizedDefaultName>> = {
@@ -2412,24 +2460,48 @@ const DEFAULT_BUSINESS_LAYER: SceneLayer = {
   name: '默认业务层',
   visible: true,
   locked: false,
+  selectable: true,
+  movable: true,
+  editable: true,
   color: '#38bdf8',
 }
 
 function normalizeSceneLayers(doc: SceneDocument): SceneDocument {
-  const layers = doc.layers && doc.layers.length > 0 ? doc.layers : [{ ...DEFAULT_BUSINESS_LAYER }]
+  const baseLayers = doc.layers && doc.layers.length > 0 ? doc.layers : [{ ...DEFAULT_BUSINESS_LAYER }]
+  const layers = baseLayers.map((layer) => ({
+    ...DEFAULT_BUSINESS_LAYER,
+    ...layer,
+    visible: layer.visible !== false,
+    locked: Boolean(layer.locked),
+    selectable: layer.selectable !== false,
+    movable: layer.movable !== false,
+    editable: layer.editable !== false,
+  }))
   const defaultLayerId = layers[0]?.id ?? DEFAULT_BUSINESS_LAYER.id
   const normalizeNodes = <T extends { layerId?: string }>(nodes: T[]): T[] =>
     nodes.map((n) => (n.layerId ? n : { ...n, layerId: defaultLayerId }))
+  const nodes2d = normalizeNodes(doc.nodes2d).map((node) =>
+    node.type === 'image' &&
+    (!node.fill || node.fill.trim().toLowerCase() === '#ffffff')
+      ? { ...node, fill: 'transparent' }
+      : node,
+  )
   return {
     ...doc,
     layers,
-    nodes2d: normalizeNodes(doc.nodes2d),
+    nodes2d,
     nodes3d: normalizeNodes(doc.nodes3d),
   }
 }
 
 const previewSession = new Canvas2DPreviewSession()
 let suppressValueChangeEmit = false
+type DeletedIconNodeTemplate = {
+  assetId: string
+  type: Node2D['type']
+  bindings?: Node2D['bindings']
+}
+let lastDeletedIconNodeTemplate: DeletedIconNodeTemplate | null = null
 
 export function buildStudioRuntimeHost(
   get: () => StudioState,
@@ -2530,6 +2602,7 @@ export const useStudioStore = create<StudioState>()(
       runtimeQueries: {},
       runtimeDialog: null,
       sceneHistoryStack: [],
+      activeLayerId: 'layer-default',
       previewingNodeAnim: null,
       runtimeNodeAnims: {},
       previewStartedAtMs: 0,
@@ -2809,6 +2882,10 @@ export const useStudioStore = create<StudioState>()(
           const stamp = Date.now().toString(36)
           const idMap = new Map<string, string>()
           sources.forEach((src, idx) => idMap.set(src.id, `n2d-${stamp}-${idx}`))
+          const resourceState = useResourceStore.getState()
+          const isEditingIcon = Boolean(resourceState.editingAssetId)
+          const editingIconState = isEditingIcon ? (resourceState.activeIconState ?? undefined) : undefined
+          const targetLayerId = resolveActiveLayerId(document, get().activeLayerId)
           const clones: Node2D[] = sources.map((src) => ({
             ...structuredClone(src),
             id: idMap.get(src.id)!,
@@ -2816,6 +2893,8 @@ export const useStudioStore = create<StudioState>()(
             x: src.x + dx,
             y: src.y + dy,
             parentId: src.parentId && idMap.has(src.parentId) ? idMap.get(src.parentId)! : null,
+            layerId: targetLayerId,
+            ...(isEditingIcon ? { state: editingIconState } : {}),
           }))
           const topClones = clones.filter((c) => !c.parentId)
           const selectIds = (topClones.length > 0 ? topClones : clones).map((c) => c.id)
@@ -3004,27 +3083,34 @@ export const useStudioStore = create<StudioState>()(
         }
       },
 
+      setActiveLayerId: (id) =>
+        set((state) => ({
+          activeLayerId: resolveActiveLayerId(state.document, id || undefined),
+        })),
+
       addLayer: (name, options) =>
         set((state) => {
-          const layers = state.document.layers ?? [
-            { id: 'layer-default', name: '默认业务层', visible: true, locked: false, color: '#38bdf8' },
-          ]
+          const layers = state.document.layers ?? [{ ...DEFAULT_BUSINESS_LAYER }]
           const colors = ['#38bdf8', '#34d399', '#f59e0b', '#a78bfa', '#f472b6']
           const next: SceneLayer = {
             id: `layer-${Date.now().toString(36)}`,
             name: name.trim() || `业务图层 ${layers.length + 1}`,
             visible: options?.visible ?? true,
             locked: options?.locked ?? false,
+            selectable: options?.selectable ?? true,
+            movable: options?.movable ?? true,
+            editable: options?.editable ?? true,
             color: options?.color || colors[layers.length % colors.length]!,
           }
-          return { document: { ...state.document, layers: [...layers, next] } }
+          return {
+            document: { ...state.document, layers: [...layers, next] },
+            activeLayerId: next.id,
+          }
         }),
 
       updateLayer: (id, patch) =>
         set((state) => {
-          const layers = state.document.layers ?? [
-            { id: 'layer-default', name: '默认业务层', visible: true, locked: false, color: '#38bdf8' },
-          ]
+          const layers = state.document.layers ?? [{ ...DEFAULT_BUSINESS_LAYER }]
           return {
             document: {
               ...state.document,
@@ -3034,14 +3120,26 @@ export const useStudioStore = create<StudioState>()(
         }),
 
       deleteLayer: (id) =>
-        set((state) => ({
-          document: {
-            ...state.document,
-            layers: (state.document.layers ?? []).filter((l) => l.id !== id),
-            nodes3d: state.document.nodes3d.map((n) => (n.layerId === id ? { ...n, layerId: undefined } : n)),
-            nodes2d: state.document.nodes2d.map((n) => (n.layerId === id ? { ...n, layerId: undefined } : n)),
-          },
-        })),
+        set((state) => {
+          const nextLayers = (state.document.layers ?? []).filter((l) => l.id !== id)
+          const nextActiveLayerId =
+            state.activeLayerId === id
+              ? (nextLayers[0]?.id ?? 'layer-default')
+              : resolveActiveLayerId({ ...state.document, layers: nextLayers }, state.activeLayerId)
+          return {
+            document: {
+              ...state.document,
+              layers: nextLayers,
+              nodes3d: state.document.nodes3d.map((n) =>
+                n.layerId === id ? { ...n, layerId: nextLayers[0]?.id } : n,
+              ),
+              nodes2d: state.document.nodes2d.map((n) =>
+                n.layerId === id ? { ...n, layerId: nextLayers[0]?.id } : n,
+              ),
+            },
+            activeLayerId: nextActiveLayerId,
+          }
+        }),
 
       addSceneConnection: (input) => {
         const existing = get().document.connections ?? []
@@ -3445,18 +3543,16 @@ export const useStudioStore = create<StudioState>()(
       instantiateResourceAsset: (asset, pos) => {
         const stamp = Date.now().toString(36)
         if (asset.canvasMode === '2d') {
-          let width = Math.max(24, Math.round(asset.width || 160))
-          let height = Math.max(24, Math.round(asset.height || 120))
-          if (asset.nodes2d.length > 0) {
-            const minX = Math.min(...asset.nodes2d.map((n) => n.x))
-            const minY = Math.min(...asset.nodes2d.map((n) => n.y))
-            const maxX = Math.max(...asset.nodes2d.map((n) => n.x + Math.max(1, n.width)))
-            const maxY = Math.max(...asset.nodes2d.map((n) => n.y + Math.max(1, n.height)))
-            width = Math.max(24, Math.round(maxX - minX))
-            height = Math.max(24, Math.round(maxY - minY))
-          }
-          const x = pos ? Math.round(pos.x - width / 2) : 80
-          const y = pos ? Math.round(pos.y - height / 2) : 80
+          const width = Math.max(1, asset.width || 160)
+          const height = Math.max(1, asset.height || 120)
+          const anchorX = asset.iconCanvas?.anchorX ?? 0.5
+          const anchorY = asset.iconCanvas?.anchorY ?? 0.5
+          const x = pos
+            ? Math.round(pos.x - width / 2 + width * anchorX)
+            : Math.round(80 + width * anchorX)
+          const y = pos
+            ? Math.round(pos.y - height / 2 + height * anchorY)
+            : Math.round(80 + height * anchorY)
           const inst: Node2D = {
             id: `inst2d-${stamp}`,
             name: asset.name,
@@ -3468,6 +3564,8 @@ export const useStudioStore = create<StudioState>()(
             y,
             width,
             height,
+            anchorX,
+            anchorY,
             rotation: 0,
             fill: 'transparent',
             stroke: '#38bdf8',
@@ -3481,9 +3579,9 @@ export const useStudioStore = create<StudioState>()(
             dashFlow: false,
             resourceAssetId: asset.id,
             resourceKind: asset.kind,
-            state: asset.defaultStateId ?? asset.states[0]?.value ?? asset.states[0]?.id,
+            layerId: resolveActiveLayerId(get().document, get().activeLayerId),
+            state: getDefaultResourceStateValue(asset),
             customProperties: asset.dataBindings.length > 0 ? structuredClone(asset.dataBindings) : undefined,
-            animations: asset.animBindings.length > 0 ? structuredClone(asset.animBindings) : undefined,
           }
           set((state) => ({
             selectedId: inst.id,
@@ -3841,6 +3939,8 @@ export const useStudioStore = create<StudioState>()(
           id,
           name: label,
           type,
+          state: getEditingIconState(),
+          layerId: resolveActiveLayerId(get().document, get().activeLayerId),
           parentId: null,
           visible: true,
           locked: false,
@@ -4080,6 +4180,8 @@ export const useStudioStore = create<StudioState>()(
               ? '#020617'
               : type === 'liquid'
                 ? DEFAULT_LIQUID_BACKGROUND
+              : type === 'image'
+                ? 'transparent'
               : type === 'icon-group' || type === 'form-box' || type === 'form-input'
                 ? 'transparent'
                 : isChart || type === 'progress' || type === 'ring-progress' || type === 'gauge' || type === 'slider' || type === 'range-slider' || type === 'multi-slider' || type === 'arc-slider' || type === 'arc-range-slider'
@@ -5828,6 +5930,8 @@ export const useStudioStore = create<StudioState>()(
           id,
           name: drawnName,
           type,
+          state: getEditingIconState(),
+          layerId: resolveActiveLayerId(get().document, get().activeLayerId),
           parentId: null,
           visible: true,
           locked: false,
@@ -6020,6 +6124,8 @@ export const useStudioStore = create<StudioState>()(
           id,
           name: label,
           type: 'icon-svg',
+          state: getEditingIconState(),
+          layerId: resolveActiveLayerId(get().document, get().activeLayerId),
           parentId: null,
           visible: true,
           locked: false,
@@ -6051,44 +6157,67 @@ export const useStudioStore = create<StudioState>()(
 
       addImage2D: (name, url, blobKey, size, pos) => {
         const id = `img2d-${Date.now().toString(36)}`
-        const count = get().document.nodes2d.length
-        const rawW = size?.width ?? 160
-        const rawH = size?.height ?? 160
-        const maxSide = Math.max(rawW, rawH, 1)
-        const scale = maxSide > 200 ? 200 / maxSide : 1
-        const w = Math.max(24, Math.round(rawW * scale))
-        const h = Math.max(24, Math.round(rawH * scale))
-        const node: Node2D = {
-          id,
-          name: name.trim() || '图片',
-          type: 'image',
-          parentId: null,
-          visible: true,
-          locked: false,
-          x: pos ? Math.round(pos.x - w / 2) : 110 + (count % 6) * 36,
-          y: pos ? Math.round(pos.y - h / 2) : 95 + (count % 5) * 36,
-          width: w,
-          height: h,
-          rotation: 0,
-          fill: '#0f172a',
-          stroke: '#38bdf8',
-          strokeWidth: 1,
-          opacity: 1,
-          cornerRadius: 0,
-          text: name.trim() || '图片',
-          fontSize: 12,
-          sides: 6,
-          value: 0,
-          checked: true,
-          dashFlow: false,
-          imageUrl: url,
-          iconName: blobKey ? `idb:${blobKey}` : undefined,
+        const fallbackW = size?.width && size.width > 0 ? size.width : 160
+        const fallbackH = size?.height && size.height > 0 ? size.height : 160
+        const createNode = (rawW: number, rawH: number) => {
+          const count = get().document.nodes2d.length
+          const w = Math.max(1, Math.round(rawW))
+          const h = Math.max(1, Math.round(rawH))
+          const editingAssetId = useResourceStore.getState().editingAssetId
+          const inheritedBindings =
+            editingAssetId &&
+            lastDeletedIconNodeTemplate &&
+            lastDeletedIconNodeTemplate.assetId === editingAssetId &&
+            lastDeletedIconNodeTemplate.type === 'image'
+              ? structuredClone(lastDeletedIconNodeTemplate.bindings)
+              : undefined
+          if (editingAssetId && inheritedBindings !== undefined) {
+            lastDeletedIconNodeTemplate = null
+          }
+          const node: Node2D = {
+            id,
+            name: name.trim() || '图片',
+            type: 'image',
+            state: getEditingIconState(),
+            layerId: resolveActiveLayerId(get().document, get().activeLayerId),
+            parentId: null,
+            visible: true,
+            locked: false,
+            x: pos ? Math.round(pos.x - w / 2) : 110 + (count % 6) * 36,
+            y: pos ? Math.round(pos.y - h / 2) : 95 + (count % 5) * 36,
+            width: w,
+            height: h,
+            rotation: 0,
+            fill: 'transparent',
+            stroke: '#38bdf8',
+            strokeWidth: 0,
+            opacity: 1,
+            cornerRadius: 0,
+            text: name.trim() || '图片',
+            fontSize: 12,
+            sides: 6,
+            value: 0,
+            checked: true,
+            dashFlow: false,
+            imageUrl: url,
+            iconName: blobKey ? `idb:${blobKey}` : undefined,
+            ...(inheritedBindings && inheritedBindings.length > 0
+              ? { bindings: inheritedBindings }
+              : {}),
+          }
+          set((state) => ({
+            selectedId: id,
+            selectedIds: [id],
+            document: { ...state.document, mode: '2d', nodes2d: [...state.document.nodes2d, node] },
+          }))
         }
-        set((state) => ({
-          selectedId: id,
-          selectedIds: [id],
-          document: { ...state.document, mode: '2d', nodes2d: [...state.document.nodes2d, node] },
-        }))
+        if (!url) {
+          createNode(fallbackW, fallbackH)
+          return
+        }
+        void readImageNaturalSize(url).then((naturalSize) => {
+          createNode(naturalSize?.width ?? fallbackW, naturalSize?.height ?? fallbackH)
+        })
       },
 
       updateNode2D: (id, patch) => {
@@ -6179,6 +6308,7 @@ export const useStudioStore = create<StudioState>()(
                     ])
                   }
                 }
+                if (patch.layerId !== undefined) next.layerId = patch.layerId
                 if (patch.visible !== undefined) next.visible = patch.visible
                 if (patch.locked !== undefined) next.locked = patch.locked
                 return next
@@ -6216,6 +6346,15 @@ export const useStudioStore = create<StudioState>()(
                 removeIds.add(n.id)
                 added = true
               }
+            }
+          }
+          const editingAssetId = useResourceStore.getState().editingAssetId
+          const removedTarget = nodes.find((node) => node.id === id)
+          if (editingAssetId && removedTarget?.type === 'image' && removedTarget.bindings?.length) {
+            lastDeletedIconNodeTemplate = {
+              assetId: editingAssetId,
+              type: removedTarget.type,
+              bindings: structuredClone(removedTarget.bindings),
             }
           }
           return {
@@ -6600,6 +6739,88 @@ export const useStudioStore = create<StudioState>()(
           maskText: !state.maskText,
           toastMessage: state.maskText ? '已恢复文本显示' : '已开启文本脱敏',
         })),
+
+      splitSelectedSegments2D: () =>
+        set((state) => {
+          const ids = state.selectedIds.length > 0 ? state.selectedIds : state.selectedId ? [state.selectedId] : []
+          if (ids.length === 0) return state
+          const stamp = Date.now().toString(36)
+          const piecesBySource = new Map<string, Node2D[]>()
+          const nextSelected: string[] = []
+          for (const id of ids) {
+            const node = state.document.nodes2d.find((n) => n.id === id)
+            if (!node) continue
+            const segments = getNodeSegments(node)
+            if (segments.length < 2) continue
+            const simpleTransform =
+              (node.rotation ?? 0) === 0 &&
+              (node.scaleX ?? 1) === 1 &&
+              (node.scaleY ?? 1) === 1 &&
+              node.anchorX === undefined &&
+              node.anchorY === undefined
+            const pieces = segments.map(([a, b], idx) => {
+              const piece = structuredClone(node)
+              piece.id = `${node.id}-seg-${stamp}-${idx}`
+              piece.name = `${node.name} 线段 ${idx + 1}`
+              piece.parentId = node.parentId ?? null
+              if (simpleTransform) {
+                const minX = Math.min(a[0], b[0])
+                const minY = Math.min(a[1], b[1])
+                const maxX = Math.max(a[0], b[0])
+                const maxY = Math.max(a[1], b[1])
+                piece.x = node.x + minX
+                piece.y = node.y + minY
+                piece.width = Math.max(8, Math.round(maxX - minX))
+                piece.height = Math.max(8, Math.round(maxY - minY))
+                piece.points = [
+                  [a[0] - minX, a[1] - minY],
+                  [b[0] - minX, b[1] - minY],
+                ]
+              } else {
+                piece.points = [a, b]
+              }
+              if (node.type === 'irregular') {
+                piece.closePath = false
+                if (piece.arcClose !== undefined) piece.arcClose = false
+              }
+              nextSelected.push(piece.id)
+              return piece
+            })
+            piecesBySource.set(node.id, pieces)
+          }
+          if (piecesBySource.size === 0) return { toastMessage: '所选组件没有可拆解的线段' }
+          const nodes2d = state.document.nodes2d.flatMap((node) => piecesBySource.get(node.id) ?? [node])
+          return {
+            document: { ...state.document, nodes2d },
+            selectedIds: nextSelected,
+            selectedId: nextSelected[nextSelected.length - 1] ?? null,
+            toastMessage: `已拆解为 ${nextSelected.length} 条线段`,
+          }
+        }),
+
+      adjustNodesColors2D: (ids, adjustment) =>
+        set((state) => {
+          if (ids.length === 0) return state
+          if (adjustment.hue === 0 && adjustment.saturation === 0 && adjustment.lightness === 0) {
+            return { toastMessage: '未调整颜色参数' }
+          }
+          let changed = false
+          const idSet = new Set(ids)
+          const nodes2d = state.document.nodes2d.map((node) => {
+            if (!idSet.has(node.id)) return node
+            const next = adjustNodeColors(node as unknown as Record<string, unknown>, adjustment) as unknown as Node2D
+            if (next !== node) {
+              changed = true
+              return next
+            }
+            return node
+          })
+          if (!changed) return { toastMessage: '所选组件没有可调整的颜色属性' }
+          return {
+            document: { ...state.document, nodes2d },
+            toastMessage: '已应用色相/饱和度',
+          }
+        }),
 
       toggleAloneShow: (ids) =>
         set((state) => {

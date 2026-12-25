@@ -1,6 +1,6 @@
 import type { Node2DType } from '@twin-studio/schema'
-import { ChevronDown, ChevronRight, Image as ImageIcon, Package, Plus, Search, X } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, ChevronRight, Image as ImageIcon, Package, Plus, Search, Shapes, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ComponentGlyph, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
@@ -19,6 +19,53 @@ type AssetTab = 'component' | 'image' | 'icon'
 export type IconComponentCat = 'all' | WidgetCategory
 
 const ICON_COMPONENT_CATEGORIES: WidgetCategory[] = ['basic', 'function', 'data', 'chart']
+const LIBRARY_PAGE_SIZE = 8
+
+function paginate<T>(items: T[], page: number, pageSize: number): { items: T[]; page: number; totalPages: number } {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  return {
+    items: items.slice((safePage - 1) * pageSize, safePage * pageSize),
+    page: safePage,
+    totalPages,
+  }
+}
+
+function LibraryPagination({
+  page,
+  totalPages,
+  onChange,
+}: {
+  page: number
+  totalPages: number
+  onChange: (page: number) => void
+}) {
+  return (
+    <div className="flex items-center gap-1 text-[10px] text-slate-400">
+      <button
+        type="button"
+        title="上一页"
+        aria-label="上一页"
+        disabled={page <= 1}
+        onClick={() => onChange(Math.max(1, page - 1))}
+        className="flex size-5 items-center justify-center rounded border border-slate-700 leading-none disabled:cursor-not-allowed disabled:opacity-40 hover:border-sky-500 hover:text-sky-300"
+      >
+        &lt;
+      </button>
+      <span className="tabular-nums">{page}/{totalPages}</span>
+      <button
+        type="button"
+        title="下一页"
+        aria-label="下一页"
+        disabled={page >= totalPages}
+        onClick={() => onChange(Math.min(totalPages, page + 1))}
+        className="flex size-5 items-center justify-center rounded border border-slate-700 leading-none disabled:cursor-not-allowed disabled:opacity-40 hover:border-sky-500 hover:text-sky-300"
+      >
+        &gt;
+      </button>
+    </div>
+  )
+}
 
 export const ICON_COMPONENT_CATS: Array<{ key: IconComponentCat; label: string }> = [
   { key: 'all', label: '全部' },
@@ -62,6 +109,7 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
   const [imageCreateOpen, setImageCreateOpen] = useState(false)
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({})
   const [hoverTip, setHoverTip] = useState<HoverTipState | null>(null)
+  const [libraryPage, setLibraryPage] = useState(1)
 
   const addNode2D = useStudioStore((s) => s.addNode2D)
   const drawing2DType = useStudioStore((s) => s.drawing2DType)
@@ -96,6 +144,13 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
       a.kind === 'image' &&
       matches(`${a.name} ${a.category}`),
   )
+
+  useEffect(() => {
+    setLibraryPage(1)
+  }, [query, tab])
+
+  const iconPagination = paginate(iconAssets, libraryPage, LIBRARY_PAGE_SIZE)
+  const imagePagination = paginate(imageAssets, libraryPage, LIBRARY_PAGE_SIZE)
 
   const componentItems = ICON_PALETTE_ITEMS.filter(
     (i) =>
@@ -291,14 +346,15 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
           <>
             <div className="mb-1.5 flex items-center justify-between gap-1">
               <h3 className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-sky-400">
-                图标库 ({iconAssets.length})
+                <Shapes className="size-3" /> 图标库 ({iconAssets.length})
               </h3>
+              <LibraryPagination page={iconPagination.page} totalPages={iconPagination.totalPages} onChange={setLibraryPage} />
             </div>
             {iconAssets.length === 0 ? (
               <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
             ) : (
               <div className="grid grid-cols-2 gap-1.5">
-                {iconAssets.map((asset) => (
+                {iconPagination.items.map((asset) => (
                   <button
                     key={asset.id}
                     type="button"
@@ -317,7 +373,7 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
                         src={asset.thumbnailUrl}
                         alt={asset.name}
                         draggable={false}
-                        className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
+                        className="pointer-events-none h-14 w-full shrink-0 rounded bg-white object-contain"
                       />
                     ) : (
                       <Nodes2DThumbnail
@@ -342,21 +398,24 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
               <h3 className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-sky-400">
                 <ImageIcon className="size-3" /> 图片库 ({imageAssets.length})
               </h3>
-              <button
-                type="button"
-                title="新建图片"
-                aria-label="新建图片"
-                onClick={() => setImageCreateOpen(true)}
-                className="flex size-5 shrink-0 items-center justify-center rounded border border-slate-700 text-sky-400 transition hover:border-sky-500 hover:bg-slate-800 hover:text-sky-300"
-              >
-                <Plus className="size-3" />
-              </button>
+              <div className="flex items-center gap-1">
+                <LibraryPagination page={imagePagination.page} totalPages={imagePagination.totalPages} onChange={setLibraryPage} />
+                <button
+                  type="button"
+                  title="新建图片"
+                  aria-label="新建图片"
+                  onClick={() => setImageCreateOpen(true)}
+                  className="flex size-5 shrink-0 items-center justify-center rounded border border-slate-700 text-sky-400 transition hover:border-sky-500 hover:bg-slate-800 hover:text-sky-300"
+                >
+                  <Plus className="size-3" />
+                </button>
+              </div>
             </div>
             {imageAssets.length === 0 ? (
               <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
             ) : (
               <div className="grid grid-cols-2 gap-1.5">
-                {imageAssets.map((asset) => {
+                {imagePagination.items.map((asset) => {
                   const imageUrl = asset.imageUrl || asset.thumbnailUrl
                   return (
                     <button
@@ -396,7 +455,7 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
                           src={imageUrl}
                           alt={asset.name}
                           draggable={false}
-                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-white object-contain"
                         />
                       ) : (
                         <div className="flex h-14 w-full items-center justify-center rounded bg-slate-900 text-[9px] text-slate-600">

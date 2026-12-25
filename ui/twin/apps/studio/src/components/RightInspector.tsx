@@ -2,6 +2,7 @@ import { SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { AssetBindingsInspector } from '@/components/AssetBindingsInspector'
+import { ResourceInstanceDataBindingPanel } from '@/components/ResourceInstanceDataBindingPanel'
 import { ChartDataBindingPanel } from '@/components/ChartDataBindingPanel'
 import { Node3DInspector } from '@/components/inspector/Node3DInspector'
 import { Scene3DInspector } from '@/components/inspector/Scene3DInspector'
@@ -60,6 +61,16 @@ export function RightInspector({
         updateAsset(editingAsset.id, { dataBindings: [...editingAsset.dataBindings, prop] })
       }
     : undefined
+  const inheritedNode2DAnims = linkedResourceAsset?.animBindings ?? []
+  const ownNode2DAnims = node2d
+    ? (node2d.animations ?? []).filter(
+        (a) =>
+          !inheritedNode2DAnims.some(
+            (inh) =>
+              inh.id === a.id || (Boolean(a.name.trim()) && inh.name.trim() === a.name.trim()),
+          ),
+      )
+    : []
   const activeNode = node3d ?? node2d
   const hasDataBinding = activeNode
     ? supportsNodeDataBinding(activeNode) ||
@@ -160,15 +171,11 @@ export function RightInspector({
         {node2d ? (
           effectiveTab === 'data' ? (
             !editingAssetId && node2d.type === 'resource-instance' ? (
-              <AssetBindingsInspector
+              <ResourceInstanceDataBindingPanel
                 key={`data-asset-${node2d.id}`}
-                assetName={linkedResourceAsset?.name ?? node2d.name}
-                assetKindLabel={linkedResourceAsset?.kind === 'panel' ? '面板' : '图标'}
-                assetDefinitions={linkedResourceAsset?.dataBindings}
-                instanceProperties={node2d.customProperties ?? []}
-                bindings={node2d.bindings ?? []}
-                onChangeProperties={(customProperties) => updateNode2D(node2d.id, { customProperties })}
-                onChangeBindings={(bindings) => updateNode2D(node2d.id, { bindings })}
+                node={node2d}
+                asset={linkedResourceAsset}
+                onChange={(patch) => updateNode2D(node2d.id, patch)}
               />
             ) : (
               <ChartDataBindingPanel
@@ -192,7 +199,7 @@ export function RightInspector({
             <Node2DAnimationPanel
               key={`anim-${node2d.id}`}
               nodeId={node2d.id}
-              animations={node2d.animations ?? []}
+              animations={ownNode2DAnims}
               inheritedAnimations={linkedResourceAsset?.animBindings}
               nodes2d={doc.nodes2d}
               customProperties={node2d.customProperties ?? []}
@@ -200,49 +207,6 @@ export function RightInspector({
             />
           ) : (
             <>
-              {node2d.type === 'resource-instance' && linkedResourceAsset && linkedResourceAsset.states.length > 0 ? (
-                <section className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-                  <div className="flex items-center justify-between text-[11px] font-medium text-sky-400">
-                    <span>资源实例状态</span>
-                    <span className="text-[10px] font-normal text-slate-400">
-                      {linkedResourceAsset.kind === 'panel' ? '面板' : '图标'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {linkedResourceAsset.states.map((st) => {
-                      const val = st.value ?? st.id
-                      const active = (node2d.state ?? '') === val
-                      return (
-                        <button
-                          key={st.id}
-                          type="button"
-                          onClick={() => updateNode2D(node2d.id, { state: val })}
-                          className={`rounded px-2 py-1 text-[11px] transition ${
-                            active
-                              ? 'bg-sky-600 font-medium text-white'
-                              : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-sky-500'
-                          }`}
-                        >
-                          {st.name}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </section>
-              ) : null}
-              {!editingAssetId &&
-              node2d.type === 'resource-instance' &&
-              ((linkedResourceAsset?.dataBindings.length ?? 0) > 0 || (node2d.customProperties?.length ?? 0) > 0) ? (
-                <AssetBindingsInspector
-                  assetName={linkedResourceAsset?.name ?? node2d.name}
-                  assetKindLabel={linkedResourceAsset?.kind === 'panel' ? '面板' : '图标'}
-                  assetDefinitions={linkedResourceAsset?.dataBindings}
-                  instanceProperties={node2d.customProperties ?? []}
-                  bindings={node2d.bindings ?? []}
-                  onChangeProperties={(customProperties) => updateNode2D(node2d.id, { customProperties })}
-                  onChangeBindings={(bindings) => updateNode2D(node2d.id, { bindings })}
-                />
-              ) : null}
               <ComponentStyleInspector
                 node={node2d}
                 layers={doc.layers ?? []}

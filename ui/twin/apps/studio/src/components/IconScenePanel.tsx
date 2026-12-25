@@ -25,15 +25,18 @@ import { createPortal } from 'react-dom'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
 
-import type {
-  AnimationEasing,
-  CustomProperty,
-  CustomPropertyType,
-  Node2D,
-  NodeAnimation,
-  NodeAnimationFrame,
-  NodeAnimationType,
+import {
+  getResourceStateValue as getStateValue,
+  type AnimationEasing,
+  type CustomProperty,
+  type CustomPropertyType,
+  type Node2D,
+  type NodeAnimation,
+  type NodeAnimationConditionRow,
+  type NodeAnimationFrame,
+  type NodeAnimationType,
 } from '@twin-studio/schema'
+
 
 type SceneTab = 'list' | 'state' | 'props' | 'anim'
 
@@ -58,23 +61,168 @@ const ACCESS_TYPE_OPTIONS: Array<{ value: 'input' | 'output' | 'inout'; label: s
 ]
 
 const ANIM_TYPE_OPTIONS: Array<{ value: NodeAnimationType; label: string }> = [
-  { value: 'rotation', label: '旋转' },
   { value: 'blink', label: '闪烁' },
   { value: 'blend', label: '染色' },
-  { value: 'scale', label: '缩放' },
-  { value: 'heartbeat', label: '心跳' },
   { value: 'throb', label: '跳动' },
-  { value: 'position', label: '位移' },
-  { value: 'flow', label: '流动' },
-  { value: 'custom', label: '动画帧 (关键帧)' },
+  { value: 'heartbeat', label: '心跳' },
+  { value: 'rotation', label: '旋转' },
+  { value: 'custom', label: '自定义' },
 ]
 
-const EASING_OPTIONS: Array<{ value: AnimationEasing; label: string }> = [
-  { value: 'linear', label: '匀速运动' },
-  { value: 'easeIn', label: '加速运动' },
-  { value: 'easeOut', label: '减速运动' },
-  { value: 'easeInOut', label: '缓入缓出' },
+const ANIM_TRIGGER_OPTIONS: Array<{ value: NodeAnimation['triggerMode']; label: string }> = [
+  { value: 'none', label: '无' },
+  { value: 'auto', label: '自动播放' },
+  { value: 'data', label: '数据驱动' },
 ]
+
+const ANIM_LOOP_OPTIONS: Array<{ value: NodeAnimation['loop']; label: string }> = [
+  { value: 'once', label: '1次' },
+  { value: 'infinite', label: '无限' },
+]
+
+const FRAME_EASING_OPTIONS: Array<{ value: AnimationEasing; label: string }> = [
+  { value: 'linear', label: '匀速运动' },
+  { value: 'Quart.easeIn', label: '加速运动' },
+  { value: 'Quart.easeOut', label: '减速运动' },
+]
+
+const CONDITION_OPERATORS: NodeAnimationConditionRow['operator'][] = ['=', '!=', '<', '<=', '>', '>=']
+
+type IconAnimPropertyDefaults = Pick<
+  NodeAnimation,
+  | 'durationMs'
+  | 'intervalMs'
+  | 'direction'
+  | 'distance'
+  | 'blendColor'
+  | 'startValue'
+  | 'endValue'
+  | 'startColor'
+  | 'endColor'
+  | 'rotationAttr'
+  | 'opacityAttr'
+  | 'scaleAttr'
+  | 'yAttr'
+  | 'blendAttr'
+>
+
+function animationPropertyDefaults(type: NodeAnimationType): IconAnimPropertyDefaults {
+  if (type === 'heartbeat') {
+    return { durationMs: 600, intervalMs: 200, direction: 'v' }
+  }
+  if (type === 'throb') {
+    return { durationMs: 600, intervalMs: 200, distance: 20, direction: 'v' }
+  }
+  if (type === 'blink') {
+    return { durationMs: 1000, intervalMs: 0 }
+  }
+  if (type === 'blend') {
+    return { durationMs: 1000, intervalMs: 0, blendColor: '#ff0000' }
+  }
+  if (type === 'rotation') {
+    return { durationMs: 1000, direction: 'clockwise' }
+  }
+  return { durationMs: 1000, intervalMs: 0 }
+}
+
+function createDefaultAnimationFrame(): NodeAnimationFrame {
+  return {
+    id: `fr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    durationMs: 1000,
+    easing: 'linear',
+    attrs: {},
+    properties: [],
+  }
+}
+
+function normalizeAnimationFrame(frame: NodeAnimationFrame): NodeAnimationFrame {
+  if (frame.properties !== undefined) return frame
+  const properties = Object.entries(frame.attrs ?? {}).map(([attr, value], idx) => ({
+    id: `fr-prop-${idx}-${Date.now().toString(36)}`,
+    attr,
+    value,
+  }))
+  return { ...frame, properties }
+}
+
+function normalizeAnimation(anim: NodeAnimation): NodeAnimation {
+  const condition =
+    anim.triggerMode === 'data'
+      ? (anim.condition ?? [])
+          .map((group) => group.filter((row) => (row.value1?.trim() ?? '') !== '' || (row.value2?.trim() ?? '') !== ''))
+          .filter((group) => group.length > 0)
+      : undefined
+  const frames = anim.frames?.map((frame) => {
+    const properties = (frame.properties ?? []).filter((prop) => prop.attr.trim() !== '')
+    const attrs: Record<string, string | number | boolean> = {}
+    for (const prop of properties) {
+      const num = Number(prop.value)
+      attrs[prop.attr] = Number.isFinite(num) ? num : prop.value
+    }
+    return { ...frame, properties, attrs }
+  })
+  return {
+    ...anim,
+    condition: condition && condition.length > 0 ? condition : undefined,
+    frames,
+  }
+}
+
+function createDefaultAnimation(index: number, defaultTargetId?: string): NodeAnimation {
+  void index
+  return {
+    id: `anim-${Date.now().toString(36)}`,
+    name: '未命名',
+    type: 'rotation',
+    enabled: true,
+    targetNodeId: defaultTargetId,
+    triggerMode: 'auto',
+    ...animationPropertyDefaults('rotation'),
+    easing: 'linear',
+    loop: 'infinite',
+    retrace: false,
+  }
+}
+
+function getAnimTriggerDisplay(triggerMode: NodeAnimation['triggerMode']): 'none' | 'auto' | 'data' {
+  if (triggerMode === 'manual') return 'none'
+  if (triggerMode === 'datasource' || triggerMode === 'expression') return 'data'
+  if (triggerMode === 'none' || triggerMode === 'auto' || triggerMode === 'data') return triggerMode
+  return 'auto'
+}
+
+const MODAL_INPUT_CLS =
+  'w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 outline-none focus:border-sky-500'
+const MODAL_NUMBER_CLS =
+  'w-full rounded border border-slate-700 bg-white px-2.5 py-1.5 text-black outline-none focus:border-sky-500'
+
+function AnimationAttrSelect({
+  value,
+  properties,
+  onChange,
+}: {
+  value?: string
+  properties: CustomProperty[]
+  onChange: (value: string | undefined) => void
+}) {
+  return (
+    <select
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value || undefined)}
+      className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+    >
+      <option value="">未选择</option>
+      {value && !properties.some((prop) => prop.key === value) ? (
+        <option value={value}>{value}</option>
+      ) : null}
+      {properties.map((prop) => (
+        <option key={prop.key} value={prop.key}>
+          {prop.label || prop.key}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 function defaultValueForPropType(type: CustomPropertyType): string | number | boolean {
   if (type === 'boolean') return false
@@ -87,33 +235,13 @@ function defaultValueForPropType(type: CustomPropertyType): string | number | bo
   return ''
 }
 
-function getStateValue(state: { value?: string; name: string }): string {
-  return (state.value ?? '').trim() || state.name
-}
-
-function createDefaultAnimation(index: number, defaultTargetId?: string): NodeAnimation {
-  return {
-    id: `anim-${Date.now().toString(36)}`,
-    name: `旋转 ${index + 1}`,
-    type: 'rotation',
-    enabled: true,
-    targetNodeId: defaultTargetId,
-    triggerMode: 'auto',
-    durationMs: 1200,
-    easing: 'linear',
-    loop: 'infinite',
-    retrace: false,
-    startValue: 0,
-    endValue: 360,
-  }
-}
-
 function SceneModal({
   title,
   onClose,
   onConfirm,
   confirmText = '确定',
   error,
+  widthClass = 'max-w-md',
   children,
 }: {
   title: string
@@ -121,16 +249,17 @@ function SceneModal({
   onConfirm: () => void
   confirmText?: string
   error?: string | null
+  widthClass?: string
   children: ReactNode
 }) {
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+      className="designer-shell fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 text-xs text-slate-200 shadow-2xl">
+      <div className={`flex max-h-[85vh] w-full ${widthClass} flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 text-xs text-slate-200 shadow-2xl`}>
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
           <span className="font-semibold text-slate-100">{title}</span>
           <button
@@ -143,7 +272,7 @@ function SceneModal({
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">{children}</div>
         {error ? (
-          <div className="border-t border-red-900/60 bg-red-950/40 px-4 py-1.5 text-[11px] text-red-300">
+          <div className="border-t border-danger/40 bg-danger/10 px-4 py-1.5 text-[11px] text-danger">
             {error}
           </div>
         ) : null}
@@ -281,19 +410,23 @@ export function IconScenePanel({
       })
       if (stateDraft.oldValue && stateDraft.oldValue !== val) {
         for (const n of doc.nodes2d) {
-          if (n.state === stateDraft.oldValue) updateNode2D(n.id, { state: val })
+          if (n.state === stateDraft.oldValue) {
+            updateNode2D(n.id, { state: val })
+          }
         }
         if (activeIconState === stateDraft.oldValue) setActiveIconState(val)
       }
     } else {
       const id = `st-${Date.now().toString(36)}`
+      const nextStates = [
+        ...asset.states,
+        { id, name, value: val, description: stateDraft.description.trim() || undefined },
+      ]
       updateAsset(asset.id, {
-        states: [
-          ...asset.states,
-          { id, name, value: val, description: stateDraft.description.trim() || undefined },
-        ],
+        states: nextStates,
         defaultStateId: stateDraft.isDefault || !asset.defaultStateId ? id : asset.defaultStateId,
       })
+      if (asset.states.length === 0 || stateDraft.isDefault) setActiveIconState(val)
     }
     setStateDraft(null)
     setModalError(null)
@@ -310,7 +443,12 @@ export function IconScenePanel({
     for (const n of doc.nodes2d) {
       if (n.state && n.state === targetVal) updateNode2D(n.id, { state: '' })
     }
-    if (activeIconState === targetVal) setActiveIconState(null)
+    const nextDefaultState =
+      nextStates.find((s) => s.id === (defaultStateId === stateId ? nextStates[0]?.id : defaultStateId)) ??
+      nextStates[0]
+    if (!nextStates.some((s) => getStateValue(s) === activeIconState)) {
+      setActiveIconState(nextDefaultState ? getStateValue(nextDefaultState) : null)
+    }
     showToast(`已删除状态「${target?.name ?? ''}」，对应图元已保留为默认状态`)
   }
 
@@ -379,17 +517,23 @@ export function IconScenePanel({
     setModalError(null)
     setAnimDraft({
       editId: null,
-      anim: createDefaultAnimation(asset.animBindings.length, selectedId ?? undefined),
+      anim: createDefaultAnimation(asset.animBindings.length),
     })
   }
 
   const openEditAnim = (animId: string) => {
     const target = asset.animBindings.find((a) => a.id === animId)
     if (!target) return
+    const cloned = structuredClone(target)
     setModalError(null)
     setAnimDraft({
       editId: target.id,
-      anim: structuredClone(target),
+      anim: {
+        ...cloned,
+        ...(cloned.type === 'custom'
+          ? { frames: (cloned.frames ?? []).map(normalizeAnimationFrame) }
+          : {}),
+      },
     })
   }
 
@@ -400,7 +544,7 @@ export function IconScenePanel({
       setModalError('动画名称不能为空')
       return
     }
-    const normalized: NodeAnimation = { ...animDraft.anim, name }
+    const normalized: NodeAnimation = normalizeAnimation({ ...animDraft.anim, name })
     const next = animDraft.editId
       ? asset.animBindings.map((a) => (a.id === animDraft.editId ? normalized : a))
       : [...asset.animBindings, normalized]
@@ -420,15 +564,94 @@ export function IconScenePanel({
     setAnimDraft((prev) => (prev ? { ...prev, anim: { ...prev.anim, ...patch } } : null))
   }
 
+  const changeDraftAnimType = (nextType: NodeAnimationType) => {
+    setAnimDraft((prev) => {
+      if (!prev) return null
+      const nextAnim: NodeAnimation = {
+        id: prev.anim.id,
+        name: prev.anim.name,
+        enabled: prev.anim.enabled,
+        targetNodeId: prev.anim.targetNodeId,
+        triggerMode: prev.anim.triggerMode,
+        loop: prev.anim.loop,
+        condition: prev.anim.condition,
+        retrace: prev.anim.retrace,
+        easing: prev.anim.easing,
+        type: nextType,
+        ...animationPropertyDefaults(nextType),
+        ...(nextType === 'custom'
+          ? {
+              frames:
+                prev.anim.type === 'custom' && prev.anim.frames && prev.anim.frames.length > 0
+                  ? prev.anim.frames
+                  : [createDefaultAnimationFrame()],
+            }
+          : {}),
+      }
+      return { ...prev, anim: nextAnim }
+    })
+  }
+
+  const addConditionGroup = () => {
+    if (!animDraft) return
+    const nextGroup: NodeAnimationConditionRow[] = [{ value1: '', operator: '=', value2: '' }]
+    patchDraftAnim({
+      triggerMode: 'data',
+      condition: [...(animDraft.anim.condition ?? []), nextGroup],
+    })
+  }
+
+  const addConditionRow = (groupIndex: number) => {
+    if (!animDraft) return
+    const groups = animDraft.anim.condition ?? []
+    patchDraftAnim({
+      triggerMode: 'data',
+      condition: groups.map((group, i) =>
+        i === groupIndex ? [...group, { value1: '', operator: '=' as const, value2: '' }] : group,
+      ),
+    })
+  }
+
+  const updateConditionRow = (
+    groupIndex: number,
+    rowIndex: number,
+    patch: Partial<NodeAnimationConditionRow>,
+  ) => {
+    if (!animDraft) return
+    const groups = animDraft.anim.condition ?? []
+    patchDraftAnim({
+      triggerMode: 'data',
+      condition: groups.map((group, gi) =>
+        gi === groupIndex
+          ? group.map((row, ri) => (ri === rowIndex ? { ...row, ...patch } : row))
+          : group,
+      ),
+    })
+  }
+
+  const removeConditionRow = (groupIndex: number, rowIndex: number) => {
+    if (!animDraft) return
+    const groups = animDraft.anim.condition ?? []
+    patchDraftAnim({
+      triggerMode: 'data',
+      condition: groups
+        .map((group, gi) => (gi === groupIndex ? group.filter((_, ri) => ri !== rowIndex) : group))
+        .filter((group) => group.length > 0),
+    })
+  }
+
+  const removeConditionGroup = (groupIndex: number) => {
+    if (!animDraft) return
+    const groups = animDraft.anim.condition ?? []
+    patchDraftAnim({
+      triggerMode: 'data',
+      condition: groups.filter((_, gi) => gi !== groupIndex),
+    })
+  }
+
   const addDraftFrame = () => {
     if (!animDraft) return
-    const nextFrame: NodeAnimationFrame = {
-      id: `fr-${Date.now().toString(36)}`,
-      durationMs: 600,
-      easing: 'linear',
-      attrs: { opacity: 1, rotation: 0, scale: 1 },
-    }
-    patchDraftAnim({ frames: [...(animDraft.anim.frames ?? []), nextFrame] })
+    patchDraftAnim({ frames: [...(animDraft.anim.frames ?? []), createDefaultAnimationFrame()] })
   }
 
   const updateDraftFrame = (frameId: string, patch: Partial<NodeAnimationFrame>) => {
@@ -442,6 +665,57 @@ export function IconScenePanel({
     if (!animDraft) return
     patchDraftAnim({
       frames: (animDraft.anim.frames ?? []).filter((f) => f.id !== frameId),
+    })
+  }
+
+  const addFrameProperty = (frameId: string) => {
+    if (!animDraft) return
+    const nextFrames = (animDraft.anim.frames ?? []).map((frame) =>
+      frame.id === frameId
+        ? {
+            ...frame,
+            properties: [
+              ...(frame.properties ?? []),
+              {
+                id: `fr-prop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+                attr: '',
+                value: 0,
+              },
+            ],
+          }
+        : frame,
+    )
+    patchDraftAnim({ frames: nextFrames })
+  }
+
+  const updateFrameProperty = (
+    frameId: string,
+    propIndex: number,
+    patch: { attr?: string; value?: string | number | boolean },
+  ) => {
+    if (!animDraft) return
+    patchDraftAnim({
+      frames: (animDraft.anim.frames ?? []).map((frame) =>
+        frame.id === frameId
+          ? {
+              ...frame,
+              properties: (frame.properties ?? []).map((prop, index) =>
+                index === propIndex ? { ...prop, ...patch } : prop,
+              ),
+            }
+          : frame,
+      ),
+    })
+  }
+
+  const removeFrameProperty = (frameId: string, propIndex: number) => {
+    if (!animDraft) return
+    patchDraftAnim({
+      frames: (animDraft.anim.frames ?? []).map((frame) =>
+        frame.id === frameId
+          ? { ...frame, properties: (frame.properties ?? []).filter((_, index) => index !== propIndex) }
+          : frame,
+      ),
     })
   }
 
@@ -476,6 +750,23 @@ export function IconScenePanel({
 
   const selectedGroup =
     selectedId != null && doc.nodes2d.some((n) => n.id === selectedId && n.type === 'group2d')
+
+  const draftAnimType = animDraft?.anim.type
+  const draftAnimTypeLabel =
+    ANIM_TYPE_OPTIONS.find((opt) => opt.value === draftAnimType)?.label ?? draftAnimType ?? ''
+  const draftTriggerDisplay = animDraft ? getAnimTriggerDisplay(animDraft.anim.triggerMode) : 'auto'
+  const draftAssociatedField =
+    draftAnimType === 'rotation'
+      ? { label: '角度', key: 'rotationAttr' as const }
+      : draftAnimType === 'blink'
+        ? { label: '透明度', key: 'opacityAttr' as const }
+        : draftAnimType === 'heartbeat'
+          ? { label: '缩放', key: 'scaleAttr' as const }
+          : draftAnimType === 'throb'
+            ? { label: '横/纵坐标', key: 'yAttr' as const }
+            : draftAnimType === 'blend'
+              ? { label: '颜色', key: 'blendAttr' as const }
+              : null
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden bg-slate-900/95 text-xs">
@@ -541,15 +832,8 @@ export function IconScenePanel({
               />
             </div>
             {activeIconState ? (
-              <div className="flex items-center justify-between rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-200">
-                <span>状态视图：{activeIconState}</span>
-                <button
-                  type="button"
-                  onClick={() => setActiveIconState(null)}
-                  className="text-sky-300 hover:underline"
-                >
-                  显示全部
-                </button>
+              <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-200">
+                当前状态：{activeIconState}
               </div>
             ) : null}
             {selectedIds.length >= 2 || selectedGroup ? (
@@ -659,15 +943,6 @@ export function IconScenePanel({
               全部状态 <span className="text-slate-500">({asset.states.length})</span>
             </span>
             <div className="flex items-center gap-1">
-              {activeIconState !== null ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveIconState(null)}
-                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-slate-700"
-                >
-                  全部
-                </button>
-              ) : null}
               <button
                 type="button"
                 title="新增状态"
@@ -693,7 +968,7 @@ export function IconScenePanel({
                   return (
                     <li
                       key={state.id}
-                      onClick={() => setActiveIconState(isActive ? null : stateVal)}
+                      onClick={() => setActiveIconState(stateVal)}
                       className={`group flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1.5 transition-colors ${
                         isActive
                           ? 'border-sky-500 bg-sky-500/15 text-sky-200'
@@ -705,7 +980,10 @@ export function IconScenePanel({
                         name="icon-default-state"
                         checked={defaultStateId === state.id}
                         onClick={(e) => e.stopPropagation()}
-                        onChange={() => updateAsset(asset.id, { defaultStateId: state.id })}
+                        onChange={() => {
+                          updateAsset(asset.id, { defaultStateId: state.id })
+                          setActiveIconState(getStateValue(state))
+                        }}
                         title="设为默认状态"
                         className="shrink-0 accent-sky-500"
                       />
@@ -889,9 +1167,9 @@ export function IconScenePanel({
                 {asset.animBindings.map((anim) => {
                   const isPlaying = playingAnimId === anim.id
                   const typeLabel = ANIM_TYPE_OPTIONS.find((o) => o.value === anim.type)?.label ?? anim.type
-                  const targetNode = anim.targetNodeId
-                    ? doc.nodes2d.find((n) => n.id === anim.targetNodeId)?.name
-                    : '全部节点'
+                  const triggerLabel =
+                    ANIM_TRIGGER_OPTIONS.find((o) => o.value === getAnimTriggerDisplay(anim.triggerMode))?.label ?? '无'
+                  const loopLabel = ANIM_LOOP_OPTIONS.find((o) => o.value === anim.loop)?.label ?? anim.loop
                   return (
                     <li
                       key={anim.id}
@@ -925,7 +1203,9 @@ export function IconScenePanel({
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
-                          <span className="truncate">{targetNode ?? '全部节点'}</span>
+                          <span className="truncate">{triggerLabel}</span>
+                          <span>·</span>
+                          <span>{loopLabel}</span>
                           <span>·</span>
                           <span>
                             {anim.type === 'custom'
@@ -1248,17 +1528,18 @@ export function IconScenePanel({
       {/* === 动画弹窗 === */}
       {animDraft ? (
         <SceneModal
-          title={animDraft.editId ? '编辑图标动画' : '新增图标动画'}
+          title="动画配置"
           onClose={() => {
             setAnimDraft(null)
             setModalError(null)
           }}
           onConfirm={saveAnimDraft}
           error={modalError}
+          widthClass="max-w-xl"
         >
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">动画名称 *</span>
+              <span className="text-[11px] text-slate-400">名称</span>
               <input
                 autoFocus
                 value={animDraft.anim.name}
@@ -1266,21 +1547,23 @@ export function IconScenePanel({
                   patchDraftAnim({ name: e.target.value })
                   if (modalError) setModalError(null)
                 }}
-                placeholder="如：叶轮旋转"
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 outline-none focus:border-sky-500"
+                placeholder="未命名"
+                className={MODAL_INPUT_CLS}
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">作用节点</span>
+              <span className="text-[11px] text-slate-400">类型</span>
               <select
-                value={animDraft.anim.targetNodeId ?? ''}
-                onChange={(e) => patchDraftAnim({ targetNodeId: e.target.value || undefined })}
+                value={animDraft.anim.type}
+                onChange={(e) => changeDraftAnimType(e.target.value as NodeAnimationType)}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
               >
-                <option value="">全部节点</option>
-                {doc.nodes2d.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name}
+                {!ANIM_TYPE_OPTIONS.some((opt) => opt.value === animDraft.anim.type) ? (
+                  <option value={animDraft.anim.type}>{animDraft.anim.type}</option>
+                ) : null}
+                {ANIM_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -1289,51 +1572,17 @@ export function IconScenePanel({
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">动画类型</span>
+              <span className="text-[11px] text-slate-400">触发方式</span>
               <select
-                value={animDraft.anim.type}
+                value={draftTriggerDisplay}
                 onChange={(e) => {
-                  const nextType = e.target.value as NodeAnimationType
-                  patchDraftAnim({
-                    type: nextType,
-                    retrace:
-                      nextType === 'blink' ||
-                      nextType === 'blend' ||
-                      nextType === 'heartbeat' ||
-                      nextType === 'scale',
-                    startValue:
-                      nextType === 'rotation'
-                        ? 0
-                        : nextType === 'blink'
-                          ? 1
-                          : nextType === 'scale' || nextType === 'heartbeat'
-                            ? 1
-                            : 0,
-                    endValue:
-                      nextType === 'rotation'
-                        ? 360
-                        : nextType === 'blink'
-                          ? 0.2
-                          : nextType === 'scale' || nextType === 'heartbeat'
-                            ? 1.15
-                            : 1,
-                    startColor: nextType === 'blend' ? '#38bdf8' : animDraft.anim.startColor,
-                    endColor: nextType === 'blend' ? '#ef4444' : animDraft.anim.endColor,
-                    offsetX: nextType === 'position' ? 24 : 0,
-                    offsetY: nextType === 'throb' ? -10 : 0,
-                    flowSpeed: nextType === 'flow' ? 20 : animDraft.anim.flowSpeed,
-                    frames:
-                      nextType === 'custom' && !animDraft.anim.frames?.length
-                        ? [
-                            { id: `fr-${Date.now().toString(36)}-1`, durationMs: 600, easing: 'easeOut', attrs: { opacity: 0.4, rotation: 15, scale: 1 } },
-                            { id: `fr-${Date.now().toString(36)}-2`, durationMs: 600, easing: 'easeIn', attrs: { opacity: 1, rotation: 0, scale: 1 } },
-                          ]
-                        : animDraft.anim.frames,
-                  })
+                  const next = e.target.value as 'none' | 'auto' | 'data'
+                  if (next === 'data') patchDraftAnim({ triggerMode: 'data' })
+                  else patchDraftAnim({ triggerMode: next, condition: undefined })
                 }}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
               >
-                {ANIM_TYPE_OPTIONS.map((opt) => (
+                {ANIM_TRIGGER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -1341,194 +1590,210 @@ export function IconScenePanel({
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">触发方式</span>
+              <span className="text-[11px] text-slate-400">播放次数</span>
               <select
-                value={animDraft.anim.triggerMode}
-                onChange={(e) =>
-                  patchDraftAnim({ triggerMode: e.target.value as NodeAnimation['triggerMode'] })
-                }
+                value={animDraft.anim.loop}
+                onChange={(e) => patchDraftAnim({ loop: e.target.value as NodeAnimation['loop'] })}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
               >
-                <option value="auto">自动播放</option>
-                <option value="manual">手动触发</option>
-                <option value="expression">表达式触发</option>
+                {ANIM_LOOP_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
 
-          {animDraft.anim.triggerMode === 'expression' ? (
-            <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">触发表达式</span>
-              <input
-                value={animDraft.anim.expression ?? ''}
-                onChange={(e) => patchDraftAnim({ expression: e.target.value })}
-                placeholder="如：a:running == true"
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-emerald-300"
-              />
-            </label>
+          {draftTriggerDisplay === 'data' ? (
+            <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-sky-400">触发条件</span>
+                <button
+                  type="button"
+                  onClick={addConditionGroup}
+                  className="rounded bg-sky-600/20 px-2 py-0.5 text-[11px] text-sky-300 hover:bg-sky-600/35"
+                >
+                  + 添加或运算
+                </button>
+              </div>
+              {(animDraft.anim.condition ?? []).length === 0 ? (
+                <div className="rounded border border-dashed border-slate-800 px-2 py-2 text-[11px] text-slate-500">
+                  暂无触发条件
+                </div>
+              ) : null}
+              {(animDraft.anim.condition ?? []).map((group, groupIndex) => (
+                <div
+                  key={groupIndex}
+                  className="space-y-1.5 rounded border border-slate-800 bg-slate-900/80 p-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-slate-400">或运算 {groupIndex + 1}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => addConditionRow(groupIndex)}
+                        className="rounded bg-sky-600/20 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-600/35"
+                      >
+                        + 添加且运算
+                      </button>
+                      <button
+                        type="button"
+                        title="删除或运算"
+                        onClick={() => removeConditionGroup(groupIndex)}
+                        className="rounded p-0.5 text-slate-500 hover:text-red-400"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
+                  </div>
+                  {group.map((row, rowIndex) => (
+                    <div
+                      key={rowIndex}
+                      className="grid grid-cols-[minmax(0,1fr)_66px_minmax(0,1fr)_20px] items-center gap-1.5"
+                    >
+                      <input
+                        list="icon-anim-condition-attrs"
+                        value={row.value1 ?? ''}
+                        onChange={(e) =>
+                          updateConditionRow(groupIndex, rowIndex, { value1: e.target.value })
+                        }
+                        placeholder="未选择"
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+                      />
+                      <select
+                        value={row.operator}
+                        onChange={(e) =>
+                          updateConditionRow(groupIndex, rowIndex, {
+                            operator: e.target.value as NodeAnimationConditionRow['operator'],
+                          })
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-1 py-1 text-[11px] text-slate-200"
+                      >
+                        {CONDITION_OPERATORS.map((operator) => (
+                          <option key={operator} value={operator}>
+                            {operator}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        list="icon-anim-condition-attrs"
+                        value={row.value2 ?? ''}
+                        onChange={(e) =>
+                          updateConditionRow(groupIndex, rowIndex, { value2: e.target.value })
+                        }
+                        placeholder="未选择"
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+                      />
+                      <button
+                        type="button"
+                        title="删除条件"
+                        onClick={() => removeConditionRow(groupIndex, rowIndex)}
+                        className="text-slate-500 hover:text-red-400"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <datalist id="icon-anim-condition-attrs">
+                {asset.dataBindings.map((prop) => (
+                  <option key={prop.key} value={`attr:${prop.key}`}>
+                    {prop.label || prop.key}
+                  </option>
+                ))}
+              </datalist>
+            </div>
           ) : null}
 
           {animDraft.anim.type !== 'custom' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">时长 (ms)</span>
-                <NumberInput
-                  min={100}
-                  step={100}
-                  value={animDraft.anim.durationMs}
-                  onChange={(e) =>
-                    patchDraftAnim({ durationMs: Math.max(100, Number(e.target.value) || 1000) })
-                  }
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">运动方式</span>
-                <select
-                  value={animDraft.anim.easing ?? 'linear'}
-                  onChange={(e) => patchDraftAnim({ easing: e.target.value as AnimationEasing })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
-                >
-                  {EASING_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          ) : null}
-
-          {/* 类型专属参数 */}
-          {animDraft.anim.type === 'rotation' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">起始角度 (°)</span>
-                <NumberInput
-                  value={animDraft.anim.startValue ?? 0}
-                  onChange={(e) => patchDraftAnim({ startValue: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">结束角度 (°)</span>
-                <NumberInput
-                  value={animDraft.anim.endValue ?? 360}
-                  onChange={(e) => patchDraftAnim({ endValue: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {animDraft.anim.type === 'blink' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">起始透明度</span>
-                <NumberInput
-                  min={0}
-                  max={1}
-                  step={0.1}
-                  value={animDraft.anim.startValue ?? 1}
-                  onChange={(e) => patchDraftAnim({ startValue: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">结束透明度</span>
-                <NumberInput
-                  min={0}
-                  max={1}
-                  step={0.1}
-                  value={animDraft.anim.endValue ?? 0.2}
-                  onChange={(e) => patchDraftAnim({ endValue: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {animDraft.anim.type === 'blend' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5">
-                <span className="text-[11px] text-slate-400">起始染色</span>
-                <GradientColorPicker
-                  value={animDraft.anim.startColor ?? '#38bdf8'}
-                  fallback="#38bdf8"
-                  onChange={(next) => patchDraftAnim({ startColor: next })}
-                  className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
-                />
-              </label>
-              <label className="flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5">
-                <span className="text-[11px] text-slate-400">结束染色</span>
-                <GradientColorPicker
-                  value={animDraft.anim.endColor ?? '#ef4444'}
-                  fallback="#ef4444"
-                  onChange={(next) => patchDraftAnim({ endColor: next })}
-                  className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {animDraft.anim.type === 'scale' || animDraft.anim.type === 'heartbeat' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">起始缩放</span>
-                <NumberInput
-                  min={0.1}
-                  step={0.05}
-                  value={animDraft.anim.startValue ?? 1}
-                  onChange={(e) => patchDraftAnim({ startValue: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">结束缩放</span>
-                <NumberInput
-                  min={0.1}
-                  step={0.05}
-                  value={animDraft.anim.endValue ?? 1.15}
-                  onChange={(e) => patchDraftAnim({ endValue: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {animDraft.anim.type === 'position' || animDraft.anim.type === 'throb' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">X 位移 (px)</span>
-                <NumberInput
-                  value={animDraft.anim.offsetX ?? 0}
-                  onChange={(e) => patchDraftAnim({ offsetX: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Y 位移 (px)</span>
-                <NumberInput
-                  value={animDraft.anim.offsetY ?? (animDraft.anim.type === 'throb' ? -10 : 0)}
-                  onChange={(e) => patchDraftAnim({ offsetY: Number(e.target.value) })}
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-            </div>
-          ) : null}
-
-          {animDraft.anim.type === 'flow' ? (
-            <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">流速（偏移 / 秒）</span>
-              <NumberInput
-                value={animDraft.anim.flowSpeed ?? 20}
-                onChange={(e) => patchDraftAnim({ flowSpeed: Number(e.target.value) })}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
-              />
-            </label>
-          ) : null}
-
-          {animDraft.anim.type === 'custom' ? (
+            <>
+              {draftAssociatedField ? (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-2.5">
+                  <div className="mb-2 text-[11px] font-medium text-sky-400">关联属性</div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="block min-w-0 space-y-1">
+                      <span className="text-[11px] text-slate-400">{draftAssociatedField.label}</span>
+                      <AnimationAttrSelect
+                        value={animDraft.anim[draftAssociatedField.key]}
+                        properties={asset.dataBindings}
+                        onChange={(value) =>
+                          patchDraftAnim({ [draftAssociatedField.key]: value } as Partial<NodeAnimation>)
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+              ) : null}
+              <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-2.5">
+                <div className="mb-2 text-[11px] font-medium text-sky-400">
+                  {draftAnimTypeLabel}配置
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">时长（ms）</span>
+                    <NumberInput
+                      min={0}
+                      step={100}
+                      value={animDraft.anim.durationMs}
+                      onChange={(e) =>
+                        patchDraftAnim({ durationMs: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      className={MODAL_NUMBER_CLS}
+                    />
+                  </label>
+                  {animDraft.anim.type === 'rotation' ? (
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">旋转方向</span>
+                      <select
+                        value={animDraft.anim.direction ?? 'clockwise'}
+                        onChange={(e) => patchDraftAnim({ direction: e.target.value })}
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+                      >
+                        <option value="clockwise">顺时针</option>
+                        <option value="anticlockwise">逆时针</option>
+                      </select>
+                    </label>
+                  ) : (
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">间隔(ms)</span>
+                      <NumberInput
+                        min={0}
+                        step={50}
+                        value={animDraft.anim.intervalMs ?? 0}
+                        onChange={(e) =>
+                          patchDraftAnim({ intervalMs: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                        className={MODAL_NUMBER_CLS}
+                      />
+                    </label>
+                  )}
+                </div>
+                {animDraft.anim.type === 'throb' ? (
+                  <label className="mt-2 block space-y-1">
+                    <span className="text-[11px] text-slate-400">跳动距离</span>
+                    <NumberInput
+                      value={animDraft.anim.distance ?? 20}
+                      onChange={(e) => patchDraftAnim({ distance: Number(e.target.value) || 0 })}
+                      className={MODAL_NUMBER_CLS}
+                    />
+                  </label>
+                ) : null}
+                {animDraft.anim.type === 'blend' ? (
+                  <label className="mt-2 flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5">
+                    <span className="text-[11px] text-slate-400">颜色</span>
+                    <GradientColorPicker
+                      value={animDraft.anim.blendColor ?? '#ff0000'}
+                      fallback="#ff0000"
+                      onChange={(next) => patchDraftAnim({ blendColor: next })}
+                      className="h-6 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
+                    />
+                  </label>
+                ) : null}
+              </div>
+            </>
+          ) : (
             <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-medium text-sky-400">
@@ -1542,132 +1807,118 @@ export function IconScenePanel({
                   <Plus className="size-3" /> 添加动画帧
                 </button>
               </div>
-              {(animDraft.anim.frames ?? []).map((frame, fIdx) => (
-                <div
-                  key={frame.id}
-                  className="space-y-1.5 rounded border border-slate-800 bg-slate-900/90 p-2 text-[11px]"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-slate-300">第 {fIdx + 1} 帧</span>
-                    <button
-                      type="button"
-                      onClick={() => removeDraftFrame(frame.id)}
-                      className="text-slate-500 hover:text-red-400"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <label className="space-y-0.5">
-                      <span className="text-[10px] text-slate-500">时长 (ms)</span>
-                      <NumberInput
-                        min={100}
-                        step={100}
-                        value={frame.durationMs}
-                        onChange={(e) =>
-                          updateDraftFrame(frame.id, {
-                            durationMs: Math.max(100, Number(e.target.value) || 500),
-                          })
-                        }
-                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <span className="text-[10px] text-slate-500">运动方式</span>
-                      <select
-                        value={frame.easing}
-                        onChange={(e) =>
-                          updateDraftFrame(frame.id, { easing: e.target.value as AnimationEasing })
-                        }
-                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-200"
+              {(animDraft.anim.frames ?? []).map((frame, frameIndex) => {
+                const frameProperties = frame.properties ?? []
+                const easingOptions = FRAME_EASING_OPTIONS.some((opt) => opt.value === frame.easing)
+                  ? FRAME_EASING_OPTIONS
+                  : [...FRAME_EASING_OPTIONS, { value: frame.easing, label: frame.easing }]
+                return (
+                  <div
+                    key={frame.id}
+                    className="space-y-2 rounded border border-slate-800 bg-slate-900/90 p-2 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-slate-300">
+                        动画帧({frameIndex + 1}/{animDraft.anim.frames?.length ?? 0})
+                      </span>
+                      <button
+                        type="button"
+                        title="删除动画帧"
+                        onClick={() => removeDraftFrame(frame.id)}
+                        className="text-slate-500 hover:text-red-400"
                       >
-                        {EASING_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <label className="space-y-0.5">
+                        <span className="text-[10px] text-slate-500">时长（ms）</span>
+                        <NumberInput
+                          min={0}
+                          step={100}
+                          value={frame.durationMs}
+                          onChange={(e) =>
+                            updateDraftFrame(frame.id, {
+                              durationMs: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className={MODAL_NUMBER_CLS}
+                        />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="text-[10px] text-slate-500">运动方式</span>
+                        <select
+                          value={frame.easing}
+                          onChange={(e) =>
+                            updateDraftFrame(frame.id, {
+                              easing: e.target.value as AnimationEasing,
+                            })
+                          }
+                          className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-200"
+                        >
+                          {easingOptions.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="space-y-1.5">
+                      {frameProperties.length > 0 ? (
+                        <div className="grid grid-cols-2 gap-1.5 text-[10px] text-slate-500">
+                          <span>关联属性</span>
+                          <span>数值</span>
+                        </div>
+                      ) : null}
+                      {frameProperties.map((prop, propIndex) => (
+                        <div
+                          key={prop.id ?? propIndex}
+                          className="grid grid-cols-2 items-center gap-1.5"
+                        >
+                          <div className="min-w-0">
+                            <AnimationAttrSelect
+                              value={prop.attr}
+                              properties={asset.dataBindings}
+                              onChange={(value) =>
+                                updateFrameProperty(frame.id, propIndex, { attr: value ?? '' })
+                              }
+                            />
+                          </div>
+                          <div className="flex min-w-0 items-center gap-1">
+                            <NumberInput
+                              value={Number(prop.value) || 0}
+                              onChange={(e) =>
+                                updateFrameProperty(frame.id, propIndex, {
+                                  value: Number(e.target.value) || 0,
+                                })
+                              }
+                              className={MODAL_NUMBER_CLS}
+                            />
+                            <button
+                              type="button"
+                              title="删除属性"
+                              onClick={() => removeFrameProperty(frame.id, propIndex)}
+                              className="shrink-0 text-slate-500 hover:text-red-400"
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => addFrameProperty(frame.id)}
+                        className="rounded bg-sky-600/20 px-2 py-0.5 text-[10px] text-sky-300 hover:bg-sky-600/35"
+                      >
+                        + 添加属性
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <label className="space-y-0.5">
-                      <span className="text-[10px] text-slate-500">旋转 (°)</span>
-                      <NumberInput
-                        value={Number(frame.attrs.rotation ?? 0)}
-                        onChange={(e) =>
-                          updateDraftFrame(frame.id, {
-                            attrs: { ...frame.attrs, rotation: Number(e.target.value) },
-                          })
-                        }
-                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <span className="text-[10px] text-slate-500">透明度</span>
-                      <NumberInput
-                        min={0}
-                        max={1}
-                        step={0.1}
-                        value={Number(frame.attrs.opacity ?? 1)}
-                        onChange={(e) =>
-                          updateDraftFrame(frame.id, {
-                            attrs: { ...frame.attrs, opacity: Number(e.target.value) },
-                          })
-                        }
-                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <span className="text-[10px] text-slate-500">缩放</span>
-                      <NumberInput
-                        min={0.1}
-                        step={0.1}
-                        value={Number(frame.attrs.scale ?? 1)}
-                        onChange={(e) =>
-                          updateDraftFrame(frame.id, {
-                            attrs: { ...frame.attrs, scale: Number(e.target.value) },
-                          })
-                        }
-                        className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-slate-100"
-                      />
-                    </label>
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] text-slate-300">
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={animDraft.anim.enabled !== false}
-                onChange={(e) => patchDraftAnim({ enabled: e.target.checked })}
-                className="accent-sky-500"
-              />
-              开启
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={animDraft.anim.loop === 'infinite'}
-                onChange={(e) =>
-                  patchDraftAnim({ loop: e.target.checked ? 'infinite' : 'once' })
-                }
-                className="accent-sky-500"
-              />
-              循环
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={animDraft.anim.retrace}
-                onChange={(e) => patchDraftAnim({ retrace: e.target.checked })}
-                className="accent-sky-500"
-              />
-              折返
-            </label>
-          </div>
+          )}
         </SceneModal>
       ) : null}
     </aside>

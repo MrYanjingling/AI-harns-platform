@@ -591,7 +591,7 @@ export function NodeEventsPanel({
   )
 }
 
-function EventHandlerDialog({
+export function EventHandlerDialog({
   handlers,
   onChange,
   onClose,
@@ -806,6 +806,8 @@ export function NodeAnimationsPanel({
                 className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-sky-300"
               >
                 <option value="auto">加载自动播放</option>
+                <option value="none">无</option>
+                <option value="data">数据驱动</option>
                 <option value="manual">仅交互事件触发</option>
                 <option value="expression">表达式条件触发</option>
                 <option value="datasource">数据源测点触发</option>

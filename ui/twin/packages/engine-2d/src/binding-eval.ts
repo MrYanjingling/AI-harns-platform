@@ -243,6 +243,156 @@ function evaluateDatasetBinding(
   }
 }
 
+function coerceResourcePropertyValue(
+  type: CustomProperty['type'],
+  raw: unknown,
+): string | number | boolean {
+  if (type === 'boolean') {
+    if (typeof raw === 'boolean') return raw
+    if (typeof raw === 'number') return raw !== 0
+    if (typeof raw === 'string') {
+      const value = raw.trim().toLowerCase()
+      return !['', 'false', '0', 'no', 'off', 'null', 'undefined'].includes(value)
+    }
+    return Boolean(raw)
+  }
+  if (
+    type === 'number' ||
+    type === 'int' ||
+    type === 'percentage' ||
+    type === 'opacity' ||
+    type === 'angle'
+  ) {
+    const numeric = Number(raw)
+    if (!Number.isFinite(numeric)) return 0
+    return type === 'int' ? Math.trunc(numeric) : numeric
+  }
+  if (typeof raw === 'string') return raw
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw)
+  try {
+    return JSON.stringify(raw)
+  } catch {
+    return ''
+  }
+}
+
+function evaluateResourceBindingSlot(
+  slot: BindingSlot,
+  datasetData: Record<string, unknown>,
+  node: Node2D,
+  attrMap: Record<string, unknown>,
+): unknown {
+  if (slot.sourceType === 'dataset' || slot.datasetConfig) {
+    return evaluateDatasetBinding(slot, datasetData, node)
+  }
+  if (slot.sourceType === 'code') {
+    const script = (slot.codeConfig?.script ?? slot.expression ?? '').trim()
+    if (!script) return undefined
+    try {
+      const fn = new Function('rt', 'dm', 'data', 'datasets', script) as (...args: unknown[]) => unknown
+      return fn({}, datasetData, node, datasetData)
+    } catch {
+      return undefined
+    }
+  }
+  if (slot.sourceType === 'i18n') {
+    return slot.i18nConfig?.value || slot.i18nConfig?.defaultValue || slot.sourceId
+  }
+  const keys = parseAttrKeys(slot.sourceId)
+  const attrExprMap: Record<string, unknown> = { ...attrMap }
+  let directValue: unknown
+  if (slot.sourceId && Object.prototype.hasOwnProperty.call(datasetData, slot.sourceId)) {
+    directValue = datasetData[slot.sourceId]
+  }
+  for (const key of keys) {
+    if (!(key in attrExprMap) && Object.prototype.hasOwnProperty.call(datasetData, key)) {
+      attrExprMap[key] = datasetData[key]
+    }
+  }
+  if (directValue !== undefined) {
+    for (const key of keys) {
+      if (!(key in attrExprMap)) attrExprMap[key] = directValue
+    }
+  }
+  if (slot.expression?.trim()) {
+    return evaluateBindingExpression(keys, slot.expression, attrExprMap, node)
+  }
+  if (directValue !== undefined) return directValue
+  if (keys.length > 1) {
+    const values = keys.map((key) => attrExprMap[key])
+    const present = values.filter((value) => value !== undefined)
+    if (present.length > 0) return present
+  }
+  return slot.sourceId ? datasetData[slot.sourceId] : undefined
+}
+
+function toBoundResourceJson(evaluated: unknown): Record<string, unknown> | null {
+  let value = evaluated
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        value = JSON.parse(trimmed)
+      } catch {
+        return null
+      }
+    } else {
+      return null
+    }
+  }
+  if (Array.isArray(value)) {
+    const firstRecord = value.find(
+      (item) => item !== null && typeof item === 'object' && !Array.isArray(item),
+    )
+    if (!firstRecord) return null
+    value = firstRecord
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+function applyResourceInstanceBindings(
+  node: Node2D,
+  attrMap: Record<string, unknown>,
+  datasetData: Record<string, unknown>,
+): Node2D {
+  if (!node.customProperties || node.customProperties.length === 0) return node
+  const nextProps = node.customProperties.map((prop) => ({ ...prop }))
+  const propByKey = new Map(nextProps.map((prop) => [prop.key, prop]))
+
+  const wholeSlot = node.chartData?.bindingSlot
+  if (wholeSlot) {
+    const boundJson = toBoundResourceJson(
+      evaluateResourceBindingSlot(wholeSlot, datasetData, node, attrMap),
+    )
+    if (boundJson) {
+      for (const prop of nextProps) {
+        if (!Object.prototype.hasOwnProperty.call(boundJson, prop.key)) continue
+        const rawValue = boundJson[prop.key]
+        if (rawValue === undefined || rawValue === null) continue
+        prop.value = coerceResourcePropertyValue(prop.type, rawValue)
+      }
+    }
+  }
+
+  for (const binding of node.bindings ?? []) {
+    const propKey = binding.property.startsWith('a:')
+      ? binding.property.slice(2)
+      : binding.property
+    const prop = propByKey.get(propKey)
+    if (!prop) continue
+    const evaluated =
+      binding.sourceType === 'property' || binding.sourceType === 'attr' || !binding.sourceType
+        ? evaluateBindingExpression(parseAttrKeys(binding.sourceId), binding.expression, attrMap, node)
+        : evaluateResourceBindingSlot(binding, datasetData, node, attrMap)
+    if (evaluated === undefined || evaluated === null) continue
+    prop.value = coerceResourcePropertyValue(prop.type, evaluated)
+  }
+
+  return { ...node, customProperties: nextProps }
+}
+
 function parseCheckboxButtonPayload(
   input: unknown,
   staticData: CheckboxGroupOption[] = [],
@@ -2521,9 +2671,17 @@ function applyNodeBindings(
   const hasChartDataBinding = node.chartData?.sourceMode === 'property' && Boolean(node.chartData.boundAttr)
   const hasDataSourceModelBinding =
     node.chartData?.sourceMode === 'datasource' && Boolean(node.chartData.bindingSlot)
-  if (!hasSlotBindings && !hasChartDataBinding && !hasDataSourceModelBinding) return node
+  const hasResourceModelBinding =
+    node.type === 'resource-instance' && Boolean(node.chartData?.bindingSlot)
+  if (!hasSlotBindings && !hasChartDataBinding && !hasDataSourceModelBinding && !hasResourceModelBinding) {
+    return node
+  }
 
   let next = node
+
+  if (node.type === 'resource-instance') {
+    return applyResourceInstanceBindings(node, attrMap, datasetData)
+  }
 
   if (hasChartDataBinding) {
     next = applyChartDataBinding(next, attrMap)
@@ -5666,12 +5824,15 @@ function applyNodeBindings(
         draft = { ...baseNode, widgetConfig: { ...wc, [cfgKey]: cfg } as Node2D['widgetConfig'] }
         continue
       }
-      const tableCfgMatch = node.type === 'tree-table' ? null : /^(tableConfig|treeTableConfig)\.(rows|columns)\[(\d+)\](?:\.(.+))?$/.exec(prop)
+      const tableCfgMatch: RegExpExecArray | null =
+        node.type === 'tree-table'
+          ? null
+          : /^(tableConfig|treeTableConfig)\.(rows|columns)\[(\d+)\](?:\.(.+))?$/.exec(prop)
       if (tableCfgMatch) {
         const cfgKey = tableCfgMatch[1]!
         const which = tableCfgMatch[2]!
         const idx = Number(tableCfgMatch[3])
-        const field = tableCfgMatch[4]
+        const field: string | undefined = tableCfgMatch[4]
         const baseNode = draft ?? next
         const wc = ((baseNode.widgetConfig ?? {}) as Record<string, any>)
         const cfg = { ...((wc[cfgKey] as Record<string, any>) ?? {}) }
@@ -6344,9 +6505,16 @@ function applyNodeBindings(
       const prevCfg = (draft.chartConfig as Record<string, unknown> | undefined) ?? {}
       draft.chartConfig = { ...prevCfg, [subKey]: evaluated }
     } else {
-      const isDateValue = binding.property === 'value' && node.type === 'date-picker'
-      const isColorValue = binding.property === 'value' && node.type === 'color-picker'
-      const isTextValue = binding.property === 'value' && (node.type === 'text' || node.type === 'text-box' || node.type === 'textarea' || node.type === 'input' || node.type === 'input-password' || isDateValue)
+      const isDateValue: boolean = binding.property === 'value' && node.type === 'date-picker'
+      const isColorValue: boolean = binding.property === 'value' && node.type === 'color-picker'
+      const isTextValue: boolean =
+        binding.property === 'value' &&
+        (node.type === 'text' ||
+          node.type === 'text-box' ||
+          node.type === 'textarea' ||
+          node.type === 'input' ||
+          node.type === 'input-password' ||
+          isDateValue)
       const targetKey = isColorValue ? 'stroke' : isTextValue ? 'text' : binding.property
       if (!isTextValue && !isColorValue && (/Style|Color|Background|Border|Padding|Gap|Offset|Width|Height|Font|Shadow|Corner|Radius|Opacity|Cursor|Theme|Visible|Selectable/.test(targetKey) || ['fill', 'stroke', 'strokeWidth', 'cornerRadius', 'fontSize', 'fontFamily', 'fontWeight', 'fontStyle', 'lineHeight', 'disabled', 'visible', 'selectable', 'cursor', 'opacity'].includes(targetKey))) continue
       const textRaw = isTextValue && evaluated && typeof evaluated === 'object' && !Array.isArray(evaluated)
@@ -6358,7 +6526,7 @@ function applyNodeBindings(
           : typeof textRaw === 'string'
             ? textRaw
             : String(textRaw)
-        : isColorValue
+        : isColorValue || targetKey === 'state'
           ? evaluated === null || evaluated === undefined
             ? undefined
             : typeof evaluated === 'string'
@@ -6526,7 +6694,8 @@ export function resolveNodes2DBindings(
     (n) =>
       (n.bindings?.length ?? 0) > 0 ||
       (n.chartData?.sourceMode === 'property' && Boolean(n.chartData.boundAttr)) ||
-      (n.chartData?.sourceMode === 'datasource' && Boolean(n.chartData.bindingSlot)),
+      (n.chartData?.sourceMode === 'datasource' && Boolean(n.chartData.bindingSlot)) ||
+      (n.type === 'resource-instance' && Boolean(n.chartData?.bindingSlot)),
   )
   if (!hasAnyBinding) return nodes
 

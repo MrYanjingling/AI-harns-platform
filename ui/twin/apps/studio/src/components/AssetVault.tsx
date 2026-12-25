@@ -813,7 +813,7 @@ export function AssetVault({
                           src={asset.thumbnailUrl}
                           alt={asset.name}
                           draggable={false}
-                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-white object-contain"
                         />
                       ) : (
                         <Nodes2DThumbnail
@@ -870,7 +870,7 @@ export function AssetVault({
                           src={asset.thumbnailUrl}
                           alt={asset.name}
                           draggable={false}
-                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
+                          className="pointer-events-none h-14 w-full shrink-0 rounded bg-white object-contain"
                         />
                       ) : (
                         <Nodes2DThumbnail
@@ -954,7 +954,7 @@ export function AssetVault({
                               src={imageUrl}
                               alt={asset.name}
                               draggable={false}
-                              className="pointer-events-none h-14 w-full shrink-0 rounded bg-slate-950 object-contain"
+                              className="pointer-events-none h-14 w-full shrink-0 rounded bg-white object-contain"
                             />
                           ) : (
                             <div className="flex h-14 w-full items-center justify-center rounded bg-slate-900 text-[9px] text-slate-600">

@@ -398,17 +398,34 @@ export const nodeAnimationTypeSchema = z.enum([
 
 export type NodeAnimationType = z.infer<typeof nodeAnimationTypeSchema>
 
-export const animationEasingSchema = z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut'])
+export const animationEasingSchema = z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut', 'Quart.easeIn', 'Quart.easeOut'])
 export type AnimationEasing = z.infer<typeof animationEasingSchema>
+
+export const nodeAnimationFramePropertySchema = z.object({
+  id: z.string().optional(),
+  attr: z.string().default(''),
+  value: z.union([z.string(), z.number(), z.boolean()]).default(0),
+})
+
+export type NodeAnimationFrameProperty = z.infer<typeof nodeAnimationFramePropertySchema>
 
 export const nodeAnimationFrameSchema = z.object({
   id: z.string(),
   durationMs: z.number().positive().default(1000),
   easing: animationEasingSchema.default('linear'),
   attrs: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  properties: z.array(nodeAnimationFramePropertySchema).optional(),
 })
 
 export type NodeAnimationFrame = z.infer<typeof nodeAnimationFrameSchema>
+
+export const nodeAnimationConditionRowSchema = z.object({
+  value1: z.string().optional(),
+  operator: z.enum(['=', '!=', '<', '<=', '>', '>=']).default('='),
+  value2: z.string().optional(),
+})
+
+export type NodeAnimationConditionRow = z.infer<typeof nodeAnimationConditionRowSchema>
 
 export const nodeAnimationSchema = z.object({
   id: z.string(),
@@ -416,7 +433,13 @@ export const nodeAnimationSchema = z.object({
   type: nodeAnimationTypeSchema.default('rotation'),
   enabled: z.boolean().optional(),
   targetNodeId: z.string().optional(),
-  triggerMode: z.enum(['manual', 'auto', 'expression', 'datasource']).default('auto'),
+  triggerMode: z.enum(['none', 'auto', 'data', 'manual', 'expression', 'datasource']).default('auto'),
+  condition: z.array(z.array(nodeAnimationConditionRowSchema)).optional(),
+  rotationAttr: z.string().optional(),
+  opacityAttr: z.string().optional(),
+  scaleAttr: z.string().optional(),
+  yAttr: z.string().optional(),
+  blendAttr: z.string().optional(),
   expression: z.string().optional(),
   dataSourceId: z.string().optional(),
   operator: z.enum(['==', '!=', '>', '>=', '<', '<=']).optional(),
@@ -462,6 +485,9 @@ export const layerSchema = z.object({
   name: z.string(),
   visible: z.boolean().default(true),
   locked: z.boolean().default(false),
+  selectable: z.boolean().default(true),
+  movable: z.boolean().default(true),
+  editable: z.boolean().default(true),
   color: z.string().default('#38bdf8'),
 })
 
@@ -1488,6 +1514,10 @@ export const node2dSchema = z.object({
   prefix: z.string().optional(),
   state: z.string().optional(),
   imageStretch: z.enum(['fill', 'uniform', 'center']).optional(),
+  /** CDP shape.repeat.image 图案叠加（基础图形共享） */
+  shapeRepeatImage: z.string().optional(),
+  shapeRepeatStretch: z.enum(['none', 'fill', 'uniform', 'centerUniform']).optional(),
+  shapeRepeatRotation: z.number().optional(),
   bodyColor: z.string().optional(),
   arrowStyle: z
     .enum(['solid', 'concave', 'empty', 'line', 'circle', 'diamond', 'double', 'double2', 'doubleLine', 'doubleLine2'])

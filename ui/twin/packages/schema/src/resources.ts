@@ -84,7 +84,11 @@ export const iconCanvasSchema = z.object({
   blendMode: z.enum(['multiply', 'override', 'override_rgb', 'override_a']).default('multiply'),
   attachStyle: z.enum(['close', 'strict']).default('close'),
   clip: z.boolean().default(false),
+  clipFunc: z.string().optional(),
+  /** 由图标画布「转成裁切」绑定的组件 ID，裁切路径跟随该组件实时几何 */
+  clipNodeId: z.string().optional(),
   cacheRule: z.boolean().default(false),
+  cacheRuleFunc: z.string().optional(),
   textureCache: z.boolean().default(false),
   showGrid: z.boolean().default(false),
   gridSize: z.number().min(1).default(40),
@@ -129,6 +133,40 @@ export const resourceAssetSchema = z.object({
 })
 
 export type ResourceAsset = z.infer<typeof resourceAssetSchema>
+
+/** 状态标识：优先 state.value，其次名称，最后 id */
+export function getResourceStateValue(state: Pick<ResourceState, 'id' | 'name' | 'value'>): string {
+  const value = state.value?.trim()
+  if (value) return value
+  const name = state.name?.trim()
+  if (name) return name
+  return state.id
+}
+
+/** 将节点/实例上的状态引用（id / value / name）归一化为用于渲染匹配的 state 值 */
+export function resolveResourceStateValue(
+  asset: Pick<ResourceAsset, 'states' | 'defaultStateId'>,
+  ref?: string | null,
+): string | undefined {
+  if (!ref) return undefined
+  const state = asset.states.find(
+    (item) => item.id === ref || item.name === ref || getResourceStateValue(item) === ref,
+  )
+  return state ? getResourceStateValue(state) : ref
+}
+
+/** 资产默认状态值 */
+export function getDefaultResourceStateValue(
+  asset: Pick<ResourceAsset, 'states' | 'defaultStateId'>,
+): string | undefined {
+  if (asset.states.length === 0) return undefined
+  const defaultId = asset.defaultStateId
+  const defaultState =
+    (defaultId ? asset.states.find((item) => item.id === defaultId) : undefined) ??
+    (defaultId ? asset.states.find((item) => getResourceStateValue(item) === defaultId) : undefined) ??
+    asset.states[0]
+  return defaultState ? getResourceStateValue(defaultState) : undefined
+}
 
 export interface ResourceLibraryMeta {
   kind: ResourceLibraryKind

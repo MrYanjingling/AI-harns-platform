@@ -22,27 +22,32 @@ import {
   Transformer,
 } from 'react-konva'
 
-import type {
-  Canvas2DSceneEventKey,
-  Canvas2DConfig,
-  CustomProperty,
-  CustomSymbolSpec,
-  IconCanvasSpec,
-  Node2D,
-  NodeAnimation,
-  NodeEventTrigger,
-  ResourceAsset,
-  SceneDocument,
-  SceneLayer,
+import {
+  resolveResourceStateValue,
+  type Canvas2DSceneEventKey,
+  type Canvas2DConfig,
+  type CustomProperty,
+  type CustomSymbolSpec,
+  type IconCanvasSpec,
+  type Node2D,
+  type Node2DType,
+  type NodeAnimation,
+  type NodeEventTrigger,
+  type ResourceAsset,
+  type SceneDocument,
+  type SceneLayer,
 } from '@twin-studio/schema'
 
 import { resolveNodes2DBindings } from './binding-eval'
 import { buildEChartsOption } from './charts2d'
 import {
   applyResolvedAnimationsToNode2D,
+  collectNode2DAnimations,
   evaluateNodeAnimationCondition,
   getNodeAnimationCycleMs,
+  getResourceInstanceEffectiveProperties,
   hasAnyRunningNode2DAnimations,
+  isDataDrivenNodeAnimation,
   makeRuntimeAnimKey,
   resolveActiveNode2DAnimations,
   type PreviewingNodeAnimation,
@@ -56,7 +61,8 @@ import { AreaSelectPreview } from './AreaSelectPreview'
 import { ButtonPreview } from './ButtonPreview'
 import { resolveButtonVisual } from './buttonStyle'
 import { parsePaint } from './GradientColorPicker'
-import { paintToKonvaProps } from './widgets/basic/paint'
+import { paintToKonvaProps, patternOverlayProps } from './widgets/basic/paint'
+import { drawNodeClipPath } from './widgets/basic/clipPath'
 import { CollapsePanelPreview } from './CollapsePanelPreview'
 import { Video2DPreview } from './Video2DPreview'
 import { VideoWall2DPreview } from './VideoWall2DPreview'
@@ -451,6 +457,33 @@ function toGrayColor(color: string | undefined, enabled: boolean): string | unde
     return a !== undefined ? `rgba(${lum}, ${lum}, ${lum}, ${a})` : `rgb(${lum}, ${lum}, ${lum})`
   }
   return color
+}
+
+/** CDP 基础图形组件：图形 / 虚线属性独立于管线、连线等节点的虚线语义 */
+const CDP_BASIC_SHAPE_TYPES = new Set<Node2DType>([
+  'rect',
+  'round-rect',
+  'circle',
+  'ellipse',
+  'star',
+  'pentagram',
+  'triangle',
+  'right-triangle',
+  'diamond',
+  'parallelogram',
+  'trapezoid',
+  'pentagon',
+  'hexagon',
+  'polygon',
+  'arc',
+  'n-star',
+])
+
+function resolveShapeBorderDash(node: Node2D): number[] | undefined {
+  if (node.borderDashPattern && node.borderDashPattern.length > 0) return node.borderDashPattern
+  if (node.borderPattern === 'dotted') return [2, 3]
+  if (node.borderPattern === 'dashed') return [8, 5]
+  return undefined
 }
 
 function resolveDashArray(node: Node2D): number[] | undefined {
@@ -875,10 +908,19 @@ function useHtmlImage(src: string | undefined) {
       setImg(null)
       return
     }
+    let cancelled = false
     const image = new window.Image()
     image.crossOrigin = 'anonymous'
-    image.onload = () => setImg(image)
+    image.onload = () => {
+      if (!cancelled) setImg(image)
+    }
+    image.onerror = () => {
+      if (!cancelled) setImg(null)
+    }
     image.src = src
+    return () => {
+      cancelled = true
+    }
   }, [src])
   return img
 }
@@ -1077,7 +1119,7 @@ function ImageNodeContent({ node, width, height }: { node: Node2D; width: number
   const shadowProps = buildShapeShadowProps(node, isGray)
   const strokeColor = toGrayColor(node.dashEnabled ? node.dashColor || node.stroke : node.stroke, isGray)
   const strokeWidth = node.dashEnabled && node.dashWidth !== undefined ? node.dashWidth : node.strokeWidth
-  const fillColor = toGrayColor(node.fill, isGray)
+  const fillColor = toGrayColor(node.fill, isGray) ?? 'transparent'
   let draw = { x: 0, y: 0, width, height }
   if (rawImg && stretch !== 'fill') {
     const iw = rawImg.naturalWidth || rawImg.width || width
@@ -1661,6 +1703,7 @@ function WidgetShape({
   runtimeNodeAnims?: Record<string, RuntimeNodeAnimPlayState>
 }) {
   const isGray = Boolean(node.gray)
+  const isCdpShape = CDP_BASIC_SHAPE_TYPES.has(node.type)
   const inputBgImg = useHtmlImage(
     node.type === 'input' || node.type === 'input-number' || node.type === 'input-password'
       ? node.imageUrl
@@ -1675,6 +1718,7 @@ function WidgetShape({
       ? linkedResourceAsset.thumbnailUrl
       : undefined,
   )
+  const shapePatternImage = useHtmlImage(isCdpShape ? node.shapeRepeatImage : undefined)
   const legendScrollRef = useRef(0)
   const legendDragRef = useRef<{ active: boolean; lastY: number; lastTime: number; velocity: number } | null>(null)
   const legendRafRef = useRef<number | null>(null)
@@ -1684,18 +1728,21 @@ function WidgetShape({
   useEffect(() => () => {
     if (legendRafRef.current !== null) window.cancelAnimationFrame(legendRafRef.current)
   }, [])
-  const effectiveStrokeWidth =
-    node.dashEnabled && node.dashWidth !== undefined ? node.dashWidth : node.strokeWidth
+  const effectiveStrokeWidth = isCdpShape
+    ? (node.strokeWidth ?? 0)
+    : node.dashEnabled && node.dashWidth !== undefined
+      ? node.dashWidth
+      : node.strokeWidth
   const effectiveStroke = toGrayColor(
-    node.dashEnabled ? node.dashColor || node.stroke : node.stroke,
+    isCdpShape ? node.stroke : node.dashEnabled ? node.dashColor || node.stroke : node.stroke,
     isGray,
-  ) ?? '#38bdf8'
+  ) ?? (isCdpShape ? '#ffffff' : '#38bdf8')
   const tintColor = node.blendColor && node.blendColor !== 'transparent' ? node.blendColor : undefined
   const effectiveFill = toGrayColor(tintColor ?? node.fill, isGray) ?? '#1e293b'
   const effectiveTextColor = toGrayColor(node.textColor ?? '#f8fafc', isGray) ?? '#f8fafc'
   const w = Math.max(20, node.width)
   const h = Math.max(20, node.height)
-  const dashArray = resolveDashArray(node)
+  const dashArray = isCdpShape ? resolveShapeBorderDash(node) : resolveDashArray(node)
   const shapeShadowProps = buildShapeShadowProps(node, isGray)
   const perfectDraw = node.pixelPerfect !== false
   const border3dColor = toGrayColor(node.border3dColor ?? '#ffffff', isGray) ?? '#ffffff'
@@ -1703,7 +1750,7 @@ function WidgetShape({
     ...paintToKonvaProps(effectiveStroke, '#38bdf8', w, h, 'stroke'),
     strokeWidth: effectiveStrokeWidth,
     dash: dashArray,
-    dashOffset: node.dashOffset,
+    dashOffset: isCdpShape ? undefined : node.dashOffset,
     lineCap: node.capStyle ?? 'butt',
     lineJoin: node.joinStyle ?? 'miter',
     perfectDrawEnabled: perfectDraw,
@@ -1726,12 +1773,35 @@ function WidgetShape({
         }
       : {}),
   }
+  const shapeDashWidth = Math.max(0, node.dashWidth ?? 1)
+  const shapeDashPattern = node.dashCustomPattern !== undefined ? node.dashCustomPattern : [8, 4]
+  const shapeDashArray = shapeDashPattern.length > 0 ? shapeDashPattern : undefined
+  const shapeDashVisible = isCdpShape && node.dashEnabled && shapeDashWidth > 0
+  const shapeDashProps =
+    shapeDashVisible
+      ? {
+          ...paintToKonvaProps(
+            toGrayColor(node.dashColor ?? '#38bdf8', isGray) ?? '#38bdf8',
+            '#38bdf8',
+            w,
+            h,
+            'stroke',
+          ),
+          strokeWidth: shapeDashWidth,
+          dash: shapeDashArray,
+          dashOffset: node.dashOffset ?? 0,
+          lineCap: node.capStyle ?? 'butt',
+          lineJoin: node.joinStyle ?? 'miter',
+          listening: false as const,
+          perfectDrawEnabled: perfectDraw,
+        }
+      : null
   const dash3dProps =
-    node.dashEnabled && node.dash3d
+    node.dashEnabled && node.dash3d && (!isCdpShape || shapeDashWidth > 0)
       ? {
           ...paintToKonvaProps(toGrayColor(node.dash3dColor ?? '#ffffff', isGray) ?? '#ffffff', '#ffffff', w, h, 'stroke'),
-          strokeWidth: Math.max(1, effectiveStrokeWidth * 0.42),
-          dash: dashArray,
+          strokeWidth: Math.max(0.5, (isCdpShape ? shapeDashWidth : effectiveStrokeWidth) * 0.42),
+          dash: isCdpShape ? shapeDashArray : dashArray,
           dashOffset: node.dashOffset,
           lineCap: node.capStyle ?? 'butt',
           lineJoin: node.joinStyle ?? 'miter',
@@ -1740,6 +1810,15 @@ function WidgetShape({
           perfectDrawEnabled: perfectDraw,
         }
       : null
+  const shapePatternProps = isCdpShape
+    ? patternOverlayProps(
+        shapePatternImage,
+        w,
+        h,
+        node.shapeRepeatStretch ?? 'none',
+        node.shapeRepeatRotation ?? 0,
+      )
+    : null
   const clipPercentage = node.clipPercentage ?? 1
   const clipDirection = node.clipDirection ?? 'none'
   const clipProps =
@@ -1901,6 +1980,8 @@ function WidgetShape({
     shapeShadowProps,
     strokeProps,
     dash3dProps,
+    shapeDashProps,
+    shapePatternProps,
     commonProps,
     onToggleSwitch,
     onNodeEvent,
@@ -1972,35 +2053,49 @@ function WidgetShape({
   if (node.type === 'resource-instance') {
     const asset = linkedResourceAsset
     if (asset && asset.nodes2d.length > 0) {
-      const minX = Math.min(...asset.nodes2d.map((c) => c.x))
-      const minY = Math.min(...asset.nodes2d.map((c) => c.y))
-      const maxX = Math.max(...asset.nodes2d.map((c) => c.x + Math.max(1, c.width)))
-      const maxY = Math.max(...asset.nodes2d.map((c) => c.y + Math.max(1, c.height)))
-      const contentW = Math.max(1, maxX - minX)
-      const contentH = Math.max(1, maxY - minY)
-      const sx = w / contentW
-      const sy = h / contentH
+      const artboardW = Math.max(1, asset.width || 160)
+      const artboardH = Math.max(1, asset.height || 120)
+      const sx = w / artboardW
+      const sy = h / artboardH
+      const currentResourceState = resolveResourceStateValue(asset, node.state)
       const rawChildren = asset.nodes2d.filter(
         (c) =>
           c.visible &&
           c.type !== 'edge2d' &&
           !(c.type === 'resource-instance' && c.resourceAssetId === asset.id) &&
-          (!node.state || !c.state || c.state === node.state),
+          (!c.state ||
+            (currentResourceState !== undefined &&
+              resolveResourceStateValue(asset, c.state) === currentResourceState)),
       )
-      const effectiveProps =
-        node.customProperties && node.customProperties.length > 0 ? node.customProperties : asset.dataBindings
-      const boundChildren =
-        mode === 'preview' ? resolveNodes2DBindings(rawChildren, effectiveProps, datasetData) : rawChildren
-      const childScopedBindings = (asset.animBindings ?? []).filter(
-        (b) => b.targetNodeId && b.targetNodeId !== node.id && rawChildren.some((c) => c.id === b.targetNodeId),
+      const effectiveProps = getResourceInstanceEffectiveProperties(node, resourceAssets)
+      const resourceBlendTint =
+        node.blendColor && node.blendColor !== 'transparent' ? node.blendColor : undefined
+      // 图标内部属性绑定在编辑态也按当前属性值解析（不含运行时数据），预览态再叠加数据集数据
+      const boundChildren = resolveNodes2DBindings(
+        rawChildren,
+        effectiveProps,
+        mode === 'preview' ? datasetData : {},
       )
+      const childAssetAnimations = collectNode2DAnimations(node, resourceAssets, true).filter((anim) => {
+        // 无目标（或目标被归一为整体）的动画由外层资源实例节点统一执行
+        if (!anim.targetNodeId || anim.targetNodeId === node.id) return false
+        return rawChildren.some((child) => child.id === anim.targetNodeId)
+      })
       const resolveChildAnimatedNode = (child: Node2D): Node2D => {
-        if (childScopedBindings.length === 0) return child
+        if (childAssetAnimations.length === 0) return child
         const entries: ResolvedNodeAnimEntry[] = []
-        for (const anim of childScopedBindings) {
-          if (anim.targetNodeId !== child.id) continue
+        for (const anim of childAssetAnimations) {
+          if (anim.targetNodeId && anim.targetNodeId !== node.id && anim.targetNodeId !== child.id) {
+            continue
+          }
           if (mode === 'edit') {
             if (previewingNodeAnim && previewingNodeAnim.nodeId === node.id && previewingNodeAnim.animId === anim.id) {
+              if (
+                isDataDrivenNodeAnimation(anim) &&
+                !evaluateNodeAnimationCondition(node, anim, effectiveProps, datasetData)
+              ) {
+                continue
+              }
               const elapsed = Math.max(0, animNowMs - previewingNodeAnim.startedAtMs)
               const cycle = getNodeAnimationCycleMs(anim)
               if (anim.loop === 'infinite' || elapsed <= cycle) {
@@ -2047,18 +2142,20 @@ function WidgetShape({
             if (anim.loop === 'once' && animElapsedMs >= getNodeAnimationCycleMs(anim)) continue
             entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: animElapsedMs })
           } else if (
-            (anim.triggerMode === 'datasource' || anim.triggerMode === 'expression') &&
+            isDataDrivenNodeAnimation(anim) &&
             evaluateNodeAnimationCondition(node, anim, effectiveProps, datasetData)
           ) {
             if (anim.loop === 'once' && animElapsedMs >= getNodeAnimationCycleMs(anim)) continue
             entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: animElapsedMs })
           }
         }
-        return entries.length > 0 ? applyResolvedAnimationsToNode2D(child, entries, boundChildren) : child
+        return entries.length > 0
+          ? applyResolvedAnimationsToNode2D(child, entries, boundChildren, effectiveProps)
+          : child
       }
       return (
         <Group {...commonProps}>
-          <Group scaleX={sx} scaleY={sy} x={-minX * sx} y={-minY * sy} listening={false}>
+          <Group scaleX={sx} scaleY={sy} listening={false}>
             {boundChildren.map((rawChild) => {
               const child = resolveChildAnimatedNode(rawChild)
               return (
@@ -2084,10 +2181,22 @@ function WidgetShape({
               )
             })}
           </Group>
+          {resourceBlendTint ? (
+            <Rect
+              width={w}
+              height={h}
+              cornerRadius={node.cornerRadius ?? 0}
+              fill={resourceBlendTint}
+              opacity={0.35}
+              listening={false}
+            />
+          ) : null}
           <Rect width={w} height={h} fill="transparent" />
         </Group>
       )
     }
+    const fallbackBlendTint =
+      node.blendColor && node.blendColor !== 'transparent' ? node.blendColor : undefined
     return (
       <Group {...commonProps}>
         {resourceThumbImg ? (
@@ -2114,6 +2223,16 @@ function WidgetShape({
             />
           </>
         )}
+        {fallbackBlendTint ? (
+          <Rect
+            width={w}
+            height={h}
+            cornerRadius={node.cornerRadius ?? 0}
+            fill={fallbackBlendTint}
+            opacity={0.35}
+            listening={false}
+          />
+        ) : null}
       </Group>
     )
   }
@@ -5758,6 +5877,7 @@ export function Viewport2D({
   backgroundColor,
   gridVisible = false,
   gridSize = 28,
+  maskText = false,
   iconCanvas,
   onUpdateIconCanvas,
   canvas2d,
@@ -5788,14 +5908,36 @@ export function Viewport2D({
 }: Viewport2DProps) {
   const defaultLayerId = (layers.find((l) => l.id === 'layer-default') ?? layers[0])?.id ?? 'layer-default'
   const resolveLayerId = (node: { layerId?: string }) => node.layerId ?? defaultLayerId
-  const hiddenLayerIds = new Set(layers.filter((l) => !l.visible).map((l) => l.id))
-  const lockedLayerIds = new Set(layers.filter((l) => l.locked).map((l) => l.id))
-  const isLayerHidden = (node: { layerId?: string }) => hiddenLayerIds.has(resolveLayerId(node))
-  const isLayerLockedFor = (node: { layerId?: string }) => lockedLayerIds.has(resolveLayerId(node))
+  const layerMap = new Map(layers.map((layer) => [layer.id, layer]))
+  const layerFor = (node: { layerId?: string }) => layerMap.get(resolveLayerId(node))
+  const isLayerHidden = (node: { layerId?: string }) => layerFor(node)?.visible === false
+  const isLayerSelectableFor = (node: { layerId?: string }) => {
+    const layer = layerFor(node)
+    return !layer || (!layer.locked && layer.selectable !== false)
+  }
+  const isLayerMovableFor = (node: { layerId?: string }) => {
+    const layer = layerFor(node)
+    return !layer || (!layer.locked && layer.movable !== false)
+  }
+  const isLayerEditableFor = (node: { layerId?: string }) => {
+    const layer = layerFor(node)
+    return !layer || (!layer.locked && layer.editable !== false)
+  }
   const resolvedNodes = useMemo(() => {
-    const base = mode === 'preview' ? resolveNodes2DBindings(nodes, sceneProperties, datasetData) : nodes
+    const withResourceProps = nodes.map((node) =>
+      node.type === 'resource-instance'
+        ? {
+            ...node,
+            customProperties: getResourceInstanceEffectiveProperties(node, resourceAssets),
+          }
+        : node,
+    )
+    const base =
+      mode === 'preview'
+        ? resolveNodes2DBindings(withResourceProps, sceneProperties, datasetData)
+        : withResourceProps
     return applyNodeLayouts(base)
-  }, [nodes, sceneProperties, datasetData, mode])
+  }, [nodes, sceneProperties, datasetData, mode, resourceAssets])
   for (const n of resolvedNodes) {
     if (n.type !== 'chart-line') continue
     const cfg = resolveLineChartConfig(n.widgetConfig ?? {}, n)
@@ -5833,14 +5975,52 @@ export function Viewport2D({
   const canvasVisible = iconCanvas ? iconCanvas.visible : true
   const canvasOpacity = iconCanvas ? iconCanvas.opacity : 1
   const boundExtend = iconCanvas?.boundExtend ?? 0
+  const customClipFunc = iconCanvas?.clipFunc?.trim()
+  const clipNode =
+    iconCanvas?.clip && iconCanvas.clipNodeId
+      ? visibleNodes.find((n) => n.id === iconCanvas.clipNodeId)
+      : undefined
   const artboardClipProps =
     iconCanvas?.clip && artboardSize
-      ? {
-          clipX: -boundExtend,
-          clipY: -boundExtend,
-          clipWidth: artboardSize.width + boundExtend * 2,
-          clipHeight: artboardSize.height + boundExtend * 2,
-        }
+      ? clipNode
+        ? {
+            clipFunc: (ctx: any) => {
+              try {
+                drawNodeClipPath(ctx, clipNode)
+              } catch {
+                ctx.beginPath()
+                ctx.rect(0, 0, artboardSize.width, artboardSize.height)
+              }
+            },
+          }
+        : customClipFunc
+          ? {
+              clipFunc: (ctx: any) => {
+                try {
+                  const fn =
+                    customClipFunc.startsWith('function') || customClipFunc.includes('=>')
+                      ? (new Function(`return (${customClipFunc})`)() as (...args: unknown[]) => unknown)
+                      : (new Function('g', 'width', 'height', 'data', 'view', 'image', customClipFunc) as (
+                          ...args: unknown[]
+                        ) => unknown)
+                  fn(ctx, artboardSize.width, artboardSize.height, undefined, undefined, undefined)
+                } catch {
+                  ctx.beginPath()
+                  ctx.rect(
+                    -boundExtend,
+                    -boundExtend,
+                    artboardSize.width + boundExtend * 2,
+                    artboardSize.height + boundExtend * 2,
+                  )
+                }
+              },
+            }
+          : {
+              clipX: -boundExtend,
+              clipY: -boundExtend,
+              clipWidth: artboardSize.width + boundExtend * 2,
+              clipHeight: artboardSize.height + boundExtend * 2,
+            }
       : {}
   const computeObjectSnap = (
     node: Node2D,
@@ -6006,7 +6186,7 @@ export function Viewport2D({
     for (const n of visibleNodes) {
       if (n.type === 'edge' || n.type === 'cross-line' || n.type === 'edge2d') continue
       if (n.selectable === false) continue
-      if (isLayerLockedFor(n)) continue
+      if (!isLayerSelectableFor(n) || !isLayerEditableFor(n)) continue
       for (const anchor of EDGE_ATTACH_ANCHORS) {
         const world = getEdgeAttachWorldPoint(n, anchor.x, anchor.y)
         points.push({
@@ -6020,7 +6200,7 @@ export function Viewport2D({
       }
     }
     return points
-  }, [isEdgeDrawing, visibleNodes, lockedLayerIds])
+  }, [isEdgeDrawing, visibleNodes, layers])
   const findEdgeAttachPoint = (
     wx: number,
     wy: number,
@@ -6152,6 +6332,33 @@ export function Viewport2D({
   }, [])
 
   useEffect(() => {
+    if (!iconCanvas || !artboardSize) return
+    // 普通 2D 画布预览使用全屏适配；图标/面板预览保持 1:1 并将画板居中
+    if (mode === 'preview' && canvas2d) return
+    setScale(1)
+    setStagePos({
+      x: Math.round((size.width - artboardSize.width) / 2),
+      y: Math.round((size.height - artboardSize.height) / 2),
+    })
+  }, [mode, Boolean(canvas2d), Boolean(iconCanvas), artboardSize?.width, artboardSize?.height, size.width, size.height])
+
+  useEffect(() => {
+    if (!maskText || typeof CanvasRenderingContext2D === 'undefined') return
+    const proto = CanvasRenderingContext2D.prototype
+    const original = proto.fillText
+    proto.fillText = function (text: string, x: number, y: number, maxWidth?: number) {
+      const masked = String(text).replace(/[^\s]/g, '*')
+      if (maxWidth !== undefined) return original.call(this, masked, x, y, maxWidth)
+      return original.call(this, masked, x, y)
+    }
+    contentLayerRef.current?.batchDraw()
+    return () => {
+      proto.fillText = original
+      contentLayerRef.current?.batchDraw()
+    }
+  }, [maskText])
+
+  useEffect(() => {
     if (!onCaptureReady) return
     onCaptureReady((options) => {
       const layer = contentLayerRef.current
@@ -6212,12 +6419,28 @@ export function Viewport2D({
         }
         const safeScale = Math.max(0.25, scale)
         const pixelRatio = Math.min(3, Math.max(1.5, 2 / safeScale))
-        return layer.toDataURL({
+        const crop = {
           x: stagePos.x + worldX * scale,
           y: stagePos.y + worldY * scale,
           width: worldW * scale,
           height: worldH * scale,
           pixelRatio,
+        }
+        if (iconCanvas && artboardSize) {
+          const source = layer.toCanvas(crop)
+          const canvas = document.createElement('canvas')
+          canvas.width = source.width
+          canvas.height = source.height
+          const ctx = canvas.getContext('2d')
+          if (ctx) {
+            ctx.fillStyle = '#ffffff'
+            ctx.fillRect(0, 0, canvas.width, canvas.height)
+            ctx.drawImage(source, 0, 0)
+          }
+          return canvas.toDataURL('image/png')
+        }
+        return layer.toDataURL({
+          ...crop,
           mimeType: 'image/png',
         })
       } catch {
@@ -6305,7 +6528,9 @@ export function Viewport2D({
       datasetData,
     })
     const animNode =
-      entries.length > 0 ? applyResolvedAnimationsToNode2D(rawNode, entries, visibleNodes) : rawNode
+      entries.length > 0
+        ? applyResolvedAnimationsToNode2D(rawNode, entries, visibleNodes, sceneProperties)
+        : rawNode
     return commonAnimDrivers.length > 0
       ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs)
       : animNode
@@ -6324,12 +6549,14 @@ export function Viewport2D({
     for (const id of activeIds) {
       const target = shapeRefs.current.get(id)
       const node = nodes.find((n) => n.id === id)
-      const isLayerLocked = Boolean(node && isLayerLockedFor(node))
+      const layerEditable = Boolean(node && isLayerEditableFor(node))
+      const layerSelectable = Boolean(node && isLayerSelectableFor(node))
       if (
         target &&
         node &&
         !node.locked &&
-        !isLayerLocked &&
+        layerEditable &&
+        layerSelectable &&
         node.selectable !== false &&
         node.editable !== false &&
         node.type !== 'pipe2d' &&
@@ -6787,7 +7014,26 @@ export function Viewport2D({
         }}
       >
         <Layer listening={false}>
-          {isDisplayBgMode && artboardSize ? (
+          {mode === 'edit' && iconCanvas && artboardSize ? (
+            <>
+              <Rect
+                x={-stageOffsetX / Math.max(0.0001, stageScaleX)}
+                y={-stageOffsetY / Math.max(0.0001, stageScaleY)}
+                width={size.width / Math.max(0.0001, stageScaleX)}
+                height={size.height / Math.max(0.0001, stageScaleY)}
+                fill={theme === 'light' ? '#cfd5df' : '#3a404a'}
+                listening={false}
+              />
+              <Rect
+                x={0}
+                y={0}
+                width={artboardSize.width}
+                height={artboardSize.height}
+                fill="#ffffff"
+                listening={false}
+              />
+            </>
+          ) : isDisplayBgMode && artboardSize ? (
             <Rect
               x={0}
               y={0}
@@ -6915,7 +7161,9 @@ export function Viewport2D({
                   dashOffset={edge.dashFlow ? -dashOffset : 0}
                   onClick={(e) => {
                     e.cancelBubble = true
-                    if (mode === 'edit') onSelect(edge.id, Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+                    if (mode === 'edit' && isLayerSelectableFor(edge)) {
+                      onSelect(edge.id, Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+                    }
                   }}
                 />
               )
@@ -6933,7 +7181,9 @@ export function Viewport2D({
             const animatedNode = resolveAnimatedNode2D(rawNode)
             const node = resolveEdgeRenderNode(animatedNode, visibleNodes)
             const isConnectedEdge = (node.type === 'edge' || node.type === 'cross-line') && Boolean(node.sourceId && node.targetId)
-            const isLayerLocked = isLayerLockedFor(rawNode)
+            const layerSelectable = isLayerSelectableFor(rawNode)
+            const layerMovable = isLayerMovableFor(rawNode)
+            const layerEditable = isLayerEditableFor(rawNode)
             return (
               <Group key={node.id}>
               <WidgetShape
@@ -6942,18 +7192,19 @@ export function Viewport2D({
                 customSymbols={customSymbols}
                 resourceAssets={resourceAssets}
                 mode={mode}
-                listening={!isDrawingActive}
+                listening={!isDrawingActive && (mode !== 'edit' || layerSelectable)}
                 draggable={
                   mode === 'edit' &&
                   !isEdgeDrawing &&
                   !isConnectedEdge &&
                   !node.locked &&
-                  !isLayerLocked &&
+                  layerMovable &&
+                  layerEditable &&
                   node.movable !== false &&
                   node.editable !== false
                 }
                 onSelect={(multi) => {
-                  if (mode === 'edit' && node.selectable !== false) {
+                  if (mode === 'edit' && node.selectable !== false && layerSelectable) {
                     const topGroup = findTopGroup(node.id)
                     onSelect(topGroup ? topGroup.id : node.id, multi)
                   }
@@ -8649,7 +8900,14 @@ export function Viewport2D({
             type="button"
             onClick={() => {
               setScale(1)
-              setStagePos({ x: 24, y: 24 })
+              if (mode === 'edit' && iconCanvas && artboardSize) {
+                setStagePos({
+                  x: Math.round((size.width - artboardSize.width) / 2),
+                  y: Math.round((size.height - artboardSize.height) / 2),
+                })
+              } else {
+                setStagePos({ x: 24, y: 24 })
+              }
             }}
             className="rounded px-1.5 text-sky-400 hover:bg-slate-800"
           >

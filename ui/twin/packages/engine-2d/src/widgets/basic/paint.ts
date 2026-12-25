@@ -57,3 +57,60 @@ export function paintToKonvaProps(
     fillRadialGradientColorStops: stops,
   }
 }
+
+
+/** 将 CDP shape.repeat.image 图案叠加配置转换为 Konva fillPattern 属性（与 fixed-area 保持一致） */
+export function patternOverlayProps(
+  image: HTMLImageElement | null | undefined,
+  width: number,
+  height: number,
+  stretch = 'none',
+  rotation = 0,
+): Record<string, unknown> | null {
+  if (!image) return null
+  const iw = image.naturalWidth || image.width || 1
+  const ih = image.naturalHeight || image.height || 1
+  if (stretch === 'fill') {
+    return {
+      fillPatternImage: image,
+      fillPatternRepeat: 'no-repeat',
+      fillPatternScaleX: width / iw,
+      fillPatternScaleY: height / ih,
+      fillPatternRotation: rotation,
+      fillPriority: 'pattern',
+      listening: false,
+    }
+  }
+  if (stretch === 'uniform') {
+    const scale = Math.min(width / iw, height / ih)
+    return {
+      fillPatternImage: image,
+      fillPatternRepeat: 'no-repeat',
+      fillPatternScaleX: scale,
+      fillPatternScaleY: scale,
+      fillPatternX: (width - iw * scale) / 2,
+      fillPatternY: (height - ih * scale) / 2,
+      fillPatternRotation: rotation,
+      fillPriority: 'pattern',
+      listening: false,
+    }
+  }
+  if (stretch === 'centerUniform') {
+    return {
+      fillPatternImage: image,
+      fillPatternRepeat: 'no-repeat',
+      fillPatternX: (width - iw) / 2,
+      fillPatternY: (height - ih) / 2,
+      fillPatternRotation: rotation,
+      fillPriority: 'pattern',
+      listening: false,
+    }
+  }
+  return {
+    fillPatternImage: image,
+    fillPatternRepeat: 'repeat',
+    fillPatternRotation: rotation,
+    fillPriority: 'pattern',
+    listening: false,
+  }
+}

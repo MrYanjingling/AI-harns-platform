@@ -12,7 +12,7 @@ export const arcWidget: WidgetDefinition = {
   renderGlyph: (className = 'size-8') => (
     <svg viewBox="0 0 28 28" className={`${className} shrink-0 text-sky-400`}><path d="M5 20 A9.5 9.5 0 1 1 23 20" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" /></svg>
   ),
-  renderCanvas: ({ node, w, h, commonProps, effectiveFill, strokeProps, dash3dProps }) => {
+  renderCanvas: ({ node, w, h, commonProps, effectiveFill, strokeProps, shapeDashProps, shapePatternProps, dash3dProps }) => {
     const startAngle = node.startAngle ?? 180
     const endAngle = node.endAngle ?? 360
     const closed = node.closePath ?? node.arcClose ?? true
@@ -31,10 +31,14 @@ export const arcWidget: WidgetDefinition = {
       arcPoints.push(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry)
     }
     const pts = closed ? [cx, cy, ...arcPoints] : arcPoints
-    const fillProps = closed ? paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill') : { fill: 'transparent' }
     return (
       <Group {...commonProps}>
-        <Line points={pts} closed={closed} {...fillProps} {...strokeProps} />
+        {closed ? (
+          <Line points={pts} closed {...paintToKonvaProps(effectiveFill, '#1e293b', w, h, 'fill')} />
+        ) : null}
+        {closed && shapePatternProps ? <Line points={pts} closed {...shapePatternProps} /> : null}
+        <Line points={pts} closed={closed} fill="transparent" {...strokeProps} />
+        {shapeDashProps ? <Line points={pts} closed={closed} fill="transparent" {...shapeDashProps} /> : null}
         {dash3dProps ? <Line points={pts} closed={closed} fill="transparent" {...dash3dProps} /> : null}
       </Group>
     )

@@ -1,6 +1,7 @@
 import {
   createBlankScene,
   createDefaultMaterial,
+  getDefaultResourceStateValue,
   type CustomProperty,
   type Node2D,
   type Node3D,
@@ -25,9 +26,48 @@ import {
   type RemoteCategory,
 } from '@/api/resource-api'
 
+import {
+  clearAssetDesignSession,
+  loadAssetDesignSession,
+  saveAssetDesignSession,
+  updateAssetDesignSessionAssetId,
+  type AssetDesignOrigin,
+} from './asset-design-session'
 import { deleteBlobFile, resolveBlobUrl } from './blob-storage'
 
 const RESOURCE_STORAGE_KEY = 'twin-studio:resources:v1'
+const ACTIVE_LIBRARY_STORAGE_KEY = 'twin-studio:active-library:v1'
+const RESOURCE_LIBRARY_KINDS: readonly ResourceLibraryKind[] = [
+  'symbol',
+  'panel',
+  'model',
+  'composite-model',
+  'special',
+  'component',
+  'image',
+  'plugin',
+  'theme',
+]
+
+function loadActiveLibrary(): ResourceLibraryKind {
+  try {
+    const saved = window.localStorage.getItem(ACTIVE_LIBRARY_STORAGE_KEY)
+    if (saved && RESOURCE_LIBRARY_KINDS.includes(saved as ResourceLibraryKind)) {
+      return saved as ResourceLibraryKind
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'symbol'
+}
+
+function persistActiveLibrary(kind: ResourceLibraryKind) {
+  try {
+    window.localStorage.setItem(ACTIVE_LIBRARY_STORAGE_KEY, kind)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function nowIso(): string {
   return new Date().toISOString()
@@ -699,7 +739,16 @@ export interface ResourceStoreState {
   createAssetRemote: (
     kind: ResourceLibraryKind,
     name: string,
-    options?: { categoryId?: string; categoryName?: string; description?: string; canvasMode?: '2d' | '3d'; imageFilePath?: string; imageUrl?: string },
+    options?: {
+      categoryId?: string
+      categoryName?: string
+      description?: string
+      canvasMode?: '2d' | '3d'
+      imageFilePath?: string
+      imageUrl?: string
+      width?: number
+      height?: number
+    },
   ) => Promise<{ asset: ResourceAsset; synced: boolean }>
   loadAssetForDesign: (assetId: string) => Promise<ResourceAsset | null>
   saveEditingAssetToBackend: (editedDoc: SceneDocument, thumbnailDataUrl?: string | null) => Promise<boolean>
@@ -726,7 +775,7 @@ export interface ResourceStoreState {
   duplicateAsset: (id: string) => void
   deleteAsset: (id: string) => void
 
-  beginAssetDesign: (assetId: string, mainDoc: SceneDocument) => SceneDocument | null
+  beginAssetDesign: (assetId: string, mainDoc: SceneDocument, origin?: AssetDesignOrigin) => SceneDocument | null
   finishAssetDesign: (save: boolean, editedDoc: SceneDocument) => SceneDocument | null
   /** 图标设计器当前预览状态（null 表示显示全部状态） */
   activeIconState: string | null
@@ -738,17 +787,20 @@ export interface ResourceStoreState {
 
 export const useResourceStore = create<ResourceStoreState>((set, get) => ({
   hubOpen: false,
-  activeLibrary: 'symbol',
+  activeLibrary: loadActiveLibrary(),
   assets: loadResources(),
   categories: [],
   backendStatus: 'idle',
-  editingAssetId: null,
-  savedMainDocument: null,
+  editingAssetId: loadAssetDesignSession()?.editingAssetId ?? null,
+  savedMainDocument: loadAssetDesignSession()?.savedMainDocument ?? null,
   activeIconState: null,
   playingAnimId: null,
 
   setHubOpen: (hubOpen) => set({ hubOpen }),
-  setActiveLibrary: (activeLibrary) => set({ activeLibrary }),
+  setActiveLibrary: (activeLibrary) => {
+    persistActiveLibrary(activeLibrary)
+    set({ activeLibrary })
+  },
   setActiveIconState: (activeIconState) => set({ activeIconState }),
   setPlayingAnimId: (playingAnimId) => set({ playingAnimId }),
 
@@ -804,7 +856,15 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
         canvasMode: mode,
         imageFilePath: options?.imageFilePath,
       })
-      const asset = mergeRemoteMetaToResourceAsset(meta)
+      const mergedAsset = mergeRemoteMetaToResourceAsset(meta)
+      const asset =
+        kind === 'image' && (options?.width || options?.height)
+          ? {
+              ...mergedAsset,
+              ...(options.width ? { width: options.width } : {}),
+              ...(options.height ? { height: options.height } : {}),
+            }
+          : mergedAsset
       const next = [asset, ...get().assets.filter((a) => a.id !== asset.id)]
       persistResources(next)
       set({ assets: next, backendStatus: 'online' })
@@ -821,11 +881,19 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       let local = get().createAsset(kind, name, mode)
       const matchedCat = categoryId ? get().categories.find((c) => c.id === categoryId) : undefined
       const resolvedCatName = matchedCat?.name ?? categoryName
-      if (options?.description?.trim() || resolvedCatName || options?.imageUrl) {
+      if (
+        options?.description?.trim() ||
+        resolvedCatName ||
+        options?.imageUrl ||
+        options?.width ||
+        options?.height
+      ) {
         get().updateAsset(local.id, {
           ...(options?.description?.trim() ? { description: options.description.trim() } : {}),
           ...(resolvedCatName ? { category: resolvedCatName } : {}),
           ...(options?.imageUrl ? { imageUrl: options.imageUrl } : {}),
+          ...(options?.width ? { width: options.width } : {}),
+          ...(options?.height ? { height: options.height } : {}),
         })
         local = get().assets.find((a) => a.id === local.id) ?? local
       }
@@ -900,6 +968,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       }
       const next = get().assets.map((a) => (a.id === editingAssetId ? synced : a))
       persistResources(next)
+      updateAssetDesignSessionAssetId(targetId)
       set({ assets: next, editingAssetId: targetId, backendStatus: 'online' })
       return true
     } catch (err) {
@@ -999,8 +1068,8 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       category: '自定义',
       tags: [],
       canvasMode: mode,
-      width: kind === 'symbol' ? 64 : 360,
-      height: kind === 'symbol' ? 64 : 240,
+      width: kind === 'symbol' ? 60 : 360,
+      height: kind === 'symbol' ? 60 : 240,
       description: '',
       createdAt: nowIso(),
       updatedAt: nowIso(),
@@ -1013,8 +1082,8 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
                 type: kind === 'panel' ? 'panel-status' : kind === 'symbol' ? 'symbol' : 'rect',
                 x: kind === 'symbol' ? 8 : 60,
                 y: kind === 'symbol' ? 8 : 60,
-                width: kind === 'symbol' ? 48 : 280,
-                height: kind === 'symbol' ? 48 : 160,
+                width: kind === 'symbol' ? 44 : 280,
+                height: kind === 'symbol' ? 44 : 160,
                 text: name.trim() || '新建资产',
               }),
             ]
@@ -1081,8 +1150,8 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       category: input.category ?? '导入资源',
       tags: [],
       canvasMode: input.canvasMode,
-      width: input.kind === 'symbol' ? 160 : 360,
-      height: input.kind === 'symbol' ? 160 : 240,
+      width: input.kind === 'symbol' ? 60 : 360,
+      height: input.kind === 'symbol' ? 60 : 240,
       description: input.description ?? '',
       createdAt: nowIso(),
       updatedAt: nowIso(),
@@ -1168,7 +1237,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     set({ assets: next })
   },
 
-  beginAssetDesign: (assetId, mainDoc) => {
+  beginAssetDesign: (assetId, mainDoc, origin = 'platform') => {
     const asset = get().assets.find((a) => a.id === assetId)
     if (!asset || asset.kind === 'plugin' || asset.kind === 'theme') return null
     const base = createBlankScene(asset.canvasMode)
@@ -1187,12 +1256,19 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
             ]
           : [],
     }
+    const savedMainDocument = structuredClone(mainDoc)
     set({
       hubOpen: false,
       editingAssetId: asset.id,
-      savedMainDocument: structuredClone(mainDoc),
-      activeIconState: null,
+      savedMainDocument,
+      activeIconState: getDefaultResourceStateValue(asset) ?? null,
       playingAnimId: null,
+    })
+    saveAssetDesignSession({
+      editingAssetId: asset.id,
+      savedMainDocument,
+      origin,
+      designDocument: designDoc,
     })
     return designDoc
   },
@@ -1212,6 +1288,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
         })
       }
     }
+    clearAssetDesignSession()
     set({ editingAssetId: null, savedMainDocument: null, activeIconState: null, playingAnimId: null })
     return savedMainDocument
   },

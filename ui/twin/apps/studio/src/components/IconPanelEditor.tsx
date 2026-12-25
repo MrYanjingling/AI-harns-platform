@@ -1,13 +1,22 @@
-import { Viewport2D } from '@twin-studio/engine-2d'
-import { DEFAULT_ICON_CANVAS, type SceneDocument } from '@twin-studio/schema'
+import { isDataDrivenNodeAnimation, Viewport2D } from '@twin-studio/engine-2d'
+import {
+  DEFAULT_ICON_CANVAS,
+  getDefaultResourceStateValue,
+  getResourceStateValue,
+  type SceneDocument,
+} from '@twin-studio/schema'
 import { Layers, Package, X } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import { AppToaster, toast } from '@/components/ToastHost'
+import { HueSaturationDialog } from '@/components/HueSaturationDialog'
 import { IconAssetPanel } from '@/components/IconAssetPanel'
+import { IconCanvasContextMenu, type IconCanvasContextMenuState } from '@/components/IconCanvasContextMenu'
 import { IconConfigPanel } from '@/components/IconConfigPanel'
 import { IconScenePanel } from '@/components/IconScenePanel'
+import { getPreviewResolution, PreviewStageFrame, PreviewToolbar } from '@/components/PreviewControls'
+import { AppToaster, toast } from '@/components/ToastHost'
 import { TopToolbar } from '@/components/TopToolbar'
+import { useI18n } from '@/providers/I18nProvider'
 import { useTheme } from '@/providers/ThemeProvider'
 import { useResourceStore } from '@/store/resource-store'
 import { useSceneListStore } from '@/store/scene-list-store'
@@ -43,25 +52,96 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
   const setDrawing2DType = useStudioStore((s) => s.setDrawing2DType)
   const addDrawnNode2D = useStudioStore((s) => s.addDrawnNode2D)
   const addEdgeConnection2D = useStudioStore((s) => s.addEdgeConnection2D)
+  const adjustNodesColors2D = useStudioStore((s) => s.adjustNodesColors2D)
+  const lastSavedAt = useStudioStore((s) => s.lastSavedAt)
+  const runtimeDialog = useStudioStore((s) => s.runtimeDialog)
+  const closeRuntimeDialog = useStudioStore((s) => s.closeRuntimeDialog)
 
   const asset = useResourceStore((s) => s.assets.find((a) => a.id === s.editingAssetId))
   const activeIconState = useResourceStore((s) => s.activeIconState)
+  const setActiveIconState = useResourceStore((s) => s.setActiveIconState)
   const playingAnimId = useResourceStore((s) => s.playingAnimId)
   const saveEditingAssetToBackend = useResourceStore((s) => s.saveEditingAssetToBackend)
   const updateAsset = useResourceStore((s) => s.updateAsset)
   const resourceAssets = useResourceStore((s) => s.assets)
   const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const { locale } = useI18n()
   const { theme } = useTheme()
 
   const [panels, setPanels] = useState<Record<EditorPanel, boolean>>({ asset: true, outliner: true, inspector: true })
   const [leftTab, setLeftTab] = useState<LeftPanelTab>('asset')
+  const [contextMenu, setContextMenu] = useState<IconCanvasContextMenuState | null>(null)
+  const [hueTargetIds, setHueTargetIds] = useState<string[] | null>(null)
   const [capture, setCapture] = useState<CaptureFn | null>(null)
   const captureRef = useRef<CaptureFn | null>(null)
   captureRef.current = capture
+  const previewAreaRef = useRef<HTMLElement | null>(null)
+  const [previewResolution, setPreviewResolution] = useState('fit')
+  const [previewFullscreen, setPreviewFullscreen] = useState(false)
+  const [previewScale, setPreviewScale] = useState(1)
+  const [showPreviewDebug, setShowPreviewDebug] = useState(false)
+  const [previewMaskText, setPreviewMaskText] = useState(false)
+  const [previewDataOpen, setPreviewDataOpen] = useState(false)
 
   const handleCaptureReady = useCallback((fn: CaptureFn) => {
     setCapture(() => fn)
   }, [])
+
+  const handleSnapshot = useCallback(() => {
+    const resolution = getPreviewResolution(previewResolution)
+    const dataUrl = captureRef.current?.(
+      resolution ? { width: resolution.width, height: resolution.height } : undefined,
+    )
+    if (!dataUrl) {
+      toast.warning(locale === 'en-US' ? 'Screenshot is not available for this view' : '当前视图暂不支持截图')
+      return
+    }
+    const a = document.createElement('a')
+    a.href = dataUrl
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    a.download = `${doc.id}${resolution ? `-${resolution.width}x${resolution.height}` : ''}-${stamp}.png`
+    a.click()
+    toast.success(locale === 'en-US' ? 'Screenshot saved' : '截图已保存')
+  }, [doc.id, locale, previewResolution])
+
+  const togglePreviewFullscreen = useCallback(() => {
+    const el = previewAreaRef.current
+    if (!el) return
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => undefined)
+      return
+    }
+    if (typeof el.requestFullscreen !== 'function') {
+      toast.warning(locale === 'en-US' ? 'Fullscreen is not supported by this browser' : '当前浏览器不支持全屏')
+      return
+    }
+    void el.requestFullscreen().catch(() => {
+      toast.warning(locale === 'en-US' ? 'Unable to enter fullscreen' : '无法进入全屏模式')
+    })
+  }, [locale])
+
+  useEffect(() => {
+    const onChange = () => setPreviewFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  useEffect(() => {
+    if (studioMode === 'preview') return
+    setPreviewMaskText(false)
+    setPreviewDataOpen(false)
+    setShowPreviewDebug(false)
+  }, [studioMode])
+
+  useEffect(() => {
+    if (!asset) return
+    if (asset.states.length === 0) {
+      if (activeIconState !== null) setActiveIconState(null)
+      return
+    }
+    const valid = asset.states.some((state) => getResourceStateValue(state) === activeIconState)
+    if (!valid) setActiveIconState(getDefaultResourceStateValue(asset) ?? null)
+  }, [asset, activeIconState, setActiveIconState])
 
   const embeddedScenes = useMemo(() => {
     const map: Record<string, SceneDocument> = {}
@@ -74,11 +154,30 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
   if (!asset) return null
 
   const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(asset.iconCanvas ?? {}) }
-  const activeAnimations = playingAnimId
-    ? asset.animBindings.filter((a) => a.id === playingAnimId)
-    : studioMode === 'preview'
-      ? asset.animBindings.filter((a) => a.enabled !== false && a.triggerMode === 'auto')
-      : []
+  const activeAnimations = (() => {
+    const normalizeTarget = (a: (typeof asset.animBindings)[number]) => {
+      if (!a.targetNodeId) return a
+      const target = doc.nodes2d.find((node) => node.id === a.targetNodeId)
+      // 目标节点被删除或目标是组合容器时，按整个图标/面板执行，避免内容不跟随旋转
+      if (!target || target.type === 'group2d') return { ...a, targetNodeId: undefined }
+      return a
+    }
+    if (studioMode === 'preview') {
+      return asset.animBindings
+        .filter(
+          (a) =>
+            a.enabled !== false &&
+            (a.triggerMode === 'auto' || isDataDrivenNodeAnimation(a)),
+        )
+        .map(normalizeTarget)
+    }
+    if (playingAnimId) {
+      return asset.animBindings
+        .filter((a) => a.id === playingAnimId)
+        .map(normalizeTarget)
+    }
+    return []
+  })()
 
   const saveAsset = async () => {
     const snapshot = captureRef.current?.() ?? null
@@ -88,7 +187,8 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
   }
 
 
-  const leftVisible = panels.asset || panels.outliner
+  const isPreview = studioMode === 'preview'
+  const leftVisible = !isPreview && (panels.asset || panels.outliner)
   const visibleLeftTabs: LeftPanelTab[] = [
     ...(panels.asset ? (['asset'] as const) : []),
     ...(panels.outliner ? (['outliner'] as const) : []),
@@ -109,10 +209,23 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
         panels={panels}
         onTogglePanel={(key) => setPanels((prev) => ({ ...prev, [key]: !prev[key] }))}
         previewToolbar={
-          studioMode === 'preview' ? (
-            <span className="rounded border border-sky-500/40 bg-sky-950/40 px-2 py-0.5 text-[10px] text-sky-300">
-              {asset.kind === 'panel' ? '面板预览' : '图标预览'}
-            </span>
+          isPreview ? (
+            <PreviewToolbar
+              locale={locale}
+              resolution={previewResolution}
+              onResolutionChange={setPreviewResolution}
+              scalePercent={previewScale * 100}
+              onFillScreen={() => setPreviewResolution('fit')}
+              onScreenshot={handleSnapshot}
+              isFullscreen={previewFullscreen}
+              onToggleFullscreen={togglePreviewFullscreen}
+              showDebug={showPreviewDebug}
+              onToggleDebug={() => setShowPreviewDebug((v) => !v)}
+              maskText={previewMaskText}
+              onToggleMaskText={() => setPreviewMaskText((v) => !v)}
+              dataOpen={previewDataOpen}
+              onToggleData={() => setPreviewDataOpen((v) => !v)}
+            />
           ) : undefined
         }
       />
@@ -139,52 +252,198 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
             <div className="min-h-0 flex-1 overflow-hidden">{renderLeftPanel(activeLeftTab)}</div>
           </aside>
         ) : null}
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-bg">
-          <Viewport2D
-            nodes={doc.nodes2d}
-            selectedId={selectedId}
-            selectedIds={selectedIds}
-            layers={doc.layers}
-            customSymbols={doc.customSymbols}
-            resourceAssets={resourceAssets}
-            backgroundColor={iconCanvas.backgroundColor}
-            gridVisible={iconCanvas.showGrid}
-            gridSize={iconCanvas.gridSize}
-            iconCanvas={iconCanvas}
-            artboardSize={{ width: asset.width, height: asset.height }}
-            onUpdateIconCanvas={(patch) => updateAsset(asset.id, { iconCanvas: { ...iconCanvas, ...patch } })}
-            activeState={activeIconState}
-            activeAnimations={activeAnimations}
-            previewingNodeAnim={previewingNodeAnim}
-            runtimeNodeAnims={runtimeNodeAnims}
-            sceneProperties={asset.dataBindings}
-            datasetData={datasetData}
-            theme={theme}
-            mode={studioMode}
-            maskText={maskText}
-            onSelect={setSelectedId}
-            onSelectMany={setSelectedIds}
-            onUpdateNode={updateNode2D}
-            onAlign={alignNodes2D}
-            onAutoLayout={autoLayout2D}
-            onNodeEvent={triggerNodeEvents}
-            onCanvasEvent={triggerCanvas2DEvent}
-            onDropAsset={onDropAsset}
-            onCaptureReady={handleCaptureReady}
-            embeddedScenes={embeddedScenes}
-            drawing2DType={drawing2DType}
-            onFinishDraw2D={addDrawnNode2D}
-            onCreateEdge2D={addEdgeConnection2D}
-            onCancelDraw2D={() => setDrawing2DType(null)}
-          />
+        <main ref={previewAreaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-bg">
+          <PreviewStageFrame
+            enabled={isPreview}
+            resolution={getPreviewResolution(previewResolution)}
+            onScaleChange={setPreviewScale}
+          >
+            <Viewport2D
+              nodes={doc.nodes2d}
+              selectedId={selectedId}
+              selectedIds={selectedIds}
+              layers={doc.layers}
+              customSymbols={doc.customSymbols}
+              resourceAssets={resourceAssets}
+              backgroundColor={iconCanvas.backgroundColor}
+              gridVisible={iconCanvas.showGrid}
+              gridSize={iconCanvas.gridSize}
+              iconCanvas={iconCanvas}
+              artboardSize={{ width: asset.width, height: asset.height }}
+              onUpdateIconCanvas={(patch) => updateAsset(asset.id, { iconCanvas: { ...iconCanvas, ...patch } })}
+              activeState={activeIconState}
+              activeAnimations={activeAnimations}
+              previewingNodeAnim={previewingNodeAnim}
+              runtimeNodeAnims={runtimeNodeAnims}
+              sceneProperties={asset.dataBindings}
+              datasetData={datasetData}
+              theme={theme}
+              mode={studioMode}
+              maskText={isPreview ? previewMaskText : maskText}
+              onSelect={setSelectedId}
+              onSelectMany={setSelectedIds}
+              onUpdateNode={updateNode2D}
+              onAlign={alignNodes2D}
+              onAutoLayout={autoLayout2D}
+              onNodeEvent={triggerNodeEvents}
+              onCanvasEvent={triggerCanvas2DEvent}
+              onNodeContextMenu={(nodeId, x, y) => {
+                if (!selectedIds.includes(nodeId)) setSelectedId(nodeId)
+                setContextMenu({ nodeId, x, y })
+              }}
+              onCanvasContextMenu={(x, y, canvasPos) => {
+                setContextMenu({ nodeId: null, x, y, canvasPos })
+              }}
+              onDropAsset={onDropAsset}
+              onCaptureReady={handleCaptureReady}
+              embeddedScenes={embeddedScenes}
+              drawing2DType={drawing2DType}
+              onFinishDraw2D={addDrawnNode2D}
+              onCreateEdge2D={addEdgeConnection2D}
+              onCancelDraw2D={() => setDrawing2DType(null)}
+            />
+          </PreviewStageFrame>
+          {isPreview && showPreviewDebug ? (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 space-y-0.5 rounded-lg border border-slate-700/70 bg-slate-950/85 px-3 py-2 font-mono text-[10px] leading-4 text-slate-200 shadow-xl backdrop-blur">
+              <div>
+                {locale === 'en-US' ? 'View' : '视图'}: 2d
+                {' · '}
+                {locale === 'en-US' ? 'Resolution' : '分辨率'}:{' '}
+                {(() => {
+                  const res = getPreviewResolution(previewResolution)
+                  return res ? `${res.width} × ${res.height}` : locale === 'en-US' ? 'Fit' : '满屏/自适应'
+                })()}
+              </div>
+              <div>
+                {locale === 'en-US' ? 'Scale' : '缩放'}: {Math.round(previewScale * 100)}% ·{' '}
+                {locale === 'en-US' ? 'Nodes' : '节点'}: {doc.nodes2d.length}
+              </div>
+            </div>
+          ) : null}
+          {isPreview && previewDataOpen ? (
+            <div className="absolute top-3 right-3 z-20 flex max-h-[60%] w-80 flex-col overflow-hidden rounded-lg border border-slate-700/80 bg-slate-950/92 text-[11px] text-slate-200 shadow-2xl backdrop-blur">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5 font-medium text-slate-300">
+                <span>{locale === 'en-US' ? 'Realtime Data' : '实时数据'}</span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDataOpen(false)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-auto p-2">
+                {Object.keys(datasetData).length === 0 ? (
+                  <div className="py-4 text-center text-[10px] text-slate-500">
+                    {locale === 'en-US' ? 'No bound runtime data' : '暂无绑定实时数据'}
+                  </div>
+                ) : (
+                  Object.entries(datasetData).map(([id, data]) => (
+                    <div key={id} className="rounded border border-slate-800 bg-slate-900/60">
+                      <div className="truncate border-b border-slate-800 px-2 py-1 font-mono text-[10px] text-sky-300" title={id}>
+                        {id}
+                      </div>
+                      <pre className="max-h-44 overflow-auto p-2 font-mono text-[10px] leading-4 text-slate-300">
+                        {JSON.stringify(data, null, 2)}
+                      </pre>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : null}
+          {isPreview && runtimeDialog?.open ? (() => {
+            const dialogScene = runtimeDialog.sceneId ? embeddedScenes[runtimeDialog.sceneId] : undefined
+            const panelAsset = runtimeDialog.panelAssetId
+              ? resourceAssets.find((a) => a.id === runtimeDialog.panelAssetId)
+              : undefined
+            return (
+              <div
+                className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+                onClick={closeRuntimeDialog}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    width: Math.max(260, runtimeDialog.width || 640),
+                    height: Math.max(180, runtimeDialog.height || 420),
+                    maxWidth: '94%',
+                    maxHeight: '92%',
+                    background: runtimeDialog.background || '#0f172a',
+                  }}
+                  className="flex flex-col overflow-hidden rounded-xl border border-slate-700 shadow-2xl"
+                >
+                  <div
+                    style={{
+                      background: runtimeDialog.titleBackground || '#1e293b',
+                    }}
+                    className="flex h-9 shrink-0 items-center justify-between border-b border-slate-700/80 px-3 text-xs font-medium text-slate-100"
+                  >
+                    <span className="truncate">{runtimeDialog.title || '弹窗'}</span>
+                    <button
+                      type="button"
+                      onClick={closeRuntimeDialog}
+                      className="rounded p-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                  <div className="relative min-h-0 flex-1 overflow-hidden">
+                    {runtimeDialog.url ? (
+                      <iframe
+                        src={runtimeDialog.url}
+                        title={runtimeDialog.title || '弹窗'}
+                        className="h-full w-full border-0 bg-white"
+                      />
+                    ) : dialogScene && dialogScene.mode === '2d' ? (
+                      <Viewport2D
+                        nodes={dialogScene.nodes2d}
+                        selectedId={null}
+                        layers={dialogScene.layers}
+                        customSymbols={dialogScene.customSymbols}
+                        resourceAssets={resourceAssets}
+                        canvas2d={dialogScene.canvas2d}
+                        artboardSize={{
+                          width: dialogScene.canvas2d?.width ?? 1920,
+                          height: dialogScene.canvas2d?.height ?? 1080,
+                        }}
+                        datasetData={datasetData}
+                        theme={theme}
+                        mode="preview"
+                        onSelect={() => undefined}
+                        embeddedScenes={embeddedScenes}
+                      />
+                    ) : panelAsset && panelAsset.nodes2d.length > 0 ? (
+                      <Viewport2D
+                        nodes={panelAsset.nodes2d}
+                        selectedId={null}
+                        resourceAssets={resourceAssets}
+                        artboardSize={{ width: panelAsset.width, height: panelAsset.height }}
+                        sceneProperties={panelAsset.dataBindings}
+                        datasetData={datasetData}
+                        theme={theme}
+                        mode="preview"
+                        onSelect={() => undefined}
+                        embeddedScenes={embeddedScenes}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
+                        {runtimeDialog.title || '弹窗内容已打开'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })() : null}
         </main>
-        {panels.inspector ? (
+        {!isPreview && panels.inspector ? (
           <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-surface">
             <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-2 text-[11px] font-medium text-fg">
-              <span>{asset.kind === 'panel' ? '面板属性' : '图标属性'}</span>
+              <span>配置</span>
               <button
                 type="button"
-                title="隐藏属性面板"
+                title="隐藏配置面板"
                 onClick={() => setPanels((prev) => ({ ...prev, inspector: false }))}
                 className="rounded p-0.5 text-muted hover:bg-surface-hover hover:text-fg"
               >
@@ -197,6 +456,35 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
           </aside>
         ) : null}
       </div>
+      {isPreview ? (
+        <footer className="flex h-6 shrink-0 items-center justify-between border-t border-slate-800 bg-slate-900 px-3 text-[11px] text-slate-400">
+          <div className="flex items-center gap-3 tabular-nums">
+            <span>2D 节点: {doc.nodes2d.length}</span>
+            <span>已选: {selectedIds.length}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-slate-500 md:inline">
+              W/E/R 变换 · F 聚焦 · Ctrl+C/V 复制粘贴 · Ctrl/Shift+点击多选 · Ctrl+G 组合
+            </span>
+            <span className="text-sky-400">{lastSavedAt ? `草稿已自动保存 ${lastSavedAt}` : '自动保存已就绪'}</span>
+          </div>
+        </footer>
+      ) : null}
+      {contextMenu ? (
+        <IconCanvasContextMenu
+          menu={contextMenu}
+          onClose={() => setContextMenu(null)}
+          onOpenHueSaturation={(ids) => setHueTargetIds(ids)}
+        />
+      ) : null}
+      {hueTargetIds ? (
+        <HueSaturationDialog
+          key={hueTargetIds.join(',')}
+          nodeCount={hueTargetIds.length}
+          onClose={() => setHueTargetIds(null)}
+          onApply={(adjustment) => adjustNodesColors2D(hueTargetIds, adjustment)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -2,6 +2,8 @@ import type {
   CustomProperty,
   Node2D,
   NodeAnimation,
+  NodeAnimationConditionRow,
+  NodeAnimationFrame,
   ResourceAsset,
 } from '@twin-studio/schema'
 
@@ -59,7 +61,29 @@ export function makeRuntimeAnimKey(nodeId: string, animId: string): string {
 }
 
 /**
+ * 合并 2D 图标/面板资源定义属性与实例覆盖值（资产定义顺序/类型为准，实例保留覆盖值）
+ */
+export function getResourceInstanceEffectiveProperties(
+  node: Node2D,
+  resourceAssets: ResourceAsset[] = [],
+): CustomProperty[] {
+  const instanceProps = node.customProperties ?? []
+  if (node.type !== 'resource-instance' || !node.resourceAssetId) return instanceProps
+  const asset = resourceAssets.find((a) => a.id === node.resourceAssetId)
+  const defs = asset?.dataBindings ?? []
+  if (defs.length === 0) return instanceProps
+  const instMap = new Map(instanceProps.map((prop) => [prop.key, prop]))
+  const merged = defs.map((def) => {
+    const inst = instMap.get(def.key)
+    return inst ? { ...def, value: inst.value } : def
+  })
+  const defKeys = new Set(defs.map((def) => def.key))
+  return [...merged, ...instanceProps.filter((prop) => !defKeys.has(prop.key))]
+}
+
+/**
  * 汇总 2D 节点上的全部动画（含画布节点级 animations 与 2D 图标资源自带的顶层 animBindings）
+ * 图标/面板资源自带动画以资源库当前定义为准，实例仅保留自身新增的独立动画。
  */
 export function collectNode2DAnimations(
   node: Node2D,
@@ -71,30 +95,25 @@ export function collectNode2DAnimations(
     return own
   }
   const asset = resourceAssets.find((a) => a.id === node.resourceAssetId)
-  if (!asset || !asset.animBindings || asset.animBindings.length === 0) {
-    return own
-  }
-  const childIds = new Set(asset.nodes2d.map((c) => c.id))
-  const existingIds = new Set(own.map((a) => a.id))
-  const existingNames = new Set(own.map((a) => a.name.trim()).filter(Boolean))
-  const inherited: NodeAnimation[] = []
-  for (const binding of asset.animBindings) {
-    if (existingIds.has(binding.id)) continue
-    if (binding.name && existingNames.has(binding.name.trim())) continue
-    const targetsInternalChild = Boolean(
-      binding.targetNodeId && binding.targetNodeId !== node.id && childIds.has(binding.targetNodeId),
-    )
-    if (targetsInternalChild && !includeChildScopedBindings) continue
-    inherited.push(
-      targetsInternalChild
-        ? binding
-        : {
-            ...binding,
-            targetNodeId: undefined,
-          },
-    )
-  }
-  return inherited.length > 0 ? [...own, ...inherited] : own
+  const assetBindings = asset?.animBindings ?? []
+  const childNodes = asset?.nodes2d ?? []
+  const childIds = new Set(childNodes.map((c) => c.id))
+  const groupIds = new Set(childNodes.filter((c) => c.type === 'group2d').map((c) => c.id))
+  const assetIds = new Set(assetBindings.map((a) => a.id))
+  const assetNames = new Set(assetBindings.map((a) => a.name.trim()).filter(Boolean))
+  const ownSpecific = own.filter(
+    (a) => !assetIds.has(a.id) && !(a.name && assetNames.has(a.name.trim())),
+  )
+  const merged: NodeAnimation[] = [...assetBindings, ...ownSpecific]
+  const normalized = merged.map((anim) => {
+    const target = anim.targetNodeId
+    if (!target || target === node.id) return anim
+    if (childIds.has(target) && !groupIds.has(target)) return anim
+    // 目标节点已删除或为组合容器时按整个图标/面板执行，避免动画不生效
+    return { ...anim, targetNodeId: undefined }
+  })
+  if (includeChildScopedBindings) return normalized
+  return normalized.filter((anim) => !anim.targetNodeId || anim.targetNodeId === node.id)
 }
 
 /**
@@ -180,8 +199,8 @@ export function lerpCssColor(fromColor: string, toColor: string, t: number): str
   const ra = parseCssRgba(fromColor)
   const rb = parseCssRgba(toColor)
   if (!ra && !rb) return c < 0.5 ? fromColor : toColor
-  const a = ra ?? [56, 189, 248, 1]
-  const b = rb ?? [255, 0, 0, 1]
+  const a = ra ?? (rb ? ([rb[0], rb[1], rb[2], 0] as [number, number, number, number]) : [56, 189, 248, 1])
+  const b = rb ?? (ra ? ([ra[0], ra[1], ra[2], 0] as [number, number, number, number]) : [255, 0, 0, 1])
   const r = Math.round(a[0] + (b[0] - a[0]) * c)
   const g = Math.round(a[1] + (b[1] - a[1]) * c)
   const bl = Math.round(a[2] + (b[2] - a[2]) * c)
@@ -405,12 +424,115 @@ function applyCustomKeyframeTracks(
   return out
 }
 
+export function isDataDrivenNodeAnimation(anim: Pick<NodeAnimation, 'triggerMode'>): boolean {
+  return anim.triggerMode === 'data' || anim.triggerMode === 'datasource' || anim.triggerMode === 'expression'
+}
+
+export function isAttributeDrivenNodeAnimation(
+  anim: Pick<
+    NodeAnimation,
+    'type' | 'rotationAttr' | 'opacityAttr' | 'scaleAttr' | 'yAttr' | 'blendAttr' | 'frames'
+  >,
+): boolean {
+  if (
+    anim.rotationAttr ||
+    anim.opacityAttr ||
+    anim.scaleAttr ||
+    anim.yAttr ||
+    anim.blendAttr
+  ) {
+    return true
+  }
+  return Boolean(
+    anim.type === 'custom' &&
+      anim.frames?.some((frame) => (frame.properties ?? []).some((prop) => prop.attr.trim() !== '')),
+  )
+}
+
+function resolveConditionOperand(
+  raw: string | undefined,
+  node: Node2D,
+  sceneProperties: CustomProperty[],
+  datasetData: Record<string, unknown>,
+): unknown {
+  if (raw === undefined) return undefined
+  const token = String(raw).trim()
+  if (!token) return undefined
+  if (token.startsWith('attr:')) {
+    const key = token.slice(5)
+    const nodeProp = node.customProperties?.find((p) => p.key === key)
+    if (nodeProp) return nodeProp.value
+    if (key in datasetData) return datasetData[key]
+    const sceneProp = sceneProperties.find((p) => p.key === key)
+    if (sceneProp) return sceneProp.value
+    return undefined
+  }
+  return raw
+}
+
+function compareConditionValues(left: unknown, op: NodeAnimationConditionRow['operator'], right: unknown): boolean {
+  const ls = String(left)
+  const rs = String(right)
+  if (op === '=') return ls === rs
+  if (op === '!=') return ls !== rs
+  const ln = Number(left)
+  const rn = Number(right)
+  if (left !== '' && right !== '' && left !== undefined && right !== undefined && !Number.isNaN(ln) && !Number.isNaN(rn)) {
+    if (op === '<') return ln < rn
+    if (op === '<=') return ln <= rn
+    if (op === '>') return ln > rn
+    if (op === '>=') return ln >= rn
+  }
+  if (op === '<') return ls < rs
+  if (op === '<=') return ls <= rs
+  if (op === '>') return ls > rs
+  if (op === '>=') return ls >= rs
+  return false
+}
+
+function evaluateStructuredCondition(
+  node: Node2D,
+  anim: NodeAnimation,
+  sceneProperties: CustomProperty[],
+  datasetData: Record<string, unknown>,
+): boolean | null {
+  const groups = anim.condition
+  if (!groups || groups.length === 0) return null
+  let hasAnyRow = false
+  for (const group of groups) {
+    if (!group || group.length === 0) continue
+    let groupMatch = true
+    let groupHasRow = false
+    for (const row of group) {
+      const v1 = row.value1?.trim() ?? ''
+      const v2 = row.value2?.trim() ?? ''
+      if (!v1 && !v2) continue
+      groupHasRow = true
+      hasAnyRow = true
+      const leftVal = resolveConditionOperand(row.value1, node, sceneProperties, datasetData)
+      const rightVal = resolveConditionOperand(row.value2, node, sceneProperties, datasetData)
+      if (!compareConditionValues(leftVal, row.operator ?? '=', rightVal)) {
+        groupMatch = false
+        break
+      }
+    }
+    if (groupHasRow && groupMatch) return true
+  }
+  return hasAnyRow ? false : null
+}
+
 export function evaluateNodeAnimationCondition(
   node: Node2D,
   anim: NodeAnimation,
   sceneProperties: CustomProperty[] = [],
   datasetData: Record<string, unknown> = {},
 ): boolean {
+  const structured = evaluateStructuredCondition(node, anim, sceneProperties, datasetData)
+
+  if ((anim.triggerMode === 'data' || anim.triggerMode === 'datasource') && structured !== null) {
+    return structured
+  }
+
   if (anim.triggerMode === 'datasource' && anim.dataSourceId) {
     const propHit =
       node.customProperties?.find((p) => p.key === anim.dataSourceId) ??
@@ -446,11 +568,19 @@ export function evaluateNodeAnimationCondition(
       const propsObj: Record<string, unknown> = { value: node.value, text: node.text, checked: node.checked }
       for (const p of sceneProperties) propsObj[p.key] = p.value
       for (const p of node.customProperties ?? []) propsObj[p.key] = p.value
+      for (const [key, value] of Object.entries(datasetData)) {
+        if (key in propsObj) propsObj[key] = value
+      }
+      // 兼容 CDP 属性表达式语法（如 a:running == true）
+      const normalizedExpression = anim.expression.replace(
+        /\ba:([A-Za-z_$][\w$-]*)/g,
+        (_, key: string) => `props[${JSON.stringify(key)}]`,
+      )
       const fn = new Function(
         'props',
         'node',
         'datasets',
-        `with (props) { return Boolean(${anim.expression}); }`,
+        `with (props) { return Boolean(${normalizedExpression}); }`,
       )
       return Boolean(fn(propsObj, node, datasetData))
     } catch {
@@ -493,12 +623,22 @@ export function resolveActiveNode2DAnimations(options: {
   } = options
 
   const result: ResolvedNodeAnimEntry[] = []
+  const conditionNode =
+    node.type === 'resource-instance'
+      ? { ...node, customProperties: getResourceInstanceEffectiveProperties(node, resourceAssets) }
+      : node
 
   // 1. 图标设计器画布级传入的 activeAnimations 兼容
   for (const anim of activeAnimations) {
     if (strictTargetMatch) {
       if (anim.targetNodeId !== node.id) continue
     } else if (anim.targetNodeId && anim.targetNodeId !== node.id) {
+      continue
+    }
+    if (
+      isDataDrivenNodeAnimation(anim) &&
+      !evaluateNodeAnimationCondition(conditionNode, anim, sceneProperties, datasetData)
+    ) {
       continue
     }
     result.push({ anim, elapsedMs: globalElapsedMs })
@@ -512,6 +652,12 @@ export function resolveActiveNode2DAnimations(options: {
     if (previewingAnim && previewingAnim.nodeId === node.id) {
       const hit = candidates.find((a) => a.id === previewingAnim.animId)
       if (hit) {
+        if (
+          isDataDrivenNodeAnimation(hit) &&
+          !evaluateNodeAnimationCondition(conditionNode, hit, sceneProperties, datasetData)
+        ) {
+          return result
+        }
         const elapsedMs = Math.max(0, nowMs - previewingAnim.startedAtMs)
         const cycleMs = getNodeAnimationCycleMs(hit)
         if (hit.loop === 'infinite' || elapsedMs <= cycleMs) {
@@ -569,17 +715,161 @@ export function resolveActiveNode2DAnimations(options: {
       const cycleMs = getNodeAnimationCycleMs(anim)
       if (anim.loop === 'once' && globalElapsedMs >= cycleMs) continue
       result.push({ anim, elapsedMs: globalElapsedMs })
-    } else if (anim.triggerMode === 'datasource' || anim.triggerMode === 'expression') {
-      if (evaluateNodeAnimationCondition(node, anim, sceneProperties, datasetData)) {
+    } else if (isDataDrivenNodeAnimation(anim)) {
+      if (evaluateNodeAnimationCondition(conditionNode, anim, sceneProperties, datasetData)) {
         const cycleMs = getNodeAnimationCycleMs(anim)
         if (anim.loop === 'once' && globalElapsedMs >= cycleMs) continue
         result.push({ anim, elapsedMs: globalElapsedMs })
       }
     }
-    // triggerMode === 'manual'（「无」）：默认静止待命，等待交互事件「动画控制」或 rt / _anims 脚本触发
+    // triggerMode === 'none' / 'manual'（「无」）：默认静止待命，等待交互事件「动画控制」或 rt / _anims 脚本触发
   }
 
   return result
+}
+
+type NodeBinding = NonNullable<Node2D['bindings']>[number]
+
+function buildAnimationBaseAttrs(node: Node2D, sceneProperties: CustomProperty[]): Record<string, unknown> {
+  const attrs: Record<string, unknown> = {}
+  for (const prop of sceneProperties) attrs[prop.key] = prop.value
+  for (const prop of node.customProperties ?? []) attrs[prop.key] = prop.value
+  return attrs
+}
+
+function parseNodeBindingAttrKeys(binding: NodeBinding): string[] {
+  if (!binding.sourceId) return []
+  return binding.sourceId
+    .split(',')
+    .map((key) => key.trim())
+    .filter(Boolean)
+    .map((key) => (key.startsWith('attr@') ? key.slice(5) : key))
+}
+
+function nodeHasAnimationBindingForAttr(node: Node2D, attr: string | undefined): boolean {
+  if (!attr || !node.bindings || node.bindings.length === 0) return false
+  return node.bindings.some(
+    (binding) =>
+      binding.sourceType !== 'dataset' &&
+      !binding.datasetConfig &&
+      parseNodeBindingAttrKeys(binding).includes(attr),
+  )
+}
+
+function evaluateNodeBindingValue(
+  binding: NodeBinding,
+  attrMap: Record<string, unknown>,
+  node: Node2D,
+): unknown {
+  const keys = parseNodeBindingAttrKeys(binding)
+  const expression = (binding.expression ?? '').trim()
+  if (keys.length === 0 && !expression) return undefined
+  const values = keys.map((key) => attrMap[key])
+  if (!expression || expression === 'return v1;' || expression === 'return v1') return values[0]
+  try {
+    const dataApi = {
+      id: node.id,
+      name: node.name,
+      a: (key: string) => attrMap[key],
+      getAttr: (key: string) => attrMap[key],
+    }
+    const argNames = ['data', 'view', ...keys.map((_, idx) => `v${idx + 1}`)]
+    const fn = new Function(...argNames, expression) as (...args: unknown[]) => unknown
+    return fn(dataApi, {}, ...values)
+  } catch {
+    return undefined
+  }
+}
+
+function patchAnimatedBindingField(out: Node2D, property: string, value: unknown): Node2D {
+  const prop = property.trim()
+  if (!prop) return out
+  if (prop.startsWith('widgetConfig.')) {
+    const subKey = prop.slice('widgetConfig.'.length)
+    const prev = (out.widgetConfig ?? {}) as Record<string, unknown>
+    return { ...out, widgetConfig: { ...prev, [subKey]: value } as Node2D['widgetConfig'] }
+  }
+  if (prop.startsWith('chartConfig.')) {
+    const subKey = prop.slice('chartConfig.'.length)
+    const prev = (out.chartConfig ?? {}) as Record<string, unknown>
+    return { ...out, chartConfig: { ...prev, [subKey]: value } as Node2D['chartConfig'] }
+  }
+  if (prop.startsWith('a:')) {
+    const key = prop.slice(2)
+    if (!out.customProperties?.some((item) => item.key === key)) return out
+    return {
+      ...out,
+      customProperties: out.customProperties.map((item) =>
+        item.key === key ? { ...item, value: value as CustomProperty['value'] } : item,
+      ),
+    }
+  }
+  const numeric = Number(value)
+  const isFiniteNumber =
+    value !== '' && value !== null && value !== undefined && Number.isFinite(numeric)
+
+  if (prop === 'rotation') {
+    if (!isFiniteNumber || !canNode2DRotate(out)) return out
+    const anchored = ensureVisualCenterAnchor(out)
+    return { ...anchored, rotation: numeric }
+  }
+  if (prop === 'opacity') {
+    if (!isFiniteNumber) return out
+    return { ...out, opacity: Math.max(0, Math.min(1, numeric)) }
+  }
+  if (prop === 'scale') {
+    if (!isFiniteNumber) return out
+    const anchored = ensureVisualCenterAnchor(out)
+    return { ...anchored, scaleX: numeric, scaleY: numeric }
+  }
+  if (prop === 'scaleX' || prop === 'scaleY') {
+    if (!isFiniteNumber) return out
+    return { ...out, [prop]: numeric }
+  }
+  if (prop === 'x' || prop === 'y') {
+    if (!isFiniteNumber) return out
+    return { ...out, [prop]: numeric }
+  }
+  if (prop === 'width' || prop === 'height') {
+    if (!isFiniteNumber) return out
+    return { ...out, [prop]: Math.max(1, numeric) }
+  }
+  if (prop === 'strokeWidth' || prop === 'fontSize' || prop === 'cornerRadius' || prop === 'value') {
+    if (!isFiniteNumber) return out
+    return { ...out, [prop]: numeric }
+  }
+  if (prop === 'fill' || prop === 'stroke' || prop === 'blendColor' || prop === 'textColor') {
+    return { ...out, [prop]: String(value) }
+  }
+  if (prop === 'text') return { ...out, text: String(value) }
+  if (prop === 'visible' || prop === 'locked' || prop === 'checked') {
+    return { ...out, [prop]: Boolean(value) }
+  }
+  return out
+}
+
+function applyAnimatedAttrsToBoundFields(
+  sourceNode: Node2D,
+  out: Node2D,
+  animatedAttrs: Record<string, unknown>,
+  sceneProperties: CustomProperty[],
+): Node2D {
+  const bindingKeys = Object.keys(animatedAttrs)
+  if (bindingKeys.length === 0 || !sourceNode.bindings || sourceNode.bindings.length === 0) return out
+  const attrMap = {
+    ...buildAnimationBaseAttrs(sourceNode, sceneProperties),
+    ...animatedAttrs,
+  }
+  let next = out
+  for (const binding of sourceNode.bindings) {
+    if (binding.sourceType === 'dataset' || binding.datasetConfig) continue
+    const keys = parseNodeBindingAttrKeys(binding)
+    if (!keys.some((key) => bindingKeys.includes(key))) continue
+    const value = evaluateNodeBindingValue(binding, attrMap, sourceNode)
+    if (value === undefined) continue
+    next = patchAnimatedBindingField(next, binding.property, value)
+  }
+  return next
 }
 
 /**
@@ -589,9 +879,12 @@ export function applyResolvedAnimationsToNode2D(
   node: Node2D,
   entries: ResolvedNodeAnimEntry[],
   allNodes: Node2D[] = [],
+  sceneProperties: CustomProperty[] = [],
 ): Node2D {
   if (entries.length === 0) return node
   let out: Node2D = { ...node, pixelPerfect: false }
+  const baseAttrs = buildAnimationBaseAttrs(node, sceneProperties)
+  const animatedAttrs: Record<string, unknown> = {}
 
   for (const entry of entries) {
     const { anim, elapsedMs, backward = false, forceEndFrame = false } = entry
@@ -623,25 +916,143 @@ export function applyResolvedAnimationsToNode2D(
         let prevRot = out.rotation
         let prevOpacity = out.opacity
         let prevScale = out.scaleX ?? 1
+        const customPrev = new Map<string, number>()
+        const readInitialAttr = (key: string): number => {
+          if (customPrev.has(key)) return customPrev.get(key)!
+          if (key === 'x_p') return out.x
+          if (key === 'y_p') return out.y
+          if (key === 'y_r' || key === 'rotation') return out.rotation ?? 0
+          if (key === 'x_size') return out.width
+          if (key === 'y_size') return out.height
+          if (key === 'opacity') return out.opacity ?? 1
+          if (key === 'scale') return out.scaleX ?? 1
+          if (baseAttrs[key] !== undefined && baseAttrs[key] !== '') {
+            const baseNum = Number(baseAttrs[key])
+            if (Number.isFinite(baseNum)) {
+              customPrev.set(key, baseNum)
+              return baseNum
+            }
+          }
+          const prop = out.customProperties?.find((p) => p.key === key)
+          const propNum = prop !== undefined ? Number(prop.value) : NaN
+          const direct = (out as unknown as Record<string, unknown>)[key]
+          const initial = !Number.isNaN(propNum)
+            ? propNum
+            : typeof direct === 'number' && Number.isFinite(direct)
+              ? direct
+              : 0
+          customPrev.set(key, initial)
+          return initial
+        }
+        const collectFrameAttrs = (frame: NodeAnimationFrame) => {
+          const entries = new Map<string, number>()
+          const add = (rawKey: string, rawValue: unknown) => {
+            const key = rawKey.trim().replace(/^attr:/, '')
+            if (!key) return
+            const num = Number(rawValue)
+            if (Number.isFinite(num)) entries.set(key, num)
+          }
+          if (frame.properties) {
+            for (const prop of frame.properties) add(prop.attr, prop.value)
+          }
+          for (const [key, value] of Object.entries(frame.attrs ?? {})) {
+            if (!entries.has(key)) add(key, value)
+          }
+          return entries
+        }
         for (const frame of anim.frames) {
           const dur = Math.max(50, frame.durationMs)
-          const targetRot = frame.attrs.rotation !== undefined ? Number(frame.attrs.rotation) : prevRot
-          const targetOpacity = frame.attrs.opacity !== undefined ? Number(frame.attrs.opacity) : prevOpacity
-          const targetScale = frame.attrs.scale !== undefined ? Number(frame.attrs.scale) : prevScale
+          const entries = collectFrameAttrs(frame)
+          const attrDrivenFrame = Boolean(
+            frame.properties?.some((prop) => prop.attr.trim() !== ''),
+          )
+          const attrDrivenForNode =
+            attrDrivenFrame &&
+            Boolean(
+              frame.properties?.some((prop) => {
+                const key = prop.attr.trim()
+                return key !== '' && nodeHasAnimationBindingForAttr(node, key)
+              }),
+            )
+          const targetRot = entries.has('rotation') ? entries.get('rotation')! : prevRot
+          const targetOpacity = entries.has('opacity') ? entries.get('opacity')! : prevOpacity
+          const targetScale = entries.has('scale') ? entries.get('scale')! : prevScale
+          const baseCustom = new Map<string, number>()
+          for (const key of entries.keys()) {
+            baseCustom.set(key, readInitialAttr(key))
+          }
           if (cycle <= acc + dur) {
             const p = applyAnimEasing((cycle - acc) / dur, frame.easing)
-            if (targetRot !== prevRot && canNode2DRotate(out)) {
-              out = ensureVisualCenterAnchor(out)
+            if (!attrDrivenForNode) {
+              if (targetRot !== prevRot && canNode2DRotate(out)) {
+                out = ensureVisualCenterAnchor(out)
+              }
+              if (targetScale !== prevScale) {
+                out = ensureVisualCenterAnchor(out)
+              }
+              out = {
+                ...out,
+                rotation: canNode2DRotate(out) ? prevRot + (targetRot - prevRot) * p : out.rotation,
+                opacity: Math.max(0, Math.min(1, prevOpacity + (targetOpacity - prevOpacity) * p)),
+                scaleX: prevScale + (targetScale - prevScale) * p,
+                scaleY: prevScale + (targetScale - prevScale) * p,
+              }
             }
-            if (targetScale !== prevScale) {
-              out = ensureVisualCenterAnchor(out)
-            }
-            out = {
-              ...out,
-              rotation: canNode2DRotate(out) ? prevRot + (targetRot - prevRot) * p : out.rotation,
-              opacity: Math.max(0, Math.min(1, prevOpacity + (targetOpacity - prevOpacity) * p)),
-              scaleX: prevScale + (targetScale - prevScale) * p,
-              scaleY: prevScale + (targetScale - prevScale) * p,
+            for (const [key, target] of entries) {
+              const prev = attrDrivenForNode
+                ? baseCustom.get(key) ?? 0
+                : key === 'rotation'
+                  ? prevRot
+                  : key === 'opacity'
+                    ? prevOpacity
+                    : key === 'scale'
+                      ? prevScale
+                      : baseCustom.get(key) ?? 0
+              const value = prev + (target - prev) * p
+              if (attrDrivenFrame) animatedAttrs[key] = value
+              if (attrDrivenForNode) continue
+              if (key === 'rotation' || key === 'opacity' || key === 'scale') continue
+              const mapped =
+                key === 'x_p'
+                  ? 'x'
+                  : key === 'y_p'
+                    ? 'y'
+                    : key === 'y_r'
+                      ? 'rotation'
+                      : key === 'x_size'
+                        ? 'width'
+                        : key === 'y_size'
+                          ? 'height'
+                          : key
+              const hasCustomProp = out.customProperties?.some((prop) => prop.key === key) ?? false
+              if (hasCustomProp) {
+                out = {
+                  ...out,
+                  customProperties: out.customProperties!.map((prop) =>
+                    prop.key === key
+                      ? {
+                          ...prop,
+                          value:
+                            prop.type === 'string'
+                              ? String(Math.round(value * 100) / 100)
+                              : prop.type === 'color' || prop.type === 'enum'
+                                ? prop.value
+                                : value,
+                        }
+                      : prop,
+                  ),
+                }
+              } else if (mapped === 'rotation') {
+                if (canNode2DRotate(out)) {
+                  out = ensureVisualCenterAnchor(out)
+                  out = { ...out, rotation: value }
+                }
+              } else if (mapped in out && typeof (out as unknown as Record<string, unknown>)[mapped] === 'number') {
+                out = { ...out, [mapped]: value } as Node2D
+              } else {
+                const customProperties = [...(out.customProperties ?? []), { key, label: key, type: 'number' as const, value, bindable: true }]
+                out = { ...out, customProperties }
+              }
             }
             break
           }
@@ -649,6 +1060,9 @@ export function applyResolvedAnimationsToNode2D(
           prevRot = targetRot
           prevOpacity = targetOpacity
           prevScale = targetScale
+          for (const [key, target] of entries) {
+            customPrev.set(key, target)
+          }
         }
         continue
       }
@@ -681,13 +1095,22 @@ export function applyResolvedAnimationsToNode2D(
     if (backward) rawT = 1 - rawT
 
     if (anim.type === 'rotation') {
-      if (!canNode2DRotate(out)) continue
-      out = ensureVisualCenterAnchor(out)
       const isCounter = anim.direction === 'anticlockwise' || anim.direction === 'counterclockwise'
       const start = anim.startValue ?? 0
       const end = anim.endValue ?? (isCounter ? -360 : 360)
       const t = applyAnimEasing(anim.retrace ? (rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2) : rawT, anim.easing)
-      out = { ...out, rotation: out.rotation + start + (end - start) * t }
+      if (anim.rotationAttr && nodeHasAnimationBindingForAttr(node, anim.rotationAttr)) {
+        const baseRotationRaw = Number(baseAttrs[anim.rotationAttr])
+        const baseRotation =
+          baseAttrs[anim.rotationAttr] !== undefined && Number.isFinite(baseRotationRaw)
+            ? baseRotationRaw
+            : 0
+        animatedAttrs[anim.rotationAttr] = baseRotation + (end - start) * t
+      } else {
+        if (!canNode2DRotate(out)) continue
+        out = ensureVisualCenterAnchor(out)
+        out = { ...out, rotation: out.rotation + start + (end - start) * t }
+      }
     } else if (anim.type === 'blink') {
       // 闪烁：往返平滑插值透明度（1 -> 0.15 -> 1）
       const pingPong = rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2
@@ -695,43 +1118,81 @@ export function applyResolvedAnimationsToNode2D(
       const baseOpacity = out.opacity ?? 1
       const start = anim.startValue ?? baseOpacity
       const end = anim.endValue ?? Math.max(0.08, baseOpacity * 0.15)
-      out = { ...out, opacity: Math.max(0, Math.min(1, start + (end - start) * t)) }
+      if (anim.opacityAttr && nodeHasAnimationBindingForAttr(node, anim.opacityAttr)) {
+        const baseAttrRaw = Number(baseAttrs[anim.opacityAttr])
+        const attrStart =
+          baseAttrs[anim.opacityAttr] !== undefined && Number.isFinite(baseAttrRaw)
+            ? baseAttrRaw
+            : start
+        const attrEnd = anim.endValue ?? Math.max(0.08, attrStart * 0.15)
+        animatedAttrs[anim.opacityAttr] = Math.max(0, Math.min(1, attrStart + (attrEnd - attrStart) * t))
+      } else {
+        const opacity = Math.max(0, Math.min(1, start + (end - start) * t))
+        out = { ...out, opacity }
+      }
     } else if (anim.type === 'blend') {
       // 染色：在组件原色与目标染色 blendColor 之间往返插值
       const pingPong = rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2
       const t = applyAnimEasing(pingPong, anim.easing)
-      const baseColor = anim.startColor ?? out.blendColor ?? out.fill ?? '#38bdf8'
+      const baseColor =
+        anim.startColor ??
+        out.blendColor ??
+        (node.type === 'resource-instance' ? 'transparent' : out.fill) ??
+        '#38bdf8'
       const targetColor = anim.blendColor ?? anim.endColor ?? '#ff0000'
-      const blended = lerpCssColor(baseColor, targetColor, t)
-      out = {
-        ...out,
-        blendColor: blended,
-        fill: blended,
+      if (anim.blendAttr && nodeHasAnimationBindingForAttr(node, anim.blendAttr)) {
+        const attrBaseRaw =
+          typeof baseAttrs[anim.blendAttr] === 'string'
+            ? String(baseAttrs[anim.blendAttr])
+            : anim.startColor ?? '#ffffff'
+        animatedAttrs[anim.blendAttr] = lerpCssColor(attrBaseRaw, targetColor, t)
+      } else {
+        const blended = lerpCssColor(baseColor, targetColor, t)
+        out = {
+          ...out,
+          blendColor: blended,
+          fill: blended,
+        }
       }
     } else if (anim.type === 'heartbeat' || anim.type === 'scale') {
-      out = ensureVisualCenterAnchor(out)
       const start = anim.startValue ?? 1
       const end = anim.endValue ?? 1.2
-      const factor =
+      const pulse =
         anim.type === 'heartbeat'
-          ? start + (end - start) * Math.sin(rawT * Math.PI)
-          : start + (end - start) * applyAnimEasing(anim.retrace ? (rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2) : rawT, anim.easing)
-      out = {
-        ...out,
-        scaleX: (out.scaleX ?? 1) * factor,
-        scaleY: (out.scaleY ?? 1) * factor,
+          ? Math.sin(rawT * Math.PI)
+          : applyAnimEasing(anim.retrace ? (rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2) : rawT, anim.easing)
+      if (anim.scaleAttr && nodeHasAnimationBindingForAttr(node, anim.scaleAttr)) {
+        const baseScaleRaw = Number(baseAttrs[anim.scaleAttr])
+        const baseScale =
+          baseAttrs[anim.scaleAttr] !== undefined && Number.isFinite(baseScaleRaw) ? baseScaleRaw : 1
+        animatedAttrs[anim.scaleAttr] = baseScale + (end - start) * pulse
+      } else {
+        out = ensureVisualCenterAnchor(out)
+        const factor = start + (end - start) * pulse
+        out = {
+          ...out,
+          scaleX: (out.scaleX ?? 1) * factor,
+          scaleY: (out.scaleY ?? 1) * factor,
+        }
       }
     } else if (anim.type === 'throb' || anim.type === 'position') {
       // 跳动：往返正弦加减速偏移（direction='v' 纵向向上跳动，'h' 横向跳动）
       const wave = anim.type === 'throb' ? Math.sin(rawT * Math.PI) : applyAnimEasing(rawT, anim.easing)
       const dist = anim.distance ?? 20
       const isHorizontal = anim.direction === 'h' || anim.direction === 'horizontal'
-      const ox = anim.offsetX !== undefined ? anim.offsetX : anim.type === 'throb' ? (isHorizontal ? dist : 0) : 0
-      const oy = anim.offsetY !== undefined ? anim.offsetY : anim.type === 'throb' ? (isHorizontal ? 0 : -dist) : 0
-      out = {
-        ...out,
-        x: out.x + ox * wave,
-        y: out.y + oy * wave,
+      if (anim.yAttr && nodeHasAnimationBindingForAttr(node, anim.yAttr)) {
+        const baseYRaw = Number(baseAttrs[anim.yAttr])
+        const baseY =
+          baseAttrs[anim.yAttr] !== undefined && Number.isFinite(baseYRaw) ? baseYRaw : 0
+        animatedAttrs[anim.yAttr] = baseY + (isHorizontal ? dist : -dist) * wave
+      } else {
+        const ox = anim.offsetX !== undefined ? anim.offsetX : anim.type === 'throb' ? (isHorizontal ? dist : 0) : 0
+        const oy = anim.offsetY !== undefined ? anim.offsetY : anim.type === 'throb' ? (isHorizontal ? 0 : -dist) : 0
+        out = {
+          ...out,
+          x: out.x + ox * wave,
+          y: out.y + oy * wave,
+        }
       }
     } else if (anim.type === 'flow') {
       const speed = Math.max(1, anim.flowSpeed ?? 100)
@@ -784,6 +1245,9 @@ export function applyResolvedAnimationsToNode2D(
     }
   }
 
+  if (Object.keys(animatedAttrs).length > 0) {
+    out = applyAnimatedAttrsToBoundFields(node, out, animatedAttrs, sceneProperties)
+  }
   return out
 }
 
@@ -817,7 +1281,16 @@ export function hasAnyRunningNode2DAnimations(options: {
     if (!previewingAnim) return false
     const hitNode = nodes.find((n) => n.id === previewingAnim.nodeId && n.visible)
     if (!hitNode) return false
-    return collectNode2DAnimations(hitNode, resourceAssets, true).some((a) => a.id === previewingAnim.animId)
+    const conditionNode =
+      hitNode.type === 'resource-instance'
+        ? { ...hitNode, customProperties: getResourceInstanceEffectiveProperties(hitNode, resourceAssets) }
+        : hitNode
+    return collectNode2DAnimations(hitNode, resourceAssets, true).some(
+      (a) =>
+        a.id === previewingAnim.animId &&
+        (!isDataDrivenNodeAnimation(a) ||
+          evaluateNodeAnimationCondition(conditionNode, a, sceneProperties, datasetData)),
+    )
   }
 
   if (runtimeAnimStates) {
@@ -830,13 +1303,17 @@ export function hasAnyRunningNode2DAnimations(options: {
 
   for (const node of nodes) {
     if (!node.visible) continue
+    const conditionNode =
+      node.type === 'resource-instance'
+        ? { ...node, customProperties: getResourceInstanceEffectiveProperties(node, resourceAssets) }
+        : node
     const anims = collectNode2DAnimations(node, resourceAssets, true)
     for (const anim of anims) {
       if (anim.enabled === false) continue
       if (anim.triggerMode === 'auto') return true
       if (
-        (anim.triggerMode === 'datasource' || anim.triggerMode === 'expression') &&
-        evaluateNodeAnimationCondition(node, anim, sceneProperties, datasetData)
+        isDataDrivenNodeAnimation(anim) &&
+        evaluateNodeAnimationCondition(conditionNode, anim, sceneProperties, datasetData)
       ) {
         return true
       }

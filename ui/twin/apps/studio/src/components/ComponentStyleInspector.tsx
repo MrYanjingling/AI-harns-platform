@@ -189,7 +189,7 @@ import {
   resolveNodeComponentEventCode,
 } from '@twin-studio/engine-2d'
 
-import { isDataBindingDisabledType, type BindingSlot, type CustomProperty, type Node2D, type Node2DType, type SceneLayer } from '@twin-studio/schema'
+import { getResourceStateValue, isDataBindingDisabledType, resolveResourceStateValue, type BindingSlot, type CustomProperty, type Node2D, type Node2DType, type SceneLayer } from '@twin-studio/schema'
 
 export type { ComponentStyleSection }
 
@@ -307,6 +307,94 @@ const OPTION_INPUT_TYPES = new Set<Node2DType>([
   'carousel',
 ])
 const MEDIA_TYPES = new Set<Node2DType>(['iframe2d', 'video2d', 'audio2d', 'video-wall2d', 'embed-view', 'html-box'])
+
+/**
+ * 基础图形 CDP 属性面板：图形（shapeProperty）与虚线（dashLine）两组。
+ */
+function getCdpShapeSections(node: Node2D, locale: string = 'zh-CN'): ComponentStyleSection[] {
+  const t = node.type
+  const en = locale === 'en-US'
+  const L = (zh: string, enText: string) => (en ? enText : zh)
+  const fields: FieldSpec[] = [
+    { kind: 'color', key: 'fill', label: L('背景', 'Background'), fallback: '#1e293b' },
+    { kind: 'imageUpload', key: 'shapeRepeatImage', label: L('图案叠加', 'Pattern Overlay') },
+    {
+      kind: 'select',
+      key: 'shapeRepeatStretch',
+      label: L('拉伸', 'Stretch'),
+      visibleWhen: (n) => Boolean(n.shapeRepeatImage),
+      options: [
+        { value: 'none', label: L('无', 'None') },
+        { value: 'fill', label: L('填充', 'Fill') },
+        { value: 'uniform', label: L('等比', 'Uniform') },
+        { value: 'centerUniform', label: L('中心等比', 'Center Uniform') },
+      ],
+    },
+    {
+      kind: 'number',
+      key: 'shapeRepeatRotation',
+      label: L('角度', 'Angle'),
+      min: -360,
+      max: 360,
+      step: 1,
+      visibleWhen: (n) => Boolean(n.shapeRepeatImage),
+    },
+    ...(t === 'arc'
+      ? [{ kind: 'boolean' as const, key: 'closePath' as const, label: L('闭合', 'Close Path') }]
+      : []),
+    { kind: 'range', key: 'strokeWidth', label: L('边框宽度', 'Border Width'), min: 0, max: 20, step: 1, suffix: 'px' },
+    { kind: 'color', key: 'stroke', label: L('边框颜色', 'Border Color'), fallback: '#ffffff' },
+    { kind: 'dashPattern', key: 'borderDashPattern', label: L('边框样式', 'Border Style') },
+    {
+      kind: 'select',
+      key: 'capStyle',
+      label: L('线帽样式', 'Cap Style'),
+      options: [
+        { value: 'butt', label: L('平直', 'Butt') },
+        { value: 'round', label: L('圆形', 'Round') },
+        { value: 'square', label: L('方型', 'Square') },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'joinStyle',
+      label: L('交汇样式', 'Join Style'),
+      options: [
+        { value: 'miter', label: L('尖角', 'Miter') },
+        { value: 'round', label: L('圆角', 'Round') },
+        { value: 'bevel', label: L('斜角', 'Bevel') },
+      ],
+    },
+    ...(t === 'round-rect'
+      ? [{ kind: 'number' as const, key: 'cornerRadius' as const, label: L('圆角半径', 'Corner Radius'), min: 0, max: 100, step: 1 }]
+      : []),
+    ...(t === 'arc'
+      ? [
+          { kind: 'number' as const, key: 'startAngle' as const, label: L('起始角度', 'Start Angle'), min: -360, max: 360, step: 1 },
+          { kind: 'number' as const, key: 'endAngle' as const, label: L('结束角度', 'End Angle'), min: -360, max: 720, step: 1 },
+        ]
+      : []),
+    ...(t === 'polygon' || t === 'n-star'
+      ? [{ kind: 'number' as const, key: 'sides' as const, label: L('边数', 'Sides'), min: 3, max: 24, step: 1 }]
+      : []),
+    ...(t === 'n-star'
+      ? [{ kind: 'number' as const, key: 'starRatio' as const, label: L('内径比例', 'Inner Ratio'), min: 0.05, max: 0.95, step: 0.01 }]
+      : []),
+  ]
+  const dashFields: FieldSpec[] = [
+    { kind: 'boolean', key: 'dashEnabled', label: L('虚线', 'Dash') },
+    { kind: 'dashPattern', key: 'dashCustomPattern', label: L('虚线样式', 'Dash Pattern') },
+    { kind: 'number', key: 'dashWidth', label: L('宽度', 'Width'), min: 0, max: 20, step: 1, fallback: 1 },
+    { kind: 'color', key: 'dashColor', label: L('颜色', 'Color'), fallback: '#38bdf8' },
+    { kind: 'boolean', key: 'dash3d', label: L('立体', '3D') },
+    { kind: 'color', key: 'dash3dColor', label: L('立体颜色', '3D Color'), fallback: '#ffffff' },
+    { kind: 'number', key: 'dashOffset', label: L('虚线偏移', 'Dash Offset'), min: -100, max: 100, step: 1 },
+  ]
+  return [
+    { id: 'shape-style', title: L('图形', 'Shape'), fields },
+    { id: 'shape-dash', title: L('虚线', 'Dash'), fields: dashFields },
+  ]
+}
 
 /**
  * 声明式组件外观注册表：根据 2D 节点类型返回专属外观配置分区。
@@ -914,68 +1002,9 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
     return sections
   }
 
-  // 2. 基础图形(CDP shapeBackgroundRepeate + border：样式 / 边框)
+  // 2. 基础图形(CDP shapeProperty 图形 + dashLine 虚线)
   if (BASIC_SHAPE_TYPES.has(t)) {
-    sections.push({
-      id: 'shape-style',
-      title: '样式',
-      fields: [
-        { kind: 'color', key: 'fill', label: '背景', fallback: '#ffffff' },
-        ...(t === 'arc'
-          ? [
-              { kind: 'number' as const, key: 'startAngle' as const, label: '起始角度', min: -360, max: 360, step: 1 },
-              { kind: 'number' as const, key: 'endAngle' as const, label: '结束角度', min: -360, max: 720, step: 1 },
-            ]
-          : []),
-      ],
-    })
-    sections.push({
-      id: 'shape-border',
-      title: '边框',
-      fields: [
-        ...(t === 'circle' || t === 'ellipse'
-          ? [{ kind: 'boolean' as const, key: 'shapeCircle' as const, label: '正圆' }]
-          : []),
-        ...(t === 'arc'
-          ? [
-              { kind: 'boolean' as const, key: 'arcCircle' as const, label: '正圆' },
-              { kind: 'boolean' as const, key: 'closePath' as const, label: '闭合' },
-            ]
-          : []),
-        { kind: 'color', key: 'stroke', label: '边框颜色', fallback: '#ffffff' },
-        { kind: 'range', key: 'strokeWidth', label: '边框宽度', min: 0, max: 20, step: 1, suffix: 'px' },
-        { kind: 'dashPattern', key: 'borderDashPattern', label: '边框样式' },
-        ...(t === 'polygon' || t === 'n-star'
-          ? [{ kind: 'number' as const, key: 'sides' as const, label: '边数', min: 3, max: 24, step: 1 }]
-          : []),
-        ...(t === 'n-star'
-          ? [{ kind: 'number' as const, key: 'starRatio' as const, label: '内径比例', min: 0.05, max: 0.95, step: 0.01 }]
-          : []),
-        {
-          kind: 'select',
-          key: 'capStyle',
-          label: '线帽样式',
-          options: [
-            { value: 'butt', label: '平直' },
-            { value: 'round', label: '圆形' },
-            { value: 'square', label: '方型' },
-          ],
-        },
-        {
-          kind: 'select',
-          key: 'joinStyle',
-          label: '交汇样式',
-          options: [
-            { value: 'miter', label: '尖角' },
-            { value: 'round', label: '圆角' },
-            { value: 'bevel', label: '斜角' },
-          ],
-        },
-        ...(t === 'round-rect'
-          ? [{ kind: 'number' as const, key: 'cornerRadius' as const, label: '半径', min: 0, max: 100, step: 1 }]
-          : []),
-      ],
-    })
+    sections.push(...getCdpShapeSections(node, locale))
     return sections
   }
 
@@ -1809,6 +1838,8 @@ export function ComponentStyleInspector({
   hasDataBinding,
   iconMode = false,
   stateOptions = [],
+  iconActiveState = null,
+  onIconActiveStateChange,
   availableIconProps = [],
   onCreateIconProp,
   onChange,
@@ -1820,6 +1851,8 @@ export function ComponentStyleInspector({
   hasDataBinding: boolean
   iconMode?: boolean
   stateOptions?: Array<{ label: string; value: string }>
+  iconActiveState?: string | null
+  onIconActiveStateChange?: (state: string) => void
   availableIconProps?: CustomProperty[]
   onCreateIconProp?: (prop: CustomProperty) => void
   onChange: (patch: Partial<Node2D>) => void
@@ -1852,6 +1885,11 @@ export function ComponentStyleInspector({
   const areaSelectStylePages = getAreaSelectStylePages(locale)
 
   const editingAssetId = useResourceStore((s) => s.editingAssetId)
+  const linkedResourceAsset = useResourceStore((s) =>
+    node.type === 'resource-instance' && node.resourceAssetId
+      ? s.assets.find((a) => a.id === node.resourceAssetId)
+      : undefined,
+  )
   const isAssetDesignMode = Boolean(iconMode || editingAssetId)
   const bindings: BindingSlot[] = node.bindings ?? []
   const getBindingFor = (propKey: string) => bindings.find((b) => b.property === propKey)
@@ -1903,6 +1941,66 @@ export function ComponentStyleInspector({
     setBindModal(null)
   }
 
+  const renderCommonStateField = () => {
+    const stateOptions =
+      node.type === 'resource-instance' && linkedResourceAsset
+        ? linkedResourceAsset.states.map((state) => ({
+            label: state.name,
+            value: getResourceStateValue(state),
+          }))
+        : []
+    const currentState =
+      node.type === 'resource-instance' && linkedResourceAsset
+        ? (resolveResourceStateValue(linkedResourceAsset, node.state) ?? '')
+        : ''
+    const binding = getBindingFor('state')
+    const boundSummary = formatBindingSlotSummary(binding)
+    return (
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex items-center justify-between gap-1">
+          <span className="block truncate text-[9px] leading-3 text-slate-500">{T('状态', 'State')}</span>
+          <button
+            type="button"
+            title={
+              binding
+                ? T(`已绑定 ${boundSummary || binding.sourceId}（点击编辑或解绑）`, `Bound to ${boundSummary || binding.sourceId} (click to edit or unbind)`)
+                : T('将状态绑定到数据源', 'Bind State to data source')
+            }
+            onClick={() => openBindModal('state', T('状态', 'State'), 'string')}
+            className={`rounded border p-0.5 transition ${
+              binding
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                : 'border-slate-800 bg-slate-950/70 text-slate-500 hover:border-sky-500/60 hover:text-sky-300'
+            }`}
+          >
+            <Link2 className="size-2.5" />
+          </button>
+        </div>
+        <select
+          value={currentState}
+          disabled={stateOptions.length === 0}
+          onChange={(e) => onChange({ state: e.target.value || undefined })}
+          className={compactSelectClass}
+        >
+          {stateOptions.length > 0 ? (
+            stateOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))
+          ) : (
+            <option value="">&nbsp;</option>
+          )}
+        </select>
+        {binding ? (
+          <div className="truncate text-[9px] leading-3 text-emerald-400/90" title={boundSummary || binding.sourceId}>
+            {boundSummary || binding.sourceId}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
   const sections = getComponentStyleSections(node, locale)
   const isImageLike = node.type === 'image' || node.type === 'image-card'
   const isShapeLike =
@@ -1946,7 +2044,7 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'number') {
-      const val = Number((node[field.key] as number | undefined) ?? 0)
+      const val = Number((node[field.key] as number | undefined) ?? field.fallback ?? 0)
       return (
         <label key={String(field.key)} className="flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-300">{field.label}</span>
@@ -2895,14 +2993,19 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'imageUpload') {
+      const value = String((node[field.key] as string | undefined) ?? '')
       return (
         <ImageUploadControl
           key={String(field.key)}
           label={field.label}
           name={node.name}
-          imageUrl={node.imageUrl}
+          imageUrl={value}
           locale={locale}
-          onChange={(patch) => onChange(patch)}
+          onChange={(patch) =>
+            field.key === 'imageUrl'
+              ? onChange(patch)
+              : onChange({ [field.key]: patch.imageUrl } as Partial<Node2D>)
+          }
         />
       )
     }
@@ -3657,14 +3760,29 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'dashPattern') {
+      const value = node[field.key]
       return (
         <DashPatternControl
           key={field.key}
           label={field.label}
-          value={node.borderDashPattern}
-          borderType={typeof node.widgetConfig?.borderType === 'string' ? node.widgetConfig.borderType : undefined}
+          value={
+            Array.isArray(value)
+              ? value
+              : field.key === 'dashCustomPattern'
+                ? [8, 4]
+                : undefined
+          }
+          borderType={
+            field.key === 'borderDashPattern' && typeof node.widgetConfig?.borderType === 'string'
+              ? node.widgetConfig.borderType
+              : undefined
+          }
           locale={locale}
-          onChange={(next) => onChange({ borderDashPattern: next })}
+          onChange={(next) =>
+            onChange({
+              [field.key]: field.key === 'dashCustomPattern' && next === undefined ? [] : next,
+            } as Partial<Node2D>)
+          }
         />
       )
     }
@@ -3704,7 +3822,7 @@ export function ComponentStyleInspector({
     const boundSummary = formatBindingSlotSummary(bound)
     return (
       <div key={`wrap-${meta.property}`} className="space-y-0.5">
-        <div className="flex items-start gap-1">
+        <div className="flex items-end gap-1">
           <div className="min-w-0 flex-1">{control}</div>
           <button
             type="button"
@@ -3716,7 +3834,7 @@ export function ComponentStyleInspector({
                   : T(`将「${meta.label}」绑定到数据源`, `Bind "${meta.label}" to data source`)
             }
             onClick={() => openBindModal(meta.property, meta.label, meta.valueType)}
-            className={`mt-0.5 shrink-0 rounded border p-1 transition ${
+            className={`shrink-0 rounded border p-1 transition ${
               bound
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                 : 'border-slate-800 bg-slate-950/70 text-slate-500 hover:border-sky-500/60 hover:text-sky-300'
@@ -5811,7 +5929,7 @@ export function ComponentStyleInspector({
 
   return (
     <div className="space-y-3.5">
-      {!iconMode ? <NodeBasicSection node={node} layers={layers} componentTypeLabel={componentTypeLabel} onChange={onChange} locale={locale} /> : null}
+      {!iconMode ? <NodeBasicSection node={node} componentTypeLabel={componentTypeLabel} onChange={onChange} locale={locale} /> : null}
 
       {iconMode && isImageLike ? (
         <CollapsibleInspectorGroup title="图片" defaultOpen>
@@ -5909,6 +6027,7 @@ export function ComponentStyleInspector({
           onChange={onChange}
           locale={locale}
           hideKeys={node.type === 'image-card' ? new Set<keyof Node2D>(['blendColor', 'stretch']) : undefined}
+          stateField={renderCommonStateField()}
         />
       ) : null}
 
@@ -6537,15 +6656,40 @@ export function ComponentStyleInspector({
                 />
               </label>
               {renderField({ kind: 'text', key: 'prefix', label: '前缀', placeholder: '可选前缀' })}
-              {renderField({
-                kind: 'select',
-                key: 'state',
-                label: '状态',
-                options: [
-                  { value: '', label: '默认' },
-                  ...stateOptions,
-                ],
-              })}
+              {onIconActiveStateChange ? (
+                <label className="block space-y-1">
+                  <span className="text-[10px] text-slate-400" title="切换图标当前预览状态">
+                    状态
+                  </span>
+                  <select
+                    value={iconActiveState ?? stateOptions[0]?.value ?? ''}
+                    onChange={(e) => onIconActiveStateChange(e.target.value)}
+                    disabled={stateOptions.length === 0}
+                    title="切换图标当前预览状态"
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200 disabled:opacity-50"
+                  >
+                    {stateOptions.length > 0 ? (
+                      stateOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">默认</option>
+                    )}
+                  </select>
+                </label>
+              ) : (
+                renderField({
+                  kind: 'select',
+                  key: 'state',
+                  label: '状态',
+                  options: [
+                    { value: '', label: '默认' },
+                    ...stateOptions,
+                  ],
+                })
+              )}
             </div>
           </CollapsibleInspectorGroup>
 
