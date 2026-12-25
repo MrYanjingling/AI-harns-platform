@@ -27,17 +27,12 @@ func NewService(store Store, objStore file.ObjectStore) *Service {
 // ── Category CRUD ──
 
 func (s *Service) ListCategories(ctx context.Context, q CategoryListQuery) (*apis.PageResult[*Category], error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	items, total, err := s.store.ListCategories(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	return &apis.PageResult[*Category]{
-		List:     items,
-		Total:    total,
-		Page:     q.Page,
-		PageSize: q.PageSize,
-	}, nil
+	return apis.NewPageResult(items, total, q.PageQuery), nil
 }
 
 func (s *Service) GetCategory(ctx context.Context, id string) (*Category, error) {
@@ -90,17 +85,12 @@ func (s *Service) DeleteCategory(ctx context.Context, id string) error {
 // ── Resource Asset CRUD ──
 
 func (s *Service) ListAssets(ctx context.Context, q AssetListQuery) (*apis.PageResult[*Asset], error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	items, total, err := s.store.ListAssets(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	return &apis.PageResult[*Asset]{
-		List:     items,
-		Total:    total,
-		Page:     q.Page,
-		PageSize: q.PageSize,
-	}, nil
+	return apis.NewPageResult(items, total, q.PageQuery), nil
 }
 
 func (s *Service) GetAssetDetail(ctx context.Context, id string) (*AssetDetail, error) {
@@ -145,8 +135,7 @@ func (s *Service) resolveOrCreateCategory(ctx context.Context, rawID, rawName st
 
 	// 先按名称查找是否已有同名分类，避免重复创建
 	existingList, _, err := s.store.ListCategories(ctx, CategoryListQuery{
-		PageQuery: apis.PageQuery{Page: 1, PageSize: 100},
-		Keyword:   catName,
+		Keyword: catName,
 	})
 	if err != nil {
 		return "", "", err

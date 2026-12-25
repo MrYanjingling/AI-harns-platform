@@ -49,7 +49,7 @@ func currentHarnsGatewaySigner() *hgtoken.Signer {
 
 func (s *Service) List(ctx context.Context, q ListQuery) (apis.PageResult[*Dataset], error) {
 	defer logging.Trace("dataset.List", "datasourceId", q.DatasourceID, "type", q.Type)()
-	q.Normalize()
+	q.NormalizeOrAll()
 	if q.Type != "" && !datasource.IsValidType(q.Type) {
 		return apis.PageResult[*Dataset]{}, validation.New([]validation.FieldIssue{
 			{Field: "type", MsgID: "validate.dataset_type_invalid"},
@@ -60,12 +60,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (apis.PageResult[*Datas
 		logging.ErrorS(err, "list datasets failed", "datasourceId", q.DatasourceID, "type", q.Type)
 		return apis.PageResult[*Dataset]{}, err
 	}
-	return apis.PageResult[*Dataset]{
-		List:     items,
-		Total:    total,
-		Page:     q.Page,
-		PageSize: q.PageSize,
-	}, nil
+	return *apis.NewPageResult(items, total, q.PageQuery), nil
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Dataset, error) {

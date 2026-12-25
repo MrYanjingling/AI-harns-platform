@@ -52,11 +52,12 @@ export async function listUsers(params?: {
   status?: string
 }): Promise<RemotePageResult<SystemUser>> {
   const qs = new URLSearchParams()
-  qs.set('page', String(params?.page ?? 1))
-  qs.set('pageSize', String(params?.pageSize ?? 20))
+  if (params?.page) qs.set('page', String(params.page))
+  if (params?.pageSize) qs.set('pageSize', String(params.pageSize))
   if (params?.keyword?.trim()) qs.set('keyword', params.keyword.trim())
   if (params?.status) qs.set('status', params.status)
-  return requestJson<RemotePageResult<SystemUser>>(`/api/v1/users?${qs.toString()}`)
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return requestJson<RemotePageResult<SystemUser>>(`/api/v1/users${suffix}`)
 }
 
 export async function createUser(payload: CreateUserPayload): Promise<SystemUser> {

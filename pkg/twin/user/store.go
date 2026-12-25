@@ -63,7 +63,7 @@ func scanUser(scanner interface{ Scan(dest ...any) error }) (*User, error) {
 }
 
 func (s *MySQLStore) List(ctx context.Context, q ListQuery) ([]*User, int64, error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	var where []string
 	var args []any
 
@@ -90,15 +90,21 @@ func (s *MySQLStore) List(ctx context.Context, q ListQuery) ([]*User, int64, err
 		return []*User{}, 0, nil
 	}
 
-	listSQL := "SELECT " + userSelectCols + " FROM users" + cond + " ORDER BY created_time DESC LIMIT ? OFFSET ?"
-	listArgs := append(append([]any{}, args...), q.PageSize, q.Offset())
+	listSQL := "SELECT " + userSelectCols + " FROM users" + cond + " ORDER BY created_time DESC"
+	listArgs := append([]any{}, args...)
+	capHint := int(total)
+	if !q.IsAll() {
+		listSQL += " LIMIT ? OFFSET ?"
+		listArgs = append(listArgs, q.Limit(), q.Offset())
+		capHint = q.PageSize
+	}
 	rows, err := s.db.QueryContext(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 
-	items := make([]*User, 0, q.PageSize)
+	items := make([]*User, 0, capHint)
 	for rows.Next() {
 		u, err := scanUser(rows)
 		if err != nil {

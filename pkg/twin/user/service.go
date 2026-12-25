@@ -31,17 +31,12 @@ func (s *Service) SetSessionInvalidator(inv SessionInvalidator) {
 }
 
 func (s *Service) List(ctx context.Context, q ListQuery) (*apis.PageResult[*User], error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	items, total, err := s.store.List(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	return &apis.PageResult[*User]{
-		List:     items,
-		Total:    total,
-		Page:     q.Page,
-		PageSize: q.PageSize,
-	}, nil
+	return apis.NewPageResult(items, total, q.PageQuery), nil
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*User, error) {

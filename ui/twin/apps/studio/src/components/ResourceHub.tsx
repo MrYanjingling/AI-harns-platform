@@ -122,7 +122,7 @@ export function ResourceHub({
     }
     let cancelled = false
     setRemoteImageResults(null)
-    void listRemoteAssets({ kind: 'image', keyword, page: 1, pageSize: 100 })
+    void listRemoteAssets({ kind: 'image', keyword })
       .then((page) => {
         if (cancelled) return
         const localMap = new Map(assets.map((a) => [a.id, a]))

@@ -53,8 +53,11 @@ func (s *MySQLStore) ListCategories(ctx context.Context, q CategoryListQuery) ([
 		return nil, 0, response.ErrInternal("查询分类总数失败")
 	}
 
-	query := "SELECT `id`, `name`, IFNULL(`description`, '') FROM `category` " + where + " ORDER BY `id` DESC LIMIT ? OFFSET ?"
-	args = append(args, q.PageSize, q.Offset())
+	query := "SELECT `id`, `name`, IFNULL(`description`, '') FROM `category` " + where + " ORDER BY `id` DESC"
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, q.Limit(), q.Offset())
+	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, response.ErrInternal("查询分类列表失败")
@@ -200,8 +203,11 @@ func (s *MySQLStore) ListAssets(ctx context.Context, q AssetListQuery) ([]*Asset
 
 	query := "SELECT " + assetSelectColumns +
 		" FROM `resource_asset` r LEFT JOIN `category` c ON r.`category_id` = c.`id` " +
-		where + " ORDER BY r.`updated_at` DESC, r.`id` DESC LIMIT ? OFFSET ?"
-	args = append(args, q.PageSize, q.Offset())
+		where + " ORDER BY r.`updated_at` DESC, r.`id` DESC"
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, q.Limit(), q.Offset())
+	}
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

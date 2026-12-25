@@ -242,8 +242,8 @@ export function DataSourceBindingDialog({
     if (!open) return
     let cancelled = false
     void Promise.all([
-      listDatasources({ page: 1, pageSize: 100, status: '1' }),
-      listDatasets({ page: 1, pageSize: 100, status: '1' }),
+      listDatasources({ status: '1' }),
+      listDatasets({ status: '1' }),
     ])
       .then(([dsRes, dsetRes]) => {
         if (cancelled) return

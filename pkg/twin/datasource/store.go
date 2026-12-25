@@ -94,8 +94,11 @@ func (s *MySQLStore) List(ctx context.Context, q ListQuery) ([]*Datasource, int6
 		return nil, 0, response.ErrInternalI18n("datasource.count_failed")
 	}
 
-	query := selectColumns + " " + where + " ORDER BY `updated_at` DESC, `id` DESC LIMIT ? OFFSET ?"
-	args = append(args, q.PageSize, q.Offset())
+	query := selectColumns + " " + where + " ORDER BY `updated_at` DESC, `id` DESC"
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, q.Limit(), q.Offset())
+	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, response.ErrInternalI18n("datasource.list_failed")

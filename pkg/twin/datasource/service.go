@@ -36,7 +36,7 @@ func (s *Service) SetDatasetSyncer(fn DatasetSyncFunc) {
 
 func (s *Service) List(ctx context.Context, q ListQuery) (apis.PageResult[*Datasource], error) {
 	defer logging.Trace("datasource.List", "type", q.Type, "keyword", q.Keyword)()
-	q.Normalize()
+	q.NormalizeOrAll()
 	if q.Type != "" && !IsValidType(q.Type) {
 		return apis.PageResult[*Datasource]{}, validation.New([]validation.FieldIssue{
 			{Field: "type", MsgID: "validate.datasource_type_invalid"},
@@ -47,12 +47,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (apis.PageResult[*Datas
 		logging.ErrorS(err, "list datasources failed", "type", q.Type)
 		return apis.PageResult[*Datasource]{}, err
 	}
-	return apis.PageResult[*Datasource]{
-		List:     items,
-		Total:    total,
-		Page:     q.Page,
-		PageSize: q.PageSize,
-	}, nil
+	return *apis.NewPageResult(items, total, q.PageQuery), nil
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*Datasource, error) {

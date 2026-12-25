@@ -121,7 +121,7 @@ func countSceneNodes(raw []byte) int {
 }
 
 func (s *Service) List(ctx context.Context, q SceneListQuery) (*apis.PageResult[json.RawMessage], error) {
-	q.Normalize()
+	q.NormalizeOrAll()
 	if q.Category != "" && !validCategories[q.Category] {
 		return nil, response.ErrBadRequest("无效的场景分类 category")
 	}
@@ -137,12 +137,7 @@ func (s *Service) List(ctx context.Context, q SceneListQuery) (*apis.PageResult[
 		}
 		list = append(list, rendered)
 	}
-	return &apis.PageResult[json.RawMessage]{
-		List:     list,
-		Total:    total,
-		Page:     q.Page,
-		PageSize: q.PageSize,
-	}, nil
+	return apis.NewPageResult(list, total, q.PageQuery), nil
 }
 
 func (s *Service) Get(ctx context.Context, id string) (json.RawMessage, error) {

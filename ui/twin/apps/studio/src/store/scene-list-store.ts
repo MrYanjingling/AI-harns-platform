@@ -19,16 +19,8 @@ export function resolveSceneCategory(doc: Pick<SceneDocument, 'mode' | 'sceneCat
 }
 
 async function fetchAllCategoryScenes(category: SceneCategory): Promise<SceneDocument[]> {
-  const all: SceneDocument[] = []
-  let page = 1
-  while (true) {
-    const res = await listRemoteScenes({ category, page, pageSize: 100 })
-    const list = Array.isArray(res?.list) ? res.list : []
-    all.push(...list)
-    if (list.length === 0 || all.length >= (res?.total ?? 0)) break
-    page += 1
-  }
-  return all
+  const res = await listRemoteScenes({ category })
+  return Array.isArray(res?.list) ? res.list : []
 }
 
 interface SceneListState {

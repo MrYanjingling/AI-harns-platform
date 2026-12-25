@@ -140,7 +140,7 @@ export function WorldOutliner({
   useEffect(() => {
     if (!connectionModalOpen || !connectionDatasetId || connectionDatasetName) return
     let cancelled = false
-    void listDatasets({ page: 1, pageSize: 100 })
+    void listDatasets()
       .then((page) => {
         if (cancelled) return
         const found = (page?.list ?? []).find((d) => d.id === connectionDatasetId)

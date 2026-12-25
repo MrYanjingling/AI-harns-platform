@@ -312,7 +312,7 @@ export function DatasetManager({
 
   const fetchDatasources = useCallback(async () => {
     try {
-      const res = await listDatasources({ page: 1, pageSize: 100 }, apiLang)
+      const res = await listDatasources({}, apiLang)
       setDatasources(res?.list ?? [])
     } catch {
       // Ignore if backend offline; listDatasets will show toast

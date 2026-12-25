@@ -37,7 +37,19 @@ func (m *memStore) ListCategories(_ context.Context, q CategoryListQuery) ([]*Ca
 			items = append(items, &cp)
 		}
 	}
-	return items, int64(len(items)), nil
+	total := int64(len(items))
+	if !q.IsAll() {
+		start := q.Offset()
+		if start >= len(items) {
+			return []*Category{}, total, nil
+		}
+		end := start + q.Limit()
+		if end > len(items) {
+			end = len(items)
+		}
+		items = items[start:end]
+	}
+	return items, total, nil
 }
 
 func (m *memStore) GetCategoryByID(_ context.Context, id string) (*Category, error) {
@@ -103,7 +115,19 @@ func (m *memStore) ListAssets(_ context.Context, q AssetListQuery) ([]*Asset, in
 		populateAssetURLs(&cp)
 		items = append(items, &cp)
 	}
-	return items, int64(len(items)), nil
+	total := int64(len(items))
+	if !q.IsAll() {
+		start := q.Offset()
+		if start >= len(items) {
+			return []*Asset{}, total, nil
+		}
+		end := start + q.Limit()
+		if end > len(items) {
+			end = len(items)
+		}
+		items = items[start:end]
+	}
+	return items, total, nil
 }
 
 func (m *memStore) GetAssetByID(_ context.Context, id string) (*Asset, error) {
@@ -264,6 +288,53 @@ func TestCategoryAndResourceLifecycle(t *testing.T) {
 	}
 	if listEnv.Data.Total != 1 || listEnv.Data.Page != 1 || listEnv.Data.PageSize != 10 {
 		t.Fatalf("unexpected page result: %+v", listEnv.Data)
+	}
+
+	// 6b. List assets without page/pageSize returns full list (all-mode, >10 items not truncated)
+	extraIDs := make([]string, 0, 12)
+	for i := 0; i < 12; i++ {
+		createExtraBody, _ := json.Marshal(CreateAssetRequest{
+			Kind:       "symbol",
+			Name:       "extra",
+			CategoryID: catID,
+			CanvasMode: "2d",
+		})
+		extraRec := httptest.NewRecorder()
+		extraReq := httptest.NewRequest(http.MethodPost, "/api/v1/resources", bytes.NewReader(createExtraBody))
+		extraReq.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(extraRec, extraReq)
+		if extraRec.Code != http.StatusOK {
+			t.Fatalf("create extra asset failed: %d", extraRec.Code)
+		}
+		var extraEnv struct {
+			Data Asset `json:"data"`
+		}
+		if err := json.Unmarshal(extraRec.Body.Bytes(), &extraEnv); err != nil {
+			t.Fatalf("decode extra asset: %v", err)
+		}
+		extraIDs = append(extraIDs, extraEnv.Data.ID)
+	}
+	allRec := httptest.NewRecorder()
+	r.ServeHTTP(allRec, httptest.NewRequest(http.MethodGet, "/api/v1/resources?kind=symbol", nil))
+	if allRec.Code != http.StatusOK {
+		t.Fatalf("unpaged list failed: %d", allRec.Code)
+	}
+	var allEnv struct {
+		Code int                     `json:"code"`
+		Data apis.PageResult[*Asset] `json:"data"`
+	}
+	if err := json.Unmarshal(allRec.Body.Bytes(), &allEnv); err != nil {
+		t.Fatalf("decode unpaged list: %v", err)
+	}
+	if allEnv.Data.Total != 13 || allEnv.Data.Page != 1 || allEnv.Data.PageSize != 13 || len(allEnv.Data.List) != 13 {
+		t.Fatalf("unexpected unpaged result: %+v", allEnv.Data)
+	}
+	for _, id := range extraIDs {
+		delExtraRec := httptest.NewRecorder()
+		r.ServeHTTP(delExtraRec, httptest.NewRequest(http.MethodDelete, "/api/v1/resources/"+id, nil))
+		if delExtraRec.Code != http.StatusOK {
+			t.Fatalf("delete extra asset failed: %d", delExtraRec.Code)
+		}
 	}
 
 	// 7. Soft delete asset, then delete category succeeds

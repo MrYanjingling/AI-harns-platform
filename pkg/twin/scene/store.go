@@ -70,8 +70,11 @@ func (s *MySQLStore) List(ctx context.Context, q SceneListQuery) ([]*Scene, int6
 		return nil, 0, response.ErrInternal("查询场景总数失败")
 	}
 
-	query := "SELECT " + sceneColumns() + " FROM `scene` " + where + " ORDER BY `updated_at` DESC, `id` DESC LIMIT ? OFFSET ?"
-	args = append(args, q.PageSize, q.Offset())
+	query := "SELECT " + sceneColumns() + " FROM `scene` " + where + " ORDER BY `updated_at` DESC, `id` DESC"
+	if !q.IsAll() {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, q.Limit(), q.Offset())
+	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, response.ErrInternal("查询场景列表失败")

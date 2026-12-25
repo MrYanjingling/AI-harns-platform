@@ -805,7 +805,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
 
   syncCategoriesFromBackend: async () => {
     try {
-      const page = await listRemoteCategories({ page: 1, pageSize: 100 })
+      const page = await listRemoteCategories()
       const items = page?.list ?? []
       set({ categories: items })
       return items
@@ -817,7 +817,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
   syncFromBackend: async () => {
     try {
       const [page] = await Promise.all([
-        listRemoteAssets({ page: 1, pageSize: 100 }),
+        listRemoteAssets(),
         get().syncCategoriesFromBackend(),
       ])
       const localMap = new Map(get().assets.map((a) => [a.id, a]))

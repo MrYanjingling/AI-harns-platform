@@ -213,9 +213,10 @@ export async function listRemoteCategories(params?: {
 }): Promise<RemotePageResult<RemoteCategory>> {
   const qs = new URLSearchParams()
   if (params?.keyword) qs.set('keyword', params.keyword)
-  qs.set('page', String(params?.page ?? 1))
-  qs.set('pageSize', String(params?.pageSize ?? 200))
-  return requestJson<RemotePageResult<RemoteCategory>>(`/api/v1/categories?${qs.toString()}`)
+  if (params?.page) qs.set('page', String(params.page))
+  if (params?.pageSize) qs.set('pageSize', String(params.pageSize))
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return requestJson<RemotePageResult<RemoteCategory>>(`/api/v1/categories${suffix}`)
 }
 
 export async function listRemoteAssets(params?: {
@@ -227,9 +228,10 @@ export async function listRemoteAssets(params?: {
   const qs = new URLSearchParams()
   if (params?.kind) qs.set('kind', params.kind)
   if (params?.keyword) qs.set('keyword', params.keyword)
-  qs.set('page', String(params?.page ?? 1))
-  qs.set('pageSize', String(params?.pageSize ?? 200))
-  return requestJson<RemotePageResult<RemoteAssetMeta>>(`/api/v1/resources?${qs.toString()}`)
+  if (params?.page) qs.set('page', String(params.page))
+  if (params?.pageSize) qs.set('pageSize', String(params.pageSize))
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return requestJson<RemotePageResult<RemoteAssetMeta>>(`/api/v1/resources${suffix}`)
 }
 
 export async function getRemoteAssetDetail(id: string): Promise<RemoteAssetDetail> {

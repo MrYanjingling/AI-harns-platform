@@ -14,13 +14,14 @@ export async function listRemoteScenes(params: {
   keyword?: string
   page?: number
   pageSize?: number
-}): Promise<RemoteScenePage> {
+} = {}): Promise<RemoteScenePage> {
   const qs = new URLSearchParams()
   if (params.category) qs.set('category', params.category)
   if (params.keyword?.trim()) qs.set('keyword', params.keyword.trim())
-  qs.set('page', String(params.page ?? 1))
-  qs.set('pageSize', String(params.pageSize ?? 100))
-  return requestJson<RemoteScenePage>(`/api/v1/scenes?${qs.toString()}`)
+  if (params.page) qs.set('page', String(params.page))
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize))
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return requestJson<RemoteScenePage>(`/api/v1/scenes${suffix}`)
 }
 
 export async function createRemoteScene(scene: SceneDocument): Promise<SceneDocument> {
