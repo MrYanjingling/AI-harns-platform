@@ -2,9 +2,19 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"net"
+	"os"
+	"os/signal"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"harns-platform/cmd/gateway/options"
+	"harns-platform/pkg/gateway/usermgr"
 	"harns-platform/pkg/gateway/web"
 	"harns-platform/pkg/generic"
 	baseoptions "harns-platform/pkg/generic/options"
@@ -12,9 +22,6 @@ import (
 	"harns-platform/pkg/version"
 	"harns-platform/pkg/version/verflag"
 	utilserrors "k8s.io/apimachinery/pkg/util/errors"
-	"os"
-	"os/signal"
-	"syscall"
 )
 
 const (
@@ -103,6 +110,7 @@ func run(o *options.Options) error {
 		c.UpdateMgr.MarkRunning()
 	}
 	logging.V(1).InfoS("Server started", "port", o.Port)
+	printStartupInfo(o)
 	// Graceful shutdown
 	// Wait for interrupt signal to gracefully shutdown the server
 	exitCh := make(chan os.Signal, 1)
@@ -118,4 +126,88 @@ func run(o *options.Options) error {
 	close(stopCh)
 
 	return nil
+}
+
+func startupPort(o *options.Options) string {
+	port := strings.TrimSpace(o.Port)
+	port = strings.TrimPrefix(port, ":")
+	if port == "" {
+		return "32200"
+	}
+	return port
+}
+
+func startupScheme(o *options.Options) string {
+	if strings.TrimSpace(o.CertFile) != "" && strings.TrimSpace(o.KeyFile) != "" {
+		return "https"
+	}
+	return "http"
+}
+
+func primaryLANIP() string {
+	conn, err := net.DialTimeout("udp4", "8.8.8.8:80", 2*time.Second)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = conn.Close() }()
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok || addr.IP == nil {
+		return ""
+	}
+	ip := addr.IP.To4()
+	if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		return ""
+	}
+	return ip.String()
+}
+
+func localAccessIPs() []string {
+	ips := []string{"127.0.0.1"}
+	if lan := primaryLANIP(); lan != "" {
+		return append(ips, lan)
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ips
+	}
+	var lan []string
+	seen := map[string]struct{}{"127.0.0.1": {}}
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := ipNet.IP.To4()
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		text := ip.String()
+		if _, exists := seen[text]; exists {
+			continue
+		}
+		seen[text] = struct{}{}
+		lan = append(lan, text)
+	}
+	sort.Strings(lan)
+	if len(lan) > 0 {
+		return append(ips, lan[0])
+	}
+	return ips
+}
+
+func startupAccessURLs(o *options.Options) []string {
+	scheme := startupScheme(o)
+	port := startupPort(o)
+	ips := localAccessIPs()
+	urls := make([]string, 0, len(ips))
+	for _, ip := range ips {
+		urls = append(urls, fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(ip, port)))
+	}
+	return urls
+}
+
+func printStartupInfo(o *options.Options) {
+	urls := startupAccessURLs(o)
+	url := urls[len(urls)-1]
+	fmt.Fprintf(os.Stdout, "Access URL: %s  %s/%s\n", url, usermgr.SuperuserName, usermgr.SuperuserPassword)
 }
