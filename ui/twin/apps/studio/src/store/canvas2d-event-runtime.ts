@@ -74,6 +74,7 @@ export interface StudioRuntimeHost {
     datasetIdOrName: string,
     actions: Array<{ name: string; value: unknown }>,
   ) => Promise<{ accepted: number }>
+  requestConfirm?: (title: string, message: string) => Promise<boolean>
   rollbackNodeControlValue?: (nodeId: string, eventObj: Record<string, unknown>) => void
   schedulePreviewTimeout?: (fn: () => void, delayMs: number) => void
 }
@@ -768,7 +769,7 @@ function resolveNotifierPayload(
   return raw
 }
 
-export function executeCanvas2DActions(
+export async function executeCanvas2DActions(
   actions: Canvas2DEventAction[] | undefined,
   host: StudioRuntimeHost,
   options: {
@@ -778,7 +779,7 @@ export function executeCanvas2DActions(
     notifierParams?: unknown
     isKeyboard?: boolean
   },
-): void {
+): Promise<void> {
   if (!actions || actions.length === 0) return
 
   const rt = createScadaRuntime(host)
@@ -815,10 +816,16 @@ export function executeCanvas2DActions(
     }
 
     // 3. 二次确认 dbCheck
-    if (action.dbCheck && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    if (action.dbCheck) {
       const title = action.dbCheckTitle?.trim() || '二次确认'
       const msg = action.dbCheckMessage?.trim() || '确定执行该操作吗？'
-      if (!window.confirm(`${title}\n\n${msg}`)) {
+      let confirmed = true
+      if (host.requestConfirm) {
+        confirmed = await host.requestConfirm(title, msg)
+      } else if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        confirmed = window.confirm(`${title}\n\n${msg}`)
+      }
+      if (!confirmed) {
         if (normalizeActionType(action.type) === 'issuingControl' && options.sourceNode) {
           host.rollbackNodeControlValue?.(options.sourceNode.id, eventObj)
         }

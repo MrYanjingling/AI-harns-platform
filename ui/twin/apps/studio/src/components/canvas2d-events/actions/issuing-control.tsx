@@ -59,8 +59,6 @@ function HarnsGatewayControlForm({
   const [datasets, setDatasets] = useState<DatasetItem[]>(() => cachedGatewayDatasets ?? [])
   const [loading, setLoading] = useState(false)
 
-  const doc = useStudioStore((s) => s.document)
-
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -83,29 +81,9 @@ function HarnsGatewayControlForm({
     }
   }, [])
 
-  const sceneDatasetIds = useMemo(() => {
-    const ids = new Set<string>()
-    for (const conn of doc.connections ?? []) {
-      if (conn.datasetId) ids.add(conn.datasetId)
-    }
-    for (const node of doc.nodes2d ?? []) {
-      for (const b of node.bindings ?? []) {
-        for (const it of b.datasetConfig?.items ?? []) {
-          if (it.datasetId) ids.add(it.datasetId)
-        }
-      }
-    }
-    return ids
-  }, [doc.connections, doc.nodes2d])
-
   const sortedDatasets = useMemo(() => {
-    return [...datasets].sort((a, b) => {
-      const aInScene = sceneDatasetIds.has(a.id) ? 0 : 1
-      const bInScene = sceneDatasetIds.has(b.id) ? 0 : 1
-      if (aInScene !== bInScene) return aInScene - bInScene
-      return (a.name || a.id).localeCompare(b.name || b.id)
-    })
-  }, [datasets, sceneDatasetIds])
+    return [...datasets].sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
+  }, [datasets])
 
   const datasetId = getParamStr(action, 'datasetId') || getParamStr(action, 'dataset')
   const variableName = getParamStr(action, 'variableName') || getParamStr(action, 'controlParam')
@@ -139,7 +117,7 @@ function HarnsGatewayControlForm({
     <div className="space-y-2.5">
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1 text-[11px] text-slate-400">
-          <span>采集通道（数据集）</span>
+          <span>数据集</span>
           <select
             value={selectedDataset?.id ?? datasetId}
             onChange={(e) => {
@@ -160,24 +138,14 @@ function HarnsGatewayControlForm({
             className={INPUT_CLS}
           >
             <option value="">
-              {loading
-                ? '加载通道中…'
-                : sortedDatasets.length === 0
-                  ? '暂无可用网关采集通道'
-                  : '请选择网关采集通道'}
+              {loading ? '加载数据集中…' : sortedDatasets.length === 0 ? '暂无可用数据集' : '请选择数据集'}
             </option>
             {!selectedDataset && datasetId ? <option value={datasetId}>{datasetId}</option> : null}
-            {sortedDatasets.map((ds) => {
-              const inScene = sceneDatasetIds.has(ds.id)
-              const driver = ds.description ? ` (${ds.description})` : ''
-              return (
-                <option key={ds.id} value={ds.id}>
-                  {inScene ? '★ ' : ''}
-                  {ds.name || ds.id}
-                  {driver}
-                </option>
-              )
-            })}
+            {sortedDatasets.map((ds) => (
+              <option key={ds.id} value={ds.id}>
+                {ds.name || ds.id}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -202,9 +170,9 @@ function HarnsGatewayControlForm({
           >
             <option value="">
               {!selectedDataset
-                ? '请先选择采集通道'
+                ? '请先选择数据集'
                 : writableFields.length === 0
-                  ? '当前通道无可写点位'
+                  ? '当前数据集无可写点位'
                   : '请选择可写点位'}
             </option>
             {variableName && !writableFields.some((f) => f.fieldKey === variableName) ? (
@@ -221,7 +189,7 @@ function HarnsGatewayControlForm({
 
       {selectedDataset && allFields.length > 0 && writableFields.length === 0 ? (
         <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
-          当前采集通道共有 {allFields.length} 个变量，但均为只读变量。请先在网关将目标点位设为「读写」或「只写」后同步数据源。
+          当前数据集共有 {allFields.length} 个变量，但均为只读变量。请先在网关将目标点位设为「读写」或「只写」后同步数据源。
         </div>
       ) : null}
 
@@ -343,7 +311,7 @@ export const issuingControlAction: EventActionDefinition = {
   type: 'issuingControl',
   label: '下发控制',
   group: '视图与控制',
-  tooltip: '向物理设备或采集网关发送控制指令',
+  tooltip: '向物理设备发送控制指令',
   hasBottomDbCheck: false,
   renderForm: ({ action, onUpdate, setParam }) => {
     const transport = resolveEffectiveTransport(action)

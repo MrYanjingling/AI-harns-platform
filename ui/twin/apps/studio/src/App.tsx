@@ -16,6 +16,7 @@ import type { DatasourceType } from '@/api/datasource-api'
 import { getDataset, testDatasetById } from '@/api/dataset-api'
 import { datasetStreamManager, isStreamingDatasetType } from '@/api/dataset-stream'
 import { AnimationTimeline } from '@/components/AnimationTimeline'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ContextMenuPositioner } from '@/components/ContextMenuPositioner'
 import { AssetVault } from '@/components/AssetVault'
 import { type AssetDragPayload, IconAssetPanel } from '@/components/IconAssetPanel'
@@ -65,6 +66,21 @@ const PANEL_LABELS: Record<FloatingPanelKey, { zh: string; en: string }> = {
   outliner: { zh: '场景', en: 'Scene' },
   inspector: { zh: '属性', en: 'Properties' },
 }
+function RuntimeConfirmDialog() {
+  const runtimeConfirm = useStudioStore((s) => s.runtimeConfirm)
+  const resolveRuntimeConfirm = useStudioStore((s) => s.resolveRuntimeConfirm)
+  return (
+    <ConfirmDialog
+      open={Boolean(runtimeConfirm)}
+      title={runtimeConfirm?.title ?? '二次确认'}
+      description={runtimeConfirm?.message ?? ''}
+      confirmText="确认"
+      onClose={() => resolveRuntimeConfirm(false)}
+      onConfirm={() => resolveRuntimeConfirm(true)}
+    />
+  )
+}
+
 type WorkspaceView = 'platform' | 'designer'
 type CaptureFn = (options?: { width?: number; height?: number }) => string
 const WORKSPACE_VIEW_STORAGE_KEY = 'twin-studio:workspace-view:v1'
@@ -1033,26 +1049,30 @@ export function App() {
 
   if (editingAsset && (editingAsset.kind === 'symbol' || editingAsset.kind === 'panel')) {
     return (
-      <IconPanelEditor
-        onDropAsset={handleDropAsset2D}
-        datasetData={mergedDatasetRuntimeData}
-        onExit={() => {
-          const restored = finishAssetDesign(false, doc)
-          if (restored) replaceDocument(restored)
-          if (assetOriginRef.current === 'platform') {
-            setActiveMenu('resources')
-            setWorkspaceView('platform')
-          } else {
-            toast.info('已退出资产设计模式')
-          }
-        }}
-      />
+      <>
+        <IconPanelEditor
+          onDropAsset={handleDropAsset2D}
+          datasetData={mergedDatasetRuntimeData}
+          onExit={() => {
+            const restored = finishAssetDesign(false, doc)
+            if (restored) replaceDocument(restored)
+            if (assetOriginRef.current === 'platform') {
+              setActiveMenu('resources')
+              setWorkspaceView('platform')
+            } else {
+              toast.info('已退出资产设计模式')
+            }
+          }}
+        />
+        <RuntimeConfirmDialog />
+      </>
     )
   }
 
   return (
     <div className="designer-shell flex h-dvh w-screen flex-col overflow-hidden bg-bg text-fg">
       <AppToaster />
+      <RuntimeConfirmDialog />
       <TopToolbar
         onSnapshot={handleSnapshot}
         onBackToPlatform={() => {

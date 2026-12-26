@@ -229,6 +229,12 @@ import { adjustNodeColors, type HslAdjustment } from '@/utils/colorAdjust'
 import { getNodeSegments } from '@/utils/node2d-edit'
 import { useResourceStore } from '@/store/resource-store'
 
+interface RuntimeConfirmRequest {
+  title: string
+  message: string
+  resolve: (confirmed: boolean) => void
+}
+
 export interface StudioState {
   document: SceneDocument
   studioMode: 'edit' | 'preview'
@@ -256,6 +262,7 @@ export interface StudioState {
   runtimeVariables: Record<string, unknown>
   runtimeQueries: Record<string, unknown>
   runtimeDialog: RuntimeDialogState | null
+  runtimeConfirm: RuntimeConfirmRequest | null
   sceneHistoryStack: SceneDocument[]
   activeLayerId: string
   previewingNodeAnim: PreviewingNodeAnimation | null
@@ -341,6 +348,8 @@ export interface StudioState {
   triggerCanvas2DEvent: (eventKey: Canvas2DSceneEventKey, eventData?: Record<string, unknown>) => void
   triggerDrawingEvent: (nodeId: string, eventData: Record<string, unknown>) => void
   closeRuntimeDialog: () => void
+  requestRuntimeConfirm: (title: string, message: string) => Promise<boolean>
+  resolveRuntimeConfirm: (confirmed: boolean) => void
 
   loadPreset: (preset: 'park' | 'factory' | 'gis' | 'blank3d' | 'blank2d') => void
   importDocument: (raw: unknown) => { ok: boolean; error?: string }
@@ -2605,6 +2614,7 @@ export function buildStudioRuntimeHost(
       })),
     openRuntimeDialog: (dialog) => set({ runtimeDialog: { ...dialog, open: true } }),
     closeRuntimeDialog: () => set({ runtimeDialog: null }),
+    requestConfirm: (title, message) => get().requestRuntimeConfirm(title, message),
     pushSceneHistory: (doc) =>
       set((s) => ({
         sceneHistoryStack: [...s.sceneHistoryStack.slice(-19), structuredClone(doc)],
@@ -2697,6 +2707,7 @@ export const useStudioStore = create<StudioState>()(
       runtimeVariables: {},
       runtimeQueries: {},
       runtimeDialog: null,
+      runtimeConfirm: null,
       sceneHistoryStack: [],
       activeLayerId: 'layer-default',
       previewingNodeAnim: null,
@@ -2953,6 +2964,10 @@ export const useStudioStore = create<StudioState>()(
         const prevMode = get().studioMode
         const host = buildStudioRuntimeHost(get, set)
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        if (studioMode !== 'preview') {
+          const pendingConfirm = get().runtimeConfirm
+          if (pendingConfirm) pendingConfirm.resolve(false)
+        }
         if (prevMode === 'preview' && studioMode !== 'preview') {
           previewSession.stop(host, true)
           datasetStreamManager.stopSession()
@@ -2966,7 +2981,7 @@ export const useStudioStore = create<StudioState>()(
           runtimeNodeAnims: {},
           previewStartedAtMs: studioMode === 'preview' ? now : 0,
           ...(studioMode !== 'preview'
-            ? { runtimeDialog: null, datasetRuntimeData: {}, optimisticNodePatches: {} }
+            ? { runtimeDialog: null, runtimeConfirm: null, datasetRuntimeData: {}, optimisticNodePatches: {} }
             : {}),
         })
         if (prevMode !== 'preview' && studioMode === 'preview') {
@@ -3470,6 +3485,25 @@ export const useStudioStore = create<StudioState>()(
         }),
 
       closeRuntimeDialog: () => set({ runtimeDialog: null }),
+      requestRuntimeConfirm: (title, message) => {
+        const pending = get().runtimeConfirm
+        if (pending) pending.resolve(false)
+        return new Promise<boolean>((resolve) => {
+          set({
+            runtimeConfirm: {
+              title: title.trim() || '二次确认',
+              message: message.trim() || '确定执行该操作吗？',
+              resolve,
+            },
+          })
+        })
+      },
+      resolveRuntimeConfirm: (confirmed) => {
+        const current = get().runtimeConfirm
+        if (!current) return
+        set({ runtimeConfirm: null })
+        current.resolve(confirmed)
+      },
 
       triggerCanvas2DEvent: (eventKey, eventData) => {
         if (get().studioMode !== 'preview') return
