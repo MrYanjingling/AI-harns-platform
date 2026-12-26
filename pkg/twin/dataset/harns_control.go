@@ -177,6 +177,25 @@ func (s *Service) controlHarnsGateway(
 	return res, nil
 }
 
+func isNumericGatewaySchema(rawDT, valType string) bool {
+	if valType == "number" {
+		return true
+	}
+	switch {
+	case strings.Contains(rawDT, "int"),
+		strings.Contains(rawDT, "uint"),
+		strings.Contains(rawDT, "float"),
+		strings.Contains(rawDT, "double"),
+		strings.Contains(rawDT, "number"),
+		strings.Contains(rawDT, "word"),
+		strings.Contains(rawDT, "decimal"),
+		strings.Contains(rawDT, "real"):
+		return true
+	default:
+		return false
+	}
+}
+
 func formatHarnsGatewayActionValue(val any, schema *FieldSchema) (string, error) {
 	if val == nil {
 		return "", fmt.Errorf("值不能为空")
@@ -207,6 +226,16 @@ func formatHarnsGatewayActionValue(val any, schema *FieldSchema) (string, error)
 				return "true", nil
 			}
 			return "false", nil
+		}
+	}
+
+	// Numeric gateway variables require decimal strings; convert boolean inputs to 1/0.
+	if isNumericGatewaySchema(rawDT, valType) {
+		if b, ok := val.(bool); ok {
+			if b {
+				return "1", nil
+			}
+			return "0", nil
 		}
 	}
 
