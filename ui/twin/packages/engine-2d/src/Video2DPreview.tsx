@@ -13,7 +13,9 @@ export function Video2DPreview({ node, mode }: { node: Node2D; mode: 'edit' | 'p
   const muted = wc.muted !== false
   const autoPlay = wc.autoPlay !== false
   const isPlaying = wc.videoPlay !== false
-  const mediaControlState = (wc as Record<string, unknown>).mediaControlState as string | undefined
+  const wcRec = wc as Record<string, unknown>
+  const mediaControlState = wcRec.mediaControlState as string | undefined
+  const mediaControlSeq = Number(wcRec.mediaControlSeq) || 0
   const showControls = wc.showControls !== false
   const useTransform = wc.useTransform !== false
   const objectFit = wc.objectFit ?? (useTransform ? 'cover' : 'contain')
@@ -59,6 +61,7 @@ export function Video2DPreview({ node, mode }: { node: Node2D; mode: 'edit' | 'p
     const el = videoRef.current
     if (!el || mode !== 'preview' || !mediaControlState) return
     if (mediaControlState === 'play') {
+      if (el.ended) el.currentTime = 0
       const p = el.play()
       if (p) void p.catch(() => undefined)
     } else if (mediaControlState === 'pause') {
@@ -67,7 +70,7 @@ export function Video2DPreview({ node, mode }: { node: Node2D; mode: 'edit' | 'p
       el.pause()
       el.currentTime = 0
     }
-  }, [mediaControlState, mode])
+  }, [mediaControlState, mediaControlSeq, mode])
 
   useEffect(() => {
     const el = videoRef.current

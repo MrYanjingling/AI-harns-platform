@@ -3,6 +3,7 @@ import {
   invokeFlexibleComponentScript,
   makeRuntimeAnimKey,
   type RuntimeNodeAnimPlayState,
+  type RuntimePanel2DState,
 } from '@twin-studio/engine-2d'
 import {
   NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY,
@@ -50,6 +51,11 @@ export interface StudioRuntimeHost {
   setQueryCacheValue: (key: string, value: unknown) => void
   openRuntimeDialog: (dialog: Omit<RuntimeDialogState, 'open'>) => void
   closeRuntimeDialog: () => void
+  getRuntimePanels2D?: () => RuntimePanel2DState[]
+  openRuntimePanel2D?: (panel: RuntimePanel2DState) => void
+  closeRuntimePanel2D?: (panelId?: string, autoCloseOnly?: boolean) => void
+  resolvePanelQueryData?: (queryOrDatasetKey: string) => Promise<Record<string, unknown> | null>
+  getDatasetRuntimeData?: () => Record<string, unknown>
   pushSceneHistory: (doc: SceneDocument) => void
   popSceneHistory: () => SceneDocument | undefined
   getResourceAssets?: () => ResourceAsset[]
@@ -465,6 +471,51 @@ export function createScadaRuntime(host: StudioRuntimeHost) {
     },
     fireEvent: (eventName: string, params?: unknown) => {
       fireCanvas2DNotifier(host, eventName, params)
+    },
+    fireMultiScreen: (channelName: string, params?: unknown, targetScreen = '') => {
+      fireCanvas2DMultiScreen(host, channelName, targetScreen, params)
+    },
+    showPanel: (
+      panelRef: string,
+      opts?: {
+        location?: 'top' | 'bottom' | 'left' | 'right' | 'follow-cursor'
+        autoClose?: boolean
+        dataSource?: 'node' | 'query'
+        queryId?: string
+        targetNodeId?: string
+      },
+    ) => {
+      const srcNode = opts?.targetNodeId
+        ? host.getDocument().nodes2d.find((n) => matchNodeByKey(n, opts.targetNodeId!))
+        : undefined
+      executeShowPanel2dAction(
+        host,
+        {
+          actionType: 'show',
+          panel: panelRef,
+          location: opts?.location ?? 'right',
+          autoClose: Boolean(opts?.autoClose),
+          dataSource: opts?.dataSource ?? 'node',
+          queryId: opts?.queryId ?? '',
+        },
+        srcNode,
+        {},
+      )
+    },
+    hidePanel: (panelRef?: string) => {
+      executeShowPanel2dAction(
+        host,
+        {
+          actionType: 'hide',
+          panel: panelRef ?? '',
+          location: 'right',
+          autoClose: false,
+          dataSource: 'node',
+          queryId: '',
+        },
+        undefined,
+        {},
+      )
     },
     showMessage: (msg: string) => {
       host.showToast(String(msg ?? ''))
@@ -1014,29 +1065,37 @@ export async function executeCanvas2DActions(
 
         case 'showPanel2d': {
           const actType = typeof params.actionType === 'string' ? params.actionType : (action.visibleAction ?? 'show')
-          if (actType === 'hide') {
-            host.closeRuntimeDialog()
-          } else {
-            const panelRef = typeof params.panel === 'string' ? params.panel.trim() : ''
-            const hitNode = panelRef ? host.getDocument().nodes2d.find((n) => matchNodeByKey(n, panelRef)) : undefined
-            if (hitNode) {
-              host.updateNode2D(hitNode.id, { visible: true })
-            } else {
-              host.openRuntimeDialog({
-                title: panelRef.replace(/^panel:/, '') || '信息面板',
-                width: 460,
-                height: 320,
-                panelAssetId: panelRef.startsWith('panel:') ? panelRef.slice(6) : panelRef,
-              })
-            }
-          }
+          const rawLoc = typeof params.location === 'string' ? params.location : 'right'
+          const location = (
+            ['top', 'bottom', 'left', 'right', 'follow-cursor'].includes(rawLoc) ? rawLoc : 'right'
+          ) as RuntimePanel2DState['location']
+          executeShowPanel2dAction(
+            host,
+            {
+              actionType: actType === 'hide' ? 'hide' : 'show',
+              panel: typeof params.panel === 'string' ? params.panel.trim() : '',
+              location,
+              autoClose: Boolean(params.autoClose),
+              dataSource: params.dataSource === 'query' ? 'query' : 'node',
+              queryId: typeof params.queryId === 'string' ? params.queryId.trim() : '',
+            },
+            options.sourceNode,
+            eventObj,
+          )
           break
         }
 
         case 'showMessage': {
           let content: unknown = action.message ?? ''
           if (params.contentOriginScript && typeof content === 'string' && content.trim()) {
-            content = evalInlineExpression(content, { rt, view, dm, data: dataProxy, event: eventObj })
+            content = evalInlineExpression(content, {
+              rt,
+              view,
+              dm,
+              data: dataProxy,
+              event: eventObj,
+              params: options.notifierParams,
+            })
           }
           const title = typeof params.title === 'string' && params.title.trim() ? `【${params.title.trim()}】` : ''
           host.showToast(`${title}${String(content ?? '') || '操作已触发'}`)
@@ -1045,7 +1104,14 @@ export async function executeCanvas2DActions(
 
         case 'variableControl': {
           if (typeof params.condition === 'string' && params.condition.trim()) {
-            const pass = evalInlineExpression(params.condition, { rt, view, dm, data: dataProxy, event: eventObj })
+            const pass = evalInlineExpression(params.condition, {
+              rt,
+              view,
+              dm,
+              data: dataProxy,
+              event: eventObj,
+              params: options.notifierParams,
+            })
             if (!pass) break
           }
           const legacyVarName = (action as unknown as Record<string, unknown>).variableName
@@ -1057,7 +1123,14 @@ export async function executeCanvas2DActions(
           if (!varName) break
           let val: unknown = action.propertyValue ?? ''
           if (params.valueScript && typeof val === 'string' && val.trim()) {
-            val = evalInlineExpression(val, { rt, view, dm, data: dataProxy, event: eventObj })
+            val = evalInlineExpression(val, {
+              rt,
+              view,
+              dm,
+              data: dataProxy,
+              event: eventObj,
+              params: options.notifierParams,
+            })
           }
           rt.setVariable(varName, val)
           break
@@ -1085,7 +1158,14 @@ export async function executeCanvas2DActions(
             const k = (pair.key ?? '').trim()
             if (!k) continue
             queryParams[k] = pair.isScript
-              ? evalInlineExpression(pair.value ?? '', { rt, view, dm, data: dataProxy, event: eventObj })
+              ? evalInlineExpression(pair.value ?? '', {
+                  rt,
+                  view,
+                  dm,
+                  data: dataProxy,
+                  event: eventObj,
+                  params: options.notifierParams,
+                })
               : (pair.value ?? '')
           }
           void rt.triggerQuery(targetKey, queryParams)
@@ -1214,11 +1294,13 @@ export async function executeCanvas2DActions(
           const statusKey = type === 'videoControl' ? 'videoStatus' : 'audioStatus'
           const status = typeof params[statusKey] === 'string' ? String(params[statusKey]) : 'play'
           if (hit) {
+            const prevWc = (hit.widgetConfig ?? {}) as Record<string, unknown>
+            const nextSeq = (Number(prevWc.mediaControlSeq) || 0) + 1
             host.updateNode2D(hit.id, {
               widgetConfig: {
-                ...(hit.widgetConfig ?? {}),
-                autoPlay: status === 'play',
+                ...prevWc,
                 mediaControlState: status,
+                mediaControlSeq: nextSeq,
               } as Node2D['widgetConfig'],
             })
           }
@@ -1429,33 +1511,6 @@ export async function executeCanvas2DActions(
           break
         }
 
-        case 'validateForm': {
-          const formId = (action.targetNodeId ?? '').trim()
-          const allNodes = host.getDocument().nodes2d
-          const formChildren = formId
-            ? expandNodesByRelation(
-                allNodes,
-                allNodes.filter((n) => matchNodeByKey(n, formId)),
-                ['self', 'descendants'],
-              )
-            : allNodes
-          const invalid = formChildren.find((n) => {
-            const wc = (n.widgetConfig ?? {}) as Record<string, unknown>
-            if (!wc.required) return false
-            if (n.type === 'input-number') return n.value === undefined || Number.isNaN(Number(n.value))
-            const v = n.text ?? n.selectedOption ?? ''
-            return String(v).trim().length === 0
-          })
-          if (invalid) {
-            host.showToast(`表单校验未通过：「${invalid.name}」为必填项`)
-          } else {
-            const successQuery = typeof params.formValidateSuccess === 'string' ? params.formValidateSuccess.trim() : ''
-            if (successQuery) void rt.triggerQuery(successQuery)
-            host.showToast('表单校验通过')
-          }
-          break
-        }
-
         case 'switchPageDevice': {
           const deviceCode =
             params.dataFrom === 'event'
@@ -1517,13 +1572,328 @@ export function fireCanvas2DNotifier(host: StudioRuntimeHost, topic: string, pay
       executeCanvas2DActions(item.actions, host, {
         scope: 'notifier',
         notifierParams: payload,
-        eventPayload: { kind: 'notifier', topic, params: payload },
+        eventPayload: { kind: 'notifier', topic, params: payload, value: payload },
       })
     }
   }
 }
 
+function extractNodeDataRecord(node: Node2D | undefined, host: StudioRuntimeHost): Record<string, unknown> {
+  if (!node) return {}
+  const out: Record<string, unknown> = {
+    id: node.id,
+    name: node.name,
+    tag: getNodeTag(node),
+  }
+  if (node.text !== undefined) out.text = node.text
+  if (node.value !== undefined) out.value = node.value
+  if (node.checked !== undefined) out.checked = node.checked
+  if (node.selectedOption !== undefined) out.selectedOption = node.selectedOption
+  if (node.state !== undefined) out.state = node.state
+  const wc = (node.widgetConfig ?? {}) as Record<string, unknown>
+  for (const [k, v] of Object.entries(wc)) {
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      out[k] = v
+    }
+  }
+  for (const prop of node.customProperties ?? []) {
+    if (prop.key) out[prop.key] = prop.value
+    if (prop.label && !(prop.label in out)) out[prop.label] = prop.value
+  }
+  const dsMap = host.getDatasetRuntimeData?.() ?? {}
+  for (const binding of node.bindings ?? []) {
+    for (const item of binding.datasetConfig?.items ?? []) {
+      const dsData = dsMap[item.datasetId]
+      const record = extractQueryPayloadRecord(dsData)
+      if (record) {
+        for (const [k, v] of Object.entries(record)) {
+          if (!(k in out)) out[k] = v
+        }
+      }
+    }
+  }
+  return out
+}
+
+export function extractQueryPayloadRecord(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null
+  if (Array.isArray(raw)) {
+    const first = raw[0]
+    return first && typeof first === 'object' && !Array.isArray(first) ? (first as Record<string, unknown>) : null
+  }
+  if (typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>
+    if (Array.isArray(rec.rows) && rec.rows[0] && typeof rec.rows[0] === 'object') {
+      return rec.rows[0] as Record<string, unknown>
+    }
+    if (Array.isArray(rec.list) && rec.list[0] && typeof rec.list[0] === 'object') {
+      return rec.list[0] as Record<string, unknown>
+    }
+    if (rec.data && typeof rec.data === 'object' && !Array.isArray(rec.data)) {
+      return rec.data as Record<string, unknown>
+    }
+    return rec
+  }
+  return null
+}
+
+function computeAnchoredPanelPosition(opts: {
+  sourceNode?: Node2D
+  panelWidth: number
+  panelHeight: number
+  location: RuntimePanel2DState['location']
+  artboardWidth: number
+  artboardHeight: number
+}): { x: number; y: number } {
+  const { sourceNode, panelWidth, panelHeight, location, artboardWidth, artboardHeight } = opts
+  const gap = 12
+  if (!sourceNode) {
+    return {
+      x: Math.max(8, Math.round((artboardWidth - panelWidth) / 2)),
+      y: Math.max(8, Math.round((artboardHeight - panelHeight) / 2)),
+    }
+  }
+  const ox = sourceNode.anchorX !== undefined ? sourceNode.width * sourceNode.anchorX : 0
+  const oy = sourceNode.anchorY !== undefined ? sourceNode.height * sourceNode.anchorY : 0
+  const sx = sourceNode.x - ox
+  const sy = sourceNode.y - oy
+  const sw = Math.max(1, sourceNode.width)
+  const sh = Math.max(1, sourceNode.height)
+
+  let x = sx + sw + gap
+  let y = sy + (sh - panelHeight) / 2
+
+  if (location === 'top') {
+    x = sx + (sw - panelWidth) / 2
+    y = sy - panelHeight - gap
+    if (y < 4 && sy + sh + gap + panelHeight <= artboardHeight) {
+      y = sy + sh + gap
+    }
+  } else if (location === 'bottom') {
+    x = sx + (sw - panelWidth) / 2
+    y = sy + sh + gap
+    if (y + panelHeight > artboardHeight - 4 && sy - panelHeight - gap >= 4) {
+      y = sy - panelHeight - gap
+    }
+  } else if (location === 'left') {
+    x = sx - panelWidth - gap
+    y = sy + (sh - panelHeight) / 2
+    if (x < 4 && sx + sw + gap + panelWidth <= artboardWidth) {
+      x = sx + sw + gap
+    }
+  } else {
+    // 'right' or fallback when 'follow-cursor' has no pointer clientX/clientY
+    x = sx + sw + gap
+    y = sy + (sh - panelHeight) / 2
+    if (x + panelWidth > artboardWidth - 4 && sx - panelWidth - gap >= 4) {
+      x = sx - panelWidth - gap
+    }
+  }
+
+  x = Math.max(4, Math.min(Math.max(4, artboardWidth - panelWidth - 4), Math.round(x)))
+  y = Math.max(4, Math.min(Math.max(4, artboardHeight - panelHeight - 4), Math.round(y)))
+  return { x, y }
+}
+
+function applyInjectedDataToCanvasNode(targetNode: Node2D, injected: Record<string, unknown>): Partial<Node2D> {
+  const existing = targetNode.customProperties ?? []
+  const seen = new Set<string>()
+  const nextProps = existing.map((p) => {
+    seen.add(p.key)
+    const override =
+      p.key in injected ? injected[p.key] : p.label && p.label in injected ? injected[p.label] : undefined
+    if (override === undefined) return p
+    return {
+      ...p,
+      value:
+        p.type === 'number'
+          ? Number(override) || 0
+          : p.type === 'boolean'
+            ? Boolean(override)
+            : String(override ?? ''),
+    }
+  })
+  for (const [k, v] of Object.entries(injected)) {
+    if (seen.has(k) || v === undefined || v === null || typeof v === 'object') continue
+    seen.add(k)
+    nextProps.push({
+      key: k,
+      label: k,
+      type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : 'string',
+      value: typeof v === 'number' || typeof v === 'boolean' ? v : String(v),
+      bindable: true,
+    })
+  }
+  return { customProperties: nextProps }
+}
+
+function executeShowPanel2dAction(
+  host: StudioRuntimeHost,
+  cfg: {
+    actionType: 'show' | 'hide'
+    panel: string
+    location: RuntimePanel2DState['location']
+    autoClose: boolean
+    dataSource: 'node' | 'query'
+    queryId: string
+  },
+  sourceNode: Node2D | undefined,
+  eventObj: Record<string, unknown>,
+): void {
+  const panelRef = cfg.panel.trim()
+  if (cfg.actionType === 'hide') {
+    const cleanId = panelRef.startsWith('panel:') ? panelRef.slice(6).trim() : panelRef
+    if (host.closeRuntimePanel2D) {
+      host.closeRuntimePanel2D(cleanId || undefined, false)
+    } else {
+      host.closeRuntimeDialog()
+    }
+    if (cleanId) {
+      const hitNode = host.getDocument().nodes2d.find((n) => matchNodeByKey(n, cleanId))
+      if (hitNode) host.updateNode2D(hitNode.id, { visible: false })
+    }
+    return
+  }
+
+  if (!panelRef) return
+
+  const doc = host.getDocument()
+  const artboardWidth = doc.canvas2d?.width ?? 1920
+  const artboardHeight = doc.canvas2d?.height ?? 1080
+  const cleanPanelKey = panelRef.startsWith('panel:') ? panelRef.slice(6).trim() : panelRef
+
+  const initialInjected: Record<string, unknown> =
+    cfg.dataSource === 'node'
+      ? extractNodeDataRecord(sourceNode, host)
+      : (() => {
+          if (!cfg.queryId) return {}
+          const cached =
+            host.getDatasetRuntimeData?.()?.[cfg.queryId] ?? host.getQueriesCache()[cfg.queryId]
+          return extractQueryPayloadRecord(cached) ?? {}
+        })()
+
+  const hitNode = !panelRef.startsWith('panel:')
+    ? doc.nodes2d.find((n) => matchNodeByKey(n, panelRef))
+    : undefined
+
+  if (hitNode) {
+    const pos = computeAnchoredPanelPosition({
+      sourceNode,
+      panelWidth: hitNode.width,
+      panelHeight: hitNode.height,
+      location: cfg.location,
+      artboardWidth,
+      artboardHeight,
+    })
+    const existingEntry = (host.getRuntimePanels2D?.() ?? []).find((p) => p.managedNodeId === hitNode.id)
+    const originalRect = existingEntry?.nodeOriginalRect ?? {
+      x: hitNode.x,
+      y: hitNode.y,
+      visible: hitNode.visible,
+    }
+    const propPatch =
+      Object.keys(initialInjected).length > 0 ? applyInjectedDataToCanvasNode(hitNode, initialInjected) : {}
+    host.updateNode2D(hitNode.id, {
+      ...propPatch,
+      visible: true,
+      ...(sourceNode ? { x: pos.x, y: pos.y } : {}),
+    })
+    host.openRuntimePanel2D?.({
+      id: hitNode.id,
+      managedNodeId: hitNode.id,
+      nodeOriginalRect: originalRect,
+      title: hitNode.name,
+      location: cfg.location,
+      autoClose: cfg.autoClose,
+      sourceNodeId: sourceNode?.id,
+      worldX: sourceNode ? pos.x : hitNode.x,
+      worldY: sourceNode ? pos.y : hitNode.y,
+      width: hitNode.width,
+      height: hitNode.height,
+      clientX: typeof eventObj.clientX === 'number' ? eventObj.clientX : undefined,
+      clientY: typeof eventObj.clientY === 'number' ? eventObj.clientY : undefined,
+      injectedData: initialInjected,
+    })
+    if (cfg.dataSource === 'query' && cfg.queryId && host.resolvePanelQueryData) {
+      void host.resolvePanelQueryData(cfg.queryId).then((fetched) => {
+        if (!fetched) return
+        const latestNode = host.getDocument().nodes2d.find((n) => n.id === hitNode.id)
+        if (latestNode) {
+          host.updateNode2D(latestNode.id, applyInjectedDataToCanvasNode(latestNode, fetched))
+        }
+      })
+    }
+    return
+  }
+
+  const assets = host.getResourceAssets?.() ?? []
+  const panelAsset = assets.find(
+    (a) => a.kind === 'panel' && (a.id === cleanPanelKey || a.name === cleanPanelKey),
+  )
+  const panelW = panelAsset?.width || 380
+  const panelH = panelAsset?.height || 280
+  const pos = computeAnchoredPanelPosition({
+    sourceNode,
+    panelWidth: panelW,
+    panelHeight: panelH,
+    location: cfg.location,
+    artboardWidth,
+    artboardHeight,
+  })
+  const panelId = panelAsset?.id || cleanPanelKey
+  const panelState: RuntimePanel2DState = {
+    id: panelId,
+    panelAssetId: panelId,
+    title: panelAsset?.name || cleanPanelKey || '信息面板',
+    location: cfg.location,
+    autoClose: cfg.autoClose,
+    sourceNodeId: sourceNode?.id,
+    worldX: pos.x,
+    worldY: pos.y,
+    width: panelW,
+    height: panelH,
+    clientX: typeof eventObj.clientX === 'number' ? eventObj.clientX : undefined,
+    clientY: typeof eventObj.clientY === 'number' ? eventObj.clientY : undefined,
+    injectedData: initialInjected,
+  }
+  if (host.openRuntimePanel2D) {
+    host.openRuntimePanel2D(panelState)
+    if (cfg.dataSource === 'query' && cfg.queryId && host.resolvePanelQueryData) {
+      void host.resolvePanelQueryData(cfg.queryId).then((fetched) => {
+        if (!fetched) return
+        const stillOpen = (host.getRuntimePanels2D?.() ?? []).find((p) => p.id === panelId)
+        if (stillOpen) {
+          host.openRuntimePanel2D?.({
+            ...stillOpen,
+            injectedData: { ...stillOpen.injectedData, ...fetched },
+          })
+        }
+      })
+    }
+  } else {
+    host.openRuntimeDialog({
+      title: panelState.title,
+      width: panelW,
+      height: panelH,
+      panelAssetId: panelId,
+    })
+  }
+}
+
 const MULTISCREEN_CHANNEL = 'twin-studio:multiscreen:v1'
+const MULTISCREEN_STORAGE_KEY = 'twin-studio:multiscreen:storage:v1'
+const seenMultiScreenMsgIds = new Set<string>()
+
+function recordMultiScreenMsgId(msgId?: string): boolean {
+  if (!msgId) return true
+  if (seenMultiScreenMsgIds.has(msgId)) return false
+  seenMultiScreenMsgIds.add(msgId)
+  if (seenMultiScreenMsgIds.size > 200) {
+    const oldest = seenMultiScreenMsgIds.values().next().value
+    if (oldest) seenMultiScreenMsgIds.delete(oldest)
+  }
+  return true
+}
 
 export function fireCanvas2DMultiScreen(
   host: StudioRuntimeHost,
@@ -1531,33 +1901,50 @@ export function fireCanvas2DMultiScreen(
   targetScreen: string,
   payload?: unknown,
 ): void {
+  const msgId = `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const envelope = { msgId, channel: channelName, targetScreen, payload, ts: Date.now() }
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       const bc = new BroadcastChannel(MULTISCREEN_CHANNEL)
-      bc.postMessage({ channel: channelName, targetScreen, payload })
+      bc.postMessage(envelope)
       bc.close()
     } catch {
       // ignore sandbox errors
     }
   }
-  handleIncomingMultiScreenMessage(host, { channel: channelName, targetScreen, payload })
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(MULTISCREEN_STORAGE_KEY, JSON.stringify(envelope))
+    } catch {
+      // ignore quota / sandbox errors
+    }
+  }
+  handleIncomingMultiScreenMessage(host, envelope)
 }
 
-function handleIncomingMultiScreenMessage(
+export function handleIncomingMultiScreenMessage(
   host: StudioRuntimeHost,
-  msg: { channel: string; targetScreen?: string; payload?: unknown },
+  msg: { msgId?: string; channel: string; targetScreen?: string; payload?: unknown },
 ): void {
   const doc = host.getDocument()
   const c2d = doc.canvas2d
   if (!c2d) return
+  const target = (msg.targetScreen ?? '').trim()
   const matched = (c2d.multiScreenEvents ?? []).filter((m) => {
     const chMatch = m.channel === msg.channel || m.name === msg.channel
     if (!chMatch) return false
-    if (msg.targetScreen && m.targetScreen && m.targetScreen !== msg.targetScreen && doc.name !== msg.targetScreen) {
-      return false
+    if (target) {
+      const receiverMatches =
+        doc.id === target ||
+        doc.name === target ||
+        Boolean(m.targetScreen && m.targetScreen.trim() === target)
+      if (!receiverMatches) return false
     }
     return true
   })
+  if (matched.length === 0) return
+  if (!recordMultiScreenMsgId(msg.msgId ? `${doc.id}:${msg.msgId}` : undefined)) return
+
   const rt = createScadaRuntime(host)
   const view = createView2DProxy(host)
   for (const item of matched) {
@@ -1573,7 +1960,12 @@ function handleIncomingMultiScreenMessage(
       executeCanvas2DActions(item.actions, host, {
         scope: 'multiscreen',
         notifierParams: msg.payload,
-        eventPayload: { kind: 'multiscreen', channel: msg.channel, params: msg.payload },
+        eventPayload: {
+          kind: 'multiscreen',
+          channel: msg.channel,
+          params: msg.payload,
+          value: msg.payload,
+        },
       })
     }
   }
@@ -1835,6 +2227,7 @@ export class Canvas2DPreviewSession {
   private timers: Array<ReturnType<typeof setTimeout>> = []
   private intervals: Array<ReturnType<typeof setInterval>> = []
   private channel: BroadcastChannel | null = null
+  private storageListener: ((e: StorageEvent) => void) | null = null
   private active = false
 
   registerTimeout(fn: () => void, delayMs: number): void {
@@ -1897,12 +2290,40 @@ export class Canvas2DPreviewSession {
         this.channel = new BroadcastChannel(MULTISCREEN_CHANNEL)
         this.channel.onmessage = (e) => {
           if (e.data && typeof e.data === 'object' && 'channel' in e.data) {
-            handleIncomingMultiScreenMessage(host, e.data as { channel: string; targetScreen?: string; payload?: unknown })
+            handleIncomingMultiScreenMessage(
+              host,
+              e.data as { msgId?: string; channel: string; targetScreen?: string; payload?: unknown },
+            )
           }
         }
       } catch {
         this.channel = null
       }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this.storageListener = (e: StorageEvent) => {
+        if (e.key !== MULTISCREEN_STORAGE_KEY || !e.newValue) return
+        try {
+          const parsed = JSON.parse(e.newValue) as {
+            msgId?: string
+            channel?: string
+            targetScreen?: string
+            payload?: unknown
+          }
+          if (parsed && typeof parsed.channel === 'string' && parsed.channel) {
+            handleIncomingMultiScreenMessage(host, {
+              msgId: parsed.msgId,
+              channel: parsed.channel,
+              targetScreen: parsed.targetScreen,
+              payload: parsed.payload,
+            })
+          }
+        } catch {
+          // ignore malformed storage values
+        }
+      }
+      window.addEventListener('storage', this.storageListener)
     }
   }
 
@@ -1922,6 +2343,10 @@ export class Canvas2DPreviewSession {
     if (this.channel) {
       this.channel.close()
       this.channel = null
+    }
+    if (this.storageListener && typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.storageListener)
+      this.storageListener = null
     }
   }
 }

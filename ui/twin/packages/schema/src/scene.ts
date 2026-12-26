@@ -1050,7 +1050,7 @@ export const node2dTypeSchema = z.enum([
 export type Node2DType = z.infer<typeof node2dTypeSchema>
 
 export const canvas2dEventActionTypeSchema = z.enum([
-  // 2D 全部 26 种动作类型
+  // 2D 全部 25 种动作类型
   'customEvent',
   'execScript',
   'switchPage',
@@ -1075,7 +1075,6 @@ export const canvas2dEventActionTypeSchema = z.enum([
   'notifierFire',
   'multiScreenEventFire',
   'showMessage',
-  'validateForm',
   'showPanel2d',
   // 历史兼容别名（加载旧场景时不报错）
   'nodeControl',
@@ -3922,6 +3921,7 @@ export const node2dSchema = z.object({
       sortColumnIndex: z.number().optional(),
       sortDirection: z.string().optional(),
       mediaControlState: z.string().optional(),
+      mediaControlSeq: z.number().optional(),
     })
     .optional(),
   tableHeaderColor: z.string().optional(),

@@ -5,7 +5,8 @@ export const updateProjectConfigAction: EventActionDefinition = {
   type: 'updateProjectConfig',
   label: '项目配置',
   group: '页面与设备',
-  tooltip: '修改项目全局参数',
+  tooltip: '修改项目全局参数（当前暂不可选）',
+  disabled: true,
   hasBottomDbCheck: true,
   renderForm: ({ action, onUpdate, setParam }) => {
     const cfgType = getParamStr(action, 'actionType', 'theme')

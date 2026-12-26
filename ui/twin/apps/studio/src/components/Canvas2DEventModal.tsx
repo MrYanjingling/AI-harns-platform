@@ -96,19 +96,24 @@ function ActionTypePicker({
                 <div className="grid grid-cols-4 gap-1.5">
                   {items.map((item) => {
                     const active = item.type === value
+                    const isDisabled = Boolean(item.disabled)
                     return (
                       <button
                         key={item.type}
                         type="button"
+                        disabled={isDisabled}
                         title={item.tooltip}
                         onClick={() => {
+                          if (isDisabled) return
                           onChange(item.type)
                           setOpen(false)
                         }}
                         className={`rounded border px-2 py-1.5 text-left text-[11px] transition ${
-                          active
-                            ? 'border-sky-500 bg-sky-500/20 font-medium text-sky-300'
-                            : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-sky-500/60 hover:text-slate-100'
+                          isDisabled
+                            ? 'cursor-not-allowed border-slate-800/70 bg-slate-950/35 text-slate-600 opacity-60'
+                            : active
+                              ? 'border-sky-500 bg-sky-500/20 font-medium text-sky-300'
+                              : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-sky-500/60 hover:text-slate-100'
                         }`}
                       >
                         <div className="truncate">{item.label}</div>
@@ -713,11 +718,15 @@ export function Canvas2DEventModal({
       trimmed.length > 0 && listItems.some((item) => item.id !== id && item.name.trim() === trimmed)
     setNameError(duplicate ? `事件名称「${trimmed}」已存在` : '')
     if (modal.kind === 'notifier') {
-      setDraftNotifiers((prev) => prev.map((x) => (x.id === id ? { ...x, name: nextName } : x)))
+      setDraftNotifiers((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, name: nextName, topic: trimmed } : x)),
+      )
     } else if (modal.kind === 'timer') {
       setDraftTimers((prev) => prev.map((x) => (x.id === id ? { ...x, name: nextName } : x)))
     } else {
-      setDraftMultiScreens((prev) => prev.map((x) => (x.id === id ? { ...x, name: nextName } : x)))
+      setDraftMultiScreens((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, name: nextName, channel: trimmed } : x)),
+      )
     }
   }
 

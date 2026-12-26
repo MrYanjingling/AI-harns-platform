@@ -15,7 +15,13 @@ export {
   type DropdownRecord,
   type DropdownResolvedRow,
 } from './dropdownRuntime'
-export { Viewport2D, type Viewport2DProps, type Align2DType, type Layout2DType } from './Viewport2D'
+export {
+  Viewport2D,
+  type Viewport2DProps,
+  type Align2DType,
+  type Layout2DType,
+  type RuntimePanel2DState,
+} from './Viewport2D'
 export {
   PATH_CANDIDATE_NODE_2D_TYPES,
   applyAnimEasing,

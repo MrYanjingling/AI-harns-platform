@@ -2,7 +2,7 @@ import * as echarts from 'echarts'
 import { resolveLineChartConfig } from './lineChartStyle'
 import { registerVisualMap } from './visualMap'
 import Konva from 'konva'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Arc,
   Arrow,
@@ -23,6 +23,7 @@ import {
 } from 'react-konva'
 
 import {
+  DEFAULT_CANVAS2D_CONFIG,
   resolveResourceStateValue,
   type Canvas2DSceneEventKey,
   type Canvas2DConfig,
@@ -64,6 +65,7 @@ import { parsePaint } from './GradientColorPicker'
 import { paintToKonvaProps, patternOverlayProps } from './widgets/basic/paint'
 import { drawNodeClipPath } from './widgets/basic/clipPath'
 import { CollapsePanelPreview } from './CollapsePanelPreview'
+import { Audio2DPreview } from './Audio2DPreview'
 import { Video2DPreview } from './Video2DPreview'
 import { VideoWall2DPreview } from './VideoWall2DPreview'
 import { Input2DPreview } from './Input2DPreview'
@@ -250,6 +252,24 @@ export type Align2DType =
   | 'distributeH'
   | 'distributeV'
 
+export interface RuntimePanel2DState {
+  id: string
+  panelAssetId?: string
+  managedNodeId?: string
+  nodeOriginalRect?: { x: number; y: number; visible: boolean }
+  title: string
+  location: 'top' | 'bottom' | 'left' | 'right' | 'follow-cursor'
+  autoClose: boolean
+  sourceNodeId?: string
+  worldX: number
+  worldY: number
+  width: number
+  height: number
+  clientX?: number
+  clientY?: number
+  injectedData: Record<string, unknown>
+}
+
 export type Layout2DType = 'grid' | 'circle' | 'force'
 
 export interface ViewportCaptureOptions {
@@ -299,6 +319,10 @@ export interface Viewport2DProps {
   datasetData?: Record<string, unknown>
   /** 预览态反控交互下发期间的节点乐观覆盖值（收到网关回执/新数据或失败回滚时自动清除） */
   optimisticNodePatches?: Record<string, Partial<Node2D>>
+  /** 预览态由「面板控制 (showPanel2d)」打开的环绕悬浮 2D 信息面板列表 */
+  runtimePanels?: RuntimePanel2DState[]
+  /** 关闭指定（或自动关闭标记的）悬浮 2D 信息面板 */
+  onCloseRuntimePanel?: (panelId?: string, autoCloseOnly?: boolean) => void
   /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
   theme?: 'light' | 'dark'
   mode: 'edit' | 'preview'
@@ -307,7 +331,7 @@ export interface Viewport2DProps {
   onUpdateNode?: (id: string, patch: Partial<Node2D>) => void
   onAlign?: (type: Align2DType) => void
   onAutoLayout?: (type: Layout2DType) => void
-  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
+  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger, eventData?: Record<string, unknown>) => void
   onCanvasEvent?: (eventKey: Canvas2DSceneEventKey, eventData?: Record<string, unknown>) => void
   onNodeContextMenu?: (nodeId: string, clientX: number, clientY: number) => void
   onCanvasContextMenu?: (clientX: number, clientY: number, canvasPos: { x: number; y: number }) => void
@@ -1661,6 +1685,9 @@ function WidgetShape({
   onToggleSwitch,
   onPatchNode,
   onNodeEvent,
+  onScheduleHover,
+  onClearHover,
+  onBeginPreviewDrag,
   onContextMenu,
   mode,
   draggable,
@@ -1691,7 +1718,10 @@ function WidgetShape({
   onTransformEnd: (patch: Partial<Node2D>) => void
   onToggleSwitch: () => void
   onPatchNode?: (patch: Partial<Node2D>) => void
-  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void
+  onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger, eventData?: Record<string, unknown>) => void
+  onScheduleHover?: (nodeId: string, eventData?: Record<string, unknown>) => void
+  onClearHover?: (nodeId?: string) => void
+  onBeginPreviewDrag?: (nodeId: string, clientX: number, clientY: number, button?: number) => void
   onContextMenu?: (clientX: number, clientY: number) => void
   registerRef: (id: string, ref: Konva.Node | null) => void
   selected?: boolean
@@ -1884,35 +1914,84 @@ function WidgetShape({
     draggable,
     onClick: (e: Konva.KonvaEventObject<MouseEvent>) => {
       e.cancelBubble = true
+      const multi = Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)
       if (mode === 'preview') {
-        if (node.interactive !== false && node.isClickDisabled !== true) onNodeEvent?.(node.id, 'click')
+        if (node.selectable !== false) {
+          onSelect(multi)
+        }
+        if (node.interactive !== false && node.isClickDisabled !== true) {
+          onNodeEvent?.(node.id, 'click', { clientX: e.evt.clientX, clientY: e.evt.clientY })
+        }
       } else if (node.selectable !== false) {
-        onSelect(Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+        onSelect(multi)
       }
     },
     onDblClick: (e: Konva.KonvaEventObject<MouseEvent>) => {
       e.cancelBubble = true
-      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'dblclick')
+      if (mode === 'preview' && node.interactive !== false) {
+        onNodeEvent?.(node.id, 'dblclick', { clientX: e.evt.clientX, clientY: e.evt.clientY })
+      }
     },
     onMouseEnter: (e: Konva.KonvaEventObject<MouseEvent>) => {
       applyCursor(e, true)
-      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mouseenter')
+      if (mode === 'preview' && node.interactive !== false) {
+        const payload = { clientX: e.evt.clientX, clientY: e.evt.clientY }
+        onNodeEvent?.(node.id, 'mouseenter', payload)
+        onScheduleHover?.(node.id, payload)
+      }
+    },
+    onMouseMove: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      if (mode === 'preview' && node.interactive !== false) {
+        const payload = { clientX: e.evt.clientX, clientY: e.evt.clientY }
+        onNodeEvent?.(node.id, 'mousemove', payload)
+        onScheduleHover?.(node.id, payload)
+      }
     },
     onMouseLeave: (e: Konva.KonvaEventObject<MouseEvent>) => {
       applyCursor(e, false)
-      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mouseleave')
+      if (mode === 'preview' && node.interactive !== false) {
+        onClearHover?.(node.id)
+        onNodeEvent?.(node.id, 'mouseleave', { clientX: e.evt.clientX, clientY: e.evt.clientY })
+      }
     },
-    onMouseDown: () => {
-      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mousedown')
+    onMouseDown: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      if (mode === 'preview' && node.interactive !== false) {
+        onNodeEvent?.(node.id, 'mousedown', {
+          clientX: e.evt.clientX,
+          clientY: e.evt.clientY,
+          button: e.evt.button,
+        })
+        onBeginPreviewDrag?.(node.id, e.evt.clientX, e.evt.clientY, e.evt.button)
+      }
     },
-    onMouseUp: () => {
-      if (mode === 'preview' && node.interactive !== false) onNodeEvent?.(node.id, 'mouseup')
+    onMouseUp: (e: Konva.KonvaEventObject<MouseEvent>) => {
+      if (mode === 'preview' && node.interactive !== false) {
+        onNodeEvent?.(node.id, 'mouseup', {
+          clientX: e.evt.clientX,
+          clientY: e.evt.clientY,
+          button: e.evt.button,
+        })
+      }
+    },
+    onWheel: (e: Konva.KonvaEventObject<WheelEvent>) => {
+      if (mode === 'preview' && node.interactive !== false) {
+        onNodeEvent?.(node.id, 'scroll', {
+          clientX: e.evt.clientX,
+          clientY: e.evt.clientY,
+          deltaX: e.evt.deltaX,
+          deltaY: e.evt.deltaY,
+          wheelDelta: -e.evt.deltaY,
+          scrollDelta: e.evt.deltaY !== 0 ? -e.evt.deltaY / 40 : 0,
+        })
+      }
     },
     onContextMenu: (e: Konva.KonvaEventObject<PointerEvent>) => {
       e.evt.preventDefault()
       e.cancelBubble = true
       if (mode === 'preview') {
-        if (node.interactive !== false) onNodeEvent?.(node.id, 'contextmenu')
+        if (node.interactive !== false) {
+          onNodeEvent?.(node.id, 'contextmenu', { clientX: e.evt.clientX, clientY: e.evt.clientY })
+        }
       } else {
         onContextMenu?.(e.evt.clientX, e.evt.clientY)
       }
@@ -5892,6 +5971,8 @@ export function Viewport2D({
   sceneProperties = [],
   datasetData = {},
   optimisticNodePatches,
+  runtimePanels = [],
+  onCloseRuntimePanel,
   theme = 'dark',
   mode,
   onSelect,
@@ -5900,6 +5981,7 @@ export function Viewport2D({
   onAlign,
   onAutoLayout,
   onNodeEvent,
+  onCanvasEvent,
   onNodeContextMenu,
   onCanvasContextMenu,
   onDropAsset,
@@ -6165,6 +6247,129 @@ export function Viewport2D({
   const [size, setSize] = useState({ width: 1000, height: 640 })
   const [scale, setScale] = useState(1)
   const [stagePos, setStagePos] = useState({ x: 24, y: 24 })
+  const scaleRef = useRef(scale)
+  scaleRef.current = scale
+  const onNodeEventRef = useRef(onNodeEvent)
+  onNodeEventRef.current = onNodeEvent
+  const hoverTimerRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; nodeId: string | null }>({
+    timer: null,
+    nodeId: null,
+  })
+  const previewDragRef = useRef<{
+    nodeId: string
+    startClientX: number
+    startClientY: number
+    lastClientX: number
+    lastClientY: number
+    started: boolean
+  } | null>(null)
+
+  const clearNodeHover = useCallback((nodeId?: string) => {
+    const cur = hoverTimerRef.current
+    if (cur.timer && (!nodeId || cur.nodeId === nodeId)) {
+      clearTimeout(cur.timer)
+      hoverTimerRef.current = { timer: null, nodeId: null }
+    }
+  }, [])
+
+  const scheduleNodeHover = useCallback(
+    (nodeId: string, eventData?: Record<string, unknown>) => {
+      if (mode !== 'preview') return
+      clearNodeHover()
+      const timer = setTimeout(() => {
+        hoverTimerRef.current = { timer: null, nodeId: null }
+        onNodeEventRef.current?.(nodeId, 'hover', eventData)
+      }, 500)
+      hoverTimerRef.current = { timer, nodeId }
+    },
+    [mode, clearNodeHover],
+  )
+
+  const beginPreviewNodePointerDrag = useCallback(
+    (nodeId: string, clientX: number, clientY: number, button = 0) => {
+      if (mode !== 'preview' || button !== 0) return
+      previewDragRef.current = {
+        nodeId,
+        startClientX: clientX,
+        startClientY: clientY,
+        lastClientX: clientX,
+        lastClientY: clientY,
+        started: false,
+      }
+    },
+    [mode],
+  )
+
+  useEffect(() => {
+    if (mode !== 'preview') {
+      clearNodeHover()
+      previewDragRef.current = null
+      return
+    }
+    const handleWinMove = (ev: MouseEvent) => {
+      const st = previewDragRef.current
+      if (!st) return
+      const curScale = Math.max(0.01, scaleRef.current)
+      if ((ev.buttons & 1) === 0) {
+        previewDragRef.current = null
+        if (st.started) {
+          onNodeEventRef.current?.(st.nodeId, 'endDrag', {
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            dx: (ev.clientX - st.startClientX) / curScale,
+            dy: (ev.clientY - st.startClientY) / curScale,
+            deltaX: ev.clientX - st.lastClientX,
+            deltaY: ev.clientY - st.lastClientY,
+          })
+        }
+        return
+      }
+      const totalDx = ev.clientX - st.startClientX
+      const totalDy = ev.clientY - st.startClientY
+      if (!st.started && Math.hypot(totalDx, totalDy) < 3) return
+      clearNodeHover()
+      const payload = {
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        dx: totalDx / curScale,
+        dy: totalDy / curScale,
+        deltaX: ev.clientX - st.lastClientX,
+        deltaY: ev.clientY - st.lastClientY,
+      }
+      if (!st.started) {
+        st.started = true
+        onNodeEventRef.current?.(st.nodeId, 'beginDrag', payload)
+      } else {
+        onNodeEventRef.current?.(st.nodeId, 'drag', payload)
+      }
+      st.lastClientX = ev.clientX
+      st.lastClientY = ev.clientY
+    }
+    const handleWinUp = (ev: MouseEvent) => {
+      const st = previewDragRef.current
+      if (!st) return
+      previewDragRef.current = null
+      if (st.started) {
+        const curScale = Math.max(0.01, scaleRef.current)
+        onNodeEventRef.current?.(st.nodeId, 'endDrag', {
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          dx: (ev.clientX - st.startClientX) / curScale,
+          dy: (ev.clientY - st.startClientY) / curScale,
+          deltaX: ev.clientX - st.lastClientX,
+          deltaY: ev.clientY - st.lastClientY,
+        })
+      }
+    }
+    window.addEventListener('mousemove', handleWinMove)
+    window.addEventListener('mouseup', handleWinUp)
+    return () => {
+      clearNodeHover()
+      previewDragRef.current = null
+      window.removeEventListener('mousemove', handleWinMove)
+      window.removeEventListener('mouseup', handleWinUp)
+    }
+  }, [mode, clearNodeHover])
   const [drawPoints, setDrawPoints] = useState<Array<[number, number]>>([])
   const [drawHover, setDrawHover] = useState<[number, number] | null>(null)
   const [dragGuides, setDragGuides] = useState<{ x?: number; y?: number }>({})
@@ -6896,6 +7101,12 @@ export function Viewport2D({
             setDrawHover(pt)
             return
           }
+          if (e.target === stage && mode === 'preview') {
+            if (e.evt.button === 0) {
+              onSelect(null)
+              onCloseRuntimePanel?.(undefined, true)
+            }
+          }
           if (e.target === stage && mode === 'edit') {
             if (e.evt.button === 2) return
             if ((marqueeMode || e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey) && canvas2d?.rectSelectable !== false) {
@@ -6910,12 +7121,23 @@ export function Viewport2D({
             }
           }
         }}
-        onDblClick={() => {
+        onClick={(e) => {
+          const stage = e.target.getStage()
+          if (mode === 'preview' && stage && e.target === stage) {
+            onCanvasEvent?.('bgClick', { clientX: e.evt.clientX, clientY: e.evt.clientY })
+          }
+        }}
+        onDblClick={(e) => {
           if (isDrawingActive && drawing2DType && drawPoints.length >= minDrawPts) {
             const pts = [...drawPoints]
             setDrawPoints([])
             setDrawHover(null)
             onFinishDraw2D?.(drawing2DType, pts)
+            return
+          }
+          const stage = e.target.getStage()
+          if (mode === 'preview' && stage && e.target === stage) {
+            onCanvasEvent?.('bgDbClick', { clientX: e.evt.clientX, clientY: e.evt.clientY })
           }
         }}
         onMouseMove={(e) => {
@@ -7170,8 +7392,16 @@ export function Viewport2D({
                   dashOffset={edge.dashFlow ? -dashOffset : 0}
                   onClick={(e) => {
                     e.cancelBubble = true
+                    const multi = Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)
                     if (mode === 'edit' && isLayerSelectableFor(edge)) {
-                      onSelect(edge.id, Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+                      onSelect(edge.id, multi)
+                    } else if (mode === 'preview') {
+                      if (edge.selectable !== false && isLayerSelectableFor(edge)) {
+                        onSelect(edge.id, multi)
+                      }
+                      if (edge.interactive !== false && edge.isClickDisabled !== true) {
+                        onNodeEvent?.(edge.id, 'click', { clientX: e.evt.clientX, clientY: e.evt.clientY })
+                      }
                     }
                   }}
                 />
@@ -7213,9 +7443,13 @@ export function Viewport2D({
                   node.editable !== false
                 }
                 onSelect={(multi) => {
-                  if (mode === 'edit' && node.selectable !== false && layerSelectable) {
-                    const topGroup = findTopGroup(node.id)
-                    onSelect(topGroup ? topGroup.id : node.id, multi)
+                  if (node.selectable !== false && layerSelectable) {
+                    if (mode === 'edit') {
+                      const topGroup = findTopGroup(node.id)
+                      onSelect(topGroup ? topGroup.id : node.id, multi)
+                    } else if (mode === 'preview') {
+                      onSelect(node.id, multi)
+                    }
                   }
                 }}
                 onDragMove={(nx, ny) => {
@@ -7265,6 +7499,9 @@ export function Viewport2D({
                 onToggleSwitch={() => onUpdateNode?.(node.id, { checked: !node.checked })}
                 onPatchNode={(patch) => onUpdateNode?.(node.id, patch)}
                 onNodeEvent={onNodeEvent}
+                onScheduleHover={scheduleNodeHover}
+                onClearHover={clearNodeHover}
+                onBeginPreviewDrag={beginPreviewNodePointerDrag}
                 onContextMenu={(cx, cy) => {
                   const topGroup = findTopGroup(node.id)
                   onNodeContextMenu?.(topGroup ? topGroup.id : node.id, cx, cy)
@@ -7461,32 +7698,83 @@ export function Viewport2D({
               const customPreview = mode === 'preview' || EDIT_SLIDER_LIVE_TYPES.has(node.type)
                 ? renderCustomLivePreview(node, scale, onUpdateNode, onNodeEvent)
                 : null
+              const htmlInteractiveHandlers = {
+                onClick: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (mode === 'preview' && node.selectable !== false && isLayerSelectableFor(node)) {
+                    onSelect(node.id, Boolean(e.shiftKey || e.ctrlKey || e.metaKey))
+                  }
+                  if (node.interactive !== false && node.isClickDisabled !== true) {
+                    onNodeEvent?.(node.id, 'click', { clientX: e.clientX, clientY: e.clientY })
+                  }
+                },
+                onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (node.interactive !== false) {
+                    onNodeEvent?.(node.id, 'dblclick', { clientX: e.clientX, clientY: e.clientY })
+                  }
+                },
+                onMouseEnter: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (node.interactive !== false) {
+                    const payload = { clientX: e.clientX, clientY: e.clientY }
+                    onNodeEvent?.(node.id, 'mouseenter', payload)
+                    scheduleNodeHover(node.id, payload)
+                  }
+                },
+                onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (node.interactive !== false) {
+                    const payload = { clientX: e.clientX, clientY: e.clientY }
+                    onNodeEvent?.(node.id, 'mousemove', payload)
+                    scheduleNodeHover(node.id, payload)
+                  }
+                },
+                onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (node.interactive !== false) {
+                    clearNodeHover(node.id)
+                    onNodeEvent?.(node.id, 'mouseleave', { clientX: e.clientX, clientY: e.clientY })
+                  }
+                },
+                onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (node.interactive !== false) {
+                    onNodeEvent?.(node.id, 'mousedown', {
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                      button: e.button,
+                    })
+                    beginPreviewNodePointerDrag(node.id, e.clientX, e.clientY, e.button)
+                  }
+                },
+                onMouseUp: (e: React.MouseEvent<HTMLDivElement>) => {
+                  if (node.interactive !== false) {
+                    onNodeEvent?.(node.id, 'mouseup', {
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                      button: e.button,
+                    })
+                  }
+                },
+                onWheel: (e: React.WheelEvent<HTMLDivElement>) => {
+                  if (mode === 'preview' && node.interactive !== false) {
+                    onNodeEvent?.(node.id, 'scroll', {
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                      deltaX: e.deltaX,
+                      deltaY: e.deltaY,
+                      wheelDelta: -e.deltaY,
+                      scrollDelta: e.deltaY !== 0 ? -e.deltaY / 40 : 0,
+                    })
+                  }
+                },
+                onContextMenu: (e: React.MouseEvent<HTMLDivElement>) => {
+                  e.preventDefault()
+                  if (node.interactive !== false) {
+                    onNodeEvent?.(node.id, 'contextmenu', { clientX: e.clientX, clientY: e.clientY })
+                  }
+                },
+              }
               if (customPreview) {
                 return (
                   <div
                     key={`live-${node.id}`}
-                    onClick={() => {
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'click')
-                    }}
-                    onDoubleClick={() => {
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'dblclick')
-                    }}
-                    onMouseEnter={() => {
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseenter')
-                    }}
-                    onMouseLeave={() => {
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseleave')
-                    }}
-                    onMouseDown={() => {
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mousedown')
-                    }}
-                    onMouseUp={() => {
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseup')
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault()
-                      if (node.interactive !== false) onNodeEvent?.(node.id, 'contextmenu')
-                    }}
+                    {...htmlInteractiveHandlers}
                     style={{
                       position: 'absolute',
                       left,
@@ -7525,28 +7813,7 @@ export function Viewport2D({
               return (
                 <div
                   key={`live-${node.id}`}
-                  onClick={() => {
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'click')
-                  }}
-                  onDoubleClick={() => {
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'dblclick')
-                  }}
-                  onMouseEnter={() => {
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseenter')
-                  }}
-                  onMouseLeave={() => {
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseleave')
-                  }}
-                  onMouseDown={() => {
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mousedown')
-                  }}
-                  onMouseUp={() => {
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'mouseup')
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    if (node.interactive !== false) onNodeEvent?.(node.id, 'contextmenu')
-                  }}
+                  {...htmlInteractiveHandlers}
                   style={{
                     position: 'absolute',
                     left,
@@ -7816,68 +8083,14 @@ export function Viewport2D({
                   ) : node.type === 'video-wall2d' ? (
                     <VideoWall2DPreview node={node} mode={mode} scale={scale} />
                   ) : node.type === 'audio2d' ? (() => {
-                    const wc = node.widgetConfig ?? {}
-                    const muted = wc.muted !== undefined ? Boolean(wc.muted) : false
-                    const rawVol = wc.volume ?? 1
-                    const volume = Math.max(0, Math.min(1, rawVol > 1 ? rawVol / 100 : rawVol))
-                    const vol = muted ? 0 : volume
-                    const rate = Math.max(0.5, Math.min(2, wc.playbackRate ?? 1))
-                    const strokeWidth = Math.max(0, node.strokeWidth ?? 0)
-                    const radius = Math.max(0, node.cornerRadius ?? 0)
                     const { dash: audioDash, dashOffset: audioDashOffset } = resolveBorderDash(node)
-                    const hasPatternBorder = strokeWidth > 0 && Boolean(audioDash && audioDash.length > 0)
                     return (
-                      <div className="relative h-full w-full">
-                        <audio
-                          src={node.mediaUrl || undefined}
-                          title={node.text?.trim() || undefined}
-                          controls={wc.showControls !== false}
-                          autoPlay={mode === 'preview' && wc.autoPlay !== false}
-                          loop={Boolean(wc.loop)}
-                          muted={muted}
-                          preload={wc.preload ?? 'auto'}
-                          ref={(el) => {
-                            if (el) {
-                              el.volume = vol
-                              el.playbackRate = rate
-                            }
-                          }}
-                          onLoadedMetadata={(e) => {
-                            e.currentTarget.volume = vol
-                            e.currentTarget.playbackRate = rate
-                          }}
-                          className="h-full w-full"
-                          style={{
-                            background: node.fill || '#ffffff',
-                            border:
-                              strokeWidth > 0 && !hasPatternBorder
-                                ? `${strokeWidth}px ${wc.borderType ?? 'solid'} ${node.stroke || '#ffffff'}`
-                                : 'none',
-                            borderRadius: radius,
-                          }}
-                        />
-                        {hasPatternBorder ? (
-                          <svg
-                            viewBox={`0 0 ${Math.max(1, node.width)} ${Math.max(1, node.height)}`}
-                            preserveAspectRatio="none"
-                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}
-                          >
-                            <rect
-                              x={strokeWidth / 2}
-                              y={strokeWidth / 2}
-                              width={Math.max(0, node.width - strokeWidth)}
-                              height={Math.max(0, node.height - strokeWidth)}
-                              rx={radius}
-                              ry={radius}
-                              fill="none"
-                              stroke={node.stroke || '#ffffff'}
-                              strokeWidth={strokeWidth}
-                              strokeDasharray={audioDash?.join(' ')}
-                              strokeDashoffset={audioDashOffset}
-                            />
-                          </svg>
-                        ) : null}
-                      </div>
+                      <Audio2DPreview
+                        node={node}
+                        mode={mode}
+                        borderDash={audioDash}
+                        borderDashOffset={audioDashOffset}
+                      />
                     )
                   })() : node.type === 'textarea' ? (
                     <Textarea2DPreview node={node} scale={scale} onUpdateNode={onUpdateNode} />
@@ -8808,6 +9021,156 @@ export function Viewport2D({
                 </div>
               )
             })}
+
+          {mode === 'preview' && runtimePanels.length > 0
+            ? runtimePanels
+                .filter((p) => Boolean(p.panelAssetId))
+                .map((panel) => {
+                  const panelAsset = resourceAssets.find((a) => a.id === panel.panelAssetId)
+                  if (!panelAsset) return null
+                  const pw = Math.max(80, panel.width || panelAsset.width || 320)
+                  const ph = Math.max(60, panel.height || panelAsset.height || 220)
+                  let wx = panel.worldX
+                  let wy = panel.worldY
+                  if (
+                    panel.location === 'follow-cursor' &&
+                    panel.clientX !== undefined &&
+                    panel.clientY !== undefined &&
+                    containerRef.current
+                  ) {
+                    const rect = containerRef.current.getBoundingClientRect()
+                    wx =
+                      (panel.clientX - rect.left - stageOffsetX) / Math.max(0.01, stageScaleX) +
+                      12 / Math.max(0.01, stageScaleX)
+                    wy =
+                      (panel.clientY - rect.top - stageOffsetY) / Math.max(0.01, stageScaleY) +
+                      12 / Math.max(0.01, stageScaleY)
+                    if (artboardSize) {
+                      wx = Math.max(4, Math.min(Math.max(4, artboardSize.width - pw - 4), wx))
+                      wy = Math.max(4, Math.min(Math.max(4, artboardSize.height - ph - 4), wy))
+                    }
+                  }
+                  const left = stageOffsetX + wx * stageScaleX
+                  const top = stageOffsetY + wy * stageScaleY
+                  const width = Math.max(60, pw * stageScaleX)
+                  const height = Math.max(40, ph * stageScaleY)
+
+                  const injected = panel.injectedData ?? {}
+                  const seenKeys = new Set<string>()
+                  const mergedProps: CustomProperty[] = (panelAsset.dataBindings ?? []).map((b) => {
+                    seenKeys.add(b.key)
+                    const rawOverride =
+                      b.key in injected
+                        ? injected[b.key]
+                        : b.label && b.label in injected
+                          ? injected[b.label]
+                          : undefined
+                    if (rawOverride === undefined) return b
+                    return {
+                      ...b,
+                      value:
+                        b.type === 'number'
+                          ? Number(rawOverride) || 0
+                          : b.type === 'boolean'
+                            ? Boolean(rawOverride)
+                            : String(rawOverride ?? ''),
+                    }
+                  })
+                  for (const [k, v] of Object.entries(injected)) {
+                    if (seenKeys.has(k) || v === undefined || v === null || typeof v === 'object') continue
+                    seenKeys.add(k)
+                    mergedProps.push({
+                      key: k,
+                      label: k,
+                      type: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : 'string',
+                      value: typeof v === 'number' || typeof v === 'boolean' ? v : String(v),
+                      bindable: true,
+                    })
+                  }
+
+                  const templatedNodes = panelAsset.nodes2d.map((pn) => {
+                    if (typeof pn.text === 'string' && pn.text.includes('{{')) {
+                      const replaced = pn.text.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_m, rawKey: string) => {
+                        const key = rawKey.trim()
+                        if (key in injected && injected[key] !== undefined && injected[key] !== null) {
+                          return String(injected[key])
+                        }
+                        const hitProp = mergedProps.find((mp) => mp.key === key || mp.label === key)
+                        return hitProp !== undefined ? String(hitProp.value ?? '') : ''
+                      })
+                      return replaced !== pn.text ? { ...pn, text: replaced } : pn
+                    }
+                    return pn
+                  })
+
+                  return (
+                    <div
+                      key={`runtime-panel-${panel.id}`}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        position: 'absolute',
+                        left,
+                        top,
+                        width,
+                        height,
+                        pointerEvents: 'auto',
+                        zIndex: 40,
+                      }}
+                      className="group overflow-hidden rounded-lg shadow-2xl"
+                    >
+                      {templatedNodes.length > 0 ? (
+                        <Viewport2D
+                          nodes={templatedNodes}
+                          selectedId={null}
+                          resourceAssets={resourceAssets}
+                          artboardSize={{ width: pw, height: ph }}
+                          canvas2d={{
+                            ...DEFAULT_CANVAS2D_CONFIG,
+                            width: pw,
+                            height: ph,
+                            fullscreenable: true,
+                            fullscreenMode: 'fill',
+                            zoomable: false,
+                            pannable: false,
+                            backgroundColor: 'transparent',
+                          }}
+                          sceneProperties={mergedProps}
+                          datasetData={datasetData}
+                          theme={theme}
+                          mode="preview"
+                          onSelect={() => undefined}
+                          onNodeEvent={onNodeEvent}
+                          embeddedScenes={embeddedScenes}
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col justify-between rounded-lg border border-slate-700 bg-slate-900/95 p-3 text-xs text-slate-200 backdrop-blur">
+                          <div className="font-medium text-sky-300">{panel.title || panelAsset.name}</div>
+                          <div className="space-y-1 overflow-auto text-[11px] text-slate-300">
+                            {Object.entries(injected)
+                              .filter(([, v]) => typeof v !== 'object')
+                              .slice(0, 6)
+                              .map(([k, v]) => (
+                                <div key={k} className="flex justify-between gap-2">
+                                  <span className="text-slate-400">{k}</span>
+                                  <span className="truncate font-mono">{String(v)}</span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        title="关闭面板"
+                        onClick={() => onCloseRuntimePanel?.(panel.id, false)}
+                        className="absolute top-1.5 right-1.5 z-50 flex size-5 items-center justify-center rounded-full bg-slate-950/75 text-[11px] leading-none text-slate-300 opacity-0 transition group-hover:opacity-100 hover:bg-rose-500/80 hover:text-white"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )
+                })
+            : null}
         </div>
       ) : null}
 

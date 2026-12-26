@@ -209,9 +209,11 @@ import {
   resolveNodes2DBindings,
   type PreviewingNodeAnimation,
   type RuntimeNodeAnimPlayState,
+  type RuntimePanel2DState,
 } from '@twin-studio/engine-2d'
 import type { TransformSpace, TransformToolMode } from '@twin-studio/engine-3d'
 
+import { testDatasetById } from '@/api/dataset-api'
 import { datasetStreamManager } from '@/api/dataset-stream'
 import {
   Canvas2DPreviewSession,
@@ -222,6 +224,7 @@ import {
   executeCanvas2DDrawingEvent,
   executeCanvas2DNodeTrigger,
   executeCanvas2DSceneEvent,
+  extractQueryPayloadRecord,
   type RuntimeDialogState,
   type StudioRuntimeHost,
 } from '@/store/canvas2d-event-runtime'
@@ -262,6 +265,7 @@ export interface StudioState {
   runtimeVariables: Record<string, unknown>
   runtimeQueries: Record<string, unknown>
   runtimeDialog: RuntimeDialogState | null
+  runtimePanels2D: RuntimePanel2DState[]
   runtimeConfirm: RuntimeConfirmRequest | null
   sceneHistoryStack: SceneDocument[]
   activeLayerId: string
@@ -273,6 +277,8 @@ export interface StudioState {
   knownDatasetNameMap: Record<string, string>
 
   setStudioMode: (mode: 'edit' | 'preview') => void
+  openRuntimePanel2D: (panel: RuntimePanel2DState) => void
+  closeRuntimePanel2D: (panelId?: string, autoCloseOnly?: boolean) => void
   setDatasetRuntimeEntry: (datasetId: string, data: unknown) => void
   clearDatasetRuntimeData: () => void
   registerKnownDatasets: (items: Array<{ id: string; name?: string }>) => void
@@ -2614,6 +2620,48 @@ export function buildStudioRuntimeHost(
       })),
     openRuntimeDialog: (dialog) => set({ runtimeDialog: { ...dialog, open: true } }),
     closeRuntimeDialog: () => set({ runtimeDialog: null }),
+    getRuntimePanels2D: () => get().runtimePanels2D,
+    openRuntimePanel2D: (panel) => get().openRuntimePanel2D(panel),
+    closeRuntimePanel2D: (panelId, autoCloseOnly) => get().closeRuntimePanel2D(panelId, autoCloseOnly),
+    getDatasetRuntimeData: () => get().datasetRuntimeData,
+    resolvePanelQueryData: async (queryOrDatasetKey) => {
+      const key = queryOrDatasetKey.trim()
+      if (!key) return null
+      const state = get()
+      const mappedIds = resolveConnectionOrDatasetIds(state, key)
+      const dsId = mappedIds[0] || key
+      if (state.datasetRuntimeData[dsId] !== undefined) {
+        return extractQueryPayloadRecord(state.datasetRuntimeData[dsId])
+      }
+      if (state.runtimeQueries[key] !== undefined) {
+        return extractQueryPayloadRecord(state.runtimeQueries[key])
+      }
+      if (/^(https?:\/\/|\/)/.test(key) && typeof fetch === 'function') {
+        try {
+          const urlObj = new URL(key, typeof window !== 'undefined' ? window.location.origin : 'http://localhost')
+          const resp = await fetch(urlObj.toString())
+          const json = (await resp.json()) as unknown
+          const payload =
+            json && typeof json === 'object' && 'data' in (json as Record<string, unknown>)
+              ? (json as Record<string, unknown>).data
+              : json
+          set((s) => ({ runtimeQueries: { ...s.runtimeQueries, [key]: payload } }))
+          return extractQueryPayloadRecord(payload)
+        } catch {
+          return null
+        }
+      }
+      try {
+        const res = await testDatasetById(dsId)
+        if (res?.ok && res.data !== undefined) {
+          get().setDatasetRuntimeEntry(dsId, res.data)
+          return extractQueryPayloadRecord(res.data)
+        }
+      } catch {
+        // ignore offline/test env errors
+      }
+      return null
+    },
     requestConfirm: (title, message) => get().requestRuntimeConfirm(title, message),
     pushSceneHistory: (doc) =>
       set((s) => ({
@@ -2707,6 +2755,7 @@ export const useStudioStore = create<StudioState>()(
       runtimeVariables: {},
       runtimeQueries: {},
       runtimeDialog: null,
+      runtimePanels2D: [],
       runtimeConfirm: null,
       sceneHistoryStack: [],
       activeLayerId: 'layer-default',
@@ -2974,15 +3023,21 @@ export const useStudioStore = create<StudioState>()(
         }
         set({
           studioMode,
-          selectedId: studioMode === 'preview' ? null : get().selectedId,
-          selectedIds: studioMode === 'preview' ? [] : get().selectedIds,
+          selectedId: studioMode === 'preview' || prevMode === 'preview' ? null : get().selectedId,
+          selectedIds: studioMode === 'preview' || prevMode === 'preview' ? [] : get().selectedIds,
           measureActive: false,
           previewingNodeAnim: null,
           runtimeNodeAnims: {},
           previewStartedAtMs: studioMode === 'preview' ? now : 0,
           ...(studioMode !== 'preview'
-            ? { runtimeDialog: null, runtimeConfirm: null, datasetRuntimeData: {}, optimisticNodePatches: {} }
-            : {}),
+            ? {
+                runtimeDialog: null,
+                runtimePanels2D: [],
+                runtimeConfirm: null,
+                datasetRuntimeData: {},
+                optimisticNodePatches: {},
+              }
+            : { runtimePanels2D: [] }),
         })
         if (prevMode !== 'preview' && studioMode === 'preview') {
           previewSession.start(host)
@@ -2998,7 +3053,14 @@ export const useStudioStore = create<StudioState>()(
           document: { ...state.document, mode },
         })),
 
-      setSelectedId: (id, multi = false) =>
+      setSelectedId: (id, multi = false) => {
+        const prevState = get()
+        const prevIds =
+          prevState.selectedIds.length > 0
+            ? prevState.selectedIds
+            : prevState.selectedId
+              ? [prevState.selectedId]
+              : []
         set((state) => {
           const nextPreview =
             state.previewingNodeAnim && state.previewingNodeAnim.nodeId !== id
@@ -3015,13 +3077,70 @@ export const useStudioStore = create<StudioState>()(
             selectedId: nextIds[nextIds.length - 1] ?? null,
             ...nextPreview,
           }
-        }),
+        })
+        const afterState = get()
+        if (afterState.studioMode === 'preview') {
+          const nextIds =
+            afterState.selectedIds.length > 0
+              ? afterState.selectedIds
+              : afterState.selectedId
+                ? [afterState.selectedId]
+                : []
+          const prevSet = new Set(prevIds)
+          const nextSet = new Set(nextIds)
+          for (const removedId of prevIds) {
+            if (!nextSet.has(removedId)) {
+              get().triggerNodeEvents(removedId, 'removeSelect', {
+                selected: false,
+                selectedIds: nextIds,
+              })
+            }
+          }
+          for (const addedId of nextIds) {
+            if (!prevSet.has(addedId)) {
+              get().triggerNodeEvents(addedId, 'addSelect', {
+                selected: true,
+                selectedIds: nextIds,
+              })
+            }
+          }
+        }
+      },
 
-      setSelectedIds: (ids) =>
+      setSelectedIds: (ids) => {
+        const prevState = get()
+        const prevIds =
+          prevState.selectedIds.length > 0
+            ? prevState.selectedIds
+            : prevState.selectedId
+              ? [prevState.selectedId]
+              : []
+        const cleanIds = Array.from(new Set(ids.filter(Boolean)))
         set({
-          selectedIds: ids,
-          selectedId: ids[ids.length - 1] ?? null,
-        }),
+          selectedIds: cleanIds,
+          selectedId: cleanIds[cleanIds.length - 1] ?? null,
+        })
+        if (get().studioMode === 'preview') {
+          const prevSet = new Set(prevIds)
+          const nextSet = new Set(cleanIds)
+          for (const removedId of prevIds) {
+            if (!nextSet.has(removedId)) {
+              get().triggerNodeEvents(removedId, 'removeSelect', {
+                selected: false,
+                selectedIds: cleanIds,
+              })
+            }
+          }
+          for (const addedId of cleanIds) {
+            if (!prevSet.has(addedId)) {
+              get().triggerNodeEvents(addedId, 'addSelect', {
+                selected: true,
+                selectedIds: cleanIds,
+              })
+            }
+          }
+        }
+      },
 
       copySelectedNode: () => {
         const { selectedId, selectedIds, document } = get()
@@ -3485,6 +3604,59 @@ export const useStudioStore = create<StudioState>()(
         }),
 
       closeRuntimeDialog: () => set({ runtimeDialog: null }),
+
+      openRuntimePanel2D: (panel) => {
+        if (panel.panelAssetId) {
+          const asset = useResourceStore.getState().assets.find((a) => a.id === panel.panelAssetId)
+          if (!asset || asset.nodes2d.length === 0) {
+            void useResourceStore.getState().loadAssetForDesign(panel.panelAssetId)
+          }
+        }
+        const displacedNodes: RuntimePanel2DState[] = []
+        set((state) => {
+          const filtered = state.runtimePanels2D.filter((existing) => {
+            if (existing.id === panel.id) return false
+            if (panel.autoClose && existing.autoClose) {
+              displacedNodes.push(existing)
+              return false
+            }
+            return true
+          })
+          return { runtimePanels2D: [...filtered, panel] }
+        })
+        for (const old of displacedNodes) {
+          if (old.managedNodeId) {
+            get().updateNode2D(old.managedNodeId, {
+              visible: old.nodeOriginalRect?.visible ?? false,
+              ...(old.nodeOriginalRect ? { x: old.nodeOriginalRect.x, y: old.nodeOriginalRect.y } : {}),
+            })
+          }
+        }
+      },
+
+      closeRuntimePanel2D: (panelId, autoCloseOnly = false) => {
+        const toClose: RuntimePanel2DState[] = []
+        set((state) => {
+          const remaining = state.runtimePanels2D.filter((p) => {
+            const matchId = !panelId || p.id === panelId || p.panelAssetId === panelId || p.managedNodeId === panelId
+            const shouldClose = matchId && (!autoCloseOnly || p.autoClose)
+            if (shouldClose) {
+              toClose.push(p)
+              return false
+            }
+            return true
+          })
+          return remaining.length === state.runtimePanels2D.length ? state : { runtimePanels2D: remaining }
+        })
+        for (const item of toClose) {
+          if (item.managedNodeId) {
+            get().updateNode2D(item.managedNodeId, {
+              visible: item.nodeOriginalRect?.visible ?? false,
+              ...(item.nodeOriginalRect ? { x: item.nodeOriginalRect.x, y: item.nodeOriginalRect.y } : {}),
+            })
+          }
+        }
+      },
       requestRuntimeConfirm: (title, message) => {
         const pending = get().runtimeConfirm
         if (pending) pending.resolve(false)

@@ -56,6 +56,8 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
   const lastSavedAt = useStudioStore((s) => s.lastSavedAt)
   const runtimeDialog = useStudioStore((s) => s.runtimeDialog)
   const closeRuntimeDialog = useStudioStore((s) => s.closeRuntimeDialog)
+  const runtimePanels2D = useStudioStore((s) => s.runtimePanels2D)
+  const closeRuntimePanel2D = useStudioStore((s) => s.closeRuntimePanel2D)
 
   const asset = useResourceStore((s) => s.assets.find((a) => a.id === s.editingAssetId))
   const activeIconState = useResourceStore((s) => s.activeIconState)
@@ -277,6 +279,8 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
               runtimeNodeAnims={runtimeNodeAnims}
               sceneProperties={asset.dataBindings}
               datasetData={datasetData}
+              runtimePanels={runtimePanels2D}
+              onCloseRuntimePanel={closeRuntimePanel2D}
               theme={theme}
               mode={studioMode}
               maskText={isPreview ? previewMaskText : maskText}

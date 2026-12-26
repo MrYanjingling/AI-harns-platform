@@ -23,7 +23,6 @@ import { switchPageAction } from './actions/switch-page'
 import { switchPageDeviceAction } from './actions/switch-page-device'
 import { updateDevicePointAction } from './actions/update-device-point'
 import { updateProjectConfigAction } from './actions/update-project-config'
-import { validateFormAction } from './actions/validate-form'
 import { variableControlAction } from './actions/variable-control'
 import { videoControlAction } from './actions/video-control'
 import { normalizeActionType, type ActionGroup, type CanonicalActionType, type EventActionDefinition } from './types'
@@ -35,7 +34,7 @@ export type { ActionGroup, CanonicalActionType, EventActionDefinition, EventActi
 export const ACTION_GROUPS: ActionGroup[] = ['脚本与自定义', '页面与设备', '视图与控制', '低代码与反馈']
 
 /**
- * 26 种 2D 画布事件动作注册表（每个动作类型独立文件，按 CDP 分组与顺序注册）
+ * 25 种 2D 画布事件动作注册表（每个动作类型独立文件，按分组与顺序注册）
  * 新增动作类型只需在 actions/ 下新建单文件并在此注册即可。
  */
 export const EVENT_ACTION_REGISTRY: EventActionDefinition[] = [
@@ -61,13 +60,12 @@ export const EVENT_ACTION_REGISTRY: EventActionDefinition[] = [
   graphControlAction,
   businessControlAction,
   flowControlAction,
-  // 低代码与反馈（7）
+  // 低代码与反馈（6）
   queryControlAction,
   variableControlAction,
   notifierFireAction,
   multiScreenEventFireAction,
   showMessageAction,
-  validateFormAction,
   showPanel2dAction,
 ]
 

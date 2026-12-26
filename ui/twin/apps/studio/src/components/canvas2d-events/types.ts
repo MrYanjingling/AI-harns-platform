@@ -30,6 +30,8 @@ export interface EventActionDefinition {
   label: string
   group: ActionGroup
   tooltip: string
+  /** 是否在动作选择器中置为禁用态（展示但不可选择） */
+  disabled?: boolean
   /** 是否由外层在底部自动追加 CDP 二次确认（已在内部自行渲染或豁免的为 false） */
   hasBottomDbCheck: boolean
   /** 新建该动作时的默认可见性动作（可选） */

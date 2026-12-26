@@ -528,6 +528,8 @@ export function App() {
   const runtimeQueries = useStudioStore((s) => s.runtimeQueries)
   const runtimeDialog = useStudioStore((s) => s.runtimeDialog)
   const closeRuntimeDialog = useStudioStore((s) => s.closeRuntimeDialog)
+  const runtimePanels2D = useStudioStore((s) => s.runtimePanels2D)
+  const closeRuntimePanel2D = useStudioStore((s) => s.closeRuntimePanel2D)
   const mergedDatasetRuntimeData = useMemo(
     () => ({
       ...datasetRuntimeData,
@@ -811,6 +813,19 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (studioMode !== 'edit') {
+        if (studioMode === 'preview' && doc.mode === '2d') {
+          triggerCanvas2DEvent('keyboard', {
+            key: event.key,
+            code: event.code,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            shiftKey: event.shiftKey,
+            metaKey: event.metaKey,
+          })
+        }
+        return
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         const temporal = useStudioStore.temporal.getState()
@@ -839,23 +854,10 @@ export function App() {
         else groupSelected()
         return
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && doc.mode === '2d' && studioMode === 'edit') {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && doc.mode === '2d') {
         event.preventDefault()
         const allIds = doc.nodes2d.filter((n) => n.visible && n.selectable !== false && n.type !== 'edge2d').map((n) => n.id)
         setSelectedIds(allIds)
-        return
-      }
-      if (studioMode !== 'edit') {
-        if (studioMode === 'preview' && doc.mode === '2d') {
-          triggerCanvas2DEvent('keyboard', {
-            key: event.key,
-            code: event.code,
-            ctrlKey: event.ctrlKey,
-            altKey: event.altKey,
-            shiftKey: event.shiftKey,
-            metaKey: event.metaKey,
-          })
-        }
         return
       }
       if (event.key.toLowerCase() === 'w') setTransformMode('translate')
@@ -1253,6 +1255,8 @@ export function App() {
                 sceneProperties={isIconDesign && editingAsset ? editingAsset.dataBindings : []}
                 datasetData={mergedDatasetRuntimeData}
                 optimisticNodePatches={optimisticNodePatches}
+                runtimePanels={runtimePanels2D}
+                onCloseRuntimePanel={closeRuntimePanel2D}
                 theme={theme}
                 mode={studioMode}
                 maskText={studioMode === 'preview' ? maskPreviewText : maskText}
