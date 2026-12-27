@@ -608,10 +608,9 @@ export function createScadaRuntime(host: StudioRuntimeHost) {
 function findSceneByIdOrName(sceneId: string): SceneDocument | undefined {
   const trimmed = sceneId.trim()
   if (!trimmed) return undefined
-  const { scenesByCategory } = useSceneListStore.getState()
-  for (const list of Object.values(scenesByCategory)) {
-    const hit = list.find((s) => s.id === trimmed || s.name === trimmed)
-    if (hit) return hit
+  const { sceneDetails } = useSceneListStore.getState()
+  for (const scene of Object.values(sceneDetails)) {
+    if (scene.id === trimmed || scene.name === trimmed) return scene
   }
   return undefined
 }
@@ -946,15 +945,8 @@ export async function executeCanvas2DActions(
           break
         }
 
-        case 'layerControl':
-        case 'businessControl': {
-          const rawNames =
-            type === 'layerControl'
-              ? [typeof params.layerName === 'string' ? params.layerName : '']
-              : String(params.businessTargets ?? '')
-                  .split(',')
-                  .map((s) => s.trim())
-          const targetNames = rawNames.filter(Boolean)
+        case 'layerControl': {
+          const targetNames = [typeof params.layerName === 'string' ? params.layerName.trim() : ''].filter(Boolean)
           const layers = host.getDocument().layers ?? []
           const explicitVisible =
             typeof params.propertyValue === 'boolean'
@@ -1522,19 +1514,6 @@ export async function executeCanvas2DActions(
             rt.setVariable('currentDevice', deviceCode)
             host.showToast(`已切换当前设备：${deviceCode}`)
           }
-          break
-        }
-
-        case 'updateDevicePoint': {
-          const raw = String(params.params ?? '')
-          const val =
-            params.dataFrom === 'event'
-              ? eventObj
-              : params.contentOriginScript && raw.trim()
-                ? evalInlineExpression(raw, { rt, view, dm, data: dataProxy, event: eventObj })
-                : raw
-          rt.setVariable('lastDevicePointPatch', val)
-          host.showToast('设备点位已更新')
           break
         }
 

@@ -1,0 +1,390 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "chart-line",
+  "label": "折线图",
+  "category": "chart",
+  "defaultSize": { "width": 380, "height": 240 },
+  "description": "直角坐标系折线图（类目/系列图表）：支持多系列趋势对比、平滑曲线、阶梯线、面积填充、分段虚线、多横轴/多纵轴（双 Y 轴）、同图混搭柱图/散点/K线/箱线系列、图例交互、视觉映射与自定义提示框。组件全局配置存于 node.widgetConfig.lineChartConfig；类目、各系列数据及【单系列独立静态样式】存于 node.chartData。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "容器背景", "type": "string", "default": "transparent", "description": "图表外框容器背景色（纯色或渐变）" },
+    { "key": "stroke", "uiLabel": "容器边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "容器边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "cornerRadius", "uiLabel": "容器圆角", "type": "number", "default": 0, "min": 0, "unit": "px" }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig.lineChartConfig",
+    "description": "图表级全局配置与全局默认系列样式（当 chartData.series[i] 未单独覆盖对应样式，或开启 seriesModelUseTheme=true 时生效）。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          { "key": "colors", "type": "string[]", "default": ["#69c1f2", "rgb(66,117,255)", "rgb(20,62,179)", "rgb(255,216,59)", "rgb(252,182,154)", "rgb(98,245,242)", "#68d48f", "rgb(138,117,255)"], "description": "全局系列调色板；当单系列未指定 color / lineStyle.color 时按系列索引循环取色" },
+          { "key": "seriesModelUseTheme", "type": "boolean", "default": false, "description": "【关键开关】默认 false，单系列独立样式优先；若设为 true，则强制用全局 colors / lineStyle / itemStyle / labelStyle 覆盖所有单系列独立样式" },
+          { "key": "horizontal", "type": "boolean", "default": false, "description": "是否旋转为横向折线图（与 yAsMainAxis 配合）" },
+          { "key": "yAsMainAxis", "type": "boolean", "default": false, "description": "是否以纵轴作为类目主轴" },
+          { "key": "mainAxisProperty", "type": "string", "default": "", "description": "对象数组数据源中用作类目主轴的字段名（留空时使用 chartData.categories）" },
+          { "key": "padding", "type": "[number, number, number, number]", "default": [0, 0, 0, 0], "description": "绘图区额外内边距 [上, 右, 下, 左]" },
+          { "key": "backgroundImage", "type": "string", "default": "", "description": "绘图背景图 URL" },
+          { "key": "themeClass", "type": "string", "default": "", "description": "图表主题类名" },
+          { "key": "loading", "type": "boolean", "default": false, "description": "是否显示加载态遮罩（样式见 loadingStyle）" },
+          { "key": "transition", "type": "object", "default": { "enabled": true, "duration": 500, "easing": "" }, "description": "数据更新过渡动画" },
+          {
+            "key": "xAxisList",
+            "type": "LineAxisConfig[]",
+            "description": "横轴列表（默认 1 条 category 类目轴）。每项支持：{ type: 'category'|'value'|'log', name, position: 'bottom'|'top', visible, reverse, boundaryMode, bodyGap, min, max, splitNumber, axisLabel: { visible, font, color, angle, axisGap, interval, formatter, getFormatter }, axisTick: { visible, inside, color, length, width }, axisLine: { visible, color, width, onZero }, splitLine: { visible, color, width, pattern }, unitLabelStyle, markLines, piecewise, zoomable, pannable }"
+          },
+          {
+            "key": "yAxisList",
+            "type": "LineAxisConfig[]",
+            "description": "纵轴列表（默认 1 条左侧 value 数值轴；需要双 Y 轴时放 2 个元素，第 2 个设 position: 'right'，并在对应系列上设 yAxisIndex: 1）"
+          }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          { "key": "lineStyle", "type": "object", "description": "全局默认线样式（结构同单系列 lineStyle，默认 width=1）" },
+          { "key": "itemStyle", "type": "object", "description": "全局默认数据拐点样式（结构同单系列 itemStyle，默认 visible=false, type='circle', width=5, height=5）" },
+          { "key": "labelStyle", "type": "object", "description": "全局默认数值标签样式（结构同单系列 labelStyle，默认 visible=false, position='top'）" },
+          { "key": "legendStyle", "type": "object", "default": { "visible": true, "orientation": "top", "align": "center", "vAlign": "middle", "visibleToggleEnabled": true, "size": 24, "hGap": 20, "vGap": 5 }, "description": "图例配置，内含 labelStyle、iconStyle、itemStyle、hoverStyle、invisibleStyle 子表" },
+          { "key": "hoverStyle", "type": "object", "default": { "focusable": false, "blurOpacity": 0.5 }, "description": "鼠标悬停高亮其他系列淡化配置" },
+          { "key": "focusStyle", "type": "object", "default": { "focusable": false, "blurOpacity": 0.5 } },
+          { "key": "rectSelectStyle", "type": "object", "description": "框选缩放选区背景与边框样式" },
+          { "key": "dataFilteringStyle", "type": "object", "default": { "start": 0, "count": 0 }, "description": "类目窗口截取（count > 0 时仅渲染从 start 起 count 个类目）" },
+          { "key": "visualMap", "type": "object", "description": "视觉映射（按数值区间自动映射折线/拐点颜色）" },
+          { "key": "emptyStyle", "type": "object", "description": "空数据占位图尺寸与偏移" }
+        ]
+      },
+      {
+        "group": "组件(提示) (tooltip)",
+        "fields": [
+          { "key": "toolTipEnabled", "type": "boolean", "default": true, "description": "是否启用悬浮提示框" },
+          { "key": "toolTipTrigger", "type": "enum", "options": ["axis", "item", "series"], "default": "axis", "description": "axis 按类目整列触发，item 仅悬停拐点触发，series 按整条系列触发" },
+          { "key": "pointerStyle", "type": "object", "default": { "type": "background", "color": "rgba(29,74,140,0.30)" }, "description": "坐标轴指示器样式（type 可选 'background' | 'line' | 'cross'）" },
+          { "key": "toolTipOption", "type": "object", "description": "提示框容器与文本样式：{ background, titleVisible, titleBackground, hPadding, vPadding, titleHeight, itemHeight, labelStyle, iconStyle, borderStyle, getOption }" }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          { "key": "isVisible", "type": "string", "args": "data, view", "description": "动态显隐判定 JS 函数体" },
+          { "key": "bottomPainter", "type": "string", "args": "g, rect, data, view", "description": "底层自定义 Canvas 绘制函数体" },
+          { "key": "topPainter", "type": "string", "args": "g, rect, data, view", "description": "顶层自定义 Canvas 绘制函数体" },
+          { "key": "handleEvent", "type": "string", "args": "event, data, view", "description": "图表组件事件处理 JS 函数体" }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "折线图的数据与【单系列独立样式】存储区（对应编辑器右侧「数据」页签及每个系列的「属性」二级配置层）。",
+    "topLevelFields": [
+      { "key": "sourceMode", "type": "enum", "options": ["static", "datasource", "property"], "default": "static", "description": "static 使用静态 categories/series；datasource 启用 chartData.bindingSlot 整图绑定数据源；property 图标/面板内部绑定资产属性" },
+      { "key": "categories", "type": "string[]", "default": ["01", "02", "03", "04", "05", "06", "07"], "description": "主类目轴标签数组" },
+      { "key": "series", "type": "LineSeriesItem[]", "description": "系列列表：每一项同时包含该系列的【数据字段】与【单系列独立静态样式/控制配置】" },
+      { "key": "bindingSlot", "type": "BindingSlot", "optional": true, "description": "sourceMode='datasource' 时的整图数据绑定配置" }
+    ],
+    "seriesItemSchema": {
+      "description": "chartData.series[i] 单个系列对象的完整结构。严格区分 dataFields（允许被运行时数据绑定更新）与 staticStyleAndControl（纯静态样式与控制，运行时绑定严禁覆盖）。",
+      "dataFields": [
+        { "key": "name", "type": "string", "required": true, "description": "系列唯一业务键（如 'supplyTemp'），也是运行时数据绑定按系列合并时的核心匹配键" },
+        { "key": "displayName", "type": "string", "optional": true, "description": "图例与提示框显示的系列中文名（如 '供水温度'）；未填时回退 name" },
+        { "key": "id", "type": "string", "optional": true, "description": "可选系列 ID，参与绑定匹配" },
+        { "key": "tag", "type": "string", "optional": true, "description": "可选系列标签，参与绑定匹配或用于 areaStyle.anotherTag 引用" },
+        { "key": "data", "type": "Array<number | null>", "required": true, "description": "与 categories 等长的数值数组（null 表示空值断点；若混搭 candlestick 则为 [high,low,open,close][]，boxplot 则为 [min,Q1,median,Q3,max,mean?][]）" }
+      ],
+      "staticStyleAndControl": {
+        "basic": [
+          { "key": "color", "type": "string", "optional": true, "description": "单系列主色（同时作为线、点、图例默认色；未填时取 lineChartConfig.colors[i]）" },
+          { "key": "seriesType", "type": "enum", "options": ["line", "bar", "scatter", "percentBar", "histogram", "candlestick", "boxplot", "rangeBar"], "default": "line", "description": "单系列渲染类型（支持在同一折线图内把某条系列单独设为 'bar' 实现折柱混搭；同步写入 type 字段）" },
+          { "key": "smooth", "type": "number", "default": 0, "min": 0, "max": 1, "description": "曲线平滑度（0 为折线，0.4~1 为平滑贝塞尔曲线；仅 seriesType='line' 生效）" },
+          { "key": "stack", "type": "string", "default": "", "description": "堆叠分组标识（多个系列填相同非空字符串时数值累加堆叠）" },
+          { "key": "unit", "type": "string", "default": "", "description": "系列数值单位（如 '℃'、'kW'、'%'），自动显示在提示框数值后" }
+        ],
+        "styleSubTables": [
+          {
+            "key": "lineStyle",
+            "uiLabel": "线样式",
+            "appliesWhen": "seriesType === 'line'",
+            "fields": {
+              "color": { "type": "string", "default": "", "description": "折线颜色（支持纯色或渐变；留空继承系列 color）" },
+              "width": { "type": "number", "default": 1, "min": 0, "description": "折线线宽(px)" },
+              "pattern": { "type": "number[]", "default": [], "description": "虚线分段数组，如 [6, 4]；空数组为实线" },
+              "dashOffset": { "type": "number", "default": 0 },
+              "cap": { "type": "enum", "options": ["butt", "round", "square"], "default": "butt" },
+              "join": { "type": "enum", "options": ["miter", "round", "bevel"], "default": "round" },
+              "shadowColor": { "type": "string", "default": "" },
+              "shadowBlur": { "type": "number", "default": 6 },
+              "shadowOffsetX": { "type": "number", "default": 3 },
+              "shadowOffsetY": { "type": "number", "default": 3 },
+              "splitDashStyle": {
+                "type": "object",
+                "default": { "splitValue": 0, "firstPattern": [], "secondPattern": [] },
+                "description": "分段虚线样式（例如历史实线 + 预测虚线：以 splitValue 类目索引为界分别应用 firstPattern 与 secondPattern）"
+              }
+            }
+          },
+          {
+            "key": "areaStyle",
+            "uiLabel": "区域样式（折线下方阴影/渐变面积）",
+            "appliesWhen": "seriesType === 'line'",
+            "fields": {
+              "color": { "type": "string", "default": "", "description": "面积填充颜色（留空则不画区域填充；推荐填 rgba 半透明色或 linear-gradient(180deg, ...) 垂直渐变）" },
+              "image": { "type": "string", "default": "" },
+              "origin": { "type": "enum", "options": ["auto", "start", "end", "previous", "another"], "default": "auto", "description": "面积基线：auto 零轴，start 轴最小值，end 轴最大值，previous 上一系列，another 指定 tag 系列" },
+              "anotherTag": { "type": "string", "default": "", "description": "origin='another' 时对端系列的 tag，用于绘制两条折线之间的包络带区域" },
+              "fallColor": { "type": "string", "default": "", "description": "数值低于基线或另一系列时的反向填充色" },
+              "onBoundary": { "type": "boolean", "default": false }
+            }
+          },
+          {
+            "key": "itemStyle",
+            "uiLabel": "点样式（数据拐点符号）",
+            "appliesWhen": "seriesType === 'line' | 'bar' | 'percentBar'",
+            "fields": {
+              "visible": { "type": "boolean", "default": false, "description": "是否常显数据拐点（默认 false 仅悬停高亮，需常显圆点请设为 true）" },
+              "type": { "type": "enum", "options": ["circle", "rect", "triangle", "diamond"], "default": "circle" },
+              "image": { "type": "string", "default": "", "description": "自定义拐点图标 URL" },
+              "width": { "type": "number", "default": 5, "min": 0 },
+              "height": { "type": "number", "default": 5, "min": 0 },
+              "offsetX": { "type": "number", "default": 0 },
+              "offsetY": { "type": "number", "default": 0 },
+              "borderWidth": { "type": "number", "default": 1, "min": 0 },
+              "borderColor": { "type": "string", "default": "" },
+              "background": { "type": "string", "default": "", "description": "拐点内部填充色（如 '#0f172a' 配合彩色 borderColor 可做空心圆环拐点）" },
+              "getBackground": { "type": "string", "args": "info, data, view" },
+              "getBorderColor": { "type": "string", "args": "info, data, view" },
+              "draw": { "type": "string", "args": "g, info, data, view" }
+            }
+          },
+          {
+            "key": "labelStyle",
+            "uiLabel": "文本样式（拐点上方数值标签）",
+            "appliesWhen": "all seriesType",
+            "fields": {
+              "visible": { "type": "boolean", "default": false, "description": "是否在数据点旁显示数值文本" },
+              "position": { "type": "enum", "options": ["top", "bottom", "left", "right", "center", "insideTop", "insideBottom"], "default": "top" },
+              "color": { "type": "string", "default": "" },
+              "fitColors": { "type": "boolean", "default": false, "description": "为 true 时文字颜色自动跟随系列色" },
+              "font": { "type": "string", "default": "14px sans-serif, Arial" },
+              "precision": { "type": "number", "default": 0, "min": 0, "max": 10, "description": "保留小数位数" },
+              "formatter": { "type": "string", "default": "" },
+              "getFormatter": { "type": "string", "args": "info, data, view", "description": "自定义数值文本格式化 JS 函数体" },
+              "offsetX": { "type": "number", "default": 0 },
+              "offsetY": { "type": "number", "default": 0 },
+              "useStack": { "type": "boolean", "default": true },
+              "useInterval": { "type": "boolean", "default": false },
+              "clip": { "type": "boolean", "default": false }
+            }
+          },
+          {
+            "key": "hybridSeriesStyles",
+            "uiLabel": "折柱/散点混搭专属样式子表",
+            "appliesWhen": "seriesType !== 'line'",
+            "description": "当某条系列切换为混搭类型时按类型生效：seriesType='bar' 使用 barWidth / barStyle（含 barType: ''|'dash-line'|'zebra-line'|'top-line'|'tower'|'cuboid'|'cylinder'、borderStyle、areaColor）与 waterfallStyle；seriesType='scatter' 使用 scatterStyle；seriesType='candlestick' 使用 candlestickStyle；seriesType='boxplot' 使用 boxplotStyle；seriesType='rangeBar' 使用 rangeBarStyle。"
+          }
+        ],
+        "control": [
+          { "key": "visible", "type": "boolean", "default": true, "description": "该系列是否在图表中渲染" },
+          { "key": "clip", "type": "boolean", "default": false, "description": "超出坐标轴范围时是否裁剪" },
+          { "key": "connectNulls", "type": "boolean", "default": true, "description": "遇到 null 空值点时是否跨空值直接连线" },
+          { "key": "step", "type": "enum", "options": ["", "start", "end"], "default": "", "description": "阶梯折线模式（适合开关量 0/1 状态波形或档位设定曲线；'' 为普通斜折线）" },
+          { "key": "sampling", "type": "enum", "options": ["", "lttb", "avg", "max", "min"], "default": "", "description": "密集点位降采样算法" },
+          { "key": "samplingThreshold", "type": "number", "default": 0, "min": 0 },
+          { "key": "xAxisIndex", "type": "number", "default": 0, "min": 0, "description": "绑定的横轴索引（对应 xAxisList 下标）" },
+          { "key": "yAxisIndex", "type": "number", "default": 0, "min": 0, "description": "绑定的纵轴索引（双 Y 轴时右轴系列填 1，对应 yAxisList[1]）" },
+          { "key": "usePiecewise", "type": "boolean", "default": true, "description": "是否响应坐标轴或 visualMap 的分段变色" },
+          { "key": "markLines", "type": "object[]", "default": [], "description": "系列阈值标线数组" },
+          { "key": "markAreas", "type": "object[]", "default": [], "description": "系列阈值区间着色数组" }
+        ],
+        "functions": [
+          { "key": "getValue", "type": "string", "args": "info, data, view", "description": "自定义取值函数体" },
+          { "key": "bottomPainter", "type": "string", "args": "g, info, data, view", "description": "单系列底层绘制钩子" },
+          { "key": "topPainter", "type": "string", "args": "g, info, data, view", "description": "单系列顶层绘制钩子" }
+        ],
+        "legend": [
+          { "key": "legendVisible", "type": "boolean", "default": true, "description": "是否在图例栏显示该系列" },
+          { "key": "icon", "type": "string", "default": "", "description": "自定义图例图标 URL" },
+          { "key": "iconWidth", "type": "number", "default": 12, "min": 0 },
+          { "key": "iconHeight", "type": "number", "default": 12, "min": 0 }
+        ]
+      }
+    }
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】折线图运行时数据绑定统一经 seriesBinding 合并：按系列的 id / tag / name / displayName（或数组下标）匹配静态 chartData.series 中的已有系列，【仅更新纯数据白名单字段：categories 以及每个系列的 id、tag、name、displayName、data】。绑定返回 JSON 中若包含 color、lineStyle、areaStyle、itemStyle、labelStyle、barStyle、*Style、smooth、step、visible、legendVisible、yAxisIndex、unit 等任何样式或控制字段，运行时一律忽略且绝不覆盖静态样式；新增系列仅继承第 0 条静态系列的模板样式。因此：AI 为折线图配置单系列样式时，必须将所有单系列样式静态写入 node.chartData.series[i]，并让绑定表达式只返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整图数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode = 'datasource' + node.chartData.bindingSlot (property = 'dataModel')",
+        "expectedPayload": {
+          "categories": ["10:00", "10:05", "10:10", "10:15"],
+          "series": [
+            { "name": "supplyTemp", "displayName": "供水温度", "data": [7.2, 7.5, 7.1, 7.3] },
+            { "name": "returnTemp", "displayName": "回水温度", "data": [12.1, 12.4, 12.0, 12.2] }
+          ]
+        }
+      },
+      {
+        "mode": "全部系列或全部类目独立绑定",
+        "path": "node.bindings[] -> property = 'series' 或 'categories'",
+        "expectedPayload": "series 返回 Array<{ name, displayName?, data: number[] }>；categories 返回 string[]"
+      },
+      {
+        "mode": "单条系列数值数组绑定",
+        "path": "node.bindings[] -> property = 'series[0].data'（按系列下标）",
+        "expectedPayload": "[7.2, 7.5, 7.1, 7.3]"
+      },
+      {
+        "mode": "单个类目名或单个数据点绑定",
+        "path": "node.bindings[] -> property = 'categories[0]' 或 'series[0].data[0]'",
+        "expectedPayload": "string 或 number"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig.lineChartConfig.handleEvent（签名 function(event, data, view)）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        { "kind": "clickItem", "payload": "{ kind, seriesData, valueData, nativeEvent }", "description": "点击具体数据拐点" },
+        { "kind": "clickSeries", "payload": "{ kind, seriesData, nativeEvent }", "description": "点击整条折线系列" },
+        { "kind": "clickData", "payload": "{ kind, valueData, valueName, nativeEvent }", "description": "点击类目数据列" },
+        { "kind": "enterItem", "payload": "{ kind, seriesData, valueData, nativeEvent }", "description": "鼠标移入数据拐点" },
+        { "kind": "leaveItem", "payload": "{ kind, seriesData, valueData, nativeEvent }", "description": "鼠标移出数据拐点" },
+        { "kind": "enterData", "payload": "{ kind, valueData, valueName, nativeEvent }", "description": "鼠标移入类目列" },
+        { "kind": "leaveData", "payload": "{ kind, valueData, valueName, nativeEvent }", "description": "鼠标移出类目列" },
+        { "kind": "axisRangeChange", "payload": "{ kind, oldValue, newValue, dimension: 'x'|'y', index }", "description": "数据轴缩放或平移范围变化" }
+      ]
+    },
+    "publicInteractiveTriggers": ["click", "dblclick", "contextmenu", "mouseenter", "mouseleave", "hover"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "custom"],
+  "examples": [
+    {
+      "description": "双 Y 轴多系列独立样式折线图（系列1：蓝色平滑面积渐变折线 + 空心圆拐点 + 左轴 ℃；系列2：琥珀色虚线折线 + 常显数值标签 + 右轴 kW）",
+      "node": {
+        "name": "冷机供回水温与功率趋势",
+        "type": "chart-line",
+        "x": 80,
+        "y": 80,
+        "width": 520,
+        "height": 300,
+        "fill": "rgba(15, 23, 42, 0.75)",
+        "stroke": "#1e293b",
+        "strokeWidth": 1,
+        "cornerRadius": 8,
+        "widgetConfig": {
+          "lineChartConfig": {
+            "seriesModelUseTheme": false,
+            "padding": [8, 12, 8, 8],
+            "toolTipEnabled": true,
+            "toolTipTrigger": "axis",
+            "yAxisList": [
+              { "type": "value", "name": "温度(℃)", "position": "left", "visible": true, "splitNumber": 5 },
+              { "type": "value", "name": "功率(kW)", "position": "right", "visible": true, "splitNumber": 5, "splitLine": { "visible": false } }
+            ]
+          }
+        },
+        "chartData": {
+          "sourceMode": "static",
+          "categories": ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00"],
+          "series": [
+            {
+              "name": "supplyTemp",
+              "displayName": "冷冻水供水温度",
+              "type": "line",
+              "seriesType": "line",
+              "yAxisIndex": 0,
+              "unit": "℃",
+              "smooth": 0.45,
+              "color": "#38bdf8",
+              "data": [7.4, 7.1, 6.9, 7.0, 7.2, 7.3],
+              "lineStyle": { "color": "#38bdf8", "width": 2.5, "pattern": [] },
+              "areaStyle": { "color": "rgba(56, 189, 248, 0.20)", "origin": "start" },
+              "itemStyle": { "visible": true, "type": "circle", "width": 6, "height": 6, "background": "#0f172a", "borderColor": "#38bdf8", "borderWidth": 2 },
+              "labelStyle": { "visible": false }
+            },
+            {
+              "name": "powerKw",
+              "displayName": "实时电功率",
+              "type": "line",
+              "seriesType": "line",
+              "yAxisIndex": 1,
+              "unit": "kW",
+              "smooth": 0,
+              "color": "#f59e0b",
+              "data": [185, 230, 276, 268, 224, 192],
+              "lineStyle": { "color": "#f59e0b", "width": 2, "pattern": [6, 4] },
+              "itemStyle": { "visible": true, "type": "diamond", "width": 6, "height": 6, "background": "#f59e0b", "borderWidth": 0 },
+              "labelStyle": { "visible": true, "position": "top", "fitColors": true, "precision": 0 }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "绑定实时数据集且保留各系列独立静态样式的折线图（静态 series 预先定义好 name 与各自 lineStyle/areaStyle/itemStyle，bindingSlot 转换函数仅返回纯数据 categories 与 series[].{name, data}）",
+      "node": {
+        "name": "供回水实时温度曲线",
+        "type": "chart-line",
+        "x": 80,
+        "y": 410,
+        "width": 520,
+        "height": 280,
+        "widgetConfig": {
+          "lineChartConfig": {
+            "seriesModelUseTheme": false,
+            "toolTipEnabled": true,
+            "toolTipTrigger": "axis"
+          }
+        },
+        "chartData": {
+          "sourceMode": "datasource",
+          "categories": ["--", "--", "--"],
+          "series": [
+            {
+              "name": "supplyTemp",
+              "displayName": "供水温度",
+              "type": "line",
+              "seriesType": "line",
+              "unit": "℃",
+              "smooth": 0.4,
+              "color": "#38bdf8",
+              "data": [0, 0, 0],
+              "lineStyle": { "color": "#38bdf8", "width": 2.5 },
+              "areaStyle": { "color": "rgba(56, 189, 248, 0.18)" },
+              "itemStyle": { "visible": true, "type": "circle", "width": 5, "height": 5 }
+            },
+            {
+              "name": "returnTemp",
+              "displayName": "回水温度",
+              "type": "line",
+              "seriesType": "line",
+              "unit": "℃",
+              "smooth": 0.4,
+              "color": "#ef4444",
+              "data": [0, 0, 0],
+              "lineStyle": { "color": "#ef4444", "width": 2.5 },
+              "areaStyle": { "color": "rgba(239, 68, 68, 0.14)" },
+              "itemStyle": { "visible": true, "type": "circle", "width": 5, "height": 5 }
+            }
+          ],
+          "bindingSlot": {
+            "id": "slot-chiller-trend",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "const rows = Array.isArray(result) ? result : []; return { categories: rows.map(r => r.time), series: [{ name: 'supplyTemp', data: rows.map(r => r.supplyTemp) }, { name: 'returnTemp', data: rows.map(r => r.returnTemp) }] };",
+              "items": [
+                { "variate": "v1", "datasetId": "<真实数据集ID>", "fieldKey": "supplyTemp", "valueType": "number" }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

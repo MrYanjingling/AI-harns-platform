@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "n-star",
+  "label": "多角形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "可配置角数（sides: 3~24）与内径比例（starRatio: 0.05~0.95）的多角星/齿轮组件。在工业图标设计中极适合用来绘制多齿齿轮（如 sides=8~12, starRatio=0.72）或多叶涡轮/叶轮（如 sides=3 或 6, starRatio=0.25）。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "sides", "uiLabel": "角数/齿数", "type": "number", "default": 6, "min": 3, "max": 24, "description": "星形外顶点数量（3=三叶扇轮，6=六叶轮，8~12=齿轮）" },
+    { "key": "starRatio", "uiLabel": "内径比例", "type": "number", "default": 0.48, "min": 0.05, "max": 0.95, "description": "内圈半径/外圈半径；值小(0.2~0.35)适合尖扇叶，值大(0.7~0.82)适合齿轮齿廓" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["rotation", "fill", "stroke", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "居中锚点自转的 8 齿工业齿轮（配合 anchorX=0.5, anchorY=0.5 绕中心(60,60)旋转）",
+      "node": {
+        "id": "gear-rotor",
+        "name": "传动齿轮",
+        "type": "n-star",
+        "x": 60,
+        "y": 60,
+        "width": 72,
+        "height": 72,
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "sides": 8,
+        "starRatio": 0.74,
+        "fill": "#64748b",
+        "stroke": "#cbd5e1",
+        "strokeWidth": 1.5
+      }
+    }
+  ]
+}

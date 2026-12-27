@@ -16,6 +16,7 @@ import (
 	"harns-platform/pkg/twin/apis"
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/httpx"
+	"harns-platform/pkg/twin/logging"
 	"harns-platform/pkg/twin/user"
 )
 
@@ -249,7 +250,8 @@ func (s *Service) Verify(ctx context.Context, rawToken string) (*Session, error)
 		return nil, response.ErrLoginExpired()
 	}
 	if err != nil {
-		return nil, response.ErrInternal("校验会话失败")
+		logging.ErrorS(err, "AI-harns-twin session verification failed")
+		return nil, response.ErrInternalI18n("common.internal_error")
 	}
 	var sess Session
 	if err := json.Unmarshal(data, &sess); err != nil {

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "parallelogram",
+  "label": "平行四边形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "平行四边形组件：顶点为 (0.2*width, 0)、(width, 0)、(0.8*width, height)、(0, height)。常用于风阀斜百叶叶片、散热栅格条纹、2.5D 伪透视侧面板、流程图输入输出块。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "joinStyle", "uiLabel": "交汇样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "miter" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "电机外壳散热斜格栅条",
+      "node": {
+        "name": "散热格栅1",
+        "type": "parallelogram",
+        "x": 40,
+        "y": 36,
+        "width": 12,
+        "height": 32,
+        "fill": "#0f172a",
+        "strokeWidth": 0
+      }
+    }
+  ]
+}

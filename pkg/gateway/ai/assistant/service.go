@@ -17,13 +17,11 @@ import (
 )
 
 const (
-	maxToolRounds      = 6
-	maxMessages        = 20
-	maxToolResultLen   = 32 << 10
-	maxAttachments     = 5
-	maxAttachmentBytes = 256 << 10
-	maxAttachmentTotal = 512 << 10
-	pendingTTL         = 10 * time.Minute
+	maxToolRounds    = 6
+	maxMessages      = 20
+	maxToolResultLen = 32 << 10
+	maxAttachments   = 5
+	pendingTTL       = 10 * time.Minute
 )
 
 // Message is one public chat message.
@@ -48,7 +46,6 @@ type ToolApproval struct {
 type ChatRequest struct {
 	Messages    []Message      `json:"messages"`
 	Attachments []Attachment   `json:"attachments,omitempty"`
-	DocumentIDs []string       `json:"documentIds,omitempty"`
 	PendingID   string         `json:"pendingId,omitempty"`
 	Approvals   []ToolApproval `json:"approvals,omitempty"`
 }
@@ -85,21 +82,16 @@ type pendingTurn struct {
 
 // Service runs the bounded assistant tool loop.
 type Service struct {
-	config    *aimgr.Service
-	tools     *tool.Registry
-	documents *DocumentStore
+	config *aimgr.Service
+	tools  *tool.Registry
 
 	pendingMu sync.Mutex
 	pending   map[string]*pendingTurn
 }
 
 // NewService creates an assistant service.
-func NewService(config *aimgr.Service, tools *tool.Registry, documents ...*DocumentStore) *Service {
-	service := &Service{config: config, tools: tools, pending: make(map[string]*pendingTurn)}
-	if len(documents) > 0 {
-		service.documents = documents[0]
-	}
-	return service
+func NewService(config *aimgr.Service, tools *tool.Registry) *Service {
+	return &Service{config: config, tools: tools, pending: make(map[string]*pendingTurn)}
 }
 
 // Chat runs one assistant conversation turn.
@@ -161,9 +153,6 @@ func (s *Service) Chat(ctx context.Context, principal tool.Principal, lang strin
 		messages = toChatMessages(req.Messages)
 		if len(messages) == 0 {
 			return nil, response.ErrAIProviderInvalid("messages are required")
-		}
-		if err := s.appendDocuments(ctx, principal, req.DocumentIDs, messages); err != nil {
-			return nil, err
 		}
 		if err := appendAttachments(messages, req.Attachments); err != nil {
 			return nil, err
@@ -387,7 +376,6 @@ func appendAttachments(messages []chatMessage, attachments []Attachment) error {
 	if len(attachments) > maxAttachments {
 		return response.ErrAIProviderInvalid(fmt.Sprintf("too many attachments, max %d", maxAttachments))
 	}
-	total := 0
 	var builder strings.Builder
 	last := len(messages) - 1
 	builder.WriteString(messages[last].Content)
@@ -396,13 +384,6 @@ func appendAttachments(messages []chatMessage, attachments []Attachment) error {
 		content := item.Content
 		if name == "" {
 			return response.ErrAIProviderInvalid("attachment name is required")
-		}
-		if len(content) > maxAttachmentBytes {
-			return response.ErrAIProviderInvalid(fmt.Sprintf("attachment %s is too large", name))
-		}
-		total += len(content)
-		if total > maxAttachmentTotal {
-			return response.ErrAIProviderInvalid("attachments are too large")
 		}
 		builder.WriteString("\n\n--- 附件: ")
 		builder.WriteString(name)

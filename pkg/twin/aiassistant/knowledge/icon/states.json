@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "icon-state-properties",
+  "schema": "resourceStateSchema",
+  "description": "图标/面板资源多状态相关字段说明。",
+  "properties": [
+    {
+      "json": "states",
+      "type": "ResourceState[]",
+      "default": [],
+      "purpose": "资源状态定义列表。",
+      "usage": "按「1 套公共底图(node.state='') + N 套状态专属图元(node.state='<value>')」构建多状态图标；禁止只定义 states 却不在 nodes2d 中区分 node.state。拖入 2D 画布后可通过实例 state 属性绑定外部测点（如温度阈值表达式）自动切换状态。",
+      "example": {
+        "states": [
+          { "id": "st-cold", "name": "冷水", "value": "cold", "description": "低温蓝色水流" },
+          { "id": "st-warm", "name": "温水", "value": "warm", "description": "高温红色水流" }
+        ]
+      }
+    },
+    {
+      "json": "states[].id",
+      "type": "string",
+      "required": true,
+      "purpose": "状态唯一 ID。",
+      "usage": "前端生成（如 st-xxxx），用于 defaultStateId 引用、状态编辑/删除以及实例状态 ID 解析。",
+      "example": { "states": [{ "id": "st-run", "name": "运行中", "value": "running" }] }
+    },
+    {
+      "json": "states[].value",
+      "type": "string",
+      "optional": true,
+      "purpose": "状态唯一标识，用于与节点 state 匹配。",
+      "usage": "归一化状态值优先取 value.trim()，为空时回退 name.trim()，再回退 id；所有状态归一化值应唯一。",
+      "example": { "states": [{ "id": "st-run", "name": "运行中", "value": "running" }] }
+    },
+    {
+      "json": "states[].name",
+      "type": "string",
+      "required": true,
+      "purpose": "状态显示名称。",
+      "usage": "显示在状态列表、状态预览和实例状态下拉中；value 未填写时也作为归一化状态值参与匹配。",
+      "example": { "states": [{ "id": "st-run", "name": "运行中", "value": "running" }] }
+    },
+    {
+      "json": "states[].description",
+      "type": "string",
+      "optional": true,
+      "purpose": "状态描述。",
+      "usage": "说明状态对应的业务含义或外观特征。",
+      "example": { "states": [{ "id": "st-run", "name": "运行中", "value": "running", "description": "正常绿/蓝高亮态" }] }
+    },
+    {
+      "json": "defaultStateId",
+      "type": "string",
+      "optional": true,
+      "purpose": "默认状态 ID。",
+      "usage": "指向 states[].id；缺省时使用 states[0]。用于资源编辑态初始 activeIconState、嵌套状态引用解析以及拖入场景实例的默认 state。",
+      "example": { "defaultStateId": "st-run" }
+    },
+    {
+      "json": "nodes2d[].state",
+      "type": "string",
+      "optional": true,
+      "purpose": "内部节点所属状态。",
+      "usage": "为空表示公共图元（所有状态都显示）；有值时只有当前激活状态归一化值与该值相等时显示。在资源编辑态有 activeIconState 时新建/绘制/粘贴的节点自动继承该值；修改状态 value 时会同步更新节点 state；删除状态时会把引用该值的节点 state 清空。",
+      "example": {
+        "nodes2d": [
+          { "id": "base-1", "name": "底座", "type": "round-rect", "state": "" },
+          { "id": "run-1", "name": "运行指示", "type": "circle", "state": "running" },
+          { "id": "alarm-1", "name": "告警灯", "type": "circle", "state": "alarm" }
+        ]
+      }
+    },
+    {
+      "json": "resource-instance.state",
+      "type": "string",
+      "optional": true,
+      "purpose": "场景中资源实例当前状态。",
+      "usage": "resource-instance 节点实例化时默认取资源默认状态值；可通过属性面板选择状态或通过节点 bindings 把状态绑定到数据源/测点，运行时按归一化状态值过滤内部子图元。",
+      "example": {
+        "type": "resource-instance",
+        "name": "智能温控水管",
+        "resourceAssetId": "res-sym-pipe",
+        "state": "cold",
+        "bindings": [
+          {
+            "id": "bind-temp-state",
+            "property": "state",
+            "sourceType": "dataset",
+            "expression": "return Number(v1) >= 40 ? 'warm' : 'cold';",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Number(v1) >= 40 ? 'warm' : 'cold';",
+              "items": [{ "variate": "v1", "datasetId": "ds-1", "fieldKey": "waterTemp", "valueType": "number" }]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

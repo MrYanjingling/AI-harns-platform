@@ -33,32 +33,8 @@ func (s *Store) Initialize(ctx context.Context) error {
 	if s == nil || s.db == nil {
 		return fmt.Errorf("gateway store database is nil")
 	}
-	legacy, err := tableExists(ctx, s.db, "gateway")
-	if err != nil {
-		return err
-	}
-	if legacy {
-		if _, err := s.db.ExecContext(ctx, `PRAGMA secure_delete = ON`); err != nil {
-			return fmt.Errorf("enable secure delete: %w", err)
-		}
-		if _, err := s.db.ExecContext(ctx, `DROP TABLE gateway`); err != nil {
-			return fmt.Errorf("drop legacy gateway table: %w", err)
-		}
-		if _, err := s.db.ExecContext(ctx, `VACUUM`); err != nil {
-			return fmt.Errorf("vacuum legacy gateway table: %w", err)
-		}
-	}
-	_, err = s.db.ExecContext(ctx, gatewayMetaTableSQL)
+	_, err := s.db.ExecContext(ctx, gatewayMetaTableSQL)
 	return err
-}
-
-func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
-	var count int
-	if err := db.QueryRowContext(ctx,
-		`SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&count); err != nil {
-		return false, err
-	}
-	return count > 0, nil
 }
 
 // GetMeta returns the persisted gateway metadata.

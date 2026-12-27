@@ -5,7 +5,8 @@ export const switchPageDeviceAction: EventActionDefinition = {
   type: 'switchPageDevice',
   label: '切换设备',
   group: '页面与设备',
-  tooltip: '切换当前页面展示设备数据',
+  tooltip: '切换当前页面展示设备数据（当前暂不可选）',
+  disabled: true,
   hasBottomDbCheck: true,
   renderForm: ({ action, setParam }) => {
     const dataFrom = getParamStr(action, 'dataFrom', '')

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "pentagon",
+  "label": "五边形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "正五边形组件：以 (width/2, height/2) 为中心、min(width,height)/2 为外接圆半径绘制正五边形。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "rotation", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "五边形轴头盖",
+      "node": {
+        "name": "五边轴帽",
+        "type": "pentagon",
+        "x": 52,
+        "y": 52,
+        "width": 16,
+        "height": 16,
+        "fill": "#94a3b8",
+        "stroke": "#e2e8f0",
+        "strokeWidth": 1
+      }
+    }
+  ]
+}

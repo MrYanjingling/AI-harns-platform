@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "round-rect",
+  "label": "圆角矩形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "圆角矩形组件（默认 cornerRadius=16）：图标与面板设计中最常用的容器外壳、管道外壁、法兰接头、水影腔体、悬浮卡片底板图元。支持纯色/渐变填充、边框描边、图案叠加、虚线描边及内/外阴影。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "cornerRadius", "uiLabel": "圆角半径", "type": "number", "default": 16, "min": 0, "unit": "px", "description": "四角圆角半径；当等于 min(width,height)/2 时呈现胶囊形状" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b", "description": "填充颜色，支持纯色、rgba 半透明或 linear-gradient / radial-gradient 渐变" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "capStyle", "uiLabel": "线帽样式", "type": "enum", "options": ["butt", "round", "square"], "default": "butt" },
+    { "key": "joinStyle", "uiLabel": "交汇样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "round" },
+    { "key": "shapeRepeatImage", "uiLabel": "图案叠加", "type": "string", "optional": true },
+    { "key": "shapeRepeatStretch", "uiLabel": "图案拉伸", "type": "enum", "options": ["none", "fill", "uniform", "centerUniform"], "default": "none" },
+    { "key": "shapeRepeatRotation", "uiLabel": "图案角度", "type": "number", "default": 0, "unit": "deg" },
+    { "key": "dashEnabled", "uiLabel": "虚线层", "type": "boolean", "default": false },
+    { "key": "dashCustomPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashWidth", "uiLabel": "虚线宽度", "type": "number", "default": 1, "min": 0 },
+    { "key": "dashColor", "uiLabel": "虚线颜色", "type": "string", "default": "#38bdf8" },
+    { "key": "dash3d", "uiLabel": "立体虚线", "type": "boolean", "default": false },
+    { "key": "dash3dColor", "uiLabel": "立体虚线色", "type": "string", "default": "#ffffff" },
+    { "key": "dashOffset", "uiLabel": "虚线偏移", "type": "number", "default": 0 }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "clipPercentage", "opacity", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "管道金属外壳与内部冷水半透明水影底色",
+      "nodes": [
+        {
+          "id": "pipe-shell",
+          "name": "管道外壁",
+          "type": "round-rect",
+          "state": "",
+          "x": 8,
+          "y": 14,
+          "width": 164,
+          "height": 36,
+          "cornerRadius": 6,
+          "fill": "#334155",
+          "stroke": "#64748b",
+          "strokeWidth": 2
+        },
+        {
+          "id": "water-shadow-cold",
+          "name": "冷水底影",
+          "type": "round-rect",
+          "state": "cold",
+          "x": 12,
+          "y": 20,
+          "width": 156,
+          "height": 24,
+          "cornerRadius": 4,
+          "fill": "rgba(56, 189, 248, 0.24)",
+          "strokeWidth": 0
+        }
+      ]
+    }
+  ]
+}

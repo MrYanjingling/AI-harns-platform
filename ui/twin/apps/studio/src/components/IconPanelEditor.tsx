@@ -5,9 +5,18 @@ import {
   getResourceStateValue,
   type SceneDocument,
 } from '@twin-studio/schema'
-import { Layers, Package, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Layers, Package, PanelLeft, PanelRight, SlidersHorizontal, X } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react'
 
+import { AIAssistantDrawer } from '@/components/AIAssistantDrawer'
 import { HueSaturationDialog } from '@/components/HueSaturationDialog'
 import { IconAssetPanel } from '@/components/IconAssetPanel'
 import { IconCanvasContextMenu, type IconCanvasContextMenuState } from '@/components/IconCanvasContextMenu'
@@ -23,17 +32,43 @@ import { useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
 
 type EditorPanel = 'asset' | 'outliner' | 'inspector'
-type LeftPanelTab = 'asset' | 'outliner'
+interface FloatingPanelLayout {
+  x: number
+  y: number
+}
 type CaptureFn = (options?: { width?: number; height?: number }) => string
+
+const PANEL_KEYS: EditorPanel[] = ['asset', 'outliner', 'inspector']
+const DOCKED_PANEL_WIDTH = 288
+const FLOATING_PANEL_SIZES: Record<EditorPanel, { width: number; height: number }> = {
+  asset: { width: 240, height: 560 },
+  outliner: { width: 256, height: 430 },
+  inspector: { width: 288, height: 560 },
+}
+const PANEL_LABELS: Record<EditorPanel, { zh: string; en: string }> = {
+  asset: { zh: '素材', en: 'Assets' },
+  outliner: { zh: '场景', en: 'Scene' },
+  inspector: { zh: '属性', en: 'Properties' },
+}
 
 export interface IconPanelEditorProps {
   onExit: () => void
   onDropAsset?: (rawPayload: string, pos: { x: number; y: number }) => void
   datasetData?: Record<string, unknown>
+  assistantOpen?: boolean
+  onOpenAssistant?: () => void
+  onCloseAssistant?: () => void
 }
 
 /** 图标/面板专用设计器（独立于 2D 场景编辑器的工作台，复用 Viewport2D 与组件属性系统） */
-export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconPanelEditorProps) {
+export function IconPanelEditor({
+  onExit,
+  onDropAsset,
+  datasetData = {},
+  assistantOpen = false,
+  onOpenAssistant,
+  onCloseAssistant,
+}: IconPanelEditorProps) {
   const doc = useStudioStore((s) => s.document)
   const studioMode = useStudioStore((s) => s.studioMode)
   const selectedId = useStudioStore((s) => s.selectedId)
@@ -66,12 +101,24 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
   const saveEditingAssetToBackend = useResourceStore((s) => s.saveEditingAssetToBackend)
   const updateAsset = useResourceStore((s) => s.updateAsset)
   const resourceAssets = useResourceStore((s) => s.assets)
-  const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const sceneDetails = useSceneListStore((s) => s.sceneDetails)
   const { locale } = useI18n()
   const { theme } = useTheme()
 
   const [panels, setPanels] = useState<Record<EditorPanel, boolean>>({ asset: true, outliner: true, inspector: true })
-  const [leftTab, setLeftTab] = useState<LeftPanelTab>('asset')
+  const [dockedTabs, setDockedTabs] = useState<EditorPanel[]>(['asset', 'outliner'])
+  const [rightDockedTabs, setRightDockedTabs] = useState<EditorPanel[]>(['inspector'])
+  const [activeDockTab, setActiveDockTab] = useState<EditorPanel>('asset')
+  const [activeRightDockTab, setActiveRightDockTab] = useState<EditorPanel>('inspector')
+  const [floatingOrder, setFloatingOrder] = useState<EditorPanel[]>([])
+  const [dockDragHint, setDockDragHint] = useState<'left' | 'right' | null>(null)
+  const [panelLayouts, setPanelLayouts] = useState<Record<EditorPanel, FloatingPanelLayout>>({
+    asset: { x: 0, y: 0 },
+    outliner: { x: 16, y: 16 },
+    inspector: { x: 0, y: 0 },
+  })
+  const [workspaceSize, setWorkspaceSize] = useState({ width: 0, height: 0 })
+  const workspaceRef = useRef<HTMLDivElement>(null)
   const [contextMenu, setContextMenu] = useState<IconCanvasContextMenuState | null>(null)
   const [hueTargetIds, setHueTargetIds] = useState<string[] | null>(null)
   const [capture, setCapture] = useState<CaptureFn | null>(null)
@@ -147,11 +194,22 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
 
   const embeddedScenes = useMemo(() => {
     const map: Record<string, SceneDocument> = {}
-    for (const list of Object.values(scenesByCategory)) {
-      for (const scene of list) map[scene.id] = scene
-    }
+    for (const scene of Object.values(sceneDetails)) map[scene.id] = scene
     return map
-  }, [scenesByCategory])
+  }, [sceneDetails])
+
+  useEffect(() => {
+    const el = workspaceRef.current
+    if (!el) return
+    const update = () => {
+      const rect = el.getBoundingClientRect()
+      setWorkspaceSize({ width: rect.width, height: rect.height })
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [asset])
 
   if (!asset) return null
 
@@ -190,17 +248,213 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
 
 
   const isPreview = studioMode === 'preview'
-  const leftVisible = !isPreview && (panels.asset || panels.outliner)
-  const visibleLeftTabs: LeftPanelTab[] = [
-    ...(panels.asset ? (['asset'] as const) : []),
-    ...(panels.outliner ? (['outliner'] as const) : []),
-  ]
-  const activeLeftTab: LeftPanelTab = visibleLeftTabs.includes(leftTab) ? leftTab : visibleLeftTabs[0] ?? 'asset'
-
-  const renderLeftPanel = (key: LeftPanelTab): ReactNode => {
-    if (key === 'asset') return <IconAssetPanel embedded />
-    return <IconScenePanel embedded />
+  const panelLabel = (key: EditorPanel) => (locale === 'en-US' ? PANEL_LABELS[key].en : PANEL_LABELS[key].zh)
+  const renderPanelIcon = (key: EditorPanel) => {
+    if (key === 'asset') return <Package className="size-3.5 shrink-0" />
+    if (key === 'outliner') return <Layers className="size-3.5 shrink-0" />
+    return <SlidersHorizontal className="size-3.5 shrink-0" />
   }
+  const renderPanelContent = (key: EditorPanel): ReactNode => {
+    if (key === 'asset') return <IconAssetPanel embedded />
+    if (key === 'outliner') return <IconScenePanel embedded />
+    return <IconConfigPanel embedded />
+  }
+
+  const togglePanel = (key: EditorPanel) => {
+    const nextVisible = !panels[key]
+    setPanels((prev) => ({ ...prev, [key]: nextVisible }))
+    if (nextVisible) {
+      if (rightDockedTabs.includes(key)) {
+        setActiveRightDockTab(key)
+      } else if (dockedTabs.includes(key)) {
+        setActiveDockTab(key)
+      } else {
+        setRightDockedTabs((prev) => prev.filter((k) => k !== key))
+        setDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+        setActiveDockTab(key)
+      }
+      setFloatingOrder((prev) => prev.filter((k) => k !== key))
+    }
+  }
+
+  const dockPanel = (key: EditorPanel, side: 'left' | 'right') => {
+    if (side === 'right') {
+      setDockedTabs((prev) => prev.filter((k) => k !== key))
+      setRightDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+      setActiveRightDockTab(key)
+    } else {
+      setRightDockedTabs((prev) => prev.filter((k) => k !== key))
+      setDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+      setActiveDockTab(key)
+    }
+    setPanels((prev) => ({ ...prev, [key]: true }))
+    setFloatingOrder((prev) => prev.filter((k) => k !== key))
+    setDockDragHint(null)
+  }
+
+  const detectDockDropSide = (clientX: number, clientY: number): 'left' | 'right' | null => {
+    const workspaceEl = workspaceRef.current
+    if (!workspaceEl) return null
+    const rect = workspaceEl.getBoundingClientRect()
+    if (clientY < rect.top || clientY > rect.bottom) return null
+    const x = clientX - rect.left
+    if (x <= DOCKED_PANEL_WIDTH + 24) return 'left'
+    if (x >= rect.width - DOCKED_PANEL_WIDTH - 24) return 'right'
+    return null
+  }
+
+  const bringPanelToFront = (key: EditorPanel) => {
+    setFloatingOrder((prev) => (prev[prev.length - 1] === key ? prev : [...prev.filter((k) => k !== key), key]))
+  }
+
+  const handleDockTabMouseDown = (key: EditorPanel, side: 'left' | 'right', e: ReactMouseEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const workspaceEl = workspaceRef.current
+    if (!workspaceEl) return
+    const wsRect = workspaceEl.getBoundingClientRect()
+    const startX = e.clientX
+    const startY = e.clientY
+    const size = FLOATING_PANEL_SIZES[key]
+    let detached = false
+    const moveTo = (clientX: number, clientY: number) => {
+      const maxX = Math.max(0, wsRect.width - size.width)
+      const maxY = Math.max(0, wsRect.height - size.height)
+      const x = Math.min(Math.max(clientX - wsRect.left - 32, 0), maxX)
+      const y = Math.min(Math.max(clientY - wsRect.top - 18, 0), maxY)
+      setPanelLayouts((prev) => ({ ...prev, [key]: { x, y } }))
+    }
+    const onMove = (ev: MouseEvent) => {
+      if (!detached) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return
+        detached = true
+        if (side === 'right') setRightDockedTabs((prev) => prev.filter((k) => k !== key))
+        else setDockedTabs((prev) => prev.filter((k) => k !== key))
+        setPanels((prev) => ({ ...prev, [key]: true }))
+        setFloatingOrder((prev) => [...prev.filter((k) => k !== key), key])
+      }
+      setDockDragHint(detectDockDropSide(ev.clientX, ev.clientY))
+      moveTo(ev.clientX, ev.clientY)
+    }
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      setDockDragHint(null)
+      if (!detached) {
+        if (side === 'right') setActiveRightDockTab(key)
+        else setActiveDockTab(key)
+        return
+      }
+      const dropSide = detectDockDropSide(ev.clientX, ev.clientY)
+      if (dropSide) dockPanel(key, dropSide)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const handleFloatingPanelDragStart = (key: EditorPanel, e: ReactMouseEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const workspaceEl = workspaceRef.current
+    const panelEl = (e.currentTarget as HTMLElement).closest('[data-floating-panel]') as HTMLElement | null
+    if (!workspaceEl || !panelEl) return
+    const wsRect = workspaceEl.getBoundingClientRect()
+    const rect = panelEl.getBoundingClientRect()
+    const size = FLOATING_PANEL_SIZES[key]
+    const offsetX = e.clientX - rect.left
+    const offsetY = e.clientY - rect.top
+    const maxX = Math.max(0, wsRect.width - size.width)
+    const maxY = Math.max(0, wsRect.height - size.height)
+    const startX = e.clientX
+    const startY = e.clientY
+    let moved = false
+    const onMove = (ev: MouseEvent) => {
+      if (!moved) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
+        moved = true
+      }
+      setDockDragHint(detectDockDropSide(ev.clientX, ev.clientY))
+      const x = Math.min(Math.max(ev.clientX - wsRect.left - offsetX, 0), maxX)
+      const y = Math.min(Math.max(ev.clientY - wsRect.top - offsetY, 0), maxY)
+      setPanelLayouts((prev) => ({ ...prev, [key]: { x, y } }))
+    }
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      setDockDragHint(null)
+      if (!moved) return
+      const dropSide = detectDockDropSide(ev.clientX, ev.clientY)
+      if (dropSide) dockPanel(key, dropSide)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const getFloatingPanelStyle = (key: EditorPanel): React.CSSProperties => {
+    const size = FLOATING_PANEL_SIZES[key]
+    const layout = panelLayouts[key]
+    const maxX = Math.max(0, workspaceSize.width - size.width)
+    const maxY = Math.max(0, workspaceSize.height - size.height)
+    return {
+      left: workspaceSize.width > 0 ? Math.min(Math.max(layout.x, 0), maxX) : layout.x,
+      top: workspaceSize.height > 0 ? Math.min(Math.max(layout.y, 0), maxY) : layout.y,
+      width: size.width,
+      height: size.height,
+      zIndex: 41 + Math.max(0, floatingOrder.indexOf(key)),
+    }
+  }
+
+  const renderDockPanel = (
+    side: 'left' | 'right',
+    tabs: EditorPanel[],
+    active: EditorPanel | undefined,
+    onActivate: (key: EditorPanel) => void,
+  ) => {
+    if (!active) return null
+    return (
+      <aside
+        style={{ width: DOCKED_PANEL_WIDTH }}
+        className={`relative z-40 flex shrink-0 flex-col overflow-hidden bg-surface ${
+          side === 'left' ? 'border-r border-border' : 'border-l border-border'
+        }`}
+      >
+        <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-surface-2 select-none">
+          {tabs.map((key) => {
+            const isActive = active === key
+            return (
+              <button
+                key={key}
+                type="button"
+                draggable={false}
+                title={`${panelLabel(key)}（拖动可拆出）`}
+                onMouseDown={(e) => handleDockTabMouseDown(key, side, e)}
+                onClick={() => onActivate(key)}
+                className={`flex min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-2 text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? 'border-primary bg-surface text-primary'
+                    : 'border-transparent text-muted hover:bg-surface hover:text-fg'
+                }`}
+              >
+                {renderPanelIcon(key)}
+                <span className="truncate">{panelLabel(key)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">{renderPanelContent(active)}</div>
+      </aside>
+    )
+  }
+
+  const visibleDockedTabs = dockedTabs.filter((key) => panels[key])
+  const visibleRightDockedTabs = rightDockedTabs.filter((key) => panels[key])
+  const activeDocking = visibleDockedTabs.includes(activeDockTab) ? activeDockTab : visibleDockedTabs[0]
+  const activeRightDocking = visibleRightDockedTabs.includes(activeRightDockTab)
+    ? activeRightDockTab
+    : visibleRightDockedTabs[0]
+  const floatingTabs = PANEL_KEYS.filter(
+    (key) => panels[key] && !dockedTabs.includes(key) && !rightDockedTabs.includes(key),
+  )
 
   return (
     <div className="designer-shell flex h-dvh w-screen flex-col overflow-hidden bg-bg text-fg">
@@ -209,7 +463,8 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
         onBackToPlatform={onExit}
         onSaveAsset={saveAsset}
         panels={panels}
-        onTogglePanel={(key) => setPanels((prev) => ({ ...prev, [key]: !prev[key] }))}
+        onOpenAssistant={!isPreview ? onOpenAssistant : undefined}
+        onTogglePanel={togglePanel}
         previewToolbar={
           isPreview ? (
             <PreviewToolbar
@@ -232,29 +487,23 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
         }
       />
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        {leftVisible ? (
-          <aside className="flex w-72 shrink-0 flex-col overflow-hidden border-r border-border bg-surface">
-            <div className="flex h-9 shrink-0 items-center border-b border-border">
-              {visibleLeftTabs.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setLeftTab(key)}
-                  className={`flex flex-1 items-center justify-center gap-1 border-b-2 px-2 text-[11px] font-medium ${
-                    activeLeftTab === key
-                      ? 'border-primary bg-surface text-primary'
-                      : 'border-transparent text-muted hover:bg-surface-hover hover:text-fg'
+        <div ref={workspaceRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          {!isPreview ? (
+            <>
+              {dockDragHint ? (
+                <div
+                  style={{ width: DOCKED_PANEL_WIDTH }}
+                  className={`pointer-events-none absolute top-0 bottom-0 z-[45] flex justify-center border-2 border-primary/80 bg-primary/15 px-2 pt-2.5 text-[11px] font-medium text-primary ${
+                    dockDragHint === 'left' ? 'left-0 rounded-r-lg border-l-0' : 'right-0 rounded-l-lg border-r-0'
                   }`}
                 >
-                  {key === 'asset' ? <Package className="size-3.5" /> : <Layers className="size-3.5" />}
-                  {key === 'asset' ? '素材' : '场景'}
-                </button>
-              ))}
-            </div>
-            <div className="min-h-0 flex-1 overflow-hidden">{renderLeftPanel(activeLeftTab)}</div>
-          </aside>
-        ) : null}
-        <main ref={previewAreaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-bg">
+                  {locale === 'en-US' ? 'Drop to merge' : '松开合并到面板'}
+                </div>
+              ) : null}
+              {renderDockPanel('left', visibleDockedTabs, activeDocking, setActiveDockTab)}
+            </>
+          ) : null}
+          <main ref={previewAreaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-bg">
           <PreviewStageFrame
             enabled={isPreview}
             resolution={getPreviewResolution(previewResolution)}
@@ -441,23 +690,67 @@ export function IconPanelEditor({ onExit, onDropAsset, datasetData = {} }: IconP
             )
           })() : null}
         </main>
-        {!isPreview && panels.inspector ? (
-          <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-surface">
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-2 text-[11px] font-medium text-fg">
-              <span>配置</span>
-              <button
-                type="button"
-                title="隐藏配置面板"
-                onClick={() => setPanels((prev) => ({ ...prev, inspector: false }))}
-                className="rounded p-0.5 text-muted hover:bg-surface-hover hover:text-fg"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <IconConfigPanel embedded />
-            </div>
-          </aside>
+          {!isPreview ? (
+            <>
+              {renderDockPanel('right', visibleRightDockedTabs, activeRightDocking, setActiveRightDockTab)}
+              {floatingTabs.map((key) => (
+                <div
+                  key={key}
+                  data-floating-panel
+                  style={getFloatingPanelStyle(key)}
+                  onMouseDownCapture={() => bringPanelToFront(key)}
+                  className="absolute flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
+                >
+                  <div
+                    onMouseDown={(e) => handleFloatingPanelDragStart(key, e)}
+                    className="flex h-9 shrink-0 cursor-move items-center justify-between gap-1.5 border-b border-border bg-surface-2 px-3 text-xs font-medium text-fg select-none"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="text-primary">{renderPanelIcon(key)}</span>
+                      <span className="truncate">{panelLabel(key)}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        title={locale === 'en-US' ? 'Dock to left panel' : '吸附到左侧面板'}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={() => dockPanel(key, 'left')}
+                        className="rounded p-0.5 text-muted hover:bg-surface hover:text-primary"
+                      >
+                        <PanelLeft className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={locale === 'en-US' ? 'Dock to right panel' : '吸附到右侧面板'}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={() => dockPanel(key, 'right')}
+                        className="rounded p-0.5 text-muted hover:bg-surface hover:text-primary"
+                      >
+                        <PanelRight className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={locale === 'en-US' ? `Close ${panelLabel(key)}` : `关闭${panelLabel(key)}`}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={() => togglePanel(key)}
+                        className="rounded p-0.5 text-muted hover:bg-surface hover:text-fg"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </span>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-hidden">{renderPanelContent(key)}</div>
+                </div>
+              ))}
+            </>
+          ) : null}
+        </div>
+        {!isPreview && onOpenAssistant ? (
+          <AIAssistantDrawer
+            inline
+            open={assistantOpen}
+            onClose={() => onCloseAssistant?.()}
+          />
         ) : null}
       </div>
       {isPreview ? (

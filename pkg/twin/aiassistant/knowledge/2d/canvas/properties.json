@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-canvas",
+  "schema": "canvas2dConfigSchema",
+  "description": "2D 场景画布属性，对应 scene.canvas2d。",
+  "properties": [
+    {
+      "key": "width",
+      "type": "number",
+      "default": 1920,
+      "unit": "px",
+      "description": "画布逻辑宽度"
+    },
+    {
+      "key": "height",
+      "type": "number",
+      "default": 1080,
+      "unit": "px",
+      "description": "画布逻辑高度"
+    },
+    {
+      "key": "backgroundColor",
+      "type": "string",
+      "default": "#ffffff",
+      "description": "画布背景色"
+    },
+    {
+      "key": "backgroundMode",
+      "type": "enum",
+      "options": [
+        "screen",
+        "display"
+      ],
+      "default": "screen",
+      "description": "背景模式"
+    },
+    {
+      "key": "sizeAspectRatioEnabled",
+      "type": "boolean",
+      "default": false,
+      "description": "是否锁定宽高比"
+    },
+    {
+      "key": "componentStyle",
+      "type": "enum",
+      "options": [
+        "",
+        "深蓝",
+        "深绿",
+        "浅蓝",
+        "浅绿"
+      ],
+      "default": "",
+      "description": "组件主题风格"
+    },
+    {
+      "key": "themeId",
+      "type": "string",
+      "default": "",
+      "description": "主题 ID"
+    },
+    {
+      "key": "themePreview",
+      "type": "boolean",
+      "default": false,
+      "description": "主题预览"
+    },
+    {
+      "key": "fullscreenable",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许全屏"
+    },
+    {
+      "key": "fullscreenMode",
+      "type": "enum",
+      "options": [
+        "fill",
+        "uniform"
+      ],
+      "default": "uniform",
+      "description": "全屏铺放模式"
+    },
+    {
+      "key": "fullscreenLock",
+      "type": "enum",
+      "options": [
+        "none",
+        "h",
+        "v"
+      ],
+      "default": "none",
+      "description": "全屏锁定方向"
+    },
+    {
+      "key": "zoomable",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许缩放"
+    },
+    {
+      "key": "pannable",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许平移"
+    },
+    {
+      "key": "rectSelectable",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许框选"
+    },
+    {
+      "key": "hierarchicalRendering",
+      "type": "boolean",
+      "default": false,
+      "description": "层级渲染"
+    },
+    {
+      "key": "anchorEditable",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许编辑锚点"
+    },
+    {
+      "key": "selectBorderVisible",
+      "type": "boolean",
+      "default": true,
+      "description": "是否显示选中边框"
+    },
+    {
+      "key": "flow",
+      "type": "boolean",
+      "default": true,
+      "description": "是否启用流动效果"
+    },
+    {
+      "key": "bannerEnabled",
+      "type": "boolean",
+      "default": false,
+      "description": "是否启用横幅"
+    },
+    {
+      "key": "bannerSceneId",
+      "type": "string",
+      "default": "",
+      "description": "横幅场景 ID"
+    },
+    {
+      "key": "pixelPerfect",
+      "type": "boolean",
+      "default": true,
+      "description": "像素精确渲染"
+    },
+    {
+      "key": "showGrid",
+      "type": "boolean",
+      "default": false,
+      "description": "是否显示网格"
+    },
+    {
+      "key": "gridSize",
+      "type": "number",
+      "default": 28,
+      "unit": "px",
+      "description": "网格尺寸"
+    },
+    {
+      "key": "gridThickLinesEvery",
+      "type": "number",
+      "default": 5,
+      "description": "每隔多少条网格线加粗"
+    },
+    {
+      "key": "gridLightColor",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "细网格颜色"
+    },
+    {
+      "key": "gridThickColor",
+      "type": "string",
+      "default": "#334155",
+      "description": "粗网格颜色"
+    },
+    {
+      "key": "gridAngle",
+      "type": "number",
+      "default": 90,
+      "description": "网格角度"
+    },
+    {
+      "key": "gridRotation",
+      "type": "number",
+      "default": 0,
+      "description": "网格旋转"
+    },
+    {
+      "key": "alignmentGuideEnabled",
+      "type": "boolean",
+      "default": true,
+      "description": "是否启用对齐指导线"
+    },
+    {
+      "key": "alignmentGuideColor",
+      "type": "string",
+      "default": "#ef4444",
+      "description": "指导线颜色"
+    },
+    {
+      "key": "xAlignmentGuides",
+      "type": "number[]",
+      "default": [],
+      "description": "横向对齐指导线位置"
+    },
+    {
+      "key": "yAlignmentGuides",
+      "type": "number[]",
+      "default": [],
+      "description": "纵向对齐指导线位置"
+    },
+    {
+      "key": "flowableFunc",
+      "type": "string",
+      "default": "",
+      "description": "流动判定脚本"
+    }
+  ],
+  "eventFields": [
+    "sceneEvents",
+    "sceneEventActions",
+    "nodeEvents",
+    "nodeEventActions",
+    "notifierEvents",
+    "timerEvents",
+    "multiScreenEvents"
+  ]
+}

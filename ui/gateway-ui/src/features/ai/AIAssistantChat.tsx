@@ -19,7 +19,7 @@ import {
   showErrorToast,
   useI18n,
 } from '@harns/core'
-import { chatWithAssistant, deleteAssistantDocument, uploadAssistantDocuments } from '@/api/gateway'
+import { chatWithAssistant, uploadAssistantDocuments } from '@/api/gateway'
 import { useAllCollections } from '@/api/hooks'
 import {
   ASSISTANT_ATTACHMENTS_KEY,
@@ -74,7 +74,8 @@ function loadAttachments(): AIChatAttachment[] {
         typeof item.name === 'string' &&
         typeof item.size === 'number' &&
         typeof item.textSize === 'number' &&
-        typeof item.chunkCount === 'number',
+        typeof item.chunkCount === 'number' &&
+        typeof item.content === 'string',
     )
   } catch {
     return []
@@ -373,7 +374,6 @@ export function AIAssistantChat({
 
   const removeAttachment = (item: AIChatAttachment) => {
     setAttachments((current) => current.filter((entry) => entry.id !== item.id))
-    void deleteAssistantDocument(item.id).catch(showErrorToast)
   }
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -495,15 +495,11 @@ export function AIAssistantChat({
   }
 
   const clear = () => {
-    const documentIDs = attachments.map((item) => item.id)
     setMessages([])
     setInput('')
     setAttachments([])
     setPending(null)
     clearAssistantSession()
-    documentIDs.forEach((id) => {
-      void deleteAssistantDocument(id).catch(() => undefined)
-    })
   }
 
   return (

@@ -6,9 +6,11 @@ import type {
   DeviceBindingItem,
 } from '@twin-studio/schema'
 import {
+  Cpu,
   Database,
   Filter,
   Link2,
+  Loader2,
   Plus,
   Search,
   Trash2,
@@ -17,7 +19,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { listDatasets } from '@/api/dataset-api'
+import { listDatasetDevices, listDatasets, type IoTDeviceItem } from '@/api/dataset-api'
 import { listDatasources, type DatasourceType } from '@/api/datasource-api'
 
 type SourceTab = 'dataset' | 'dataPoint' | 'device' | 'code' | 'i18n'
@@ -178,7 +180,12 @@ export function formatBindingSlotSummary(slot?: BindingSlot): string {
     const first = slot.datasetConfig.items[0]!
     const extra = slot.datasetConfig.items.length > 1 ? ` +${slot.datasetConfig.items.length - 1}` : ''
     const dsPrefix = first.datasourceName ? `${first.datasourceName}.` : ''
-    return `${dsPrefix}${first.datasetName || first.datasetId}.${first.fieldKey}${extra}`
+    const devPart = first.deviceName
+      ? `[${first.deviceName}]`
+      : first.deviceKey
+        ? `[${first.deviceKey}]`
+        : ''
+    return `${dsPrefix}${first.datasetName || first.datasetId}${devPart}.${first.fieldKey}${extra}`
   }
   if (t === 'dataPoint' && slot.dataPointConfig) {
     if (slot.dataPointConfig.onlyPointTag && slot.dataPointConfig.pointTagText) {
@@ -286,6 +293,12 @@ export function DataSourceBindingDialog({
   const [datasetItems, setDatasetItems] = useState<DatasetBindingItem[]>(
     () => initialBinding?.datasetConfig?.items ?? [],
   )
+  // Harns IoT 物模型数据集下的实时设备下拉列表
+  const [iotDevicesByDataset, setIotDevicesByDataset] = useState<Record<string, IoTDeviceItem[]>>({})
+  const [iotDevicesLoading, setIotDevicesLoading] = useState(false)
+  const [selectedIoTDeviceKey, setSelectedIoTDeviceKey] = useState<string>(
+    () => initialBinding?.datasetConfig?.items[0]?.deviceKey ?? '',
+  )
   const [datasetTransformEnabled, setDatasetTransformEnabled] = useState<boolean>(
     () => initialBinding?.datasetConfig?.transformEnabled ?? false,
   )
@@ -370,6 +383,51 @@ export function DataSourceBindingDialog({
     [filteredDatasets, selectedDatasetId],
   )
 
+  const isCurrentHarnsIoT = currentDataset?.datasourceType === 'harnsIot'
+  const currentIoTDevices = useMemo(
+    () => (currentDataset ? (iotDevicesByDataset[currentDataset.id] ?? []) : []),
+    [currentDataset, iotDevicesByDataset],
+  )
+
+  useEffect(() => {
+    if (!open || !currentDataset || currentDataset.datasourceType !== 'harnsIot') return
+    const dsId = currentDataset.id
+    let cancelled = false
+    setIotDevicesLoading(true)
+    void listDatasetDevices(dsId)
+      .then((res) => {
+        if (cancelled) return
+        const list = res?.list ?? []
+        setIotDevicesByDataset((prev) => ({ ...prev, [dsId]: list }))
+        setSelectedIoTDeviceKey((prev) => {
+          if (
+            prev === '__all__' ||
+            prev.startsWith('{{') ||
+            list.some((d) => d.deviceKey === prev)
+          ) {
+            return prev
+          }
+          const existingOnThisDs = datasetItems.find((it) => it.datasetId === dsId && it.deviceKey)
+          if (existingOnThisDs?.deviceKey) return existingOnThisDs.deviceKey
+          const firstOnline = list.find((d) => d.enable === 1 && d.onlineStatus === 1)
+          const firstEnabled = list.find((d) => d.enable === 1)
+          return firstOnline?.deviceKey ?? firstEnabled?.deviceKey ?? list[0]?.deviceKey ?? ''
+        })
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIotDevicesByDataset((prev) => ({ ...prev, [dsId]: prev[dsId] ?? [] }))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIotDevicesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, currentDataset?.id, currentDataset?.datasourceType])
+
   const filteredFields = useMemo(() => {
     if (!currentDataset) return []
     const q = fieldSearch.trim().toLowerCase()
@@ -423,11 +481,49 @@ export function DataSourceBindingDialog({
   const reindex = <T extends { variate: string }>(arr: T[]): T[] =>
     arr.map((item, idx) => ({ ...item, variate: `v${idx + 1}` }))
 
+  const resolveIoTDeviceMeta = (
+    dsId: string,
+    devKey: string,
+  ): { deviceId?: string; deviceKey?: string; deviceName?: string } => {
+    const trimmed = devKey.trim()
+    if (!trimmed) return {}
+    if (trimmed === '__all__') {
+      return { deviceKey: '__all__', deviceName: '全部设备列表' }
+    }
+    if (trimmed.startsWith('{{')) {
+      return { deviceKey: trimmed, deviceName: `跟随变量 ${trimmed}` }
+    }
+    const list = iotDevicesByDataset[dsId] ?? []
+    const hit = list.find((d) => d.deviceKey === trimmed)
+    return {
+      deviceId: hit?.id,
+      deviceKey: trimmed,
+      deviceName: hit?.deviceName || trimmed,
+    }
+  }
+
   const toggleDatasetField = (ds: MockDataset, field: MockDatasetField) => {
+    const isIoT = ds.datasourceType === 'harnsIot'
+    const activeDevKey = isIoT ? selectedIoTDeviceKey.trim() : ''
+    const devMeta = isIoT ? resolveIoTDeviceMeta(ds.id, activeDevKey) : {}
     setDatasetItems((prev) => {
-      const exists = prev.some((it) => it.datasetId === ds.id && it.fieldKey === field.fieldKey)
+      const exists = prev.some(
+        (it) =>
+          it.datasetId === ds.id &&
+          it.fieldKey === field.fieldKey &&
+          (it.deviceKey ?? '') === (devMeta.deviceKey ?? ''),
+      )
       if (exists) {
-        return reindex(prev.filter((it) => !(it.datasetId === ds.id && it.fieldKey === field.fieldKey)))
+        return reindex(
+          prev.filter(
+            (it) =>
+              !(
+                it.datasetId === ds.id &&
+                it.fieldKey === field.fieldKey &&
+                (it.deviceKey ?? '') === (devMeta.deviceKey ?? '')
+              ),
+          ),
+        )
       }
       return reindex([
         ...prev,
@@ -438,6 +534,7 @@ export function DataSourceBindingDialog({
           datasourceName: ds.datasourceName,
           datasetId: ds.id,
           datasetName: ds.name,
+          ...devMeta,
           fieldKey: field.fieldKey,
           fieldName: field.fieldName,
           valueType: field.valueType,
@@ -501,13 +598,20 @@ export function DataSourceBindingDialog({
       const first = datasetItems[0]!
       const extra = datasetItems.length > 1 ? ` +${datasetItems.length - 1}` : ''
       const dsPrefix = first.datasourceName ? `${first.datasourceName}.` : ''
+      const devPart = first.deviceName
+        ? `[${first.deviceName}]`
+        : first.deviceKey
+          ? `[${first.deviceKey}]`
+          : ''
       onConfirm({
         id: baseId,
         property: targetProperty,
         sourceType: 'dataset',
-        sourceId: `${first.datasetId}.${first.fieldKey}`,
+        sourceId: first.deviceKey
+          ? `${first.datasetId}:${first.deviceKey}.${first.fieldKey}`
+          : `${first.datasetId}.${first.fieldKey}`,
         expression: datasetTransformEnabled ? datasetTransformFunc.trim() || 'return v1;' : undefined,
-        displayLabel: `${dsPrefix}${first.datasetName || first.datasetId}.${first.fieldKey}${extra}`,
+        displayLabel: `${dsPrefix}${first.datasetName || first.datasetId}${devPart}.${first.fieldKey}${extra}`,
         datasetConfig: {
           items: datasetItems,
           transformEnabled: datasetTransformEnabled,
@@ -732,16 +836,68 @@ export function DataSourceBindingDialog({
                   </div>
 
                   <div className="flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-950/50">
+                    {isCurrentHarnsIoT ? (
+                      <div className="flex items-center gap-2 border-b border-slate-800 bg-sky-950/30 px-2.5 py-1.5">
+                        <Cpu className="size-3.5 shrink-0 text-sky-400" />
+                        <span className="shrink-0 text-[11px] font-medium text-sky-300">选择设备</span>
+                        <select
+                          value={selectedIoTDeviceKey}
+                          onChange={(e) => setSelectedIoTDeviceKey(e.target.value)}
+                          aria-label="选择物模型关联设备"
+                          className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
+                        >
+                          {currentIoTDevices.length === 0 ? (
+                            <option value="">
+                              {iotDevicesLoading ? '正在加载设备列表…' : '暂无设备（默认首台启用设备）'}
+                            </option>
+                          ) : null}
+                          {currentIoTDevices.map((dev) => (
+                            <option key={dev.id} value={dev.deviceKey}>
+                              {dev.deviceName} ({dev.deviceKey}){dev.onlineStatus === 1 ? ' · 在线' : ' · 离线'}
+                            </option>
+                          ))}
+                          <option value="{{currentDevice}}">跟随页面变量 ({'{{currentDevice}}'})</option>
+                          <option value="__all__">全部设备列表 (__all__)</option>
+                        </select>
+                        {iotDevicesLoading ? (
+                          <Loader2 className="size-3.5 shrink-0 animate-spin text-sky-400" />
+                        ) : (
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {currentIoTDevices.length} 台
+                          </span>
+                        )}
+                      </div>
+                    ) : null}
                     <div className="flex items-center gap-1.5 border-b border-slate-800 p-1.5">
                       <div className="relative flex-1">
                         <Search className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-slate-500" />
                         <input
                           value={fieldSearch}
                           onChange={(e) => setFieldSearch(e.target.value)}
-                          placeholder="搜索数据集字段名称或属性键…"
+                          placeholder={
+                            isCurrentHarnsIoT
+                              ? '搜索物模型属性名称或标识符…'
+                              : '搜索数据集字段名称或属性键…'
+                          }
                           className="w-full rounded border border-slate-700 bg-slate-900 py-1 pr-2 pl-6 text-[11px] text-slate-100 outline-none focus:border-sky-500"
                         />
                       </div>
+                      {isCurrentHarnsIoT ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            currentDataset &&
+                            toggleDatasetField(currentDataset, {
+                              fieldKey: '*',
+                              fieldName: selectedIoTDeviceKey === '__all__' ? '全部设备整表数据' : '整机全部属性',
+                              valueType: selectedIoTDeviceKey === '__all__' ? 'array' : 'object',
+                            })
+                          }
+                          className="shrink-0 rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[10px] font-medium text-sky-300 hover:bg-sky-500/20"
+                        >
+                          {selectedIoTDeviceKey === '__all__' ? '绑定整表 (*)' : '绑定整机 (*)'}
+                        </button>
+                      ) : null}
                     </div>
                     <div className="flex-1 overflow-y-auto">
                       <table className="w-full border-collapse text-[11px]">
@@ -755,8 +911,12 @@ export function DataSourceBindingDialog({
                         </thead>
                         <tbody>
                           {filteredFields.map((f) => {
+                            const activeDevKey = isCurrentHarnsIoT ? selectedIoTDeviceKey.trim() : ''
                             const checked = datasetItems.some(
-                              (it) => it.datasetId === currentDataset?.id && it.fieldKey === f.fieldKey,
+                              (it) =>
+                                it.datasetId === currentDataset?.id &&
+                                it.fieldKey === f.fieldKey &&
+                                (it.deviceKey ?? '') === activeDevKey,
                             )
                             return (
                               <tr
@@ -807,7 +967,7 @@ export function DataSourceBindingDialog({
                           </tr>
                         ) : (
                           datasetItems.map((it, idx) => (
-                            <tr key={`${it.datasetId}-${it.fieldKey}`} className="border-b border-slate-800/60">
+                            <tr key={`${it.datasetId}-${it.deviceKey ?? ''}-${it.fieldKey}`} className="border-b border-slate-800/60">
                               <td className="px-2 py-1 text-center font-mono text-emerald-400">{it.variate}</td>
                               <td className="px-2 py-1 text-slate-300">
                                 {it.datasourceType ? (
@@ -817,7 +977,15 @@ export function DataSourceBindingDialog({
                                 ) : null}
                                 {it.datasourceName || it.datasourceId || '—'}
                               </td>
-                              <td className="px-2 py-1 text-slate-200">{it.datasetName || it.datasetId}</td>
+                              <td className="px-2 py-1 text-slate-200">
+                                <span>{it.datasetName || it.datasetId}</span>
+                                {it.deviceKey ? (
+                                  <span className="ml-1.5 inline-flex items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300">
+                                    <Cpu className="size-2.5" />
+                                    {it.deviceName || it.deviceKey}
+                                  </span>
+                                ) : null}
+                              </td>
                               <td className="px-2 py-1">
                                 <span className="text-slate-200">{it.fieldName}</span>
                                 <code className="ml-1 font-mono text-[10px] text-sky-300">{it.fieldKey}</code>

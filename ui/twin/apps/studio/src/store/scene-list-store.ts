@@ -9,8 +9,10 @@ import {
   createRemoteScene,
   deleteRemoteScene,
   duplicateRemoteScene,
+  getRemoteScene,
   listRemoteScenes,
   updateRemoteScene,
+  type SceneSummary,
 } from '@/api/scene-api'
 
 export function resolveSceneCategory(doc: Pick<SceneDocument, 'mode' | 'sceneCategory'>): SceneCategory {
@@ -18,15 +20,40 @@ export function resolveSceneCategory(doc: Pick<SceneDocument, 'mode' | 'sceneCat
   return doc.mode === '3d' ? 'scene3d' : 'scada'
 }
 
-async function fetchAllCategoryScenes(category: SceneCategory): Promise<SceneDocument[]> {
+async function fetchCategorySummaries(category: SceneCategory): Promise<SceneSummary[]> {
   const res = await listRemoteScenes({ category })
   return Array.isArray(res?.list) ? res.list : []
 }
 
+function sceneToSummary(doc: SceneDocument): SceneSummary {
+  const raw = doc as SceneDocument & {
+    createdAt?: string
+    createdBy?: string
+    updatedBy?: string
+  }
+  return {
+    id: doc.id,
+    version: doc.version ?? '1.0.0',
+    sceneCategory: resolveSceneCategory(doc),
+    name: doc.name,
+    description: doc.description ?? '',
+    mode: doc.mode,
+    thumbnailUrl: doc.thumbnailUrl ?? '',
+    createdBy: raw.createdBy ?? '',
+    updatedBy: raw.updatedBy ?? '',
+    createdAt: raw.createdAt ?? doc.updatedAt ?? '',
+    updatedAt: doc.updatedAt ?? '',
+  }
+}
+
 interface SceneListState {
-  scenesByCategory: Record<SceneCategory, SceneDocument[]>
+  scenesByCategory: Record<SceneCategory, SceneSummary[]>
+  sceneDetails: Record<string, SceneDocument>
   loading: boolean
   syncFromBackend: () => Promise<void>
+  syncCategory: (category: SceneCategory) => Promise<SceneSummary[]>
+  loadSceneDetail: (id: string) => Promise<SceneDocument>
+  loadSceneDetails: (ids: string[]) => Promise<void>
   createScene: (name: string, category: SceneCategory, description?: string) => Promise<SceneDocument>
   updateSceneMeta: (
     id: string,
@@ -39,10 +66,32 @@ interface SceneListState {
 }
 
 let syncing: Promise<void> | null = null
+const syncingCategories = new Map<SceneCategory, Promise<SceneSummary[]>>()
+const loadingDetails = new Map<string, Promise<SceneDocument>>()
 
 export const useSceneListStore = create<SceneListState>((set, get) => ({
   scenesByCategory: { dashboard: [], scada: [], scene3d: [] },
+  sceneDetails: {},
   loading: false,
+
+  syncCategory: (category) => {
+    const existing = syncingCategories.get(category)
+    if (existing) return existing
+    set({ loading: true })
+    const task = fetchCategorySummaries(category)
+      .then((list) => {
+        set((state) => ({
+          scenesByCategory: { ...state.scenesByCategory, [category]: list },
+        }))
+        return list
+      })
+      .finally(() => {
+        syncingCategories.delete(category)
+        if (syncingCategories.size === 0) set({ loading: false })
+      })
+    syncingCategories.set(category, task)
+    return task
+  },
 
   syncFromBackend: () => {
     if (syncing) return syncing
@@ -50,9 +99,9 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       set({ loading: true })
       try {
         const [dashboard, scada, scene3d] = await Promise.all([
-          fetchAllCategoryScenes('dashboard'),
-          fetchAllCategoryScenes('scada'),
-          fetchAllCategoryScenes('scene3d'),
+          fetchCategorySummaries('dashboard'),
+          fetchCategorySummaries('scada'),
+          fetchCategorySummaries('scene3d'),
         ])
         set({ scenesByCategory: { dashboard, scada, scene3d } })
       } finally {
@@ -61,6 +110,37 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       }
     })()
     return syncing
+  },
+
+  loadSceneDetail: (id) => {
+    const cached = get().sceneDetails[id]
+    if (cached) return Promise.resolve(cached)
+    const existing = loadingDetails.get(id)
+    if (existing) return existing
+    const task = getRemoteScene(id)
+      .then((doc) => {
+        set((state) => ({
+          sceneDetails: { ...state.sceneDetails, [id]: doc },
+        }))
+        return doc
+      })
+      .finally(() => {
+        loadingDetails.delete(id)
+      })
+    loadingDetails.set(id, task)
+    return task
+  },
+
+  loadSceneDetails: async (ids) => {
+    const unique = Array.from(new Set(ids.filter(Boolean))).filter((id) => !get().sceneDetails[id])
+    if (unique.length === 0) return
+    await Promise.all(
+      unique.map((id) =>
+        get()
+          .loadSceneDetail(id)
+          .catch(() => undefined),
+      ),
+    )
   },
 
   createScene: async (name, category, description) => {
@@ -81,33 +161,38 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       updatedAt: new Date().toISOString(),
     }
     const created = await createRemoteScene(draft)
+    const summary = sceneToSummary(created)
     const prev = get().scenesByCategory
     set({
       scenesByCategory: {
         ...prev,
-        [category]: [created, ...prev[category].filter((scene) => scene.id !== created.id)],
+        [category]: [summary, ...prev[category].filter((scene) => scene.id !== summary.id)],
       },
+      sceneDetails: { ...get().sceneDetails, [created.id]: created },
     })
     return created
   },
 
   updateSceneMeta: async (id, category, patch) => {
-    const prev = get().scenesByCategory
-    const target = prev[category].find((scene) => scene.id === id)
-    if (!target) throw new Error('场景不存在')
+    const detail = await get().loadSceneDetail(id)
     const updated = await updateRemoteScene({
-      ...structuredClone(target),
+      ...structuredClone(detail),
       name: patch.name.trim(),
       description: patch.description.trim(),
       sceneCategory: category,
       updatedAt: new Date().toISOString(),
     })
+    const summary = sceneToSummary(updated)
     const cur = get().scenesByCategory
+    const exists = cur[category].some((scene) => scene.id === id)
     set({
       scenesByCategory: {
         ...cur,
-        [category]: cur[category].map((scene) => (scene.id === id ? updated : scene)),
+        [category]: exists
+          ? cur[category].map((scene) => (scene.id === id ? summary : scene))
+          : [summary, ...cur[category]],
       },
+      sceneDetails: { ...get().sceneDetails, [id]: updated },
     })
     return updated
   },
@@ -120,24 +205,30 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       updatedAt: new Date().toISOString(),
     }
     const updated = await updateRemoteScene(updatedDraft)
+    const summary = sceneToSummary(updated)
     const prev = get().scenesByCategory
     const list = prev[category]
     const exists = list.some((scene) => scene.id === updated.id)
     const nextList = exists
-      ? list.map((scene) => (scene.id === updated.id ? updated : scene))
-      : [updated, ...list]
-    set({ scenesByCategory: { ...prev, [category]: nextList } })
+      ? list.map((scene) => (scene.id === updated.id ? summary : scene))
+      : [summary, ...list]
+    set({
+      scenesByCategory: { ...prev, [category]: nextList },
+      sceneDetails: { ...get().sceneDetails, [updated.id]: updated },
+    })
     return updated
   },
 
   duplicateScene: async (id, category) => {
     const created = await duplicateRemoteScene(id)
+    const summary = sceneToSummary(created)
     const prev = get().scenesByCategory
     set({
       scenesByCategory: {
         ...prev,
-        [category]: [created, ...prev[category]],
+        [category]: [summary, ...prev[category]],
       },
+      sceneDetails: { ...get().sceneDetails, [created.id]: created },
     })
     return created
   },
@@ -145,11 +236,14 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
   deleteScene: async (id, category) => {
     await deleteRemoteScene(id)
     const prev = get().scenesByCategory
+    const nextDetails = { ...get().sceneDetails }
+    delete nextDetails[id]
     set({
       scenesByCategory: {
         ...prev,
         [category]: prev[category].filter((scene) => scene.id !== id),
       },
+      sceneDetails: nextDetails,
     })
   },
 }))

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "irregular",
+  "label": "不规则图形",
+  "category": "basic",
+  "interactiveDraw": "polygon",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "任意自定义多边形/折线轮廓组件：通过 points 定义相对于节点左上角 (x, y) 的局部顶点序列，支持闭合填充（closePath=true，可绘制阀体轮廓、扇叶、漏斗、异形腔体）或开放折线（closePath=false），并支持轮廓边流动效果（flowEnabled）。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "points", "uiLabel": "局部顶点列表", "type": "[number, number][]", "required": true, "description": "相对于节点 (x, y) 的局部顶点数组 [[px1, py1], [px2, py2], ...]，至少 3 个点" },
+    { "key": "closePath", "uiLabel": "闭合", "type": "boolean", "default": true, "description": "为 true 时首尾闭合且渲染 fill 背景填充；为 false 时仅渲染开放折线描边" },
+    { "key": "fill", "uiLabel": "背景填充", "type": "string", "default": "#9c9c9c", "description": "闭合区域填充色（支持纯色或 linear-gradient/radial-gradient 渐变）" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 1, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "capStyle", "uiLabel": "线帽样式", "type": "enum", "options": ["butt", "round", "square"], "default": "butt" },
+    { "key": "joinStyle", "uiLabel": "交汇样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "round" },
+    { "key": "flowEnabled", "uiLabel": "轮廓流动", "type": "boolean", "default": false },
+    { "key": "flowGradientColor", "uiLabel": "流动颜色", "type": "string", "default": "#38bdf8" },
+    { "key": "flowLength", "uiLabel": "流段长度", "type": "number", "default": 24 },
+    { "key": "flowGap", "uiLabel": "流段间距", "type": "number", "default": 12 },
+    { "key": "flowSpeed", "uiLabel": "流动速度", "type": "number", "default": 1 }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "flowEnabled", "clipPercentage", "visible"],
+    "usage": "配合 clipPercentage(0~1) + clipDirection='bottom' 可制作异形储罐/漏斗内的动态液位填充。"
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "蝴蝶结形阀门本体（左、右两个对顶三角形闭合轮廓）",
+      "node": {
+        "name": "球阀阀体",
+        "type": "irregular",
+        "x": 20,
+        "y": 20,
+        "width": 80,
+        "height": 48,
+        "closePath": true,
+        "points": [[0, 0], [40, 24], [80, 0], [80, 48], [40, 24], [0, 48]],
+        "fill": "#38bdf8",
+        "stroke": "#e2e8f0",
+        "strokeWidth": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "text",
+  "label": "文本",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "基础文本组件：支持多行自动换行、水平/垂直对齐、字间距、文字描边、上/下划线与删除线，以及可选圆角底板与外框。textColor、textBackground、textBorderColor、textFrameColor 均支持纯色或 linear-gradient/radial-gradient 渐变。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "text", "uiLabel": "文本内容", "type": "string", "default": "", "description": "显示的文字内容（支持 \\n 多行换行；未填时回退显示 name）" },
+    { "key": "fontSize", "uiLabel": "字号", "type": "number", "default": 14, "min": 6, "unit": "px", "description": "文字大小" },
+    { "key": "fontFamily", "uiLabel": "字体", "type": "string", "options": ["Microsoft YaHei", "SimHei", "SimSun", "KaiTi", "PingFang SC", "Noto Sans SC", "Arial", "Times New Roman", "Courier New"], "optional": true, "description": "字体族" },
+    { "key": "fontWeight", "uiLabel": "字重", "type": "enum", "options": ["normal", "bold"], "default": "normal" },
+    { "key": "fontStyle", "uiLabel": "字形", "type": "enum", "options": ["normal", "italic"], "default": "normal" },
+    { "key": "textColor", "uiLabel": "文字颜色", "type": "string", "default": "#e2e8f0", "description": "文字填充颜色（支持 CSS 颜色或渐变字符串）" },
+    { "key": "textAlign", "uiLabel": "水平对齐", "type": "enum", "options": ["left", "center", "right"], "default": "left" },
+    { "key": "verticalAlign", "uiLabel": "垂直对齐", "type": "enum", "options": ["top", "middle", "bottom"], "default": "top" },
+    { "key": "lineHeight", "uiLabel": "行高", "type": "number", "default": 1.2, "min": 0.5, "description": "行高倍数" },
+    { "key": "letterSpacing", "uiLabel": "字间距", "type": "number", "default": 0, "unit": "px" },
+    { "key": "textDecoration", "uiLabel": "文字装饰", "type": "enum", "options": ["none", "underline", "line-through", "overline"], "default": "none" },
+    { "key": "textBackground", "uiLabel": "文本框背景", "type": "string", "default": "transparent", "description": "文本区域底板填充色（transparent 为透明无底板）" },
+    { "key": "textBorderWidth", "uiLabel": "文字描边宽度", "type": "number", "default": 0, "min": 0, "unit": "px", "description": "字体轮廓描边线宽" },
+    { "key": "textBorderColor", "uiLabel": "文字描边颜色", "type": "string", "optional": true },
+    { "key": "textFrameWidth", "uiLabel": "外框宽度", "type": "number", "default": 0, "min": 0, "unit": "px", "description": "文本框矩形外边框线宽" },
+    { "key": "textFrameColor", "uiLabel": "外框颜色", "type": "string", "optional": true },
+    { "key": "cornerRadius", "uiLabel": "外框圆角", "type": "number", "default": 0, "min": 0, "unit": "px", "description": "配置了 textBackground 或 textFrameWidth > 0 时的底板圆角半径" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["text", "textColor", "textBackground", "visible"],
+    "usage": "图标内部动态读数通过 bindings 绑定 property='text', sourceType='attr', sourceId='attr@<key>'，并在 expression 中拼接单位（如 \"return Number(v1).toFixed(1) + ' ℃';\"）。"
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave", "hover", "contextmenu"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "图标底部居中的动态频率读数文本",
+      "node": {
+        "id": "txt-freq",
+        "name": "频率读数",
+        "type": "text",
+        "state": "",
+        "x": 10,
+        "y": 96,
+        "width": 120,
+        "height": 20,
+        "text": "50.0 Hz",
+        "fontSize": 12,
+        "fontWeight": "bold",
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "textColor": "#38bdf8",
+        "fill": "transparent",
+        "bindings": [
+          {
+            "id": "pbind-freq",
+            "property": "text",
+            "sourceType": "attr",
+            "sourceId": "attr@freq",
+            "expression": "return Number(v1).toFixed(1) + ' Hz';"
+          }
+        ]
+      }
+    }
+  ]
+}

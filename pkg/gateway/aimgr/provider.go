@@ -3,6 +3,8 @@ package aimgr
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,7 +22,7 @@ func testProvider(ctx context.Context, protocol, endpointURL, model, apiKey stri
 		return fmt.Errorf("API key is required")
 	}
 	endpointURL = ResolveEndpointURL(endpointURL, protocol)
-	testCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	testCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	payload := map[string]interface{}{
@@ -54,7 +56,8 @@ func testProvider(ctx context.Context, protocol, endpointURL, model, apiKey stri
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	applyOpenCodeHeaders(req, "AI-harns-Gateway/1.0")
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
 		return fmt.Errorf("request provider: %w", err)
 	}
@@ -109,4 +112,24 @@ func displayEndpoint(endpointURL string) string {
 	}
 	parsed.RawQuery = ""
 	return parsed.String()
+}
+
+var opencodeSessionID = newOpenCodeSessionID()
+
+func newOpenCodeSessionID() string {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return fmt.Sprintf("sess_%d", time.Now().UnixNano())
+	}
+	return "sess_" + hex.EncodeToString(buf[:])
+}
+
+func applyOpenCodeHeaders(req *http.Request, userAgent string) {
+	if req == nil || req.URL == nil || !strings.EqualFold(req.URL.Hostname(), "opencode.ai") {
+		return
+	}
+	req.Header.Set("x-opencode-session", opencodeSessionID)
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
 }

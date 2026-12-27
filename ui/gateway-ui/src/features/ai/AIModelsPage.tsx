@@ -18,11 +18,12 @@ import {
 } from '@harns/core'
 import {
   useAISettings,
+  useTestAIImageModel,
   useTestAIModel,
   useUpdateAIModel,
   useUpdateAISettings,
 } from '@/api/hooks'
-import type { AIModelPayload } from '@/api/types'
+import type { AIModelPayload, AISettings } from '@/api/types'
 
 const EMPTY_FORM: AIModelPayload = {
   name: '',
@@ -30,6 +31,22 @@ const EMPTY_FORM: AIModelPayload = {
   model: '',
   apiKey: '',
   endpointUrl: '',
+  imageModel: '',
+  imageEndpointUrl: '',
+  imageApiKey: '',
+}
+
+function formFromSettings(data: AISettings): AIModelPayload {
+  return {
+    name: data.name,
+    remark: data.remark,
+    model: data.model,
+    endpointUrl: data.endpointUrl,
+    apiKey: '',
+    imageModel: data.imageModel,
+    imageEndpointUrl: data.imageEndpointUrl,
+    imageApiKey: '',
+  }
 }
 
 function validEndpoint(value: string): boolean {
@@ -93,6 +110,7 @@ export function AIModelsPage() {
   const updateSettings = useUpdateAISettings()
   const updateModel = useUpdateAIModel()
   const testModel = useTestAIModel()
+  const testImageModel = useTestAIImageModel()
   const [form, setForm] = useState<AIModelPayload>(EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState<boolean | null>(null)
@@ -111,31 +129,22 @@ export function AIModelsPage() {
       setEditing(!hasSavedModel)
     }
     if (editing !== true) {
-      setForm({
-        name: settings.data.name,
-        remark: settings.data.remark,
-        model: settings.data.model,
-        endpointUrl: settings.data.endpointUrl,
-        apiKey: '',
-      })
+      setForm(formFromSettings(settings.data))
       setErrors({})
     }
   }, [editing, hasSavedModel, settings.data])
 
   const assistantEnabled = settings.data?.assistantEnabled ?? false
+  const visionEnabled = settings.data?.visionEnabled ?? false
   const mcpEnabled = settings.data?.mcpEnabled ?? false
   const token = settings.data?.mcpToken ?? ''
   const hasExistingApiKey = Boolean(settings.data?.hasApiKey)
+  const hasExistingImageApiKey = Boolean(settings.data?.hasImageApiKey)
+  const testing = testModel.isPending || testImageModel.isPending
 
   const startEdit = () => {
     if (settings.data) {
-      setForm({
-        name: settings.data.name,
-        remark: settings.data.remark,
-        model: settings.data.model,
-        endpointUrl: settings.data.endpointUrl,
-        apiKey: '',
-      })
+      setForm(formFromSettings(settings.data))
     }
     setErrors({})
     setEditing(true)
@@ -143,19 +152,17 @@ export function AIModelsPage() {
 
   const cancelEdit = () => {
     if (settings.data) {
-      setForm({
-        name: settings.data.name,
-        remark: settings.data.remark,
-        model: settings.data.model,
-        endpointUrl: settings.data.endpointUrl,
-        apiKey: '',
-      })
+      setForm(formFromSettings(settings.data))
     }
     setErrors({})
     setEditing(false)
   }
 
-  const updateSwitches = (next: { assistantEnabled: boolean; mcpEnabled: boolean }) => {
+  const updateSwitches = (next: {
+    assistantEnabled: boolean
+    visionEnabled: boolean
+    mcpEnabled: boolean
+  }) => {
     updateSettings.mutate(next, {
       onSuccess: () => {
         if (next.assistantEnabled !== assistantEnabled) {
@@ -172,6 +179,15 @@ export function AIModelsPage() {
             t(next.mcpEnabled ? 'gateway.ai.mcp.enabledToast' : 'gateway.ai.mcp.disabledToast'),
           )
         }
+        if (next.visionEnabled !== visionEnabled) {
+          toast.success(
+            t(
+              next.visionEnabled
+                ? 'gateway.ai.vision.enabledToast'
+                : 'gateway.ai.vision.disabledToast',
+            ),
+          )
+        }
       },
       onError: showErrorToast,
     })
@@ -183,6 +199,9 @@ export function AIModelsPage() {
     const model = form.model.trim()
     const endpointUrl = form.endpointUrl.trim()
     const apiKey = form.apiKey?.trim() ?? ''
+    const imageModel = form.imageModel?.trim() ?? ''
+    const imageEndpointUrl = form.imageEndpointUrl?.trim() ?? ''
+    const imageApiKey = form.imageApiKey?.trim() ?? ''
     if (!name) next.name = t('gateway.ai.validation.nameRequired')
     if (!model) next.model = t('gateway.ai.validation.modelRequired')
     if (!endpointUrl || !validEndpoint(endpointUrl)) {
@@ -190,6 +209,15 @@ export function AIModelsPage() {
     }
     if (!hasExistingApiKey && !apiKey) {
       next.apiKey = t('gateway.ai.validation.apiKeyRequired')
+    }
+    if (visionEnabled) {
+      if (!imageModel) next.imageModel = t('gateway.ai.validation.imageModelRequired')
+      if (!imageEndpointUrl || !validEndpoint(imageEndpointUrl)) {
+        next.imageEndpointUrl = t('gateway.ai.validation.imageEndpointInvalid')
+      }
+      if (!hasExistingImageApiKey && !imageApiKey) {
+        next.imageApiKey = t('gateway.ai.validation.imageApiKeyRequired')
+      }
     }
     setErrors(next)
     if (Object.keys(next).length > 0) return undefined
@@ -199,6 +227,9 @@ export function AIModelsPage() {
       model,
       endpointUrl,
       ...(apiKey ? { apiKey } : {}),
+      imageModel,
+      imageEndpointUrl,
+      ...(imageApiKey ? { imageApiKey } : {}),
     }
   }
 
@@ -208,8 +239,8 @@ export function AIModelsPage() {
     const payload = validate()
     if (!payload) return
     updateModel.mutate(payload, {
-      onSuccess: () => {
-        setForm((current) => ({ ...current, apiKey: '' }))
+      onSuccess: (updated) => {
+        setForm(formFromSettings(updated))
         setErrors({})
         setEditing(false)
         toast.success(t('gateway.ai.toast.updated'))
@@ -222,7 +253,25 @@ export function AIModelsPage() {
     const payload = validate()
     if (!payload) return
     testModel.mutate(payload, {
-      onSuccess: () => toast.success(t('gateway.ai.models.testSuccess')),
+      onSuccess: () => {
+        if (!visionEnabled) {
+          toast.success(t('gateway.ai.models.testSuccess'))
+          return
+        }
+        testImageModel.mutate(
+          {
+            name: payload.name,
+            remark: '',
+            model: payload.imageModel ?? '',
+            endpointUrl: payload.imageEndpointUrl ?? '',
+            ...(payload.imageApiKey ? { apiKey: payload.imageApiKey } : {}),
+          },
+          {
+            onSuccess: () => toast.success(t('gateway.ai.models.testSuccess')),
+            onError: showErrorToast,
+          },
+        )
+      },
       onError: showErrorToast,
     })
   }
@@ -258,12 +307,13 @@ export function AIModelsPage() {
                 label={t('gateway.ai.models.enable')}
                 disabled={updateSettings.isPending}
                 onChange={(checked) =>
-                  updateSwitches({ assistantEnabled: checked, mcpEnabled })
+                  updateSwitches({ assistantEnabled: checked, visionEnabled, mcpEnabled })
                 }
               />
             </div>
 
             {assistantEnabled ? (
+              <>
               <form
                 id="gateway-ai-model-form"
                 className="space-y-4 border-t border-border pt-4"
@@ -282,20 +332,6 @@ export function AIModelsPage() {
                     placeholder={t('gateway.ai.placeholder.name')}
                     disabled={!isEditing}
                     onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  />
-                </Field>
-                <Field
-                  label={t('common.field.remark')}
-                  htmlFor="gateway-ai-model-remark"
-                  labelClassName="text-sm"
-                >
-                  <Textarea
-                    id="gateway-ai-model-remark"
-                    value={form.remark}
-                    rows={3}
-                    className="min-h-20 resize-none"
-                    disabled={!isEditing}
-                    onChange={(event) => setForm({ ...form, remark: event.target.value })}
                   />
                 </Field>
                 <Field
@@ -359,13 +395,147 @@ export function AIModelsPage() {
                     }
                   />
                 </Field>
+                <div className="flex items-center gap-1.5 border-t border-border pt-4">
+                  <span className="text-sm font-medium text-muted">
+                    {t('gateway.ai.vision.enable')}
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={t('gateway.ai.vision.enable')}
+                    className="inline-flex rounded-md border border-border-strong bg-surface-2 p-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={visionEnabled}
+                      disabled={updateSettings.isPending}
+                      onClick={() => {
+                        if (!visionEnabled) {
+                          updateSwitches({ assistantEnabled, visionEnabled: true, mcpEnabled })
+                        }
+                      }}
+                      className={cn(
+                        'rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                        visionEnabled
+                          ? 'bg-primary text-primary-fg shadow-sm'
+                          : 'text-muted hover:text-fg',
+                      )}
+                    >
+                      {t('gateway.ai.vision.on')}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!visionEnabled}
+                      disabled={updateSettings.isPending}
+                      onClick={() => {
+                        if (visionEnabled) {
+                          updateSwitches({ assistantEnabled, visionEnabled: false, mcpEnabled })
+                        }
+                      }}
+                      className={cn(
+                        'rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                        !visionEnabled
+                          ? 'bg-primary text-primary-fg shadow-sm'
+                          : 'text-muted hover:text-fg',
+                      )}
+                    >
+                      {t('gateway.ai.vision.off')}
+                    </button>
+                  </div>
+                </div>
+                {visionEnabled ? (
+                  <div className="space-y-4 border-t border-border pt-4">
+                    <Field
+                      label={t('gateway.ai.imageModels.model')}
+                      htmlFor="gateway-ai-image-model-name"
+                      labelClassName="text-sm"
+                      error={errors.imageModel}
+                      required
+                    >
+                      <Input
+                        id="gateway-ai-image-model-name"
+                        value={form.imageModel ?? ''}
+                        placeholder="gpt-image-1"
+                        disabled={!isEditing}
+                        onChange={(event) =>
+                          setForm({ ...form, imageModel: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={t('gateway.ai.imageModels.endpointUrl')}
+                      htmlFor="gateway-ai-image-model-endpoint"
+                      labelClassName="text-sm"
+                      error={errors.imageEndpointUrl}
+                      required
+                    >
+                      <Input
+                        id="gateway-ai-image-model-endpoint"
+                        value={form.imageEndpointUrl ?? ''}
+                        placeholder="https://api.openai.com/v1/images/edits"
+                        disabled={!isEditing}
+                        onChange={(event) =>
+                          setForm({ ...form, imageEndpointUrl: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={t('gateway.ai.imageModels.apiKey')}
+                      htmlFor="gateway-ai-image-model-key"
+                      labelClassName="text-sm"
+                      error={errors.imageApiKey}
+                      required={isEditing && !hasExistingImageApiKey}
+                    >
+                      {isEditing ? (
+                        <SecretInput
+                          id="gateway-ai-image-model-key"
+                          autoComplete="new-password"
+                          value={form.imageApiKey ?? ''}
+                          placeholder={
+                            hasExistingImageApiKey
+                              ? t('gateway.ai.placeholder.apiKeyKeep')
+                              : 'sk-...'
+                          }
+                          onChange={(event) =>
+                            setForm({ ...form, imageApiKey: event.target.value })
+                          }
+                        />
+                      ) : (
+                        <Input
+                          id="gateway-ai-image-model-key"
+                          type="text"
+                          value={
+                            hasExistingImageApiKey
+                              ? settings.data?.imageApiKey || '********'
+                              : ''
+                          }
+                          placeholder="sk-..."
+                          disabled
+                        />
+                      )}
+                    </Field>
+                  </div>
+                ) : null}
+                <Field
+                  label={t('common.field.remark')}
+                  htmlFor="gateway-ai-model-remark"
+                  labelClassName="text-sm"
+                >
+                  <Textarea
+                    id="gateway-ai-model-remark"
+                    value={form.remark}
+                    rows={3}
+                    className="min-h-20 resize-none"
+                    disabled={!isEditing}
+                    onChange={(event) => setForm({ ...form, remark: event.target.value })}
+                  />
+                </Field>
                 <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
                   {isEditing ? (
                     <>
                       {hasSavedModel ? (
                         <Button
                           variant="outline"
-                          disabled={updateModel.isPending || testModel.isPending}
+                          disabled={updateModel.isPending || testing}
                           onClick={cancelEdit}
                         >
                           {t('common.action.cancel')}
@@ -373,7 +543,7 @@ export function AIModelsPage() {
                       ) : null}
                       <Button
                         variant="outline"
-                        loading={testModel.isPending}
+                        loading={testing}
                         disabled={updateModel.isPending}
                         onClick={test}
                       >
@@ -383,7 +553,7 @@ export function AIModelsPage() {
                         type="submit"
                         variant="primary"
                         loading={updateModel.isPending}
-                        disabled={testModel.isPending}
+                        disabled={testing}
                       >
                         {t('common.action.save')}
                       </Button>
@@ -392,14 +562,14 @@ export function AIModelsPage() {
                     <>
                       <Button
                         variant="outline"
-                        loading={testModel.isPending}
+                        loading={testing}
                         onClick={test}
                       >
                         {t('gateway.ai.models.test')}
                       </Button>
                       <Button
                         variant="primary"
-                        disabled={testModel.isPending}
+                        disabled={testing}
                         onClick={startEdit}
                       >
                         {t('common.action.edit')}
@@ -408,6 +578,7 @@ export function AIModelsPage() {
                   )}
                 </div>
               </form>
+              </>
             ) : null}
           </CardContent>
         </Card>
@@ -421,7 +592,7 @@ export function AIModelsPage() {
                 label={t('gateway.ai.mcp.enable')}
                 disabled={updateSettings.isPending}
                 onChange={(checked) =>
-                  updateSwitches({ assistantEnabled, mcpEnabled: checked })
+                  updateSwitches({ assistantEnabled, visionEnabled, mcpEnabled: checked })
                 }
               />
             </div>
@@ -448,6 +619,7 @@ export function AIModelsPage() {
             ) : null}
           </CardContent>
         </Card>
+
       </div>
 
     </div>

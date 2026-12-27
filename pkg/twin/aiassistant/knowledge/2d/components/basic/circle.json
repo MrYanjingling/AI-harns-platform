@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "circle",
+  "label": "圆形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "正圆组件：默认以包围盒中心 (width/2, height/2) 为圆心、min(width, height)/2 为半径绘制严格正圆（若设 shapeCircle=false 则按宽高拉伸为椭圆）。常用于风机/水泵圆形机壳、轴心帽、状态指示灯珠、告警光晕环。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "shapeCircle", "uiLabel": "保持正圆", "type": "boolean", "default": true, "description": "默认 true 强制按 min(width,height)/2 绘正圆；设为 false 时按椭圆拉伸" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b", "description": "填充色，支持纯色、rgba 半透明或 radial-gradient 径向渐变（适合制作立体球形指示灯）" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "shapeRepeatImage", "uiLabel": "图案叠加", "type": "string", "optional": true },
+    { "key": "shapeRepeatStretch", "uiLabel": "图案拉伸", "type": "enum", "options": ["none", "fill", "uniform", "centerUniform"], "default": "none" },
+    { "key": "dashEnabled", "uiLabel": "虚线层", "type": "boolean", "default": false },
+    { "key": "dashCustomPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashWidth", "uiLabel": "虚线宽度", "type": "number", "default": 1, "min": 0 },
+    { "key": "dashColor", "uiLabel": "虚线颜色", "type": "string", "default": "#38bdf8" },
+    { "key": "text", "uiLabel": "居中文字", "type": "string", "optional": true },
+    { "key": "fontSize", "uiLabel": "文字字号", "type": "number", "default": 14 },
+    { "key": "textColor", "uiLabel": "文字颜色", "type": "string", "default": "#e2e8f0" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "opacity", "text", "visible"],
+    "usage": "状态灯珠既可按 state 分红/绿/灰多个 circle，也可单个 circle 将 fill 绑定状态属性动态返回颜色。"
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "带绿色发光阴影的运行状态指示灯珠",
+      "node": {
+        "id": "lamp-run",
+        "name": "运行指示灯",
+        "type": "circle",
+        "state": "running",
+        "x": 100,
+        "y": 12,
+        "width": 16,
+        "height": 16,
+        "fill": "#22c55e",
+        "stroke": "#bbf7d0",
+        "strokeWidth": 1.5,
+        "shadowEnabled": true,
+        "shadowColor": "#22c55e",
+        "shadowBlur": 8,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 0
+      }
+    }
+  ]
+}

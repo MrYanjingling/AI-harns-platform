@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-common-label",
+  "groupId": "label",
+  "schema": "node2dSchema",
+  "description": "Node2D 公共「文本标签」属性分组：附加在组件四周或居中的说明标签（与文本组件自身的 text 内容相互独立；填写非空 labelText 即显示）。",
+  "properties": [
+    { "key": "labelText", "uiLabel": "文本内容", "type": "string", "default": "", "description": "组件附加标签文本（支持多行；为空时不渲染标签）" },
+    { "key": "labelFontFamily", "uiLabel": "字体", "type": "string", "optional": true, "description": "标签字体族" },
+    { "key": "labelFontSize", "uiLabel": "字号", "type": "number", "default": 14, "min": 6, "unit": "px", "description": "标签字号" },
+    { "key": "labelFontWeight", "uiLabel": "字重", "type": "enum", "options": ["normal", "bold"], "default": "normal", "description": "标签字重" },
+    { "key": "labelFontStyle", "uiLabel": "字形", "type": "enum", "options": ["normal", "italic"], "default": "normal", "description": "标签是否斜体" },
+    { "key": "labelColor", "uiLabel": "颜色", "type": "string", "default": "#e2e8f0", "description": "标签文字颜色" },
+    { "key": "labelBackground", "uiLabel": "背景色", "type": "string", "optional": true, "description": "标签圆角底板背景色（省略时透明）" },
+    { "key": "labelScale", "uiLabel": "缩放", "type": "number", "default": 1, "description": "标签整体缩放倍率" },
+    { "key": "labelPosition", "uiLabel": "位置", "type": "enum", "options": ["top", "bottom", "left", "right", "center"], "default": "bottom", "description": "标签相对组件的位置（默认正下方居中）" },
+    { "key": "labelOffsetX", "uiLabel": "偏移 X", "type": "number", "default": 0, "unit": "px", "description": "标签水平额外偏移" },
+    { "key": "labelOffsetY", "uiLabel": "偏移 Y", "type": "number", "default": 2, "unit": "px", "description": "标签垂直额外偏移" },
+    { "key": "labelRotation", "uiLabel": "旋转", "type": "number", "default": 0, "unit": "deg", "description": "标签绕自身中心旋转角度" }
+  ]
+}

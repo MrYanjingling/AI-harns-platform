@@ -1,4 +1,4 @@
-import type { BindingSlot, CustomProperty, Node2D } from '@twin-studio/schema'
+import type { BindingSlot, CustomProperty, DatasetBindingItem, Node2D } from '@twin-studio/schema'
 import { parseCirclePackItemsPayload } from './circlePackStyle'
 import { mergeRankItemsPayload } from './rankChartStyle'
 import { getSankeyNodes, mergeSankeyBindingData, resolveSankeyChartConfig } from './sankeyChartStyle'
@@ -200,6 +200,9 @@ function evaluateBindingExpression(
 
 function extractDatasetFieldValue(data: unknown, fieldKey: string): unknown {
   if (data === null || data === undefined) return undefined
+  if (fieldKey === '*' || fieldKey === '__row__' || fieldKey === '') {
+    return data
+  }
   const pick = (row: unknown) => {
     if (!row || typeof row !== 'object') return undefined
     return (row as Record<string, unknown>)[fieldKey]
@@ -214,16 +217,123 @@ function extractDatasetFieldValue(data: unknown, fieldKey: string): unknown {
   return pick(data)
 }
 
+function resolveDynamicDeviceKey(
+  rawDeviceKey: string | undefined,
+  datasetData: Record<string, unknown>,
+  attrMap?: Record<string, unknown>,
+): string {
+  const trimmed = (rawDeviceKey ?? '').trim()
+  if (!trimmed) return ''
+  const match = /^\{\{\s*([^{}\s]+)\s*\}\}$/.exec(trimmed)
+  if (!match) return trimmed
+  const varKey = match[1]!
+  const varsObj =
+    datasetData.variables && typeof datasetData.variables === 'object'
+      ? (datasetData.variables as Record<string, unknown>)
+      : undefined
+  const resolved = varsObj?.[varKey] ?? attrMap?.[varKey] ?? datasetData[varKey]
+  return resolved === undefined || resolved === null ? '' : String(resolved).trim()
+}
+
+function extractIoTAllDevicesList(data: unknown): unknown[] | undefined {
+  if (Array.isArray(data)) return data
+  if (!data || typeof data !== 'object') return undefined
+  const rec = data as Record<string, unknown>
+  if (Array.isArray(rec._list)) return rec._list
+  if (rec._devices && typeof rec._devices === 'object' && !Array.isArray(rec._devices)) {
+    return Object.values(rec._devices as Record<string, unknown>)
+  }
+  return undefined
+}
+
+function resolveDatasetBindingItemData(
+  item: DatasetBindingItem,
+  datasetData: Record<string, unknown>,
+  attrMap?: Record<string, unknown>,
+): { targetData: unknown; fieldValue: unknown } {
+  const raw = datasetData[item.datasetId]
+  if (raw === null || raw === undefined) {
+    return { targetData: undefined, fieldValue: undefined }
+  }
+  const hasDeviceSelector = Boolean(item.deviceKey && item.deviceKey.trim())
+  if (!hasDeviceSelector) {
+    return {
+      targetData: raw,
+      fieldValue: extractDatasetFieldValue(raw, item.fieldKey),
+    }
+  }
+
+  const deviceKey = resolveDynamicDeviceKey(item.deviceKey, datasetData, attrMap)
+  if (!deviceKey) {
+    return {
+      targetData: raw,
+      fieldValue: extractDatasetFieldValue(raw, item.fieldKey),
+    }
+  }
+
+  if (deviceKey === '__all__') {
+    const list = extractIoTAllDevicesList(raw) ?? []
+    if (item.fieldKey === '*' || item.fieldKey === '__row__' || item.fieldKey === '') {
+      return { targetData: list, fieldValue: list }
+    }
+    return {
+      targetData: list,
+      fieldValue: list.map((row) =>
+        row && typeof row === 'object' ? (row as Record<string, unknown>)[item.fieldKey] : undefined,
+      ),
+    }
+  }
+
+  if (Array.isArray(raw)) {
+    const hit = raw.find(
+      (row) =>
+        row &&
+        typeof row === 'object' &&
+        ((row as Record<string, unknown>).deviceKey === deviceKey ||
+          (item.deviceId && (row as Record<string, unknown>).thingId === item.deviceId)),
+    )
+    return {
+      targetData: hit,
+      fieldValue: extractDatasetFieldValue(hit, item.fieldKey),
+    }
+  }
+
+  if (typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>
+    const devMap =
+      rec._devices && typeof rec._devices === 'object' && !Array.isArray(rec._devices)
+        ? (rec._devices as Record<string, unknown>)
+        : undefined
+    if (devMap) {
+      const devSnapshot = devMap[deviceKey]
+      return {
+        targetData: devSnapshot,
+        fieldValue: extractDatasetFieldValue(devSnapshot, item.fieldKey),
+      }
+    }
+    if (rec.deviceKey === undefined || rec.deviceKey === deviceKey) {
+      return {
+        targetData: rec,
+        fieldValue: extractDatasetFieldValue(rec, item.fieldKey),
+      }
+    }
+  }
+
+  return { targetData: undefined, fieldValue: undefined }
+}
+
 function evaluateDatasetBinding(
   binding: BindingSlot,
   datasetData: Record<string, unknown>,
   node: Node2D,
+  attrMap?: Record<string, unknown>,
 ): unknown {
   const cfg = binding.datasetConfig
   if (!cfg || cfg.items.length === 0) return undefined
-  const values = cfg.items.map((item) =>
-    extractDatasetFieldValue(datasetData[item.datasetId], item.fieldKey),
+  const resolvedItems = cfg.items.map((item) =>
+    resolveDatasetBindingItemData(item, datasetData, attrMap),
   )
+  const values = resolvedItems.map((entry) => entry.fieldValue)
   const varNames = cfg.items.map((item, idx) => item.variate || `v${idx + 1}`)
   const trimmed = cfg.transformEnabled ? (cfg.transformFunc ?? '').trim() : ''
   if (!trimmed || trimmed === 'return v1;' || trimmed === 'return v1') {
@@ -234,9 +344,9 @@ function evaluateDatasetBinding(
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
     const fn = new Function(...argNames, trimmed) as (...args: unknown[]) => unknown
     const rawResult =
-      cfg.items.length === 1
-        ? datasetData[cfg.items[0]!.datasetId]
-        : cfg.items.map((item) => datasetData[item.datasetId])
+      resolvedItems.length === 1
+        ? (resolvedItems[0]!.targetData ?? datasetData[cfg.items[0]!.datasetId])
+        : resolvedItems.map((entry, idx) => entry.targetData ?? datasetData[cfg.items[idx]!.datasetId])
     return fn({}, datasetData, node, rawResult, ...values)
   } catch {
     return values[0]
@@ -283,7 +393,7 @@ function evaluateResourceBindingSlot(
   attrMap: Record<string, unknown>,
 ): unknown {
   if (slot.sourceType === 'dataset' || slot.datasetConfig) {
-    return evaluateDatasetBinding(slot, datasetData, node)
+    return evaluateDatasetBinding(slot, datasetData, node, attrMap)
   }
   if (slot.sourceType === 'code') {
     const script = (slot.codeConfig?.script ?? slot.expression ?? '').trim()
@@ -2688,7 +2798,7 @@ function applyNodeBindings(
   } else if (hasDataSourceModelBinding && (isCategorySeriesChartType(node.type) || node.type === 'date-picker' || node.type === 'color-picker' || node.type === 'multi-select' || node.type === 'tpl-select' || node.type === 'tpl-multi-select' || node.type === 'select' || node.type === 'text' || node.type === 'edge' || node.type === 'pipe2d' || node.type === 'cross-line' || node.type === 'text-box' || node.type === 'textarea' || node.type === 'input' || node.type === 'input-password' || node.type === 'input-number' || node.type === 'search-box' || node.type === 'area-select' || node.type === 'toggle-button' || node.type === 'switch' || node.type === 'collapse-panel' || node.type === 'transfer-box' || node.type === 'rotate-panel' || node.type === 'carousel' || node.type === 'top-menu' || node.type === 'side-menu' || node.type === 'category-nav' || node.type === 'calendar-box' || node.type === 'timeline-box' || node.type === 'flop' || node.type === 'compass' || node.type === 'liquid' || node.type === 'progress' || node.type === 'gauge' || node.type === 'chart-ring' || node.type === 'chart-pie' || node.type === 'chart-pie3d' || node.type === 'chart-rose' || node.type === 'chart-radar' || node.type === 'chart-wordcloud' || node.type === 'chart-funnel' || node.type === 'chart-chord' || node.type === 'chart-treemap' || node.type === 'chart-sunburst' || node.type === 'chart-circle-pack' || node.type === 'chart-tree' || node.type === 'chart-line' || node.type === 'chart-area' || node.type === 'chart-stacked-area' || node.type === 'chart-bar' || node.type === 'chart-stacked-column' || node.type === 'chart-hbar' || node.type === 'chart-stacked-hbar' || node.type === 'chart-percent-hbar' || node.type === 'chart-histogram' || node.type === 'chart-dot' || node.type === 'chart-bubble' || node.type === 'chart-candlestick' || node.type === 'chart-boxplot' || node.type === 'chart-butterfly' || node.type === 'chart-rank' || node.type === 'chart-sankey' || node.type === 'button-group' || node.type === 'checkbox-button' || node.type === 'slider' || node.type === 'arc-slider' || node.type === 'range-slider' || node.type === 'multi-slider' || node.type === 'arc-range-slider' || node.type === 'data-list' || node.type === 'data-tree' || node.type === 'table' || node.type === 'tree-table' || node.type === 'icon-group' || node.type === 'pagination' || node.type === 'embed-view' || node.type === 'iframe2d' || node.type === 'html-box' || node.type === 'dialog-box' || node.type === 'legend' || node.type === 'button' || node.type === 'roam-panel' || node.type === 'image-card' || node.type === 'count-card' || node.type === 'weather-ctrl' || node.type === 'tab-box')) {
     const slot = node.chartData!.bindingSlot!
     if (slot.sourceType === 'dataset' || slot.datasetConfig) {
-      const evaluated = evaluateDatasetBinding(slot, datasetData, node)
+      const evaluated = evaluateDatasetBinding(slot, datasetData, node, attrMap)
       if (evaluated !== undefined && evaluated !== null) {
         if (node.type === 'date-picker' || node.type === 'color-picker') {
           let rawValue: unknown = evaluated
@@ -3170,7 +3280,7 @@ function applyNodeBindings(
   for (const binding of node.bindings ?? []) {
     let evaluated: unknown
     if (binding.sourceType === 'dataset' || binding.datasetConfig) {
-      evaluated = evaluateDatasetBinding(binding, datasetData, node)
+      evaluated = evaluateDatasetBinding(binding, datasetData, node, attrMap)
     } else {
       const attrKeys = parseAttrKeys(binding.sourceId)
       if (attrKeys.length === 0 && !binding.expression?.trim()) continue

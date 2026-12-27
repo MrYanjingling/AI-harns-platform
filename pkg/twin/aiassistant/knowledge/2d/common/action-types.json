@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-action-types",
+  "groups": {
+    "脚本与自定义": [
+      "customEvent",
+      "execScript"
+    ],
+    "页面与设备": [
+      "switchPage",
+      "openDialog",
+      "openLink",
+      "updateProjectConfig",
+      "switchPageDevice",
+      "dataControl"
+    ],
+    "视图与控制": [
+      "layerControl",
+      "videoControl",
+      "audioControl",
+      "animControl",
+      "seriesAnimControl",
+      "issuingControl",
+      "actionControl",
+      "graphControl",
+      "businessControl",
+      "flowControl"
+    ],
+    "低代码与反馈": [
+      "queryControl",
+      "variableControl",
+      "notifierFire",
+      "multiScreenEventFire",
+      "showMessage",
+      "showPanel2d"
+    ]
+  },
+  "aliases": {
+    "nodeControl": "dataControl",
+    "apiCall": "queryControl",
+    "fireEvent": "notifierFire"
+  },
+  "description": "每个动作的参数字段以 actions/actions.schema.json 和对应动作表单为准；事件动作统一结构见 canvas/events.json actionFields。"
+}

@@ -1,0 +1,225 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-animation",
+  "schema": "nodeAnimationSchema",
+  "properties": [
+    {
+      "key": "id",
+      "type": "string"
+    },
+    {
+      "key": "name",
+      "type": "string",
+      "default": "未命名动画"
+    },
+    {
+      "key": "type",
+      "type": "enum",
+      "options": [
+        "blink",
+        "blend",
+        "throb",
+        "heartbeat",
+        "rotation",
+        "scale",
+        "position",
+        "flow",
+        "path",
+        "uv",
+        "explode",
+        "custom"
+      ],
+      "default": "rotation"
+    },
+    {
+      "key": "enabled",
+      "type": "boolean"
+    },
+    {
+      "key": "targetNodeId",
+      "type": "string"
+    },
+    {
+      "key": "triggerMode",
+      "type": "enum",
+      "options": [
+        "none",
+        "auto",
+        "data",
+        "manual",
+        "expression",
+        "datasource"
+      ],
+      "default": "auto"
+    },
+    {
+      "key": "condition",
+      "type": "Array<Array<{value1,operator,value2}>>"
+    },
+    {
+      "key": "rotationAttr",
+      "type": "string"
+    },
+    {
+      "key": "opacityAttr",
+      "type": "string"
+    },
+    {
+      "key": "scaleAttr",
+      "type": "string"
+    },
+    {
+      "key": "yAttr",
+      "type": "string"
+    },
+    {
+      "key": "blendAttr",
+      "type": "string"
+    },
+    {
+      "key": "expression",
+      "type": "string"
+    },
+    {
+      "key": "dataSourceId",
+      "type": "string"
+    },
+    {
+      "key": "operator",
+      "type": "enum",
+      "options": [
+        "==",
+        "!=",
+        ">",
+        ">=",
+        "<",
+        "<="
+      ]
+    },
+    {
+      "key": "compareValue",
+      "type": "string"
+    },
+    {
+      "key": "durationMs",
+      "type": "number",
+      "default": 1200
+    },
+    {
+      "key": "intervalMs",
+      "type": "number"
+    },
+    {
+      "key": "easing",
+      "type": "enum",
+      "options": [
+        "linear",
+        "easeIn",
+        "easeOut",
+        "easeInOut",
+        "Quart.easeIn",
+        "Quart.easeOut"
+      ]
+    },
+    {
+      "key": "loop",
+      "type": "enum",
+      "options": [
+        "once",
+        "infinite"
+      ],
+      "default": "infinite"
+    },
+    {
+      "key": "retrace",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "startValue",
+      "type": "number"
+    },
+    {
+      "key": "endValue",
+      "type": "number"
+    },
+    {
+      "key": "startColor",
+      "type": "string"
+    },
+    {
+      "key": "endColor",
+      "type": "string"
+    },
+    {
+      "key": "blendColor",
+      "type": "string"
+    },
+    {
+      "key": "direction",
+      "type": "string"
+    },
+    {
+      "key": "distance",
+      "type": "number"
+    },
+    {
+      "key": "offsetX",
+      "type": "number"
+    },
+    {
+      "key": "offsetY",
+      "type": "number"
+    },
+    {
+      "key": "flowSpeed",
+      "type": "number"
+    },
+    {
+      "key": "pathNodeId",
+      "type": "string"
+    },
+    {
+      "key": "lookAt",
+      "type": "enum",
+      "options": [
+        "none",
+        "top",
+        "bottom",
+        "right",
+        "left"
+      ]
+    },
+    {
+      "key": "totalFrames",
+      "type": "number"
+    },
+    {
+      "key": "frames",
+      "type": "NodeAnimationFrame[]"
+    },
+    {
+      "key": "customFrames",
+      "type": "Array<{frame,attr,value,easing}>"
+    },
+    {
+      "key": "explodeScope",
+      "type": "number"
+    },
+    {
+      "key": "explodeState",
+      "type": "enum",
+      "options": [
+        "expand",
+        "collapse"
+      ]
+    }
+  ],
+  "frameSchema": {
+    "id": "string",
+    "durationMs": "number default 1000",
+    "easing": "enum linear/easeIn/easeOut/easeInOut",
+    "attrs": "Record<string, string|number|boolean>",
+    "properties": "Array<{id,attr,value}>"
+  }
+}

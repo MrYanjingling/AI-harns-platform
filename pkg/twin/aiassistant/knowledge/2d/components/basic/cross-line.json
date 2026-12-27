@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "cross-line",
+  "label": "跨越线",
+  "category": "basic",
+  "interactiveDraw": "edge",
+  "defaultSize": { "width": 200, "height": 28 },
+  "description": "管线/导线交叉不连通拱桥跨越线组件：与 edge 共用渲染引擎，默认 edgeStyle='cross'，在线段中点自动绘制半圆跨桥弧。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "edgeStyle", "uiLabel": "连线类型", "type": "enum", "options": ["cross", "default", "ortho2", "flex2"], "default": "cross" },
+    { "key": "stroke", "uiLabel": "线条颜色", "type": "string", "default": "#38bdf8" },
+    { "key": "strokeWidth", "uiLabel": "线宽", "type": "number", "default": 2, "min": 0.5, "unit": "px" },
+    { "key": "edgeSourceAnchorX", "uiLabel": "起点锚点 X", "type": "number", "default": 0, "min": 0, "max": 1 },
+    { "key": "edgeSourceAnchorY", "uiLabel": "起点锚点 Y", "type": "number", "default": 0.5, "min": 0, "max": 1 },
+    { "key": "edgeTargetAnchorX", "uiLabel": "终点锚点 X", "type": "number", "default": 1, "min": 0, "max": 1 },
+    { "key": "edgeTargetAnchorY", "uiLabel": "终点锚点 Y", "type": "number", "default": 0.5, "min": 0, "max": 1 },
+    { "key": "flowEnabled", "uiLabel": "开启流动", "type": "boolean", "default": false },
+    { "key": "flowGradientColor", "uiLabel": "流动主色", "type": "string", "default": "#38bdf8" },
+    { "key": "flowSpeed", "uiLabel": "流动速度", "type": "number", "default": 1 }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["flowEnabled", "stroke", "flowGradientColor", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "custom"],
+  "examples": [
+    {
+      "description": "水平交叉拱桥跨越线",
+      "node": {
+        "name": "交叉跨越线",
+        "type": "cross-line",
+        "x": 20,
+        "y": 26,
+        "width": 120,
+        "height": 28,
+        "edgeStyle": "cross",
+        "stroke": "#38bdf8",
+        "strokeWidth": 2.5
+      }
+    }
+  ]
+}

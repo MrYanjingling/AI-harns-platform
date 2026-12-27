@@ -37,6 +37,7 @@ import {
   type DatasourceTestResult,
   type DatasourceType,
   type HarnsGatewayDatasourceConfig,
+  type HarnsIoTDatasourceConfig,
   type HTTPDatasourceConfig,
 } from '@/api/datasource-api'
 import { useI18n } from '@/providers/I18nProvider'
@@ -54,7 +55,7 @@ const DATASOURCE_TYPE_OPTIONS: Array<{
 }> = [
   { value: 'http', label: 'HTTP', supported: true },
   { value: 'harnsGateway', label: 'Harns Gateway', supported: true },
-  { value: 'harnsIot', label: 'Harns IoT', supported: false },
+  { value: 'harnsIot', label: 'Harns IoT', supported: true },
   { value: 'database', label: 'Database', supported: false },
   { value: 'websocket', label: 'WebSocket', supported: false },
   { value: 'mqtt', label: 'MQTT', supported: true },
@@ -75,7 +76,7 @@ function getEndpointSummary(item: DatasourceItem): string {
     const base = typeof cfg.baseUrl === 'string' ? cfg.baseUrl : ''
     return base || '—'
   }
-  if (item.type === 'harnsGateway') {
+  if (item.type === 'harnsGateway' || item.type === 'harnsIot') {
     const server = typeof cfg.serverUrl === 'string' ? cfg.serverUrl : ''
     return server || '—'
   }
@@ -183,6 +184,85 @@ function buildHarnsGatewayConfig(form: {
   return cfg
 }
 
+function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
+  serverUrl: string
+  authMode: 'account' | 'token'
+  username: string
+  password: string
+  token: string
+  healthUrl: string
+  autoSyncDataset: boolean
+  timeoutMs: number
+  skipTlsVerify: boolean
+  headers: HeaderRow[]
+} {
+  const serverUrl = typeof raw?.serverUrl === 'string' ? raw.serverUrl : ''
+  const username = typeof raw?.username === 'string' ? raw.username : ''
+  const password = typeof raw?.password === 'string' ? raw.password : ''
+  const token = typeof raw?.token === 'string' ? raw.token : ''
+  const authMode: 'account' | 'token' = token.trim() && !username.trim() ? 'token' : 'account'
+  const healthUrl =
+    typeof raw?.healthUrl === 'string' && raw.healthUrl.trim()
+      ? raw.healthUrl
+      : '/api/v1/health'
+  const autoSyncDataset = raw?.autoSyncDataset !== false
+  const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 10000
+  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
+  const rawHeaders =
+    raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
+  const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
+    id: `hdr-${idx}-${key}`,
+    key,
+    value: typeof value === 'string' ? value : String(value ?? ''),
+  }))
+  return {
+    serverUrl,
+    authMode,
+    username,
+    password,
+    token,
+    healthUrl,
+    autoSyncDataset,
+    timeoutMs,
+    skipTlsVerify,
+    headers,
+  }
+}
+
+function buildHarnsIoTConfig(form: {
+  serverUrl: string
+  authMode: 'account' | 'token'
+  username: string
+  password: string
+  token: string
+  healthUrl: string
+  autoSyncDataset: boolean
+  timeoutMs: number
+  skipTlsVerify: boolean
+  headers: HeaderRow[]
+}): HarnsIoTDatasourceConfig {
+  const headers: Record<string, string> = {}
+  for (const row of form.headers) {
+    const k = row.key.trim()
+    if (k) headers[k] = row.value
+  }
+  const cfg: HarnsIoTDatasourceConfig = {
+    serverUrl: form.serverUrl.trim(),
+    healthUrl: form.healthUrl.trim() || '/api/v1/health',
+    autoSyncDataset: form.autoSyncDataset,
+    timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
+    skipTlsVerify: form.skipTlsVerify,
+  }
+  if (form.authMode === 'token') {
+    if (form.token.trim()) cfg.token = form.token.trim()
+  } else {
+    if (form.username.trim()) cfg.username = form.username.trim()
+    if (form.password) cfg.password = form.password
+  }
+  if (Object.keys(headers).length > 0) cfg.headers = headers
+  return cfg
+}
+
 function parseMQTTConfig(raw: Record<string, unknown> | undefined): {
   brokerUrl: string
   clientId: string
@@ -268,6 +348,10 @@ export function DatasourceManager({
   const [timeoutMs, setTimeoutMs] = useState(10000)
   const [skipTlsVerify, setSkipTlsVerify] = useState(false)
   const [headers, setHeaders] = useState<HeaderRow[]>([])
+  const [iotAuthMode, setIotAuthMode] = useState<'account' | 'token'>('account')
+  const [iotUsername, setIotUsername] = useState('')
+  const [iotPassword, setIotPassword] = useState('')
+  const [iotToken, setIotToken] = useState('')
   const [mqttBrokerUrl, setMqttBrokerUrl] = useState('')
   const [mqttClientId, setMqttClientId] = useState('')
   const [mqttUsername, setMqttUsername] = useState('')
@@ -338,6 +422,10 @@ export function DatasourceManager({
     setTimeoutMs(10000)
     setSkipTlsVerify(false)
     setHeaders([])
+    setIotAuthMode('account')
+    setIotUsername('')
+    setIotPassword('')
+    setIotToken('')
     setMqttBrokerUrl('')
     setMqttClientId('')
     setMqttUsername('')
@@ -377,6 +465,20 @@ export function DatasourceManager({
     } else if (item.type === 'harnsGateway') {
       const parsed = parseHarnsGatewayConfig(item.config)
       setServerUrl(parsed.serverUrl)
+      setHealthUrl(parsed.healthUrl)
+      setAutoSyncDataset(parsed.autoSyncDataset)
+      setTimeoutMs(parsed.timeoutMs)
+      setSkipTlsVerify(parsed.skipTlsVerify)
+      setHeaders(parsed.headers)
+      setBaseUrl('')
+      setHealthPath('')
+    } else if (item.type === 'harnsIot') {
+      const parsed = parseHarnsIoTConfig(item.config)
+      setServerUrl(parsed.serverUrl)
+      setIotAuthMode(parsed.authMode)
+      setIotUsername(parsed.username)
+      setIotPassword(parsed.password)
+      setIotToken(parsed.token)
       setHealthUrl(parsed.healthUrl)
       setAutoSyncDataset(parsed.autoSyncDataset)
       setTimeoutMs(parsed.timeoutMs)
@@ -437,6 +539,20 @@ export function DatasourceManager({
         headers,
       }) as unknown as Record<string, unknown>
     }
+    if (dsType === 'harnsIot') {
+      return buildHarnsIoTConfig({
+        serverUrl,
+        authMode: iotAuthMode,
+        username: iotUsername,
+        password: iotPassword,
+        token: iotToken,
+        healthUrl,
+        autoSyncDataset,
+        timeoutMs,
+        skipTlsVerify,
+        headers,
+      }) as unknown as Record<string, unknown>
+    }
     return buildHTTPConfig({
       baseUrl,
       healthPath,
@@ -454,6 +570,20 @@ export function DatasourceManager({
     if (dsType === 'harnsGateway' && !serverUrl.trim()) {
       toast.error('请先填写 Harns Gateway 服务地址')
       return
+    }
+    if (dsType === 'harnsIot') {
+      if (!serverUrl.trim()) {
+        toast.error('请先填写 Harns IoT 平台服务地址')
+        return
+      }
+      if (iotAuthMode === 'token' && !iotToken.trim()) {
+        toast.error('请先填写 Harns IoT 访问 Token')
+        return
+      }
+      if (iotAuthMode === 'account' && (!iotUsername.trim() || !iotPassword)) {
+        toast.error('请先填写 Harns IoT 登录用户名和密码')
+        return
+      }
     }
     if (dsType === 'mqtt' && !mqttBrokerUrl.trim()) {
       toast.error('请先填写 MQTT Broker 地址')
@@ -491,6 +621,20 @@ export function DatasourceManager({
       toast.error('请填写 Harns Gateway 服务地址')
       return
     }
+    if (dsType === 'harnsIot') {
+      if (!serverUrl.trim()) {
+        toast.error('请填写 Harns IoT 平台服务地址')
+        return
+      }
+      if (iotAuthMode === 'token' && !iotToken.trim()) {
+        toast.error('请填写 Harns IoT 访问 Token')
+        return
+      }
+      if (iotAuthMode === 'account' && (!iotUsername.trim() || !iotPassword)) {
+        toast.error('请填写 Harns IoT 登录用户名和密码')
+        return
+      }
+    }
     if (dsType === 'mqtt' && !mqttBrokerUrl.trim()) {
       toast.error('请填写 MQTT Broker 地址')
       return
@@ -523,7 +667,9 @@ export function DatasourceManager({
         toast.success(
           dsType === 'harnsGateway' && autoSyncDataset
             ? '数据源创建成功，已同步网关采集通道数据集'
-            : '数据源创建成功',
+            : dsType === 'harnsIot' && autoSyncDataset
+              ? '数据源创建成功，已同步物联网平台物模型数据集'
+              : '数据源创建成功',
         )
       }
       setModalOpen(false)
@@ -811,7 +957,7 @@ export function DatasourceManager({
                                   )}
                                   <span>测试连接</span>
                                 </button>
-                                {item.type === 'harnsGateway' ? (
+                                {item.type === 'harnsGateway' || item.type === 'harnsIot' ? (
                                   <button
                                     type="button"
                                     disabled={syncingId === item.id}
@@ -826,7 +972,7 @@ export function DatasourceManager({
                                     ) : (
                                       <RefreshCw className="size-3 text-primary" />
                                     )}
-                                    <span>同步数据集</span>
+                                    <span>{item.type === 'harnsIot' ? '同步物模型' : '同步数据集'}</span>
                                   </button>
                                 ) : null}
                                 <button
@@ -1142,6 +1288,168 @@ export function DatasourceManager({
                         </label>
                       </div>
 
+                    </div>
+                  ) : null}
+
+                  {/* Harns IoT 专属配置 */}
+                  {dsType === 'harnsIot' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">Harns IoT 物联网平台连接配置</div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">
+                          {isEn ? 'serverUrl' : '平台服务地址'} <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          value={serverUrl}
+                          onChange={(e) => {
+                            const next = e.target.value
+                            setServerUrl(next)
+                            setTestFeedback(null)
+                            if (/^https:\/\//i.test(next.trim())) setSkipTlsVerify(true)
+                            else if (/^http:\/\//i.test(next.trim())) setSkipTlsVerify(false)
+                          }}
+                          placeholder="http://127.0.0.1:32300"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-medium text-fg">认证方式</label>
+                        <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIotAuthMode('account')
+                              setTestFeedback(null)
+                            }}
+                            className={`rounded-md px-3 py-1 transition ${
+                              iotAuthMode === 'account'
+                                ? 'bg-primary font-medium text-primary-fg'
+                                : 'text-muted hover:text-fg'
+                            }`}
+                          >
+                            账号密码登录
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIotAuthMode('token')
+                              setTestFeedback(null)
+                            }}
+                            className={`rounded-md px-3 py-1 transition ${
+                              iotAuthMode === 'token'
+                                ? 'bg-primary font-medium text-primary-fg'
+                                : 'text-muted hover:text-fg'
+                            }`}
+                          >
+                            访问 Token
+                          </button>
+                        </div>
+                      </div>
+
+                      {iotAuthMode === 'account' ? (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-fg">
+                              用户名 <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              value={iotUsername}
+                              onChange={(e) => {
+                                setIotUsername(e.target.value)
+                                setTestFeedback(null)
+                              }}
+                              placeholder="例如：admin"
+                              className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-fg">
+                              密码 <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              type="password"
+                              value={iotPassword}
+                              onChange={(e) => {
+                                setIotPassword(e.target.value)
+                                setTestFeedback(null)
+                              }}
+                              placeholder="请输入物联网平台密码"
+                              className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            Bearer Token <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            value={iotToken}
+                            onChange={(e) => {
+                              setIotToken(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="eyJhbGciOiJIUzI1NiIs..."
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            {isEn ? 'healthUrl' : '健康检查地址'}
+                          </label>
+                          <input
+                            value={healthUrl}
+                            onChange={(e) => {
+                              setHealthUrl(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="/api/v1/health"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">超时时间 (ms)</label>
+                          <NumberInput
+                            min={1000}
+                            max={60000}
+                            step={500}
+                            value={timeoutMs}
+                            onChange={(e) => setTimeoutMs(Number(e.target.value) || 10000)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
+                        <input
+                          type="checkbox"
+                          checked={skipTlsVerify}
+                          onChange={(e) => setSkipTlsVerify(e.target.checked)}
+                          className="accent-primary"
+                        />
+                        <span>忽略 HTTPS TLS 证书校验（内网自签证书时勾选）</span>
+                      </label>
+
+                      <div className="space-y-1 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5">
+                        <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-fg">
+                          <input
+                            type="checkbox"
+                            checked={autoSyncDataset}
+                            onChange={(e) => setAutoSyncDataset(e.target.checked)}
+                            className="accent-primary"
+                          />
+                          <span>自动将物模型同步为数据集（1 个物模型 = 1 个数据集）</span>
+                        </label>
+                        <div className="pl-5 text-[10px] text-muted">
+                          物模型下的具体设备在画布绑定或预览时实时拉取，新增设备无需重新同步数据集
+                        </div>
+                      </div>
                     </div>
                   ) : null}
 

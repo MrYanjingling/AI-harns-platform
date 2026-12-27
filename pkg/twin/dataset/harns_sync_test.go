@@ -73,6 +73,25 @@ func (m *memDatasetStore) GetByCollectionRef(_ context.Context, datasourceID, co
 	return nil, nil
 }
 
+func (m *memDatasetStore) GetByThingModelRef(_ context.Context, datasourceID, thingModelID string) (*Dataset, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, v := range m.items {
+		if v.DatasourceID != datasourceID {
+			continue
+		}
+		var qc HarnsIotConfig
+		if err := json.Unmarshal(v.QueryConfig, &qc); err != nil {
+			continue
+		}
+		if qc.ThingModelID == thingModelID {
+			cp := *v
+			return &cp, nil
+		}
+	}
+	return nil, nil
+}
+
 func (m *memDatasetStore) Create(_ context.Context, ds *Dataset) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -23,6 +23,16 @@ export interface DatasetControlResult {
   accepted: number
 }
 
+export interface IoTDeviceItem {
+  id: string
+  thingModelId: string
+  deviceKey: string
+  deviceName: string
+  enable: number
+  onlineStatus: number
+  lastActiveTime?: number
+}
+
 export interface HTTPQueryParam {
   key: string
   value: string
@@ -240,4 +250,20 @@ export async function controlDatasetById(
     headers: jsonHeaders(lang),
     body: JSON.stringify({ actions }),
   })
+}
+
+export async function listDatasetDevices(
+  id: string,
+  keyword?: string,
+  lang?: string,
+): Promise<{ total: number; list: IoTDeviceItem[] }> {
+  const qs = new URLSearchParams()
+  if (keyword?.trim()) qs.set('keyword', keyword.trim())
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return requestJson<{ total: number; list: IoTDeviceItem[] }>(
+    `/api/v1/datasets/${encodeURIComponent(id)}/devices${suffix}`,
+    {
+      headers: lang ? { 'Accept-Language': lang } : undefined,
+    },
+  )
 }

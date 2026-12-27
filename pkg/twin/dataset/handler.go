@@ -27,6 +27,7 @@ func InstallHandler(group *gin.RouterGroup, svc *Service) {
 	group.POST("/test", svc.TestConfigHandler)
 	group.POST("/sync-mqtt-schema", svc.SyncMQTTSchemaHandler)
 	group.GET("/:id", svc.GetHandler)
+	group.GET("/:id/devices", svc.ListDevicesHandler)
 	group.POST("", svc.CreateHandler)
 	group.PUT("/:id", svc.UpdateHandler)
 	group.PATCH("/:id/status", svc.UpdateStatusHandler)
@@ -193,4 +194,18 @@ func (s *Service) ControlByIDHandler(c *gin.Context) {
 		return
 	}
 	response.WriteOK(c, res)
+}
+
+// ListDevicesHandler handles GET /api/v1/datasets/:id/devices?keyword=...
+// and queries live IoT devices belonging to a harnsIot dataset's ThingModel.
+func (s *Service) ListDevicesHandler(c *gin.Context) {
+	items, err := s.ListDatasetDevices(c.Request.Context(), c.Param("id"), c.Query("keyword"))
+	if err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	response.WriteOK(c, gin.H{
+		"total": len(items),
+		"list":  items,
+	})
 }

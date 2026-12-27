@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "pipe2d",
+  "label": "管线",
+  "category": "basic",
+  "interactiveDraw": "polyline",
+  "defaultSize": { "width": 200, "height": 28 },
+  "description": "工业组态与图标设计核心管线/流体组件：按 points 折线路径绘制，内置 27 套预设样式（pipelinePreset 1~27）、3D 立体管壁渐变（border3d）、外包边缘（edgeWidth）、叠加虚线（dashEnabled）以及原生流体/电流动态流动层（flowEnabled）。图标内实现「水流动/电流流动」必须使用本组件的 flowEnabled，严禁在 animBindings 中编造 flow 类型。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "points", "uiLabel": "折线顶点", "type": "[number, number][]", "required": true, "description": "管线中心线路径顶点 [[x1, y1], [x2, y2], ...]。AI 生成时建议设 x=0, y=0，直接将 points 写为画板/画布内的起止及拐点坐标" },
+    { "key": "pipelinePreset", "uiLabel": "管线预设", "type": "number", "min": 1, "max": 27, "optional": true, "description": "预设样式编号：1~21 为静态/虚线/3D立体管道，22 为流动三角箭头管线，23~27 为自带彩色流体流动管线" },
+    { "key": "stroke", "uiLabel": "管道底色", "type": "string", "default": "#979797", "description": "管线主体底层颜色（可设 rgba 半透明表现玻璃管或水影底色）" },
+    { "key": "strokeWidth", "uiLabel": "管道粗细", "type": "number", "default": 4, "min": 0.5, "unit": "px", "description": "管线主体线宽；开启流动时水流层默认线宽约为 strokeWidth * 0.65" },
+    { "key": "borderWidthAbsolute", "uiLabel": "绝对线宽", "type": "boolean", "default": false, "description": "为 true 时不随画布缩放改变屏幕像素线宽" },
+    { "key": "capStyle", "uiLabel": "线帽样式", "type": "enum", "options": ["butt", "round", "square"], "default": "butt" },
+    { "key": "joinStyle", "uiLabel": "拐角样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "round" },
+    { "key": "borderPattern", "uiLabel": "线型", "type": "enum", "options": ["solid", "dashed", "dotted"], "default": "solid" },
+    { "key": "borderDashPattern", "uiLabel": "自定义线型", "type": "number[]", "optional": true },
+    { "key": "border3d", "uiLabel": "立体管道", "type": "boolean", "default": false, "description": "为 true 时叠加多层高光混合，渲染圆柱立体金属/PVC 管质感" },
+    { "key": "border3dColor", "uiLabel": "立体高光色", "type": "string", "default": "#ffffff", "description": "border3d=true 时管身中心高光颜色" },
+    { "key": "edgeWidth", "uiLabel": "外包边宽度", "type": "number", "default": 0, "min": 0, "unit": "px", "description": "大于 0 时在管身两侧额外绘制 edgeColor 外壁包边" },
+    { "key": "edgeColor", "uiLabel": "外包边颜色", "type": "string", "default": "#0b1220" },
+    { "key": "dashEnabled", "uiLabel": "叠加虚线", "type": "boolean", "default": false },
+    { "key": "dashPattern", "uiLabel": "虚线模式", "type": "enum", "options": ["solid", "dashed", "dotted"], "default": "dashed" },
+    { "key": "dashCustomPattern", "uiLabel": "虚线分段", "type": "number[]", "optional": true, "description": "如 [12, 8]" },
+    { "key": "dashWidth", "uiLabel": "虚线线宽", "type": "number", "default": 1, "min": 0.5 },
+    { "key": "dashColor", "uiLabel": "虚线颜色", "type": "string", "default": "#ffffff" },
+    { "key": "dash3d", "uiLabel": "立体虚线", "type": "boolean", "default": false },
+    { "key": "dash3dColor", "uiLabel": "立体虚线色", "type": "string", "default": "#070A1C" },
+    { "key": "dashOffset", "uiLabel": "虚线偏移", "type": "number", "default": 0 },
+    { "key": "flowEnabled", "uiLabel": "开启流动", "type": "boolean", "default": false, "description": "水流/电流动态流动开关；可通过 bindings 绑定布尔属性实时控制流动启停" },
+    { "key": "flowGradient", "uiLabel": "渐变水流", "type": "boolean", "default": true, "description": "为 true 时流动段呈现中心亮、两端渐变的柔和流体质感" },
+    { "key": "flowGradientColor", "uiLabel": "流动主色", "type": "string", "default": "#38bdf8", "description": "水流/介质中心颜色（如冷水 '#38bdf8'，温水/热水 '#ef4444'）" },
+    { "key": "flowGradientEdgeColor", "uiLabel": "流动边缘色", "type": "string", "default": "#0ea5e9", "description": "flowGradient=true 时流动段两端过渡色" },
+    { "key": "flowLength", "uiLabel": "流段长度", "type": "number", "default": 24, "min": 2, "unit": "px", "description": "每一段水流条的长度" },
+    { "key": "flowGap", "uiLabel": "流段间距", "type": "number", "default": 12, "min": 0, "unit": "px", "description": "相邻两段水流条之间的间隔" },
+    { "key": "flowSpeed", "uiLabel": "流动速度", "type": "number", "default": 1, "min": 0, "description": "流动速率倍率（0 停止，1 标准，2 倍速）" },
+    { "key": "flowStep", "uiLabel": "推进步长", "type": "number", "default": 5 },
+    { "key": "flowBeginPercent", "uiLabel": "起始偏移比", "type": "number", "default": 0, "min": 0, "max": 1 },
+    { "key": "flowPrecision", "uiLabel": "精度系数", "type": "number", "default": 1, "min": 0.1 }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["flowEnabled", "flowSpeed", "flowGradientColor", "flowGradientEdgeColor", "stroke", "visible"],
+    "usage": "阀门开关控制水流启停：绑定 property='flowEnabled', sourceType='attr', sourceId='attr@valveOpen', expression='return Boolean(v1);'。也可搭配 states（cold/warm 两套 pipe2d）或直接将 flowGradientColor 绑定温度属性动态变色。"
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave", "hover"]
+  },
+  "animations": ["blink", "blend", "custom"],
+  "examples": [
+    {
+      "description": "受水阀布尔属性 valveOpen 控制启停的冷水蓝色流动管段（位于 180x64 图标画板中央）",
+      "node": {
+        "id": "water-flow-cold",
+        "name": "冷水水流",
+        "type": "pipe2d",
+        "state": "cold",
+        "x": 0,
+        "y": 0,
+        "points": [[14, 32], [166, 32]],
+        "stroke": "rgba(14, 165, 233, 0.28)",
+        "strokeWidth": 16,
+        "capStyle": "butt",
+        "flowEnabled": true,
+        "flowGradient": true,
+        "flowGradientColor": "#38bdf8",
+        "flowGradientEdgeColor": "#bae6fd",
+        "flowLength": 22,
+        "flowGap": 14,
+        "flowSpeed": 1.2,
+        "bindings": [
+          {
+            "id": "pbind-cold-flow",
+            "property": "flowEnabled",
+            "sourceType": "attr",
+            "sourceId": "attr@valveOpen",
+            "expression": "return Boolean(v1);"
+          }
+        ]
+      }
+    }
+  ]
+}

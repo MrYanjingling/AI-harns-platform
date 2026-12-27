@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "ellipse",
+  "label": "椭圆形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "椭圆组件：以 (width/2, height/2) 为中心、radiusX=width/2、radiusY=height/2 绘制椭圆（若设 shapeCircle=true 则退化为正圆）。常用于储罐封头顶盖/底盖、透视管道截面、设备底部地面投影阴影及狭长扇叶。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "shapeCircle", "uiLabel": "强制正圆", "type": "boolean", "default": false },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b", "description": "支持纯色、rgba 半透明或渐变" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "shapeRepeatImage", "uiLabel": "图案叠加", "type": "string", "optional": true },
+    { "key": "shapeRepeatStretch", "uiLabel": "图案拉伸", "type": "enum", "options": ["none", "fill", "uniform", "centerUniform"], "default": "none" },
+    { "key": "dashEnabled", "uiLabel": "虚线层", "type": "boolean", "default": false },
+    { "key": "dashCustomPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashWidth", "uiLabel": "虚线宽度", "type": "number", "default": 1, "min": 0 },
+    { "key": "dashColor", "uiLabel": "虚线颜色", "type": "string", "default": "#38bdf8" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "opacity", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "立式圆柱储罐顶部椭圆封头",
+      "node": {
+        "name": "储罐顶盖",
+        "type": "ellipse",
+        "x": 20,
+        "y": 10,
+        "width": 100,
+        "height": 24,
+        "fill": "#475569",
+        "stroke": "#94a3b8",
+        "strokeWidth": 1.5
+      }
+    }
+  ]
+}

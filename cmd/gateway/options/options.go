@@ -219,11 +219,6 @@ func (o *Options) Config(stopCh <-chan struct{}) (*config.Config, error) {
 		return nil, err
 	}
 	c.AIMgr = aimgr.NewService(aiStore)
-	documentStore := assistant.NewDocumentStore(db)
-	if err := documentStore.Initialize(context.Background()); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
 
 	licenseStore := licensemgr.NewStore(db)
 	if err := licenseStore.Initialize(context.Background()); err != nil {
@@ -472,7 +467,7 @@ func (o *Options) Config(stopCh <-chan struct{}) (*config.Config, error) {
 		return nil, err
 	}
 	c.ToolRegistry = toolRegistry
-	c.Assistant = assistant.NewService(c.AIMgr, toolRegistry, documentStore)
+	c.Assistant = assistant.NewService(c.AIMgr, toolRegistry)
 	startLicenseRunGuard(stopCh, licenseService, collectionMgr, pushService)
 
 	updateMgr, err := updatemgr.NewService(updatemgr.Options{

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-layers",
+  "schema": "layerSchema",
+  "properties": [
+    {
+      "key": "id",
+      "type": "string"
+    },
+    {
+      "key": "name",
+      "type": "string"
+    },
+    {
+      "key": "visible",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "locked",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "selectable",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "movable",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "editable",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "color",
+      "type": "string",
+      "default": "#38bdf8"
+    }
+  ],
+  "notes": "节点通过 layerId 关联图层；图层不可见时其节点不渲染。"
+}

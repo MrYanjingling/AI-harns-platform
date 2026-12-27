@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "polygon",
+  "label": "多边形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "可配置边数（sides: 3~24，默认 6）的正多边形组件：以 (width/2, height/2) 为中心、min(width,height)/2 为外接圆半径绘制正 N 边形（如八边形警示牌 sides=8、十二边形法兰盘 sides=12）。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "sides", "uiLabel": "边数", "type": "number", "default": 6, "min": 3, "max": 24, "description": "正多边形边数" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "rotation", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "正八边形仪表外框",
+      "node": {
+        "name": "八角表壳",
+        "type": "polygon",
+        "x": 16,
+        "y": 16,
+        "width": 88,
+        "height": 88,
+        "sides": 8,
+        "fill": "#0f172a",
+        "stroke": "#475569",
+        "strokeWidth": 3
+      }
+    }
+  ]
+}

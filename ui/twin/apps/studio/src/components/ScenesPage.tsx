@@ -1,7 +1,7 @@
-import { Calendar, Copy, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Calendar, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { DefaultCardThumbnail, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
+import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
 import { CdpPagination } from '@/components/CdpPagination'
 import { toast } from '@/components/ToastHost'
 import { useI18n } from '@/providers/I18nProvider'
@@ -9,6 +9,7 @@ import { useSceneListStore } from '@/store/scene-list-store'
 import { formatDateTime } from '@/utils/date-format'
 
 import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
+import type { SceneSummary } from '@/api/scene-api'
 
 const CATEGORY_META: Record<
   SceneCategory,
@@ -49,11 +50,12 @@ export function ScenesPage({
   const { t } = useI18n()
   const scenes = useSceneListStore((s) => s.scenesByCategory[category])
   const loading = useSceneListStore((s) => s.loading)
-  const syncFromBackend = useSceneListStore((s) => s.syncFromBackend)
+  const syncCategory = useSceneListStore((s) => s.syncCategory)
   const createScene = useSceneListStore((s) => s.createScene)
   const updateSceneMeta = useSceneListStore((s) => s.updateSceneMeta)
   const duplicateScene = useSceneListStore((s) => s.duplicateScene)
   const deleteScene = useSceneListStore((s) => s.deleteScene)
+  const loadSceneDetail = useSceneListStore((s) => s.loadSceneDetail)
 
   const [query, setQuery] = useState('')
   const [queryInput, setQueryInput] = useState('')
@@ -63,19 +65,19 @@ export function ScenesPage({
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
-  const [editTarget, setEditTarget] = useState<SceneDocument | null>(null)
+  const [editTarget, setEditTarget] = useState<SceneSummary | null>(null)
   const [editName, setEditName] = useState('')
   const [editDesc, setEditDesc] = useState('')
   const [saving, setSaving] = useState(false)
+  const [openingId, setOpeningId] = useState<string | null>(null)
 
   useEffect(() => {
-    void syncFromBackend().catch((err) => {
+    void syncCategory(category).catch((err) => {
       toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
     })
-  }, [category, syncFromBackend])
+  }, [category, syncCategory])
 
   const meta = CATEGORY_META[category]
-  const is3d = category === 'scene3d'
   const descriptionRequired = category !== 'dashboard'
 
   useEffect(() => {
@@ -137,10 +139,23 @@ export function ScenesPage({
     }
   }
 
-  const openEditModal = (scene: SceneDocument) => {
+  const openEditModal = (scene: SceneSummary) => {
     setEditTarget(scene)
     setEditName(scene.name)
     setEditDesc(scene.description ?? '')
+  }
+
+  const handleOpenDesign = async (scene: SceneSummary) => {
+    if (openingId) return
+    setOpeningId(scene.id)
+    try {
+      const detail = await loadSceneDetail(scene.id)
+      onDesignScene(detail)
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '加载场景详情失败')
+    } finally {
+      setOpeningId(null)
+    }
   }
 
   const handleEditSubmit = async () => {
@@ -225,7 +240,6 @@ export function ScenesPage({
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pagedScenes.map((scene) => {
-              const nodeCount = is3d ? scene.nodes3d.length : scene.nodes2d.length
               return (
                 <div
                   key={scene.id}
@@ -244,23 +258,17 @@ export function ScenesPage({
 
                     {/* 中间：缩略图 PNG（hover 底部滑出描述信息） */}
                     <div
-                      onClick={() => onDesignScene(scene)}
-                      className="group relative mb-2 cursor-pointer overflow-hidden rounded-lg border border-border"
+                      onClick={() => void handleOpenDesign(scene)}
+                      className={`group relative mb-2 cursor-pointer overflow-hidden rounded-lg border border-border ${
+                        openingId === scene.id ? 'pointer-events-none opacity-70' : ''
+                      }`}
                     >
                       {scene.thumbnailUrl ? (
                         <img
                           src={scene.thumbnailUrl}
                           alt={scene.name}
-                          style={{ backgroundColor: scene.canvas2d?.backgroundColor || '#ffffff' }}
+                          style={{ backgroundColor: '#ffffff' }}
                           className="h-44 w-full object-contain p-1.5"
-                        />
-                      ) : !is3d && scene.nodes2d.length > 0 ? (
-                        <Nodes2DThumbnail
-                          nodes={scene.nodes2d}
-                          width={1200}
-                          height={720}
-                          backgroundColor={scene.canvas2d?.backgroundColor || '#ffffff'}
-                          className="h-44 w-full"
                         />
                       ) : (
                         <DefaultCardThumbnail kind={category} className="h-44 w-full" />
@@ -275,12 +283,11 @@ export function ScenesPage({
                     {/* 底部：其他信息 + 更多按钮 */}
                     <div className="mt-auto flex items-center justify-between gap-2 pt-0.5">
                       <div className="flex flex-wrap gap-1 text-[10px]">
-                        <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted">
-                          <Layers className="size-2.5 text-amber-500" />
-                          {is3d ? t('scenes.nodes3d') : t('scenes.nodes2d')} {nodeCount}
-                        </span>
                         {scene.updatedAt ? (
-                          <span className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted tabular-nums">
+                          <span
+                            className="flex items-center gap-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-muted tabular-nums"
+                            title={scene.updatedBy ? `更新人: ${scene.updatedBy}` : undefined}
+                          >
                             <Calendar className="size-2.5 text-sky-500" />
                             {formatDateTime(scene.updatedAt)}
                           </span>
@@ -306,7 +313,7 @@ export function ScenesPage({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null)
-                                onDesignScene(scene)
+                                void handleOpenDesign(scene)
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                             >

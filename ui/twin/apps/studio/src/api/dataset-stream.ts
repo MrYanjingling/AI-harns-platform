@@ -37,18 +37,36 @@ const WS_OPEN = 1
 export function isStreamingDatasetType(type?: string): boolean {
   return (
     type === 'harnsGateway' ||
+    type === 'harnsIot' ||
     type === 'websocket' ||
     type === 'mqtt' ||
     type === 'kafka'
   )
 }
 
-function buildDatasetStreamUrl(datasetId: string): string {
+function normalizeStreamDeviceKeys(deviceKeys?: string[]): string[] {
+  if (!deviceKeys || deviceKeys.length === 0) return []
+  const seen = new Set<string>()
+  for (const raw of deviceKeys) {
+    const k = raw.trim()
+    if (!k || k.startsWith('{{')) continue
+    seen.add(k)
+  }
+  return Array.from(seen).sort()
+}
+
+function buildDatasetStreamUrl(datasetId: string, deviceKeys?: string[]): string {
   const token = getAuthToken()
   const protocol =
     typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const host = typeof window !== 'undefined' ? window.location.host : '127.0.0.1:32400'
-  const query = token ? `?token=${encodeURIComponent(token)}` : ''
+  const qs = new URLSearchParams()
+  if (token) qs.set('token', token)
+  const normalizedKeys = normalizeStreamDeviceKeys(deviceKeys)
+  if (normalizedKeys.length > 0) {
+    qs.set('deviceKeys', normalizedKeys.join(','))
+  }
+  const query = qs.toString() ? `?${qs.toString()}` : ''
   return `${protocol}//${host}/api/v1/datasets/${encodeURIComponent(datasetId)}/stream${query}`
 }
 
@@ -82,6 +100,7 @@ interface ManagedStreamEntry {
   disposed: boolean
   retryTimer?: ReturnType<typeof setTimeout>
   pendingControls: Map<string, PendingControlEntry>
+  deviceKeys: string[]
 }
 
 class DatasetStreamManager {
@@ -113,18 +132,33 @@ class DatasetStreamManager {
     return Boolean(entry?.socket && entry.socket.readyState === WS_OPEN && !entry.manuallyClosed)
   }
 
-  connect(datasetId: string): boolean {
+  connect(datasetId: string, deviceKeys?: string[]): boolean {
     const id = datasetId.trim()
     if (!id) return false
+    const nextKeys = deviceKeys !== undefined ? normalizeStreamDeviceKeys(deviceKeys) : undefined
 
     let entry = this.entries.get(id)
     if (entry) {
       entry.manuallyClosed = false
       entry.disposed = false
+      const keysChanged =
+        nextKeys !== undefined && nextKeys.join(',') !== entry.deviceKeys.join(',')
+      if (nextKeys !== undefined) {
+        entry.deviceKeys = nextKeys
+      }
       if (
         entry.socket &&
         (entry.socket.readyState === WS_OPEN || entry.socket.readyState === WS_CONNECTING)
       ) {
+        if (keysChanged && entry.socket.readyState === WS_OPEN) {
+          try {
+            entry.socket.send(
+              JSON.stringify({ type: 'subscribe_devices', deviceKeys: entry.deviceKeys }),
+            )
+          } catch {
+            // ignore transient send failure
+          }
+        }
         return true
       }
       if (entry.retryTimer !== undefined) {
@@ -138,6 +172,7 @@ class DatasetStreamManager {
         manuallyClosed: false,
         disposed: false,
         pendingControls: new Map(),
+        deviceKeys: nextKeys ?? [],
       }
       this.entries.set(id, entry)
     }
@@ -225,7 +260,7 @@ class DatasetStreamManager {
 
   private dial(entry: ManagedStreamEntry): void {
     if (entry.disposed || entry.manuallyClosed) return
-    const url = buildDatasetStreamUrl(entry.datasetId)
+    const url = buildDatasetStreamUrl(entry.datasetId, entry.deviceKeys)
     let sock: WebSocketLike | null = null
     try {
       sock = createWebSocketInstance(url)

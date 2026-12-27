@@ -458,8 +458,8 @@ function resolveConditionOperand(
   if (raw === undefined) return undefined
   const token = String(raw).trim()
   if (!token) return undefined
-  if (token.startsWith('attr:')) {
-    const key = token.slice(5)
+  if (token.startsWith('attr:') || token.startsWith('a:') || token.startsWith('attr@')) {
+    const key = token.replace(/^(?:attr:|a:|attr@)/, '')
     const nodeProp = node.customProperties?.find((p) => p.key === key)
     if (nodeProp) return nodeProp.value
     if (key in datasetData) return datasetData[key]
@@ -747,12 +747,13 @@ function parseNodeBindingAttrKeys(binding: NodeBinding): string[] {
 }
 
 function nodeHasAnimationBindingForAttr(node: Node2D, attr: string | undefined): boolean {
-  if (!attr || !node.bindings || node.bindings.length === 0) return false
+  const cleanAttr = attr?.trim().replace(/^(?:attr:|a:|attr@)/, '')
+  if (!cleanAttr || !node.bindings || node.bindings.length === 0) return false
   return node.bindings.some(
     (binding) =>
       binding.sourceType !== 'dataset' &&
       !binding.datasetConfig &&
-      parseNodeBindingAttrKeys(binding).includes(attr),
+      parseNodeBindingAttrKeys(binding).includes(cleanAttr),
   )
 }
 
@@ -834,7 +835,17 @@ function patchAnimatedBindingField(out: Node2D, property: string, value: unknown
     if (!isFiniteNumber) return out
     return { ...out, [prop]: Math.max(1, numeric) }
   }
-  if (prop === 'strokeWidth' || prop === 'fontSize' || prop === 'cornerRadius' || prop === 'value') {
+  if (
+    prop === 'strokeWidth' ||
+    prop === 'fontSize' ||
+    prop === 'cornerRadius' ||
+    prop === 'value' ||
+    prop === 'flowBeginPercent' ||
+    prop === 'flowSpeed' ||
+    prop === 'flowLength' ||
+    prop === 'flowGap' ||
+    prop === 'dashOffset'
+  ) {
     if (!isFiniteNumber) return out
     return { ...out, [prop]: numeric }
   }
@@ -842,7 +853,13 @@ function patchAnimatedBindingField(out: Node2D, property: string, value: unknown
     return { ...out, [prop]: String(value) }
   }
   if (prop === 'text') return { ...out, text: String(value) }
-  if (prop === 'visible' || prop === 'locked' || prop === 'checked') {
+  if (
+    prop === 'visible' ||
+    prop === 'locked' ||
+    prop === 'checked' ||
+    prop === 'flowEnabled' ||
+    prop === 'dashEnabled'
+  ) {
     return { ...out, [prop]: Boolean(value) }
   }
   return out
@@ -947,7 +964,7 @@ export function applyResolvedAnimationsToNode2D(
         const collectFrameAttrs = (frame: NodeAnimationFrame) => {
           const entries = new Map<string, number>()
           const add = (rawKey: string, rawValue: unknown) => {
-            const key = rawKey.trim().replace(/^attr:/, '')
+            const key = rawKey.trim().replace(/^(?:attr:|a:|attr@)/, '')
             if (!key) return
             const num = Number(rawValue)
             if (Number.isFinite(num)) entries.set(key, num)

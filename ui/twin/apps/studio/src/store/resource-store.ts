@@ -761,9 +761,12 @@ export interface ResourceStoreState {
   saveAssetFromNodes: (input: {
     kind: ResourceLibraryKind
     name: string
+    categoryId?: string
     category?: string
     description?: string
     canvasMode: '2d' | '3d'
+    width?: number
+    height?: number
     nodes2d?: Node2D[]
     nodes3d?: Node3D[]
     dataBindings?: CustomProperty[]
@@ -1047,7 +1050,8 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     const category = input.category ?? '导入资源'
     const description = input.description ?? ''
     const { asset: created } = await get().createAssetRemote(input.kind, name, {
-      categoryName: category,
+      categoryId: input.categoryId,
+      categoryName: input.categoryId ? undefined : category,
       description,
       canvasMode: input.canvasMode,
     })
@@ -1058,8 +1062,8 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       category: created.category || category,
       tags: [],
       canvasMode: input.canvasMode,
-      width: input.kind === 'symbol' ? 60 : 360,
-      height: input.kind === 'symbol' ? 60 : 240,
+      width: input.width ?? (input.kind === 'symbol' ? 60 : 360),
+      height: input.height ?? (input.kind === 'symbol' ? 60 : 240),
       description,
       nodes2d: structuredClone(input.nodes2d ?? []),
       nodes3d: structuredClone((input.nodes3d ?? []).filter((n) => n.type !== 'light')),

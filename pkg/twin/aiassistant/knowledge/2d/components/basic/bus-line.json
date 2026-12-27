@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "bus-line",
+  "label": "母线",
+  "category": "basic",
+  "interactiveDraw": "bus",
+  "defaultSize": { "width": 200, "height": 28 },
+  "description": "电气一次接线图/配电图标常用的粗体母线折线组件：按 points 顶点绘制圆端粗实线（默认 capStyle='round'、joinStyle='round'、strokeWidth=4）。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "points", "uiLabel": "母线顶点", "type": "[number, number][]", "optional": true, "description": "折线坐标列表 [[x1, y1], [x2, y2], ...]；省略时按包围盒绘制水平中心线 [[0, height/2], [width, height/2]]" },
+    { "key": "stroke", "uiLabel": "母线颜色", "type": "string", "default": "#000000", "description": "母线颜色（支持纯色或渐变）" },
+    { "key": "strokeWidth", "uiLabel": "母线粗细", "type": "number", "default": 4, "min": 1, "unit": "px" },
+    { "key": "capStyle", "uiLabel": "线帽样式", "type": "enum", "options": ["round", "butt", "square"], "default": "round" },
+    { "key": "joinStyle", "uiLabel": "拐角样式", "type": "enum", "options": ["round", "miter", "bevel"], "default": "round" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["stroke", "visible"],
+    "usage": "可将 stroke 绑定到带电状态属性（如带电显示 '#ef4444'，失电显示 '#64748b'）。"
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "custom"],
+  "examples": [
+    {
+      "description": "10kV 水平主母线段",
+      "node": {
+        "name": "主母线",
+        "type": "bus-line",
+        "x": 0,
+        "y": 0,
+        "points": [[12, 24], [148, 24]],
+        "stroke": "#f59e0b",
+        "strokeWidth": 6,
+        "capStyle": "round"
+      }
+    }
+  ]
+}

@@ -14,6 +14,8 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/redis/go-redis/v9"
 
+	"harns-platform/pkg/twin/aiassistant"
+	"harns-platform/pkg/twin/aimgr"
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/auth"
 	"harns-platform/pkg/twin/dataset"
@@ -229,11 +231,20 @@ func (s *Server) installHandlers() error {
 
 	dataset.SetHarnsGatewaySigner(s.deps.HarnsGatewayToken)
 	dsetSvc := dataset.NewService(dataset.NewMySQLStore(s.deps.DB), dsSvc)
-	dsSvc.SetDatasetSyncer(dsetSvc.SyncHarnsGatewayCollections)
+	dsSvc.SetDatasetSyncer(dsetSvc.SyncDatasourceDatasets)
 
 	dsetGroup := v1.Group("/datasets", authSvc.Auth())
 	dataset.InstallHandler(dsetGroup, dsetSvc)
 	dsetGroup.GET("/:id/stream", dsetSvc.StreamHandler)
+
+	aiStore, err := aimgr.NewStore(s.deps.DB, s.deps.Security.TokenSecret)
+	if err != nil {
+		return fmt.Errorf("init ai store: %w", err)
+	}
+	aiSettings := aimgr.NewService(aiStore)
+	aiGroup := v1.Group("/ai", authSvc.Auth())
+	aimgr.InstallHandler(aiGroup, aiSettings)
+	aiassistant.NewService(aiSettings, objStore).InstallHandler(aiGroup)
 
 	return nil
 }

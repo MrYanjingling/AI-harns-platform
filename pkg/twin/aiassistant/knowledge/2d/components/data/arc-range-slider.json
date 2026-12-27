@@ -1,0 +1,393 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "arc-range-slider",
+  "label": "弧形范围条",
+  "category": "data",
+  "inIconDesigner": true,
+  "defaultSize": {
+    "width": 200,
+    "height": 200
+  },
+  "description": "弧形范围条（数据组件）。数据编辑模式为 range-scalar，静态数据与数据源绑定存于节点数据字段与 node.chartData；配置分组：弧形范围条、组件(样式)、组件(提示)、组件(控制)、组件(函数)。常用属性包括 背景、背景图片、边框颜色、边框宽度、圆角半径、文字颜色、字体、字号；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "容器背景色，支持纯色或 CSS 渐变"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "textColor",
+      "uiLabel": "文字颜色",
+      "type": "string",
+      "default": "#e2e8f0"
+    },
+    {
+      "key": "fontFamily",
+      "uiLabel": "字体",
+      "type": "string",
+      "default": "Arial"
+    },
+    {
+      "key": "fontSize",
+      "uiLabel": "字号",
+      "type": "number",
+      "default": 14,
+      "min": 6,
+      "max": 96,
+      "unit": "px"
+    },
+    {
+      "key": "fontWeight",
+      "uiLabel": "字重",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "bold"
+      ]
+    },
+    {
+      "key": "fontStyle",
+      "uiLabel": "字形",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "italic"
+      ]
+    },
+    {
+      "key": "textAlign",
+      "uiLabel": "水平对齐",
+      "type": "enum",
+      "default": "left",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    {
+      "key": "disabled",
+      "uiLabel": "禁用",
+      "type": "boolean",
+      "default": false,
+      "description": "是否禁用组件交互"
+    },
+    {
+      "key": "value",
+      "uiLabel": "当前值",
+      "type": "number",
+      "default": 0
+    },
+    {
+      "key": "minValue",
+      "uiLabel": "最小值",
+      "type": "number",
+      "default": 0
+    },
+    {
+      "key": "maxValue",
+      "uiLabel": "最大值",
+      "type": "number",
+      "default": 100
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "弧形范围条 的轨道、滑块、刻度与提示配置。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          {
+            "key": "vertical",
+            "uiLabel": "垂直方向",
+            "type": "boolean",
+            "default": false,
+            "description": "轨道是否垂直排列"
+          },
+          {
+            "key": "reverse",
+            "uiLabel": "反向",
+            "type": "boolean",
+            "default": false,
+            "description": "是否反转取值方向"
+          },
+          {
+            "key": "included",
+            "uiLabel": "包含范围",
+            "type": "boolean",
+            "default": false,
+            "description": "是否显示已选区间"
+          },
+          {
+            "key": "step",
+            "uiLabel": "步长",
+            "type": "number",
+            "default": 1,
+            "description": "数值变化步长"
+          },
+          {
+            "key": "marks",
+            "uiLabel": "刻度标记",
+            "type": "object",
+            "description": "轨道刻度与标签配置"
+          }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          {
+            "key": "barStyle",
+            "uiLabel": "轨道样式",
+            "type": "object",
+            "description": "背景轨道颜色、尺寸、圆角"
+          },
+          {
+            "key": "valueBarStyle",
+            "uiLabel": "数值条样式",
+            "type": "object",
+            "description": "已选数值条样式"
+          },
+          {
+            "key": "sliderStyle",
+            "uiLabel": "滑块样式",
+            "type": "object",
+            "description": "滑块图标、尺寸、颜色"
+          },
+          {
+            "key": "valueTipStyle",
+            "uiLabel": "数值提示样式",
+            "type": "object",
+            "description": "滑块数值提示框样式"
+          },
+          {
+            "key": "markStyle",
+            "uiLabel": "刻度样式",
+            "type": "object",
+            "description": "刻度文字与线条样式"
+          },
+          {
+            "key": "disabledStyle",
+            "uiLabel": "禁用样式",
+            "type": "object",
+            "description": "禁用态颜色与光标"
+          }
+        ]
+      },
+      {
+        "group": "组件(提示) (tooltip)",
+        "fields": [
+          {
+            "key": "toolTipEnabled",
+            "uiLabel": "启用提示",
+            "type": "boolean",
+            "default": true,
+            "description": "是否启用悬浮提示"
+          },
+          {
+            "key": "toolTipImage",
+            "uiLabel": "提示图片",
+            "type": "string",
+            "default": "",
+            "description": "自定义提示图片 URL"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          {
+            "key": "handleEvent",
+            "uiLabel": "组件事件",
+            "type": "string",
+            "description": "组件事件处理函数体 (event, data, view)",
+            "args": "event, data, view"
+          },
+          {
+            "key": "toolTipFormatterCode",
+            "uiLabel": "提示格式化函数",
+            "type": "string",
+            "description": "自定义提示文本格式化函数体"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "弧形范围条 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】弧形范围条 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（arc-range-slider 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "弧形范围条静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "弧形范围条示例",
+        "type": "arc-range-slider",
+        "x": 80,
+        "y": 80,
+        "width": 200,
+        "height": 200,
+        "fill": "#1e293b",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0,
+        "value": 45,
+        "minValue": 0,
+        "maxValue": 100
+      }
+    },
+    {
+      "description": "弧形范围条数据源绑定示例（样式静态保留，bindingSlot 仅返回纯数据；替换真实数据集ID）",
+      "node": {
+        "name": "弧形范围条数据绑定示例",
+        "type": "arc-range-slider",
+        "x": 120,
+        "y": 120,
+        "width": 200,
+        "height": 200,
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-arc_range_slider",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Array.isArray(result) ? result : [];",
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasetId": "<真实数据集ID>",
+                  "fieldKey": "value",
+                  "valueType": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

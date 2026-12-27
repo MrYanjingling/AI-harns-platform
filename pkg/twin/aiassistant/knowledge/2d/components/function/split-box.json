@@ -1,0 +1,287 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "split-box",
+  "label": "Split 容器",
+  "category": "function",
+  "inIconDesigner": false,
+  "defaultSize": {
+    "width": 320,
+    "height": 180
+  },
+  "description": "Split 容器（功能组件）。数据与交互由节点属性与事件配置驱动；配置分组：组件(布局)、容器(分割条)、容器(分割条图标)。常用属性包括 背景、背景图片、边框颜色、边框宽度、圆角半径；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "Split 容器 的组件配置、样式、控制、提示与函数配置。",
+    "groups": [
+      {
+        "group": "组件(布局)",
+        "fields": [
+          {
+            "key": "regionEmptyBackground",
+            "uiLabel": "占位背景",
+            "type": "string",
+            "default": "rgba(43,156,242,0.2)"
+          },
+          {
+            "key": "layoutVertical",
+            "uiLabel": "垂直分隔",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "layoutPositionType",
+            "uiLabel": "分隔位置类型",
+            "type": "enum",
+            "options": [
+              "percentage",
+              "absoluteFirst",
+              "absoluteSecond"
+            ]
+          },
+          {
+            "key": "layoutPosition",
+            "uiLabel": "分隔位置",
+            "type": "number",
+            "default": 0.5,
+            "min": 0,
+            "max": 4000,
+            "step": 0.01
+          },
+          {
+            "key": "attachMinWidth",
+            "uiLabel": "区域最小宽度",
+            "type": "number[]",
+            "placeholder": "0, 0"
+          },
+          {
+            "key": "attachMinHeight",
+            "uiLabel": "区域最小高度",
+            "type": "number[]",
+            "placeholder": "0, 0"
+          }
+        ]
+      },
+      {
+        "group": "容器(分割条)",
+        "fields": [
+          {
+            "key": "layoutSplitterVisible",
+            "uiLabel": "可见",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "splitterResizable",
+            "uiLabel": "可拖拽",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "layoutSplitterSize",
+            "uiLabel": "宽度",
+            "type": "number",
+            "default": 8,
+            "min": 1,
+            "max": 40,
+            "step": 1
+          },
+          {
+            "key": "splitterColor",
+            "uiLabel": "颜色",
+            "type": "string",
+            "default": "rgb(43,156,242)"
+          }
+        ]
+      },
+      {
+        "group": "容器(分割条图标)",
+        "fields": [
+          {
+            "key": "iconVisible",
+            "uiLabel": "可见",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "icon",
+            "uiLabel": "图标",
+            "type": "string"
+          },
+          {
+            "key": "iconWidth",
+            "uiLabel": "宽度",
+            "type": "number",
+            "default": 8,
+            "min": 2,
+            "max": 64,
+            "step": 1
+          },
+          {
+            "key": "iconHeight",
+            "uiLabel": "高度",
+            "type": "number",
+            "default": 8,
+            "min": 2,
+            "max": 64,
+            "step": 1
+          },
+          {
+            "key": "iconGap",
+            "uiLabel": "间隔",
+            "type": "number",
+            "default": 40,
+            "min": 0,
+            "max": 120,
+            "step": 1
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "Split 容器 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】Split 容器 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（split-box 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "Split 容器静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "Split 容器示例",
+        "type": "split-box",
+        "x": 80,
+        "y": 80,
+        "width": 320,
+        "height": 180,
+        "fill": "#ffffff",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0
+      }
+    }
+  ]
+}

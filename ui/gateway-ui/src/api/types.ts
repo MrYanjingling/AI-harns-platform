@@ -491,6 +491,7 @@ export interface SimulatorState {
 
 export interface AISettings {
   assistantEnabled: boolean
+  visionEnabled: boolean
   mcpEnabled: boolean
   name: string
   remark: string
@@ -499,6 +500,10 @@ export interface AISettings {
   apiKey: string
   hasApiKey: boolean
   mcpToken: string
+  imageModel: string
+  imageEndpointUrl: string
+  imageApiKey: string
+  hasImageApiKey: boolean
   updatedTime: string
 }
 
@@ -508,6 +513,9 @@ export interface AIModelPayload {
   model: string
   apiKey?: string
   endpointUrl: string
+  imageModel?: string
+  imageEndpointUrl?: string
+  imageApiKey?: string
 }
 
 /* ---------------- AI 助手 ---------------- */
@@ -525,6 +533,7 @@ export interface AIChatAttachment {
   textSize: number
   chunkCount: number
   createdTime: string
+  content: string
 }
 
 export interface AIPendingTool {

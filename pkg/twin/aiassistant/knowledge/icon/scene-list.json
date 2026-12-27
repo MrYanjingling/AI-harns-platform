@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "icon-scene-list-properties",
+  "aiUsage": "qa-only",
+  "description": "【仅用于回答编辑器界面操作问题】图标/面板编辑器左侧「场景 → 列表」页签所展示和操作的相关字段说明。",
+  "properties": [
+    {
+      "json": "nodes2d[].name",
+      "uiLabel": "节点名称",
+      "type": "string",
+      "purpose": "列表显示的节点名称。",
+      "usage": "用于列表显示、搜索匹配（大小写不敏感包含）和组合/删除等操作提示；可在节点属性面板修改。",
+      "example": { "nodes2d": [{ "id": "n1", "name": "底座", "type": "round-rect" }] }
+    },
+    {
+      "json": "nodes2d[].type",
+      "uiLabel": "节点类型",
+      "type": "enum",
+      "options": ["group2d", "其它 Node2D 类型"],
+      "purpose": "标识节点是否为组合容器及显示对应图标。",
+      "usage": "type='group2d' 时列表显示可折叠文件夹与子节点数量；其它类型显示普通图元图标。组件定义见 ../2d/components/{basic,data,function,chart}/<type>.json。",
+      "example": { "nodes2d": [{ "id": "g1", "name": "运行态", "type": "group2d", "parentId": null }] }
+    },
+    {
+      "json": "nodes2d[].parentId",
+      "uiLabel": "父节点 ID",
+      "type": "string|null",
+      "default": null,
+      "purpose": "定义节点在组合层级中的父节点。",
+      "usage": "parentId 为空或父节点不存在时作为根节点；否则按 parentId 归入父节点子列表并递归缩进；列表按 visited 防止循环。搜索时会扁平展示命中节点。",
+      "example": {
+        "nodes2d": [
+          { "id": "n1", "name": "底座", "type": "round-rect", "parentId": null },
+          { "id": "g1", "name": "运行态", "type": "group2d", "parentId": null },
+          { "id": "n2", "name": "扇叶", "type": "circle", "parentId": "g1" }
+        ]
+      }
+    },
+    {
+      "json": "nodes2d[].state",
+      "uiLabel": "状态",
+      "type": "string",
+      "optional": true,
+      "purpose": "节点归属的资源状态。",
+      "usage": "列表在名称右侧显示状态标签；为当前 activeIconState 且 node.state 非空时整行变暗；画布只渲染 state 为空或等于当前状态的节点。",
+      "example": { "nodes2d": [{ "id": "n3", "name": "告警灯", "type": "circle", "state": "alarm" }] }
+    },
+    {
+      "json": "nodes2d[].visible",
+      "uiLabel": "可见",
+      "type": "boolean",
+      "default": true,
+      "purpose": "控制节点是否显示。",
+      "usage": "列表眼睛图标切换该字段；隐藏后节点仍保留在列表中，画布不渲染。",
+      "example": { "nodes2d": [{ "id": "n1", "name": "底座", "type": "round-rect", "visible": true }] }
+    },
+    {
+      "json": "nodes2d[].locked",
+      "uiLabel": "锁定",
+      "type": "boolean",
+      "default": false,
+      "purpose": "控制节点是否锁定。",
+      "usage": "列表锁图标切换该字段；锁定后节点不可在画布中移动或编辑。",
+      "example": { "nodes2d": [{ "id": "n1", "name": "底座", "type": "round-rect", "locked": false }] }
+    }
+  ]
+}

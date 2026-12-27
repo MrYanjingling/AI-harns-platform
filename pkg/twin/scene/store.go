@@ -33,6 +33,34 @@ func sceneColumns() string {
 	return "`id`, `category`, `name`, IFNULL(`description`, ''), `content`, `node_count`, `created_by`, `updated_by`, `created_at`, `updated_at`"
 }
 
+func sceneSummaryColumns() string {
+	return "`id`, `category`, `name`, IFNULL(`description`, ''), " +
+		"IFNULL(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.thumbnailUrl')), 'null'), ''), " +
+		"IFNULL(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.version')), 'null'), '1.0.0'), " +
+		"IFNULL(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.mode')), 'null'), IF(`category` = 'scene3d', '3d', '2d')), " +
+		"`created_by`, `updated_by`, `created_at`, `updated_at`"
+}
+
+func scanSceneSummary(scanner interface{ Scan(...any) error }) (*Scene, error) {
+	var item Scene
+	if err := scanner.Scan(
+		&item.ID,
+		&item.Category,
+		&item.Name,
+		&item.Description,
+		&item.ThumbnailURL,
+		&item.Version,
+		&item.Mode,
+		&item.CreatedBy,
+		&item.UpdatedBy,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+	); err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
 func scanScene(scanner interface{ Scan(...any) error }) (*Scene, error) {
 	var item Scene
 	if err := scanner.Scan(
@@ -70,7 +98,7 @@ func (s *MySQLStore) List(ctx context.Context, q SceneListQuery) ([]*Scene, int6
 		return nil, 0, response.ErrInternal("查询场景总数失败")
 	}
 
-	query := "SELECT " + sceneColumns() + " FROM `scene` " + where + " ORDER BY `updated_at` DESC, `id` DESC"
+	query := "SELECT " + sceneSummaryColumns() + " FROM `scene` " + where + " ORDER BY `updated_at` DESC, `id` DESC"
 	if !q.IsAll() {
 		query += " LIMIT ? OFFSET ?"
 		args = append(args, q.Limit(), q.Offset())
@@ -83,7 +111,7 @@ func (s *MySQLStore) List(ctx context.Context, q SceneListQuery) ([]*Scene, int6
 
 	items := make([]*Scene, 0)
 	for rows.Next() {
-		item, scanErr := scanScene(rows)
+		item, scanErr := scanSceneSummary(rows)
 		if scanErr != nil {
 			return nil, 0, response.ErrInternal("读取场景记录失败")
 		}
@@ -108,13 +136,14 @@ func (s *MySQLStore) Create(ctx context.Context, item *Scene) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO scene (
-			id, category, name, description, content, node_count,
+			id, category, name, description, mode, content, node_count,
 			created_by, updated_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.ID,
 		item.Category,
 		item.Name,
 		nullString(item.Description),
+		item.Mode,
 		item.Content,
 		item.NodeCount,
 		item.CreatedBy,
@@ -129,12 +158,13 @@ func (s *MySQLStore) Update(ctx context.Context, item *Scene) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE scene SET
-			category = ?, name = ?, description = ?, content = ?, node_count = ?,
+			category = ?, name = ?, description = ?, mode = ?, content = ?, node_count = ?,
 			updated_by = ?, updated_at = ?
 		WHERE id = ?`,
 		item.Category,
 		item.Name,
 		nullString(item.Description),
+		item.Mode,
 		item.Content,
 		item.NodeCount,
 		item.UpdatedBy,

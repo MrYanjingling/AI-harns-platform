@@ -16,11 +16,6 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-const (
-	documentChunkRunes   = 1200
-	documentChunkOverlap = 160
-)
-
 var supportedDocumentExtensions = map[string]bool{
 	".txt":  true,
 	".log":  true,
@@ -246,45 +241,6 @@ func normalizeDocumentText(value string) string {
 		value = strings.ReplaceAll(value, "\n\n\n", "\n\n")
 	}
 	return strings.TrimSpace(value)
-}
-
-func splitDocumentChunks(value string) []string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
-	runes := []rune(value)
-	if len(runes) <= documentChunkRunes {
-		return []string{value}
-	}
-	chunks := make([]string, 0, len(runes)/documentChunkRunes+1)
-	for start := 0; start < len(runes); {
-		end := start + documentChunkRunes
-		if end >= len(runes) {
-			end = len(runes)
-		} else {
-			searchStart := start + documentChunkRunes/2
-			for index := end; index >= searchStart; index-- {
-				if runes[index-1] == '\n' {
-					end = index
-					break
-				}
-			}
-		}
-		chunk := strings.TrimSpace(string(runes[start:end]))
-		if chunk != "" {
-			chunks = append(chunks, chunk)
-		}
-		if end >= len(runes) {
-			break
-		}
-		next := end - documentChunkOverlap
-		if next <= start {
-			next = end
-		}
-		start = next
-	}
-	return chunks
 }
 
 func documentName(value string) string {

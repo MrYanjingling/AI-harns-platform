@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "pentagram",
+  "label": "星形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "十字四角芒星组件（固定 4 个外顶点，默认 starRatio=0.28）：常用于四叶螺旋桨/搅拌桨、火花闪光点或罗盘十字星。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "starRatio", "uiLabel": "内径比例", "type": "number", "default": 0.28, "min": 0.05, "max": 0.95 },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["rotation", "fill", "opacity", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "居中自转的四叶搅拌桨",
+      "node": {
+        "id": "mixer-blade",
+        "name": "四叶搅拌桨",
+        "type": "pentagram",
+        "x": 60,
+        "y": 60,
+        "width": 64,
+        "height": 64,
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "starRatio": 0.26,
+        "fill": "#38bdf8",
+        "stroke": "#e0f2fe",
+        "strokeWidth": 1
+      }
+    }
+  ]
+}

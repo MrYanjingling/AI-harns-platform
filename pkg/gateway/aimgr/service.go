@@ -47,13 +47,34 @@ func (s *Service) RuntimeModel(ctx context.Context) (*RuntimeModel, error) {
 	if item.APIKey == "" || item.EndpointURL == "" || item.Model == "" {
 		return nil, response.ErrAIProviderInvalid("model configuration is incomplete")
 	}
+	protocol := ProtocolForEndpoint(item.EndpointURL)
 	return &RuntimeModel{
-		Name:        item.Name,
-		Remark:      item.Remark,
-		Protocol:    ProtocolForEndpoint(item.EndpointURL),
-		EndpointURL: ResolveEndpointURL(item.EndpointURL, ProtocolForEndpoint(item.EndpointURL)),
-		Model:       item.Model,
-		APIKey:      item.APIKey,
+		Name:          item.Name,
+		Remark:        item.Remark,
+		Protocol:      protocol,
+		EndpointURL:   ResolveEndpointURL(item.EndpointURL, protocol),
+		Model:         item.Model,
+		APIKey:        item.APIKey,
+		VisionEnabled: item.VisionEnabled,
+	}, nil
+}
+
+// RuntimeImageModel returns the merged image model configuration with its decrypted API key.
+func (s *Service) RuntimeImageModel(ctx context.Context) (*RuntimeImageModel, error) {
+	item, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return nil, response.ErrInternal(err)
+	}
+	if !item.VisionEnabled {
+		return nil, response.ErrAIProviderInvalid("multimodal is disabled")
+	}
+	if item.ImageAPIKey == "" || item.ImageEndpointURL == "" || item.ImageModel == "" {
+		return nil, response.ErrAIProviderInvalid("image model configuration is incomplete")
+	}
+	return &RuntimeImageModel{
+		EndpointURL: ResolveImageEditEndpointURL(item.ImageEndpointURL),
+		Model:       item.ImageModel,
+		APIKey:      item.ImageAPIKey,
 	}, nil
 }
 
@@ -66,6 +87,7 @@ func (s *Service) UpdateSettings(ctx context.Context, req *v1.UpdateSettingsReq)
 		return nil, response.ErrInternal(err)
 	}
 	item.AssistantEnabled = req.AssistantEnabled
+	item.VisionEnabled = req.VisionEnabled
 	item.MCPEnabled = req.MCPEnabled
 	switch {
 	case item.MCPEnabled && item.MCPToken == "":
@@ -95,14 +117,28 @@ func (s *Service) UpdateModel(ctx context.Context, req *v1.UpdateModelReq) (*v1.
 	if apiKey == "" {
 		apiKey = item.APIKey
 	}
+	imageAPIKey := strings.TrimSpace(req.ImageAPIKey)
+	if imageAPIKey == "" {
+		imageAPIKey = item.ImageAPIKey
+	}
+	imageModel := strings.TrimSpace(req.ImageModel)
+	imageEndpointURL := strings.TrimSpace(req.ImageEndpointURL)
 	if err := validateModel(req.Name, req.Model, req.EndpointURL, apiKey); err != nil {
 		return nil, err
+	}
+	if item.VisionEnabled {
+		if err := validateImageModel(imageModel, imageEndpointURL, imageAPIKey); err != nil {
+			return nil, err
+		}
 	}
 	item.Name = strings.TrimSpace(req.Name)
 	item.Remark = strings.TrimSpace(req.Remark)
 	item.Model = strings.TrimSpace(req.Model)
 	item.EndpointURL = strings.TrimSpace(req.EndpointURL)
 	item.APIKey = apiKey
+	item.ImageModel = imageModel
+	item.ImageEndpointURL = imageEndpointURL
+	item.ImageAPIKey = imageAPIKey
 	if err := s.store.UpdateSettings(ctx, item); err != nil {
 		return nil, response.ErrInternal(err)
 	}
@@ -142,29 +178,97 @@ func (s *Service) TestModel(ctx context.Context, req *v1.UpdateModelReq) error {
 	return nil
 }
 
+func (s *Service) UpdateImageModel(ctx context.Context, req *v1.UpdateModelReq) (*v1.SettingsVo, error) {
+	defer logging.Trace("aimgr.UpdateImageModel", "endpointUrl", req.EndpointURL)()
+	item, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return nil, response.ErrInternal(err)
+	}
+	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" {
+		apiKey = item.ImageAPIKey
+	}
+	if err := validateImageModel(req.Model, req.EndpointURL, apiKey); err != nil {
+		return nil, err
+	}
+	item.ImageModel = strings.TrimSpace(req.Model)
+	item.ImageEndpointURL = strings.TrimSpace(req.EndpointURL)
+	item.ImageAPIKey = apiKey
+	if err := s.store.UpdateSettings(ctx, item); err != nil {
+		return nil, response.ErrInternal(err)
+	}
+	return toSettingsVo(item), nil
+}
+
+func (s *Service) TestImageModel(ctx context.Context, req *v1.UpdateModelReq) error {
+	defer logging.Trace("aimgr.TestImageModel")()
+	item, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return response.ErrInternal(err)
+	}
+	endpointURL := strings.TrimSpace(req.EndpointURL)
+	if endpointURL == "" {
+		endpointURL = item.ImageEndpointURL
+	}
+	apiKey := strings.TrimSpace(req.APIKey)
+	if apiKey == "" {
+		apiKey = item.ImageAPIKey
+	}
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		model = item.ImageModel
+	}
+	if err := validateImageModel(model, endpointURL, apiKey); err != nil {
+		return err
+	}
+	if err := testImageProvider(ctx, endpointURL, model, apiKey); err != nil {
+		return response.ErrAIProviderInvalid(err.Error())
+	}
+	return nil
+}
+
 func validateModel(name, model, endpointURL, apiKey string) error {
 	issues := make([]validation.FieldIssue, 0, 4)
-	name = strings.TrimSpace(name)
-	model = strings.TrimSpace(model)
-	endpointURL = strings.TrimSpace(endpointURL)
-	apiKey = strings.TrimSpace(apiKey)
-	parsed, err := url.Parse(endpointURL)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		issues = append(issues, validation.FieldIssue{Field: "endpointUrl", MsgID: "validate.ai_provider_endpoint_invalid"})
-	}
-	if name == "" {
+	if strings.TrimSpace(name) == "" {
 		issues = append(issues, validation.FieldIssue{Field: "name", MsgID: "validate.ai_provider_name_required"})
 	}
-	if model == "" {
-		issues = append(issues, validation.FieldIssue{Field: "model", MsgID: "validate.ai_provider_model_required"})
-	}
-	if apiKey == "" {
-		issues = append(issues, validation.FieldIssue{Field: "apiKey", MsgID: "validate.ai_provider_api_key_required"})
-	}
+	issues = append(issues, modelFieldIssues(model, endpointURL, apiKey, "")...)
 	if len(issues) == 0 {
 		return nil
 	}
 	return &validation.ValidationError{Issues: issues}
+}
+
+func validateImageModel(model, endpointURL, apiKey string) error {
+	issues := modelFieldIssues(model, endpointURL, apiKey, "image")
+	if len(issues) == 0 {
+		return nil
+	}
+	return &validation.ValidationError{Issues: issues}
+}
+
+func modelFieldIssues(model, endpointURL, apiKey, prefix string) []validation.FieldIssue {
+	issues := make([]validation.FieldIssue, 0, 3)
+	model = strings.TrimSpace(model)
+	endpointURL = strings.TrimSpace(endpointURL)
+	apiKey = strings.TrimSpace(apiKey)
+	endpointField, modelField, apiKeyField := "endpointUrl", "model", "apiKey"
+	if prefix != "" {
+		endpointField = prefix + "EndpointUrl"
+		modelField = prefix + "Model"
+		apiKeyField = prefix + "ApiKey"
+	}
+	parsed, err := url.Parse(endpointURL)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		issues = append(issues, validation.FieldIssue{Field: endpointField, MsgID: "validate.ai_provider_endpoint_invalid"})
+	}
+	if model == "" {
+		issues = append(issues, validation.FieldIssue{Field: modelField, MsgID: "validate.ai_provider_model_required"})
+	}
+	if apiKey == "" {
+		issues = append(issues, validation.FieldIssue{Field: apiKeyField, MsgID: "validate.ai_provider_api_key_required"})
+	}
+	return issues
 }
 
 func ProtocolForEndpoint(endpointURL string) string {
@@ -196,6 +300,7 @@ func toSettingsVo(item *Settings) *v1.SettingsVo {
 	}
 	return &v1.SettingsVo{
 		AssistantEnabled: item.AssistantEnabled,
+		VisionEnabled:    item.VisionEnabled,
 		MCPEnabled:       item.MCPEnabled,
 		Name:             item.Name,
 		Remark:           item.Remark,
@@ -204,6 +309,10 @@ func toSettingsVo(item *Settings) *v1.SettingsVo {
 		APIKey:           maskedAPIKey(item.APIKey),
 		HasAPIKey:        item.APIKey != "",
 		MCPToken:         item.MCPToken,
+		ImageModel:       item.ImageModel,
+		ImageEndpointURL: item.ImageEndpointURL,
+		ImageAPIKey:      maskedAPIKey(item.ImageAPIKey),
+		HasImageAPIKey:   item.ImageAPIKey != "",
 		UpdatedTime:      item.UpdatedTime,
 	}
 }

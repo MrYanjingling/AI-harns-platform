@@ -3,6 +3,8 @@ package assistant
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -261,6 +263,7 @@ func postJSON(ctx context.Context, endpoint string, headers map[string]string, p
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
+	applyOpenCodeHeaders(req, "AI-harns-Gateway/1.0")
 	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
 		return fmt.Errorf("request model: %w", err)
@@ -274,4 +277,24 @@ func postJSON(ctx context.Context, endpoint string, headers map[string]string, p
 		return fmt.Errorf("decode model response: %w", err)
 	}
 	return nil
+}
+
+var opencodeSessionID = newOpenCodeSessionID()
+
+func newOpenCodeSessionID() string {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return fmt.Sprintf("sess_%d", time.Now().UnixNano())
+	}
+	return "sess_" + hex.EncodeToString(buf[:])
+}
+
+func applyOpenCodeHeaders(req *http.Request, userAgent string) {
+	if req == nil || req.URL == nil || !strings.EqualFold(req.URL.Host, "opencode.ai") {
+		return
+	}
+	req.Header.Set("x-opencode-session", opencodeSessionID)
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
 }

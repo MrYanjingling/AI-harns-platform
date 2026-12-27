@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "arrow",
+  "label": "单向箭头",
+  "category": "basic",
+  "defaultSize": { "width": 160, "height": 32 },
+  "description": "单向流向指示箭头：在 width × height 包围盒水平中线绘制从左指向右的箭头（可通过 rotation 旋转任意朝向，如 90 向下、-90 向上、180 向左），支持 8 种箭头头部样式。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "stroke", "uiLabel": "颜色", "type": "string", "default": "#5bb5f9", "description": "箭杆与箭头颜色" },
+    { "key": "strokeWidth", "uiLabel": "线宽", "type": "number", "default": 2, "min": 1.5, "unit": "px" },
+    { "key": "arrowStyle", "uiLabel": "箭头样式", "type": "enum", "options": ["solid", "concave", "double", "double2", "doubleLine", "doubleLine2", "empty", "line"], "default": "solid", "description": "solid 实心三角，concave 燕尾凹三角，double 双三角，empty 空心三角，line 折线箭头" },
+    { "key": "borderDashPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashOffset", "uiLabel": "虚线偏移", "type": "number", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["stroke", "rotation", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "管道上方流向指示小箭头",
+      "node": {
+        "name": "流向箭头",
+        "type": "arrow",
+        "x": 60,
+        "y": 4,
+        "width": 60,
+        "height": 14,
+        "stroke": "#38bdf8",
+        "strokeWidth": 2,
+        "arrowStyle": "concave"
+      }
+    }
+  ]
+}

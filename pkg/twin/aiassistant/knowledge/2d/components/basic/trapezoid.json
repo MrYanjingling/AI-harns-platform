@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "trapezoid",
+  "label": "梯形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "等腰梯形组件：上窄下宽（上底 0.2*width ~ 0.8*width，下底 0 ~ width）；配合 rotation=180 可作为上宽下窄漏斗/料斗，配合 rotation=90/-90 可作为管道变径接头（大小头）、喷嘴或风机扩散筒。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "joinStyle", "uiLabel": "交汇样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "miter" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "clipPercentage", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "水泵/电机底部重型梯形支座",
+      "node": {
+        "name": "电机底座",
+        "type": "trapezoid",
+        "x": 24,
+        "y": 108,
+        "width": 92,
+        "height": 20,
+        "fill": "#334155",
+        "stroke": "#64748b",
+        "strokeWidth": 1.5
+      }
+    }
+  ]
+}

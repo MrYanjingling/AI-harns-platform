@@ -209,7 +209,20 @@ type HarnsGatewayConfig struct {
 	Headers         map[string]string `json:"headers,omitempty"`
 }
 
-// HarnsCustomConfig defines extensible settings for harnsIot.
+// HarnsIoTConfig defines connection settings for type == "harnsIot".
+type HarnsIoTConfig struct {
+	ServerURL       string            `json:"serverUrl"`
+	Username        string            `json:"username,omitempty"`
+	Password        string            `json:"password,omitempty"`
+	Token           string            `json:"token,omitempty"`
+	HealthURL       string            `json:"healthUrl,omitempty"`
+	AutoSyncDataset bool              `json:"autoSyncDataset"`
+	TimeoutMs       int               `json:"timeoutMs,omitempty"`
+	SkipTLSVerify   bool              `json:"skipTlsVerify,omitempty"`
+	Headers         map[string]string `json:"headers,omitempty"`
+}
+
+// HarnsCustomConfig defines legacy extensible settings.
 type HarnsCustomConfig struct {
 	BaseURL  string         `json:"baseUrl,omitempty"`
 	Endpoint string         `json:"endpoint,omitempty"`

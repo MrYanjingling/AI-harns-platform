@@ -131,7 +131,7 @@ export const datasetFilterConditionSchema = z.object({
 })
 export type DatasetFilterCondition = z.infer<typeof datasetFilterConditionSchema>
 
-/** 数据集绑定单条字段映射（对齐 CDP datas 结构：datasetId + fieldKey + 数组行过滤条件） */
+/** 数据集绑定单条字段映射（对齐 CDP datas 结构：datasetId + fieldKey + 可选物模型设备 + 数组行过滤条件） */
 export const datasetBindingItemSchema = z.object({
   variate: z.string(),
   datasourceType: z.string().optional(),
@@ -139,6 +139,10 @@ export const datasetBindingItemSchema = z.object({
   datasourceName: z.string().optional(),
   datasetId: z.string(),
   datasetName: z.string().default(''),
+  /** Harns IoT 物模型数据集下选中的设备 ID / Key / 名称（如 chiller_01、__all__ 或 {{currentDevice}}） */
+  deviceId: z.string().optional(),
+  deviceKey: z.string().optional(),
+  deviceName: z.string().optional(),
   fieldKey: z.string(),
   fieldName: z.string().default(''),
   valueType: z.string().default('string'),
@@ -1050,7 +1054,7 @@ export const node2dTypeSchema = z.enum([
 export type Node2DType = z.infer<typeof node2dTypeSchema>
 
 export const canvas2dEventActionTypeSchema = z.enum([
-  // 2D 全部 25 种动作类型
+  // 2D 全部 23 种动作类型
   'customEvent',
   'execScript',
   'switchPage',
@@ -1058,7 +1062,6 @@ export const canvas2dEventActionTypeSchema = z.enum([
   'openLink',
   'updateProjectConfig',
   'switchPageDevice',
-  'updateDevicePoint',
   'dataControl',
   'layerControl',
   'videoControl',
@@ -1068,7 +1071,6 @@ export const canvas2dEventActionTypeSchema = z.enum([
   'issuingControl',
   'actionControl',
   'graphControl',
-  'businessControl',
   'flowControl',
   'queryControl',
   'variableControl',

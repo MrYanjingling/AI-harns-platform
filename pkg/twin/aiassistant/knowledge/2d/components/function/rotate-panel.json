@@ -1,0 +1,363 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "rotate-panel",
+  "label": "旋转面板",
+  "category": "function",
+  "inIconDesigner": false,
+  "defaultSize": {
+    "width": 400,
+    "height": 250
+  },
+  "description": "旋转面板（功能组件）。数据编辑模式为 items-list，静态数据与数据源绑定存于节点数据字段与 node.chartData；配置分组：旋转面板、组件(样式)、组件(提示)、组件(函数)。常用属性包括 背景、背景图片、边框颜色、边框宽度、圆角半径；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "容器背景色，支持纯色或 CSS 渐变"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "旋转面板 的组件配置、样式、控制、提示与函数配置。",
+    "groups": [
+      {
+        "group": "旋转面板",
+        "fields": [
+          {
+            "key": "centerX",
+            "uiLabel": "中心横坐标",
+            "type": "number",
+            "default": 0.5,
+            "min": 0,
+            "max": 1,
+            "step": 0.01
+          },
+          {
+            "key": "centerY",
+            "uiLabel": "中心纵坐标",
+            "type": "number",
+            "default": 0.5,
+            "min": 0,
+            "max": 1,
+            "step": 0.01
+          },
+          {
+            "key": "shortAxisRadius",
+            "uiLabel": "短轴半径",
+            "type": "number",
+            "default": 75,
+            "min": 8,
+            "max": 4000,
+            "step": 1
+          },
+          {
+            "key": "lsAxisRatio",
+            "uiLabel": "长短轴比例",
+            "type": "number",
+            "default": 2,
+            "min": 0.05,
+            "max": 4,
+            "step": 0.05
+          },
+          {
+            "key": "rollAngle",
+            "uiLabel": "倾斜角",
+            "type": "number",
+            "default": 0,
+            "min": -360,
+            "max": 360,
+            "step": 1
+          },
+          {
+            "key": "farMinScale",
+            "uiLabel": "远端最小缩放",
+            "type": "number",
+            "default": 0.7,
+            "min": 0.05,
+            "max": 1,
+            "step": 0.05
+          },
+          {
+            "key": "rotateSpeed",
+            "uiLabel": "旋转速度",
+            "type": "number",
+            "default": 1,
+            "min": 0.1,
+            "max": 10,
+            "step": 0.1
+          },
+          {
+            "key": "selectFrontStayTime",
+            "uiLabel": "前置停留时间",
+            "type": "number",
+            "default": 2000,
+            "min": 0,
+            "max": 30000,
+            "step": 100
+          },
+          {
+            "key": "enableNearFar",
+            "uiLabel": "近大远小",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "backgroundRotateable",
+            "uiLabel": "背景旋转跟随",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "clockwiseRotate",
+            "uiLabel": "顺时针旋转",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "autoRotate",
+            "uiLabel": "自动旋转",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "isSelectFront",
+            "uiLabel": "自动选中前置",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "backgroundImage",
+            "uiLabel": "背景图片",
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "group": "组件(提示)",
+        "fields": [
+          {
+            "key": "toolTipEnabled",
+            "uiLabel": "是否提示",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "toolTipFormatter",
+            "uiLabel": "格式化",
+            "type": "string",
+            "placeholder": "{a}"
+          },
+          {
+            "key": "getToolTipFormatter",
+            "uiLabel": "格式化函数",
+            "type": "string",
+            "placeholder": "function(info, data, view) { return info.label }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "getToolTipSize",
+            "uiLabel": "提示大小函数",
+            "type": "string",
+            "placeholder": "function(info, data, view) { return { width: 120, height: 32 } }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "getToolTipAttr",
+            "uiLabel": "提示数据函数",
+            "type": "string",
+            "placeholder": "function(info, data, view) { return { background: 'rgba(15,23,42,0.92)', color: '#fff' } }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "toolTipImage",
+            "uiLabel": "图标",
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数)",
+        "fields": [
+          {
+            "key": "rotatePanelEventHandler",
+            "uiLabel": "组件事件",
+            "type": "string",
+            "placeholder": "function(event, data, view) { ... }",
+            "args": "event, data, view"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "旋转面板 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】旋转面板 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（rotate-panel 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "旋转面板静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "旋转面板示例",
+        "type": "rotate-panel",
+        "x": 80,
+        "y": 80,
+        "width": 400,
+        "height": 250,
+        "fill": "#1e293b",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0
+      }
+    },
+    {
+      "description": "旋转面板数据源绑定示例（样式静态保留，bindingSlot 仅返回纯数据；替换真实数据集ID）",
+      "node": {
+        "name": "旋转面板数据绑定示例",
+        "type": "rotate-panel",
+        "x": 120,
+        "y": 120,
+        "width": 400,
+        "height": 250,
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-rotate_panel",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Array.isArray(result) ? result : [];",
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasetId": "<真实数据集ID>",
+                  "fieldKey": "value",
+                  "valueType": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

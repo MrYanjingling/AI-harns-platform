@@ -1,0 +1,511 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "button-group",
+  "label": "按钮组",
+  "category": "data",
+  "inIconDesigner": true,
+  "defaultSize": {
+    "width": 300,
+    "height": 42
+  },
+  "description": "按钮组（数据组件）。数据编辑模式为 button-group-list，静态数据与数据源绑定存于节点数据字段与 node.chartData；配置分组：按钮组、组件(控制)、组件(样式)、组件(提示)、组件(函数)。常用属性包括 背景、背景图片、边框颜色、边框宽度、圆角半径、文字颜色、字体、字号；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "容器背景色，支持纯色或 CSS 渐变"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "textColor",
+      "uiLabel": "文字颜色",
+      "type": "string",
+      "default": "#e2e8f0"
+    },
+    {
+      "key": "fontFamily",
+      "uiLabel": "字体",
+      "type": "string",
+      "default": "Arial"
+    },
+    {
+      "key": "fontSize",
+      "uiLabel": "字号",
+      "type": "number",
+      "default": 14,
+      "min": 6,
+      "max": 96,
+      "unit": "px"
+    },
+    {
+      "key": "fontWeight",
+      "uiLabel": "字重",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "bold"
+      ]
+    },
+    {
+      "key": "fontStyle",
+      "uiLabel": "字形",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "italic"
+      ]
+    },
+    {
+      "key": "textAlign",
+      "uiLabel": "水平对齐",
+      "type": "enum",
+      "default": "left",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    {
+      "key": "disabled",
+      "uiLabel": "禁用",
+      "type": "boolean",
+      "default": false,
+      "description": "是否禁用组件交互"
+    },
+    {
+      "key": "selectedOption",
+      "uiLabel": "当前值",
+      "type": "string",
+      "default": "",
+      "description": "当前选中的 value"
+    },
+    {
+      "key": "placeholder",
+      "uiLabel": "占位文本",
+      "type": "string",
+      "default": "请选择"
+    },
+    {
+      "key": "dropdownData",
+      "uiLabel": "选项数据",
+      "type": "Option[]",
+      "default": [],
+      "description": "静态选项数组（可含 label/value/icon 等）"
+    },
+    {
+      "key": "options",
+      "uiLabel": "选项标签镜像",
+      "type": "string[]",
+      "default": [],
+      "description": "与 dropdownData 同步的标签数组"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "按钮组 的容器、选项样式、下拉弹框与控制配置。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          {
+            "key": "inputPaddingTop",
+            "uiLabel": "上内边距",
+            "type": "number",
+            "default": 6,
+            "description": "输入框上内边距",
+            "min": 0,
+            "unit": "px"
+          },
+          {
+            "key": "inputPaddingRight",
+            "uiLabel": "右内边距",
+            "type": "number",
+            "default": 6,
+            "description": "输入框右内边距",
+            "min": 0,
+            "unit": "px"
+          },
+          {
+            "key": "inputPaddingBottom",
+            "uiLabel": "下内边距",
+            "type": "number",
+            "default": 6,
+            "description": "输入框下内边距",
+            "min": 0,
+            "unit": "px"
+          },
+          {
+            "key": "inputPaddingLeft",
+            "uiLabel": "左内边距",
+            "type": "number",
+            "default": 8,
+            "description": "输入框左内边距",
+            "min": 0,
+            "unit": "px"
+          },
+          {
+            "key": "iconLabelGap",
+            "uiLabel": "图标文字间距",
+            "type": "number",
+            "default": 6,
+            "description": "图标与文本间距",
+            "min": 0,
+            "unit": "px"
+          },
+          {
+            "key": "transition",
+            "uiLabel": "过渡动画",
+            "type": "object",
+            "default": {
+              "enabled": false,
+              "duration": 300,
+              "easing": "easeOut"
+            },
+            "description": "状态切换过渡配置"
+          }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          {
+            "key": "labelStyle",
+            "uiLabel": "文本样式",
+            "type": "object",
+            "description": "文本颜色、字体、对齐、格式化等"
+          },
+          {
+            "key": "itemStyle",
+            "uiLabel": "选项样式",
+            "type": "object",
+            "description": "选项/标签的默认背景、文字与间距"
+          },
+          {
+            "key": "borderStyle",
+            "uiLabel": "边框样式",
+            "type": "object",
+            "description": "边框颜色、宽度、虚线、圆角"
+          },
+          {
+            "key": "hoverStyle",
+            "uiLabel": "悬浮样式",
+            "type": "object",
+            "description": "鼠标悬浮状态覆盖样式"
+          },
+          {
+            "key": "selectStyle",
+            "uiLabel": "选中/展开样式",
+            "type": "object",
+            "description": "选中或展开状态覆盖样式"
+          },
+          {
+            "key": "disabledStyle",
+            "uiLabel": "禁用样式",
+            "type": "object",
+            "description": "禁用状态覆盖样式"
+          },
+          {
+            "key": "warnStyle",
+            "uiLabel": "告警样式",
+            "type": "object",
+            "description": "告警状态覆盖样式"
+          },
+          {
+            "key": "checkIconStyle",
+            "uiLabel": "勾选图标样式",
+            "type": "object",
+            "description": "下拉项勾选/未勾选图标配置"
+          },
+          {
+            "key": "dropdownIconStyle",
+            "uiLabel": "下拉图标样式",
+            "type": "object",
+            "description": "下拉箭头图标与间距"
+          },
+          {
+            "key": "clearButtonStyle",
+            "uiLabel": "清空按钮样式",
+            "type": "object",
+            "description": "一键清空按钮图标与尺寸"
+          },
+          {
+            "key": "scrollbarStyle",
+            "uiLabel": "滚动条样式",
+            "type": "object",
+            "description": "下拉弹框/内容滚动条配置"
+          }
+        ]
+      },
+      {
+        "group": "组件(控制) (componentControl)",
+        "fields": [
+          {
+            "key": "warning",
+            "uiLabel": "告警状态",
+            "type": "boolean",
+            "default": false,
+            "description": "为 true 时切换告警边框与背景"
+          },
+          {
+            "key": "readonly",
+            "uiLabel": "只读",
+            "type": "boolean",
+            "default": false,
+            "description": "只读时禁止编辑"
+          },
+          {
+            "key": "invalidValueVisible",
+            "uiLabel": "无效值可见",
+            "type": "boolean",
+            "default": false,
+            "description": "当前值不在选项内时是否原样显示"
+          },
+          {
+            "key": "enterEndable",
+            "uiLabel": "回车结束",
+            "type": "boolean",
+            "default": true,
+            "description": "回车确认当前选择"
+          },
+          {
+            "key": "escCancelable",
+            "uiLabel": "Esc 取消",
+            "type": "boolean",
+            "default": true,
+            "description": "按 Esc 收起下拉"
+          },
+          {
+            "key": "clearable",
+            "uiLabel": "可清空",
+            "type": "boolean",
+            "default": false,
+            "description": "允许点击清空按钮清除当前值"
+          },
+          {
+            "key": "dropdownProperties",
+            "uiLabel": "下拉选项配置",
+            "type": "object",
+            "description": "按钮组 的下拉弹框结构、行样式与交互行为"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          {
+            "key": "handleEvent",
+            "uiLabel": "组件事件",
+            "type": "string",
+            "description": "组件事件处理函数体 (event, data, view)",
+            "args": "event, data, view"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "按钮组 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】按钮组 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot (property='dataModel')",
+        "expectedPayload": "{ options: Array<{ label, value }>, selectedOption?: string }"
+      },
+      {
+        "mode": "选项列表独立绑定",
+        "path": "node.bindings[] -> property='dropdownData' 或 'options'",
+        "expectedPayload": "Array<{ label, value }>"
+      },
+      {
+        "mode": "当前选中值绑定",
+        "path": "node.bindings[] -> property='selectedOption' 或 'value'",
+        "expectedPayload": "string / number / boolean"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（button-group 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "按钮组静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "按钮组示例",
+        "type": "button-group",
+        "x": 80,
+        "y": 80,
+        "width": 300,
+        "height": 42,
+        "fill": "#1e293b",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0,
+        "selectedOption": "a",
+        "placeholder": "请选择",
+        "dropdownData": [
+          {
+            "label": "选项 A",
+            "value": "a"
+          },
+          {
+            "label": "选项 B",
+            "value": "b"
+          }
+        ],
+        "options": [
+          "选项 A",
+          "选项 B"
+        ]
+      }
+    },
+    {
+      "description": "按钮组数据源绑定示例（样式静态保留，bindingSlot 仅返回纯数据；替换真实数据集ID）",
+      "node": {
+        "name": "按钮组数据绑定示例",
+        "type": "button-group",
+        "x": 120,
+        "y": 120,
+        "width": 300,
+        "height": 42,
+        "selectedOption": "a",
+        "placeholder": "请选择",
+        "options": [
+          "选项 A"
+        ],
+        "dropdownData": [
+          {
+            "label": "选项 A",
+            "value": "a"
+          }
+        ],
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-button_group",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Array.isArray(result) ? result : [];",
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasetId": "<真实数据集ID>",
+                  "fieldKey": "value",
+                  "valueType": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

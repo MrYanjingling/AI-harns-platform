@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "hexagon",
+  "label": "六边形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "正六边形组件：以 (width/2, height/2) 为中心、min(width,height)/2 为外接圆半径绘制正六边形。常用于工业螺栓螺母头、蜂窝传感器节点、状态徽标底座。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "rotation", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "法兰六角螺栓头",
+      "node": {
+        "name": "六角螺母",
+        "type": "hexagon",
+        "x": 62,
+        "y": 62,
+        "width": 16,
+        "height": 16,
+        "fill": "#64748b",
+        "stroke": "#cbd5e1",
+        "strokeWidth": 1
+      }
+    }
+  ]
+}

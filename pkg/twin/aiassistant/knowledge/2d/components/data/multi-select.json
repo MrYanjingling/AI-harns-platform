@@ -1,0 +1,339 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "multi-select",
+  "label": "多项选择",
+  "category": "data",
+  "inIconDesigner": true,
+  "defaultSize": { "width": 300, "height": 84 },
+  "description": "多标签胶囊复选下拉数据组件（同时可用于 2D 场景画布与图标/面板编辑器）：已选中的多个选项以可换行、可滚动、带独立关闭按钮的胶囊标签（Tag）形式排布在框内，展开下拉框支持勾选图标多选。全局容器配置、全局默认胶囊标签样式（itemStyle）与下拉弹框配置（dropdownProperties）存于 node.widgetConfig；各选项数据及【单选项独立静态胶囊样式（background / labelColor / icon / disabled / visible / toolTip）】存于 node.dropdownData，当前多选值以英文逗号拼接存于 node.selectedOption。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "selectedOption", "uiLabel": "当前值", "type": "string", "default": "", "description": "当前已选中的多个选项 value，以英文逗号 `,` 分隔（如 'a,c'；为空字符串 \"\" 时显示 placeholder）" },
+    { "key": "placeholder", "uiLabel": "占位文本", "type": "string", "default": "请选择…", "description": "未选中任何有效选项时框内显示的提示文本" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "linear-gradient(180deg, rgba(91,181,249,0.2) 0%, rgba(56,120,232,0.10) 100%)", "description": "外层多选框容器背景（支持纯色或 CSS 渐变）" },
+    { "key": "imageUrl", "uiLabel": "背景图片", "type": "string", "default": "", "description": "外层容器背景图片 URL" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "rgba(91,181,249,0.2)" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 1, "min": 0, "unit": "px" },
+    { "key": "cornerRadius", "uiLabel": "圆角半径", "type": "number", "default": 3, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线样式", "type": "number[]", "optional": true, "description": "外框虚线分段数组，如 [6, 4]；不传或空数组为实线" },
+    { "key": "textColor", "uiLabel": "基础文本颜色", "type": "string", "default": "rgb(255,255,255)" },
+    { "key": "fontFamily", "uiLabel": "占位字体", "type": "string", "default": "arial, sans-serif" },
+    { "key": "fontSize", "uiLabel": "占位字号", "type": "number", "default": 14, "min": 6, "max": 96, "unit": "px" },
+    { "key": "fontWeight", "uiLabel": "占位字重", "type": "enum", "options": ["normal", "bold"], "default": "normal" },
+    { "key": "fontStyle", "uiLabel": "占位字形", "type": "enum", "options": ["normal", "italic"], "default": "normal" },
+    { "key": "textAlign", "uiLabel": "占位对齐", "type": "enum", "options": ["left", "center", "right"], "default": "left" },
+    { "key": "disabled", "uiLabel": "禁用", "type": "boolean", "default": false },
+    {
+      "key": "dropdownData",
+      "uiLabel": "多选选项与单选项静态样式",
+      "type": "MultiSelectOption[]",
+      "default": [
+        { "label": "选项 A", "value": "a" },
+        { "label": "选项 B", "value": "b" },
+        { "label": "选项 C", "value": "c" },
+        { "label": "选项 D", "value": "d" }
+      ],
+      "description": "多项选择的权威选项列表：每一项既存纯数据（label、value），也存【单选项独立静态样式与控制】（background、labelColor、icon、visible、disabled、toolTip）"
+    },
+    { "key": "options", "uiLabel": "选项标签镜像", "type": "string[]", "default": ["选项 A", "选项 B", "选项 C", "选项 D"], "description": "与 dropdownData 同步的标签字符串数组（dropdownData.map(o => o.label)）" }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "多项选择组件的容器内边距、全局默认胶囊标签样式（itemStyle）、下拉箭头样式、各状态覆盖样式、外框滚动条、气泡提示、下拉弹框（dropdownProperties）及事件函数。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          { "key": "inputPaddingTop", "uiLabel": "上内边距", "type": "number", "default": 5, "min": 0, "unit": "px" },
+          { "key": "inputPaddingRight", "uiLabel": "右内边距", "type": "number", "default": 0, "min": 0, "unit": "px" },
+          { "key": "inputPaddingBottom", "uiLabel": "下内边距", "type": "number", "default": 5, "min": 0, "unit": "px" },
+          { "key": "inputPaddingLeft", "uiLabel": "左内边距", "type": "number", "default": 8, "min": 0, "unit": "px" }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          {
+            "key": "边框与占位样式 (border)",
+            "type": "flat-group",
+            "description": "除顶层 stroke/strokeWidth/cornerRadius/borderDashPattern 外，在 widgetConfig 上支持：{ borderDashOffset: 0, borderCapStyle: 'butt'|'round'|'square', borderJoinStyle: 'miter'|'round'|'bevel'（默认 'round'）, inputBorderSimpleMode: false（true 时仅绘制底边线）, placeholderColor: 'rgba(255,255,255,0.5)' }"
+          },
+          {
+            "key": "itemStyle",
+            "uiLabel": "选项胶囊样式（全局默认）",
+            "type": "object",
+            "default": {
+              "hGap": 6,
+              "vGap": 4,
+              "padding": 6,
+              "background": "linear-gradient(180deg, rgba(91,181,249,0.8) 0%, rgba(56,120,232,0.6) 100%)",
+              "labelStyle": { "color": "rgb(255,255,255)", "font": "14px arial, sans-serif", "align": "left" },
+              "borderStyle": { "color": "rgba(91,181,249,0.2)", "width": 1, "cornerRadius": [3], "dashOffset": 0, "cap": "butt", "join": "round" },
+              "closeIconStyle": { "icon": "<内置白色×图标>", "width": 12, "height": 12, "iconLabelGap": 6, "cursor": "pointer" }
+            },
+            "description": "框内已选胶囊 Tag 的全局默认间距、内边距、背景、文字、边框与关闭图标样式；若某个选项在 node.dropdownData[i] 中单独配置了 background 或 labelColor，则该选项优先使用其单选项样式"
+          },
+          {
+            "key": "dropdownIconStyle",
+            "uiLabel": "下拉图标样式",
+            "type": "object",
+            "default": { "icon": "<内置蓝色下拉箭头>", "color": "#5bb5f9", "width": 12, "height": 12, "rightGap": 8, "cursor": "pointer" },
+            "description": "右侧下拉展开箭头图标、颜色、宽高与右间距"
+          },
+          {
+            "key": "悬浮/选中/告警/禁用状态样式 (stateStyles)",
+            "type": "flat-group",
+            "description": "状态覆盖字段：悬浮 { hoverBorderColor: 'rgba(91,181,249,0.6)', hoverBgColor, hoverBgImage, hoverTextColor, hoverCursor: 'pointer' }；聚焦/展开 { focusBorderColor: 'rgba(91,181,249,0.6)', focusBgColor: 'rgba(99,164,255,0.20)', focusBgImage, focusTextColor }；告警 { warnBorderColor: 'rgb(255,120,80)', warnBgColor: 'rgba(255,190,184,0.08)', warnBgImage, warnTextColor }；禁用 { disabledBorderColor: 'rgba(120,128,136,0.2)', disabledBgColor: 'linear-gradient(180deg, rgba(120,128,136,0.3) 0%, rgba(120,128,136,0.15) 100%)', disabledTextColor: 'rgba(120,128,136,0.6)', disabledItemBackground: 'linear-gradient(180deg, rgb(184,79,79) 0%, rgb(140,36,36) 100%)', disabledDropdownIconColor: 'rgba(145,175,255,0.30)', disabledCursor: 'not-allowed' }"
+          },
+          {
+            "key": "气泡弹窗样式 (popover)",
+            "type": "flat-group",
+            "description": "气泡提示浮层：{ inputPopoverTrigger: ''|'hover'|'focus'|'click'（默认 'hover'，当 popoverText 或 inputPopoverImage 非空时展示）, inputPopoverImage: '', inputPopoverPlacement: 'top'|'right'|'bottom'|'left'|'topLeft'|'topRight'|'rightTop'|'rightBottom'|'bottomRight'|'bottomLeft'|'leftBottom'|'leftTop', inputPopoverDistance: 6, inputPopoverWidth: 0（0 自适应）, inputPopoverHeight: 0（0 自适应）, inputPopoverHideLater: true, popoverText: '', popoverBgColor: '#1e293b', popoverTextColor: '#e2e8f0', popoverBorderColor: '#38bdf8' }"
+          },
+          {
+            "key": "外框滚动条样式 (outerScrollbar)",
+            "type": "flat-group",
+            "description": "已选胶囊 Tag 换行超出组件高度时的滚动配置：{ scrollable: true, pannable: true, scrollbarColor: 'rgba(255,255,255,0.1)', scrollbarTrackColor: 'transparent', scrollbarWidth: 4, scrollbarGap: 0, scrollbarWidthAbsolute: false, scrollbarInteractiveSize: 6, scrollSpeed: 1, autoHideScrollbar: false, momentumScroll: true, stopPropagation: false, scrollbarTrackCornerRadius: 0, scrollbarTrackExtendSize: 0 }"
+          },
+          {
+            "key": "前缀样式 (prefix)",
+            "type": "flat-group",
+            "description": "容器左侧固定前缀文本与前缀图标：{ prefixText: '', prefixFontFamily: 'sans-serif, Arial', prefixFontSize: 12, prefixFontWeight: 'normal'|'bold', prefixFontStyle: 'normal'|'italic', prefixColor: 'rgb(0,0,0)', prefixTextBgColor: 'rgb(247,247,247)', inputPrefixIcon: '', prefixTextLeftGap: 6, prefixTextRightGap: 6, prefixIconWidth: 12, prefixIconHeight: 12, prefixIconLeftGap: 6, prefixIconRightGap: 6 }"
+          }
+        ]
+      },
+      {
+        "group": "组件(控制) (componentControl)",
+        "fields": [
+          { "key": "warning", "uiLabel": "告警状态", "type": "boolean", "default": false, "description": "为 true 且未禁用时切换为告警边框与背景样式" },
+          { "key": "readonly", "uiLabel": "只读", "type": "boolean", "default": false, "description": "为 true 时禁止增删已选胶囊或展开修改" },
+          { "key": "invalidValueVisible", "uiLabel": "无效值可见", "type": "boolean", "default": false, "description": "当 selectedOption 中存在不在 dropdownData 内的值时，true 仍将其渲染为胶囊标签，false 自动过滤隐藏" },
+          { "key": "enterEndable", "uiLabel": "回车结束", "type": "boolean", "default": true },
+          { "key": "escCancelable", "uiLabel": "Esc 取消", "type": "boolean", "default": true },
+          { "key": "syncSize", "uiLabel": "同步尺寸", "type": "boolean", "default": false },
+          { "key": "transition", "uiLabel": "过渡动画", "type": "object", "default": { "enabled": true, "duration": 500, "frames": 0, "easing": "easeOut" }, "description": "容器状态切换过渡动画（easing 支持 ''|'easeIn'|'easeOut'|'easeBoth' 等）" },
+          {
+            "key": "dropdownProperties",
+            "uiLabel": "下拉选项弹窗配置",
+            "type": "object",
+            "description": "点击属性面板「下拉选项」按钮打开的 6 页签复选下拉菜单配置对象：① 容器 { 'box.width': 0, 'box.minHeight': 0, 'box.maxHeight': 360, 'box.gap': 0, 'box.align': 'left'|'center'|'right', 'box.background': 'linear-gradient(180deg, rgba(12,24,43,0.9) 0%, rgba(16,42,79,0.90) 100%)', 'box.borderWidth': 1, 'box.borderColor': 'rgba(91,181,249,0.4)', 'box.cornerRadius': 4, 'box.shadow': true, 'box.shadowColor': 'rgba(9,18,41,0.80)', 'box.shadowBlur': 12, 'box.shadowOffsetX': 0, 'box.shadowOffsetY': 4 }；② 基础 { rowHeight: 36, rowPadding: [0,20,0,20], rowBackgroundImage: '', rowIcon: '', rowBackgroundPattern: ['rgba(212,225,255,0.04)', 'linear-gradient(180deg, rgba(91,181,249,0.1) 0%, rgba(66,136,235,0.10) 100%)'] }；③ 控制 { transition: { enabled: false, duration: 500, frames: 0, easing: '' } }；④ 选择 { checkMode: true, clearWhenHitBlank: false, checkIconStyle: { checkIcon: 'drawing.check', uncheckIcon: 'drawing.uncheck', width: 15, height: 15, rightGap: 6, offsetX: 0, offsetY: 0 } }；⑤ 样式子表 { labelStyle: { color: '#5bb5f9', font: '14px arial, sans-serif', align: 'left', overflow: 'clip'|'ellipsis'|'break' }, hoverStyle: { labelColor: '#acd9fb', background }, selectStyle: { labelColor: 'rgb(255,255,255)', background }, disabledStyle: { labelColor, background, cursor: 'not-allowed' }, iconStyle, badgeStyle, separatorStyle, titleStyle, emptyStyle, rowDragStyle, rowLineStyle, borderStyle, scrollbarStyle }；⑥ 函数 { sortFunc, isVisible, isDisabled, isSelectable, getRowHeight, drawRowBackground, drawRow, handleEvent, 'box.isCheckable'（多选专属，签名 function(value)，返回 false 禁止勾选该值） }"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          {
+            "key": "inputHandleEventCode",
+            "aliasKeys": ["handleEvent", "eventHandlers.handleDrawingEvent"],
+            "uiLabel": "组件事件",
+            "type": "string",
+            "args": "event, data, view",
+            "description": "多项选择组件事件处理 JS 函数体（编辑器自动与 widgetConfig.handleEvent 及 node.eventHandlers.handleDrawingEvent 双向同步）"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "dropdownData / chartData",
+    "description": "多项选择的数据与【单选项独立静态样式】存储区（对应编辑器右侧「数据」页签及每个选项右侧「属性」二级配置抽屉）。静态选项与单选项样式存于 node.dropdownData；开启数据源绑定时通过 node.chartData.sourceMode = 'datasource' + node.chartData.bindingSlot 驱动。",
+    "topLevelFields": [
+      { "key": "node.dropdownData", "type": "MultiSelectOption[]", "description": "选项列表：每一项同时承载该选项的【数据字段】与【单选项独立静态胶囊样式/控制属性】" },
+      { "key": "node.options", "type": "string[]", "description": "与 dropdownData 同步的纯标签镜像数组（dropdownData.map(o => o.label)）" },
+      { "key": "node.selectedOption", "type": "string", "description": "已选多个选项的 value，以英文逗号拼接（如 'alarm_critical,alarm_major'）" },
+      { "key": "node.chartData.sourceMode", "type": "enum", "options": ["static", "datasource", "property"], "default": "static", "description": "static 使用静态 dropdownData；datasource 启用 chartData.bindingSlot 整组件绑定数据源；property 在图标/面板编辑器内绑定资产属性" },
+      { "key": "node.chartData.bindingSlot", "type": "BindingSlot", "optional": true, "description": "sourceMode='datasource' 时的整组件数据绑定配置（property='dataModel'）" }
+    ],
+    "optionItemSchema": {
+      "description": "node.dropdownData[i] 单个多选选项的完整结构。严格区分 dataFields（允许被运行时数据绑定更新）与 staticStyleAndControl（纯静态单选项样式与控制，运行时绑定严禁覆盖）。",
+      "dataFields": [
+        { "key": "label", "type": "string", "required": true, "description": "胶囊标签与下拉行展示的选项名称（绑定入参兼容 label / name / title）" },
+        { "key": "value", "type": "string", "required": true, "description": "选项唯一业务值，也是 selectedOption 逗号拼接的 token 及运行时绑定按选项合并的首选匹配键（绑定入参兼容 value / id）" }
+      ],
+      "staticStyleAndControl": {
+        "control": [
+          { "key": "visible", "uiLabel": "可见", "type": "boolean", "default": true, "description": "设为 false 时在下拉菜单与已选胶囊区域均隐藏该选项" },
+          { "key": "disabled", "uiLabel": "禁用", "type": "boolean", "default": false, "description": "设为 true 时禁止勾选或取消该选项，且已选胶囊自动使用禁用态配色（widgetConfig.disabledItemBackground / disabledTextColor）" },
+          { "key": "toolTip", "uiLabel": "提示", "type": "string", "default": "", "description": "鼠标悬停在该下拉选项行时的原生提示文案" }
+        ],
+        "tagVisual": [
+          { "key": "icon", "uiLabel": "图标", "type": "string", "optional": true, "description": "单选项前置图标（支持图片 URL、data:image SVG 或字符图标；同时渲染在已选胶囊 Tag 左侧与下拉菜单行内）" },
+          { "key": "background", "uiLabel": "背景", "type": "string", "optional": true, "description": "【单选项独立胶囊背景】选中后该选项胶囊 Tag 的专属背景色或 CSS 渐变（未设时回退全局 widgetConfig.itemStyle.background）" },
+          { "key": "labelColor", "uiLabel": "文本颜色", "type": "string", "optional": true, "description": "【单选项独立胶囊文字色】选中后该选项胶囊 Tag 的专属文字颜色（未设时回退全局 widgetConfig.itemStyle.labelStyle.color）" }
+        ],
+        "dropdownRowExtras": [
+          { "key": "type", "type": "enum", "options": ["title", "separator"], "optional": true, "description": "可选特殊行标记：'title' 渲染为下拉分组标题行，'separator' 渲染为下拉分隔线" },
+          { "key": "badges", "type": "Array<string | object>", "optional": true, "description": "下拉行右侧静态徽章列表" }
+        ]
+      }
+    }
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】多项选择运行时数据绑定统一经 mergeSelectLikeBoundOptions 合并：按选项的 value → label → 数组下标顺序匹配静态 node.dropdownData 中的已有选项，【仅更新纯数据白名单字段：每个选项的 label、value 以及顶层 selectedOption】。绑定返回 JSON 中若包含 background、labelColor、icon、visible、disabled、toolTip 或任何 itemStyle / dropdownProperties 样式字段，运行时一律忽略且绝不覆盖静态样式！因此：AI 为不同选项配置差异化胶囊颜色/图标/禁用态时，必须预先将单选项样式静态写入 node.dropdownData[i]（保持 value 一致），并让绑定表达式只返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode = 'datasource' + node.chartData.bindingSlot (property = 'dataModel')",
+        "expectedPayload": {
+          "options": [
+            { "label": "紧急告警", "value": "critical" },
+            { "label": "重要告警", "value": "major" },
+            { "label": "一般告警", "value": "minor" }
+          ],
+          "selectedOption": "critical,major"
+        }
+      },
+      {
+        "mode": "选项列表独立绑定",
+        "path": "node.bindings[] -> property = 'dropdownData' 或 'options'",
+        "expectedPayload": "Array<{ label, value }> 或 { options: Array<{ label, value }>, selectedOption?: 'a,b' }"
+      },
+      {
+        "mode": "已选多值动态绑定",
+        "path": "node.bindings[] -> property = 'selectedOption' 或 'value'",
+        "expectedPayload": "逗号分隔字符串 'a,b' 或字符串数组 ['a', 'b']（运行时数组会自动以英文逗号拼接写入 selectedOption）"
+      },
+      {
+        "mode": "单个选项按索引绑定",
+        "path": "node.bindings[] -> property = 'dropdownData[0]' 或 'dropdownData[0].label' / 'dropdownData[0].value'",
+        "expectedPayload": "object（仅读取 label/name/title 与 value/id，若该选项原本已选中会自动同步更新 selectedOption 中的对应 token）或 string"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig.inputHandleEventCode / widgetConfig.handleEvent（签名 function(event, data, view)）或 widgetConfig.dropdownProperties.handleEvent（下拉行级事件）",
+      "kinds": [
+        { "kind": "change", "payload": "{ kind: 'change', type: 'change', value: 'a,c', selectedValues: ['a', 'c'], option, nativeEvent }", "description": "勾选/取消下拉选项或点击胶囊上的 × 移除标签导致多选值变化时触发" },
+        { "kind": "clear", "payload": "{ kind: 'clear', type: 'clear', value: '', selectedValues: [], nativeEvent }", "description": "清空全部已选标签（含开启 clearWhenHitBlank 点击空白处清空）时触发" },
+        { "kind": "click", "payload": "{ kind: 'click', type: 'click', value, selectedValues, nativeEvent }", "description": "点击多选框容器或下拉箭头时触发" },
+        { "kind": "focus", "payload": "{ kind: 'focus', type: 'focus', value, selectedValues, nativeEvent }", "description": "多选框获得焦点展开时触发" },
+        { "kind": "clickData", "payload": "{ kind: 'clickData', type: 'clickData', value, label, index, selected, data, rowData }", "description": "点击下拉菜单中的选项行时在 dropdownProperties.handleEvent 中触发" },
+        { "kind": "enterData", "payload": "{ kind: 'enterData', type: 'enterData', value, index, data, rowData }", "description": "鼠标移入下拉菜单行时在 dropdownProperties.handleEvent 中触发" },
+        { "kind": "leaveData", "payload": "{ kind: 'leaveData', type: 'leaveData', value, index, data, rowData }", "description": "鼠标移出下拉菜单行时在 dropdownProperties.handleEvent 中触发" }
+      ]
+    },
+    "publicInteractiveTriggers": ["valueChange", "click", "dblclick", "contextmenu", "mouseenter", "mouseleave", "hover"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "custom"],
+  "examples": [
+    {
+      "description": "多等级告警筛选多项选择（静态配置不同选项的专属胶囊样式：紧急告警红底白字、重要告警琥珀底深色字、一般提示蓝底白字、维护静默项禁用不可操作，默认同时选中 critical,major）",
+      "node": {
+        "name": "告警级别多选过滤",
+        "type": "multi-select",
+        "x": 60,
+        "y": 60,
+        "width": 340,
+        "height": 84,
+        "fill": "linear-gradient(180deg, rgba(15, 35, 68, 0.85) 0%, rgba(12, 24, 43, 0.92) 100%)",
+        "stroke": "rgba(91, 181, 249, 0.35)",
+        "strokeWidth": 1,
+        "cornerRadius": 4,
+        "placeholder": "请选择告警等级…",
+        "selectedOption": "critical,major",
+        "dropdownData": [
+          {
+            "label": "紧急告警",
+            "value": "critical",
+            "visible": true,
+            "disabled": false,
+            "background": "linear-gradient(180deg, rgba(239, 68, 68, 0.90) 0%, rgba(185, 28, 28, 0.80) 100%)",
+            "labelColor": "#ffffff",
+            "toolTip": "P1 级停机或安全越限告警"
+          },
+          {
+            "label": "重要告警",
+            "value": "major",
+            "visible": true,
+            "disabled": false,
+            "background": "linear-gradient(180deg, rgba(245, 158, 11, 0.92) 0%, rgba(180, 83, 9, 0.82) 100%)",
+            "labelColor": "#fffbeb",
+            "toolTip": "P2 级工艺指标异常告警"
+          },
+          {
+            "label": "一般提示",
+            "value": "minor",
+            "visible": true,
+            "disabled": false,
+            "background": "linear-gradient(180deg, rgba(56, 189, 248, 0.85) 0%, rgba(2, 132, 199, 0.75) 100%)",
+            "labelColor": "#ffffff",
+            "toolTip": "P3 级常规运行提示"
+          },
+          {
+            "label": "维护屏蔽",
+            "value": "muted",
+            "visible": true,
+            "disabled": true,
+            "toolTip": "检修锁定项，不可手动更改"
+          }
+        ],
+        "options": ["紧急告警", "重要告警", "一般提示", "维护屏蔽"],
+        "widgetConfig": {
+          "inputPaddingTop": 6,
+          "inputPaddingRight": 4,
+          "inputPaddingBottom": 6,
+          "inputPaddingLeft": 8,
+          "itemStyle": {
+            "hGap": 6,
+            "vGap": 6,
+            "padding": 6,
+            "borderStyle": { "color": "rgba(255,255,255,0.22)", "width": 1, "cornerRadius": [4] },
+            "closeIconStyle": { "width": 12, "height": 12, "iconLabelGap": 6, "cursor": "pointer" }
+          }
+        }
+      }
+    },
+    {
+      "description": "绑定数据集动态同步设备多选列表且保留各选项静态胶囊样式的多项选择（静态 dropdownData 预设好 value 与差异化胶囊背景色，bindingSlot 仅返回纯数据 options 与 selectedOption）",
+      "node": {
+        "name": "对比冷机多选器",
+        "type": "multi-select",
+        "x": 60,
+        "y": 170,
+        "width": 340,
+        "height": 84,
+        "placeholder": "选择参与能效对比的冷机…",
+        "selectedOption": "chiller_1,chiller_2",
+        "dropdownData": [
+          {
+            "label": "1# 离心冷机",
+            "value": "chiller_1",
+            "background": "linear-gradient(180deg, rgba(56, 189, 248, 0.85) 0%, rgba(37, 99, 235, 0.72) 100%)",
+            "labelColor": "#ffffff"
+          },
+          {
+            "label": "2# 离心冷机",
+            "value": "chiller_2",
+            "background": "linear-gradient(180deg, rgba(52, 211, 153, 0.85) 0%, rgba(5, 150, 105, 0.72) 100%)",
+            "labelColor": "#ffffff"
+          },
+          {
+            "label": "3# 螺杆冷机",
+            "value": "chiller_3",
+            "background": "linear-gradient(180deg, rgba(167, 139, 250, 0.85) 0%, rgba(109, 40, 217, 0.72) 100%)",
+            "labelColor": "#ffffff"
+          }
+        ],
+        "options": ["1# 离心冷机", "2# 离心冷机", "3# 螺杆冷机"],
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-chiller-multiselect",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "const rows = Array.isArray(result) ? result : []; return { options: rows.map(r => ({ label: r.deviceName, value: r.deviceKey })), selectedOption: rows.filter(r => r.online).map(r => r.deviceKey).join(',') };",
+              "items": [
+                { "variate": "v1", "datasetId": "<真实数据集ID>", "fieldKey": "deviceKey", "valueType": "string" }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

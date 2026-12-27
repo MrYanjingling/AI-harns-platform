@@ -34,6 +34,7 @@ import { createPortal } from 'react-dom'
 import { listDatasets } from '@/api/dataset-api'
 import { InlineCodeEditor } from '@/components/canvas2d-events/controls'
 import { ConnectionDatasetPicker } from '@/components/ConnectionDatasetPicker'
+import { ConvertToIconDialog } from '@/components/ConvertToIconDialog'
 import { toast } from '@/components/ToastHost'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
@@ -108,6 +109,7 @@ export function WorldOutliner({
   const [datasetPickerOpen, setDatasetPickerOpen] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
+  const [convertToIconOpen, setConvertToIconOpen] = useState(false)
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
   const [dragOverNodeId, setDragOverNodeId] = useState<string | null>(null)
 
@@ -129,7 +131,6 @@ export function WorldOutliner({
   const reorderNode2D = useStudioStore((s) => s.reorderNode2D)
   const copyStyle = useStudioStore((s) => s.copyStyle)
   const pasteStyle = useStudioStore((s) => s.pasteStyle)
-  const convertSelectedToSymbol = useStudioStore((s) => s.convertSelectedToSymbol)
   const setActiveLayerId = useStudioStore((s) => s.setActiveLayerId)
   const addLayer = useStudioStore((s) => s.addLayer)
   const updateLayer = useStudioStore((s) => s.updateLayer)
@@ -851,7 +852,7 @@ export function WorldOutliner({
                 {doc.mode === '2d' && (selectedId || selectedIds.length > 0) ? (
                   <button
                     type="button"
-                    onClick={() => convertSelectedToSymbol(`自定义图标 ${(doc.customSymbols?.length ?? 0) + 1}`)}
+                    onClick={() => setConvertToIconOpen(true)}
                     className="rounded bg-emerald-600/80 px-2 py-0.5 text-[11px] text-white hover:bg-emerald-500"
                   >
                     转为图标
@@ -1652,6 +1653,7 @@ export function WorldOutliner({
             document.body,
           )
         : null}
+      <ConvertToIconDialog open={convertToIconOpen} onClose={() => setConvertToIconOpen(false)} />
     </aside>
   )
 }

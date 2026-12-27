@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "rect",
+  "label": "矩形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "基础直角矩形组件：常用于设备底座、管道高光条、挡板、液柱填充块、边框分割块。支持纯色/渐变填充（fill）、图案平铺叠加（shapeRepeatImage）、边框与叠加虚线（dashEnabled）、内/外阴影以及可选居中文本（text）。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b", "description": "填充颜色，支持纯色、rgba 半透明或 linear-gradient / radial-gradient 渐变" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "cornerRadius", "uiLabel": "圆角半径", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "capStyle", "uiLabel": "线帽样式", "type": "enum", "options": ["butt", "round", "square"], "default": "butt" },
+    { "key": "joinStyle", "uiLabel": "交汇样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "miter" },
+    { "key": "shapeRepeatImage", "uiLabel": "图案叠加", "type": "string", "optional": true, "description": "填充图案/纹理图片 URL" },
+    { "key": "shapeRepeatStretch", "uiLabel": "图案拉伸", "type": "enum", "options": ["none", "fill", "uniform", "centerUniform"], "default": "none" },
+    { "key": "shapeRepeatRotation", "uiLabel": "图案角度", "type": "number", "default": 0, "unit": "deg" },
+    { "key": "dashEnabled", "uiLabel": "虚线层", "type": "boolean", "default": false },
+    { "key": "dashCustomPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashWidth", "uiLabel": "虚线宽度", "type": "number", "default": 1, "min": 0 },
+    { "key": "dashColor", "uiLabel": "虚线颜色", "type": "string", "default": "#38bdf8" },
+    { "key": "dash3d", "uiLabel": "立体虚线", "type": "boolean", "default": false },
+    { "key": "dash3dColor", "uiLabel": "立体虚线色", "type": "string", "default": "#ffffff" },
+    { "key": "dashOffset", "uiLabel": "虚线偏移", "type": "number", "default": 0 },
+    { "key": "text", "uiLabel": "居中文字", "type": "string", "optional": true, "description": "可选；非空时在矩形内部水平垂直居中绘制文字" },
+    { "key": "fontSize", "uiLabel": "文字字号", "type": "number", "default": 14 },
+    { "key": "textColor", "uiLabel": "文字颜色", "type": "string", "default": "#e2e8f0" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "clipPercentage", "height", "width", "text", "visible"],
+    "usage": "储罐/电池液位填充常用技巧：放置一个液柱 rect，设置 clipDirection='bottom'，将 clipPercentage 绑定到 0~1 的液位比例属性。"
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "管道上边缘半透明高光反光条",
+      "node": {
+        "name": "管壁高光",
+        "type": "rect",
+        "state": "",
+        "x": 14,
+        "y": 17,
+        "width": 152,
+        "height": 4,
+        "fill": "rgba(255, 255, 255, 0.18)",
+        "strokeWidth": 0
+      }
+    }
+  ]
+}

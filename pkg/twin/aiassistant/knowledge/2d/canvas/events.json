@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-canvas-events",
+  "description": "2D 画布事件与联动事件结构。",
+  "sceneEvents": {
+    "keys": [
+      "enter",
+      "leave",
+      "bgClick",
+      "bgDbClick",
+      "keyboard"
+    ],
+    "storage": {
+      "scripts": "canvas2d.sceneEvents",
+      "actions": "canvas2d.sceneEventActions"
+    },
+    "examples": [
+      {
+        "event": "bgClick",
+        "actions": [
+          {
+            "op": "setCanvasConfig",
+            "patch": {
+              "backgroundColor": "#0b1220"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "globalNodeEvents": {
+    "storage": {
+      "scripts": "canvas2d.nodeEvents",
+      "actions": "canvas2d.nodeEventActions"
+    },
+    "keys": [
+      "clickData",
+      "doubleClickData",
+      "enterData",
+      "leaveData",
+      "dataSelect",
+      "dataRemoveSelect",
+      "dataPropertyChange"
+    ]
+  },
+  "notifierEvents": {
+    "schema": {
+      "id": "string",
+      "name": "string",
+      "topic": "string",
+      "script": "string",
+      "actions": "Canvas2DEventAction[]"
+    },
+    "description": "订阅事件，通过 rt.sendMessage / rt.fireEvent / notifierFire 派发。"
+  },
+  "timerEvents": {
+    "schema": {
+      "id": "string",
+      "name": "string",
+      "mode": [
+        "interval",
+        "duration"
+      ],
+      "delayMs": "number",
+      "intervalMs": "number",
+      "loop": "boolean",
+      "script": "string",
+      "actions": "Canvas2DEventAction[]"
+    }
+  },
+  "multiScreenEvents": {
+    "schema": {
+      "id": "string",
+      "name": "string",
+      "channel": "string",
+      "targetScreen": "string",
+      "script": "string",
+      "actions": "Canvas2DEventAction[]"
+    },
+    "description": "同浏览器多屏联动，前端通过 BroadcastChannel + localStorage 传递事件。"
+  },
+  "actionFields": [
+    "id",
+    "type",
+    "label",
+    "conditionType",
+    "conditionFunc",
+    "keybinding",
+    "dbCheck",
+    "dbCheckTitle",
+    "dbCheckMessage",
+    "targetNodeId",
+    "targetSceneId",
+    "url",
+    "message",
+    "eventName",
+    "propertyKey",
+    "propertyValue",
+    "visibleAction",
+    "script",
+    "params"
+  ]
+}

@@ -120,7 +120,7 @@ func countSceneNodes(raw []byte) int {
 	return len(obj.Nodes2D) + len(obj.Nodes3D)
 }
 
-func (s *Service) List(ctx context.Context, q SceneListQuery) (*apis.PageResult[json.RawMessage], error) {
+func (s *Service) List(ctx context.Context, q SceneListQuery) (*apis.PageResult[*SceneSummary], error) {
 	q.NormalizeOrAll()
 	if q.Category != "" && !validCategories[q.Category] {
 		return nil, response.ErrBadRequest("无效的场景分类 category")
@@ -129,15 +129,38 @@ func (s *Service) List(ctx context.Context, q SceneListQuery) (*apis.PageResult[
 	if err != nil {
 		return nil, err
 	}
-	list := make([]json.RawMessage, 0, len(items))
+	list := make([]*SceneSummary, 0, len(items))
 	for _, item := range items {
-		rendered, renderErr := renderScene(item)
-		if renderErr != nil {
-			return nil, renderErr
-		}
-		list = append(list, rendered)
+		list = append(list, toSceneSummary(item))
 	}
 	return apis.NewPageResult(list, total, q.PageQuery), nil
+}
+
+func toSceneSummary(item *Scene) *SceneSummary {
+	if item == nil {
+		return nil
+	}
+	version := strings.TrimSpace(item.Version)
+	if version == "" {
+		version = "1.0.0"
+	}
+	mode := strings.TrimSpace(item.Mode)
+	if mode == "" {
+		mode = sceneModeForCategory(item.Category)
+	}
+	return &SceneSummary{
+		ID:            item.ID,
+		Version:       version,
+		SceneCategory: item.Category,
+		Name:          item.Name,
+		Description:   item.Description,
+		Mode:          mode,
+		ThumbnailURL:  item.ThumbnailURL,
+		CreatedBy:     item.CreatedBy,
+		UpdatedBy:     item.UpdatedBy,
+		CreatedAt:     item.CreatedAt,
+		UpdatedAt:     item.UpdatedAt,
+	}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (json.RawMessage, error) {
@@ -164,6 +187,7 @@ func (s *Service) Create(ctx context.Context, raw []byte, operator string) (json
 		Category:    meta.SceneCategory,
 		Name:        meta.Name,
 		Description: meta.Description,
+		Mode:        sceneModeForCategory(meta.SceneCategory),
 		Content:     content,
 		NodeCount:   countSceneNodes(content),
 		CreatedBy:   operator,
@@ -194,6 +218,7 @@ func (s *Service) Update(ctx context.Context, id string, raw []byte, operator st
 	existing.Category = meta.SceneCategory
 	existing.Name = meta.Name
 	existing.Description = meta.Description
+	existing.Mode = sceneModeForCategory(meta.SceneCategory)
 	existing.Content = content
 	existing.NodeCount = countSceneNodes(content)
 	existing.UpdatedBy = operator
@@ -232,6 +257,7 @@ func (s *Service) Duplicate(ctx context.Context, id string, name string, operato
 		Category:    source.Category,
 		Name:        nextName,
 		Description: source.Description,
+		Mode:        sceneModeForCategory(source.Category),
 		Content:     raw,
 		NodeCount:   countSceneNodes(raw),
 		CreatedBy:   operator,

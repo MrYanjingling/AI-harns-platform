@@ -27,6 +27,7 @@ import {
   batchDeleteDatasets,
   createDataset,
   deleteDataset,
+  listDatasetDevices,
   listDatasets,
   testDatasetById,
   syncMqttDatasetSchema,
@@ -38,6 +39,7 @@ import {
   type DatasetItem,
   type DatasetTestResult,
   type HTTPDatasetQueryConfig,
+  type IoTDeviceItem,
 } from '@/api/dataset-api'
 import { listDatasources, type DatasourceItem, type DatasourceType } from '@/api/datasource-api'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -61,6 +63,7 @@ type HTTPMethod = (typeof HTTP_METHODS)[number]
 const DATASET_TYPE_OPTIONS: Array<{ value: DatasourceType; label: string }> = [
   { value: 'http', label: 'HTTP' },
   { value: 'harnsGateway', label: 'Harns Gateway' },
+  { value: 'harnsIot', label: 'Harns IoT' },
   { value: 'database', label: 'Database' },
   { value: 'websocket', label: 'WebSocket' },
   { value: 'mqtt', label: 'MQTT' },
@@ -283,6 +286,9 @@ export function DatasetManager({
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewResult, setPreviewResult] = useState<DatasetTestResult | null>(null)
   const [previewTransposed, setPreviewTransposed] = useState(false)
+  const [previewDevices, setPreviewDevices] = useState<IoTDeviceItem[]>([])
+  const [previewDeviceKey, setPreviewDeviceKey] = useState<string>('')
+  const [wizardIoTDevices, setWizardIoTDevices] = useState<IoTDeviceItem[]>([])
 
   const pageSize = 20
 
@@ -402,7 +408,14 @@ export function DatasetManager({
         ;['collectionId', 'collectionName', 'driverType', 'driverModel'].forEach(put)
         break
       case 'harnsIot':
-        ;['responsePath', 'transformScript'].forEach(put)
+        ;[
+          'thingModelId',
+          'thingModelKey',
+          'thingModelName',
+          'testDeviceKey',
+          'responsePath',
+          'transformScript',
+        ].forEach(put)
         putJSON('samplePayload')
         putJSON('extra')
         break
@@ -486,7 +499,11 @@ export function DatasetManager({
         }
       case 'harnsIot':
         return {
-          responsePath: (c.responsePath ?? '').trim(),
+          thingModelId: (c.thingModelId ?? '').trim() || undefined,
+          thingModelKey: (c.thingModelKey ?? '').trim() || undefined,
+          thingModelName: (c.thingModelName ?? '').trim() || undefined,
+          testDeviceKey: (c.testDeviceKey ?? '').trim() || undefined,
+          responsePath: (c.responsePath ?? '').trim() || undefined,
           samplePayload: sample,
           transformScript: transform,
           extra: parseJSON(c.extra),
@@ -558,6 +575,13 @@ export function DatasetManager({
     setWizardStep(1)
     setDatasetType(item.type)
     setTypeConfig(parseTypeConfig(item.type, item.queryConfig))
+    if (item.type === 'harnsIot') {
+      void listDatasetDevices(item.id, undefined, apiLang)
+        .then((res) => setWizardIoTDevices(res?.list ?? []))
+        .catch(() => setWizardIoTDevices([]))
+    } else {
+      setWizardIoTDevices([])
+    }
     setDatasourceId(item.datasourceId)
     setName(item.name)
     setDatasetIdInput(item.id)
@@ -803,12 +827,37 @@ export function DatasetManager({
     }
   }
 
-  const handleOpenPreview = async (item: DatasetItem, syncSchema = false) => {
+  const handleOpenPreview = async (
+    item: DatasetItem,
+    syncSchema = false,
+    overrideDeviceKey?: string,
+  ) => {
+    const isNewOpen = !previewItem || previewItem.id !== item.id
+    const defaultDeviceKey =
+      typeof item.queryConfig?.testDeviceKey === 'string' ? item.queryConfig.testDeviceKey : ''
+    const effectiveDeviceKey =
+      overrideDeviceKey !== undefined
+        ? overrideDeviceKey
+        : isNewOpen
+          ? defaultDeviceKey
+          : previewDeviceKey
     setPreviewItem(item)
+    setPreviewDeviceKey(effectiveDeviceKey)
     setPreviewLoading(true)
     setPreviewResult(null)
+    if (item.type === 'harnsIot' && isNewOpen) {
+      void listDatasetDevices(item.id, undefined, apiLang)
+        .then((res) => setPreviewDevices(res?.list ?? []))
+        .catch(() => setPreviewDevices([]))
+    } else if (item.type !== 'harnsIot') {
+      setPreviewDevices([])
+    }
     try {
-      const res = await testDatasetById(item.id, { syncSchema }, apiLang)
+      const params =
+        item.type === 'harnsIot' && effectiveDeviceKey
+          ? { deviceKey: effectiveDeviceKey }
+          : undefined
+      const res = await testDatasetById(item.id, { params, syncSchema }, apiLang)
       setPreviewResult(res)
       if (syncSchema && res.ok) {
         toast.success('已同步最新字段定义')
@@ -1156,15 +1205,28 @@ export function DatasetManager({
                   const qPath = typeof item.queryConfig?.path === 'string' ? item.queryConfig.path : '—'
                   const qCollectionId =
                     typeof item.queryConfig?.collectionId === 'string' ? item.queryConfig.collectionId : ''
+                  const qThingModelId =
+                    typeof item.queryConfig?.thingModelId === 'string' ? item.queryConfig.thingModelId : ''
+                  const qThingModelKey =
+                    typeof item.queryConfig?.thingModelKey === 'string' ? item.queryConfig.thingModelKey : ''
                   const interfacePath =
                     item.type === 'harnsGateway'
                       ? qCollectionId
                         ? `/api/v1/collections/${qCollectionId}/variables`
                         : ''
-                      : qPath === '—'
-                        ? ''
-                        : qPath
-                  const interfaceMethod = item.type === 'harnsGateway' ? 'GET' : qMethod
+                      : item.type === 'harnsIot'
+                        ? qThingModelKey || qThingModelId
+                          ? `物模型: ${qThingModelKey || qThingModelId}`
+                          : ''
+                        : qPath === '—'
+                          ? ''
+                          : qPath
+                  const interfaceMethod =
+                    item.type === 'harnsGateway'
+                      ? 'GET'
+                      : item.type === 'harnsIot'
+                        ? 'TSL'
+                        : qMethod
                   return (
                     <tr key={item.id} className="transition-colors hover:bg-surface-2">
                       {selectionMode ? (
@@ -1767,22 +1829,48 @@ export function DatasetManager({
                         {datasetType === 'harnsIot' ? (
                           <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">{isEn ? 'responsePath' : '响应路径'}</label>
+                              <label className="text-[11px] font-medium text-fg">物模型 ID</label>
                               <input
-                                value={typeConfig.responsePath ?? ''}
-                                onChange={(e) => setTypeField('responsePath', e.target.value)}
-                                placeholder="例如：data.list"
-                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                value={typeConfig.thingModelId ?? ''}
+                                onChange={(e) => setTypeField('thingModelId', e.target.value)}
+                                placeholder="同步自动填充"
+                                disabled={Boolean(editingItem)}
+                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
                               />
                             </div>
                             <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">{isEn ? 'extra' : '扩展配置'}</label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.extra ?? ''}
-                                onChange={(e) => setTypeField('extra', e.target.value)}
-                                placeholder='{"key":"value"}'
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                              <label className="text-[11px] font-medium text-fg">物模型标识 (thingModelKey)</label>
+                              <input
+                                value={typeConfig.thingModelKey ?? ''}
+                                onChange={(e) => setTypeField('thingModelKey', e.target.value)}
+                                placeholder="thingModelKey"
+                                disabled={Boolean(editingItem)}
+                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-fg">默认预览设备</label>
+                              <select
+                                value={typeConfig.testDeviceKey ?? ''}
+                                onChange={(e) => setTypeField('testDeviceKey', e.target.value)}
+                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
+                              >
+                                <option value="">自动选择首台启用设备</option>
+                                <option value="__all__">全部设备列表 (__all__)</option>
+                                {wizardIoTDevices.map((dev) => (
+                                  <option key={dev.id} value={dev.deviceKey}>
+                                    {dev.deviceName} ({dev.deviceKey}){dev.onlineStatus === 1 ? ' · 在线' : ' · 离线'}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-fg">{isEn ? 'responsePath' : '响应路径（选填）'}</label>
+                              <input
+                                value={typeConfig.responsePath ?? ''}
+                                onChange={(e) => setTypeField('responsePath', e.target.value)}
+                                placeholder="留空返回完整属性键值对"
+                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
                           </div>
@@ -2431,12 +2519,29 @@ export function DatasetManager({
         ? createPortal(
             <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75">
               <div className="flex max-h-[82vh] w-full max-w-[760px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
-                <div className="flex items-center gap-2 border-b border-border bg-bg/60 px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2 border-b border-border bg-bg/60 px-5 py-3">
                   <span className="min-w-0 truncate text-sm font-semibold text-fg">数据预览 · {previewItem.name}</span>
+                  {previewItem.type === 'harnsIot' ? (
+                    <select
+                      value={previewDeviceKey}
+                      disabled={previewLoading}
+                      onChange={(e) => void handleOpenPreview(previewItem, false, e.target.value)}
+                      aria-label="预览设备选择"
+                      className="h-7 max-w-[230px] rounded border border-border bg-bg px-2 text-[11px] text-fg outline-none focus:border-primary"
+                    >
+                      <option value="">自动选择首台启用设备</option>
+                      <option value="__all__">全部设备列表 ({previewDevices.length} 台)</option>
+                      {previewDevices.map((dev) => (
+                        <option key={dev.id} value={dev.deviceKey}>
+                          {dev.deviceName} ({dev.deviceKey}){dev.onlineStatus === 1 ? ' · 在线' : ' · 离线'}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
                   <button
                     type="button"
                     disabled={previewLoading}
-                    onClick={() => void handleOpenPreview(previewItem)}
+                    onClick={() => void handleOpenPreview(previewItem, false, previewDeviceKey)}
                     className="flex shrink-0 items-center gap-1 rounded border border-border bg-bg px-2.5 py-1 text-[11px] text-fg hover:border-primary disabled:opacity-50"
                   >
                     <RefreshCw className={`size-3 ${previewLoading ? 'animate-spin' : ''}`} />

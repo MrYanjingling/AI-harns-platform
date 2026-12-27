@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-data-binding",
+  "schema": "bindingSlotSchema",
+  "properties": [
+    {
+      "key": "id",
+      "type": "string"
+    },
+    {
+      "key": "property",
+      "type": "string",
+      "description": "绑定到的节点属性，如 checked/text/value/chartData"
+    },
+    {
+      "key": "sourceType",
+      "type": "enum",
+      "options": [
+        "property",
+        "dataset",
+        "dataPoint",
+        "device",
+        "code",
+        "i18n"
+      ],
+      "description": "绑定来源类型"
+    },
+    {
+      "key": "sourceId",
+      "type": "string"
+    },
+    {
+      "key": "expression",
+      "type": "string"
+    },
+    {
+      "key": "displayLabel",
+      "type": "string"
+    },
+    {
+      "key": "datasetConfig",
+      "type": "object",
+      "fields": [
+        "items",
+        "transformEnabled",
+        "transformFunc",
+        "processorId"
+      ]
+    },
+    {
+      "key": "dataPointConfig",
+      "type": "object",
+      "fields": [
+        "mode",
+        "onlyPointTag",
+        "pointTagText",
+        "datasetId",
+        "updateNodeInfo",
+        "items",
+        "transformEnabled",
+        "transformFunc",
+        "processorId"
+      ]
+    },
+    {
+      "key": "deviceConfig",
+      "type": "object",
+      "fields": [
+        "items",
+        "transformEnabled",
+        "transformFunc",
+        "processorId"
+      ]
+    },
+    {
+      "key": "codeConfig",
+      "type": "object",
+      "fields": [
+        "script"
+      ]
+    },
+    {
+      "key": "i18nConfig",
+      "type": "object",
+      "fields": [
+        "key",
+        "defaultValue",
+        "value"
+      ]
+    }
+  ],
+  "datasetItemFields": [
+    "variate",
+    "datasourceType",
+    "datasourceId",
+    "datasourceName",
+    "datasetId",
+    "datasetName",
+    "deviceId",
+    "deviceKey",
+    "deviceName",
+    "fieldKey",
+    "fieldName",
+    "valueType",
+    "judgeType",
+    "filterProperty",
+    "filterExpr"
+  ],
+  "notes": "AI 只能引用当前上下文中真实存在的 datasetId/deviceId，不可编造。"
+}

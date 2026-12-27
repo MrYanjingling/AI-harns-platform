@@ -262,8 +262,8 @@ func (s *MySQLStore) CountDatasetsByDatasource(ctx context.Context, datasourceID
 func (s *MySQLStore) ListPollingTargets(ctx context.Context) ([]*Datasource, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
-		selectColumns+" WHERE `status` = 1 AND `type` IN (?, ?, ?)",
-		TypeHTTP, TypeDatabase, TypeHarnsGateway,
+		selectColumns+" WHERE `status` = 1 AND `type` IN (?, ?, ?, ?)",
+		TypeHTTP, TypeDatabase, TypeHarnsGateway, TypeHarnsIoT,
 	)
 	if err != nil {
 		return nil, err

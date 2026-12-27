@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component-template",
+  "type": "<node2dTypeSchema value>",
+  "label": "<中文组件名>",
+  "category": "<basic | data | function | chart>",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "占位模板：按 basic / data / function / chart 子目录每个 2D 组件一个 JSON 文件；图表与列表类组件如含数据项/系列级独立样式，须在 chartData / widgetConfig 中将纯数据白名单字段与静态样式子表分层声明。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [],
+  "widgetConfig": [],
+  "chartData": {},
+  "dataBinding": {},
+  "events": {},
+  "animations": [],
+  "examples": []
+}

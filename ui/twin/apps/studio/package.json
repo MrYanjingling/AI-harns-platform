@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5174",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./scripts/test-loader.mjs --test --test-force-exit src/store/canvas2d-event-runtime.test.ts src/store/node2d-animations.test.ts src/store/connection-handlers.test.ts"
+    "test": "node --import ./scripts/test-loader.mjs --test --test-force-exit src/store/canvas2d-event-runtime.test.ts src/store/node2d-animations.test.ts src/store/connection-handlers.test.ts src/store/icon-canvas-runtime.test.ts src/store/harns-iot-binding.test.ts src/store/ai-canvas-actions.test.ts"
   },
   "dependencies": {
     "@twin-studio/engine-2d": "workspace:*",

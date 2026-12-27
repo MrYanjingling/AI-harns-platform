@@ -361,14 +361,14 @@ func (s *Service) RecordConnectResult(ctx context.Context, id string, ok bool, e
 	}
 }
 
-// SyncDatasets manually triggers dataset synchronization for supported datasources (such as harnsGateway).
+// SyncDatasets manually triggers dataset synchronization for supported datasources (harnsGateway and harnsIot).
 func (s *Service) SyncDatasets(ctx context.Context, id, operator string) (SyncResult, error) {
 	defer logging.Trace("datasource.SyncDatasets", "id", id, "operator", operator)()
 	ds, err := s.store.GetByID(ctx, id)
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if ds.Type != TypeHarnsGateway || s.datasetSyncer == nil {
+	if (ds.Type != TypeHarnsGateway && ds.Type != TypeHarnsIoT) || s.datasetSyncer == nil {
 		return SyncResult{}, response.ErrBadRequestI18n("datasource.sync_not_supported")
 	}
 	res, err := s.datasetSyncer(ctx, ds, operator)
@@ -376,24 +376,26 @@ func (s *Service) SyncDatasets(ctx context.Context, id, operator string) (SyncRe
 		logging.ErrorS(err, "sync datasets failed", "id", ds.ID, "type", ds.Type)
 		return SyncResult{}, err
 	}
-	logging.InfoS("datasource datasets synced", "id", ds.ID, "synced", res.Synced, "created", res.Created, "updated", res.Updated)
+	logging.InfoS("datasource datasets synced", "id", ds.ID, "type", ds.Type, "synced", res.Synced, "created", res.Created, "updated", res.Updated)
 	return res, nil
 }
 
 func (s *Service) maybeAutoSyncDatasets(ctx context.Context, ds *Datasource, operator string) {
-	if s.datasetSyncer == nil || ds == nil || ds.Type != TypeHarnsGateway {
+	if s.datasetSyncer == nil || ds == nil || (ds.Type != TypeHarnsGateway && ds.Type != TypeHarnsIoT) {
 		return
 	}
-	var cfg HarnsGatewayConfig
-	if err := json.Unmarshal(ds.Config, &cfg); err != nil || !cfg.AutoSyncDataset {
+	var flag struct {
+		AutoSyncDataset bool `json:"autoSyncDataset"`
+	}
+	if err := json.Unmarshal(ds.Config, &flag); err != nil || !flag.AutoSyncDataset {
 		return
 	}
 	res, err := s.datasetSyncer(ctx, ds, operator)
 	if err != nil {
-		logging.WarnS("auto sync harnsGateway datasets failed", "id", ds.ID, "err", err)
+		logging.WarnS("auto sync datasets failed", "id", ds.ID, "type", ds.Type, "err", err)
 		return
 	}
-	logging.InfoS("auto synced harnsGateway datasets", "id", ds.ID, "synced", res.Synced, "created", res.Created, "updated", res.Updated)
+	logging.InfoS("auto synced datasets", "id", ds.ID, "type", ds.Type, "synced", res.Synced, "created", res.Created, "updated", res.Updated)
 }
 
 // mergeHarnsGatewayID updates the hidden gatewayId key in a harnsGateway config

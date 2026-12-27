@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "star",
+  "label": "五角星",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "标准五角星组件（固定 5 个外顶点，外半径 min(width,height)/2，内径比例由 starRatio 控制，默认 0.45）。常用于重点设备星标、等级标记。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "starRatio", "uiLabel": "内径比例", "type": "number", "default": 0.45, "min": 0.05, "max": 0.95, "description": "五角星凹陷内圈半径与外接圆半径之比" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "金色核心设备角标",
+      "node": {
+        "name": "重点星标",
+        "type": "star",
+        "x": 96,
+        "y": 8,
+        "width": 20,
+        "height": 20,
+        "starRatio": 0.45,
+        "fill": "#f59e0b",
+        "stroke": "#fef3c7",
+        "strokeWidth": 1
+      }
+    }
+  ]
+}

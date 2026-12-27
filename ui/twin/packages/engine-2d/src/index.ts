@@ -53,6 +53,20 @@ export {
   supportsNodeComponentEvent,
   type ComponentEventRuntimeHook,
 } from './component-event'
+export {
+  applyBlendTintToNode2D,
+  blendTintColor,
+  buildResourceCacheKey,
+  evaluateIconCacheRule,
+  parseColorRgba,
+  pickEdgeAttachPoint,
+  resolveCanvasNodeInteractive,
+  resolveIconCanvasFit,
+  type AttachPointCandidate,
+  type IconBlendMode,
+  type IconCanvasFitTransform,
+  type ResourceCacheKeyParams,
+} from './iconCanvasRuntime'
 export { computeBoolean2D, type BooleanOp2D } from './boolean2d'
 export { VECTOR_ICON_CATALOG, type VectorIconItem } from './vector-icons'
 export {

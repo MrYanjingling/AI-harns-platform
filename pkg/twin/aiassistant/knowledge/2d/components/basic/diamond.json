@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "diamond",
+  "label": "菱形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "菱形组件：按四边中点 (width/2, 0)、(width, height/2)、(width/2, height)、(0, height/2) 绘制闭合菱形，支持内置居中文本（text）。常用于过滤器/除污器壳体、逻辑判定节点、状态角标。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "text", "uiLabel": "居中文字", "type": "string", "optional": true },
+    { "key": "fontSize", "uiLabel": "文字字号", "type": "number", "default": 14 },
+    { "key": "textColor", "uiLabel": "文字颜色", "type": "string", "default": "#e2e8f0" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "text", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "管道菱形过滤器图标主体",
+      "node": {
+        "name": "过滤器壳体",
+        "type": "diamond",
+        "x": 20,
+        "y": 16,
+        "width": 80,
+        "height": 56,
+        "fill": "#1e293b",
+        "stroke": "#38bdf8",
+        "strokeWidth": 2
+      }
+    }
+  ]
+}

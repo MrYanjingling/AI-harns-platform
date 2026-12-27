@@ -287,7 +287,10 @@ export function chatWithAssistant(
     method: 'POST',
     body: {
       messages,
-      documentIds: attachments.map((item) => item.id),
+      attachments: attachments.map((item) => ({
+        name: item.name,
+        content: item.content,
+      })),
       pendingId: confirmation?.pendingId,
       approvals: confirmation?.approvals,
     },
@@ -303,14 +306,10 @@ export function uploadAssistantDocuments(files: File[]): Promise<AIChatAttachmen
   }).then((data) => data.documents)
 }
 
-export function deleteAssistantDocument(id: string): Promise<void> {
-  return gatewayData<Record<string, never>>(`/ai/documents/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  }).then(() => undefined)
-}
 
 export function updateAISettings(payload: {
   assistantEnabled: boolean
+  visionEnabled: boolean
   mcpEnabled: boolean
 }): Promise<AISettings> {
   return gatewayData<AISettings>('/ai/settings', { method: 'PUT', body: payload })
@@ -322,6 +321,17 @@ export function updateAIModel(payload: AIModelPayload): Promise<AISettings> {
 
 export function testAIModel(payload: AIModelPayload): Promise<{ success: boolean }> {
   return gatewayData<{ success: boolean }>('/ai/model/test', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function updateAIImageModel(payload: AIModelPayload): Promise<AISettings> {
+  return gatewayData<AISettings>('/ai/image-model', { method: 'PUT', body: payload })
+}
+
+export function testAIImageModel(payload: AIModelPayload): Promise<{ success: boolean }> {
+  return gatewayData<{ success: boolean }>('/ai/image-model/test', {
     method: 'POST',
     body: payload,
   })

@@ -1,0 +1,203 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "icon-resource-asset-properties",
+  "schema": "resourceAssetSchema",
+  "description": "图标库(symbol)与面板库(panel)资源资产字段说明。",
+  "properties": [
+    {
+      "json": "id",
+      "type": "string",
+      "required": true,
+      "purpose": "资源资产 ID。",
+      "usage": "由后端/前端生成，用于资源引用、保存与实例关联；只读，不可编造。",
+      "example": { "id": "01MAMCWV52NGA5BG2M1NTB2W2X" }
+    },
+    {
+      "json": "name",
+      "type": "string",
+      "required": true,
+      "purpose": "资源资产名称。",
+      "usage": "显示在资源库、图标/面板编辑器标题和拖入场景后的实例名称上。",
+      "example": { "name": "变频循环泵图标" }
+    },
+    {
+      "json": "kind",
+      "type": "enum",
+      "options": ["symbol", "panel"],
+      "required": true,
+      "purpose": "资源库类型。",
+      "usage": "symbol 表示图标库（图标编辑器）；panel 表示面板库（面板编辑器）；两者共用 2D 资源编辑器与节点结构。",
+      "example": { "kind": "symbol" }
+    },
+    {
+      "json": "category",
+      "type": "string",
+      "default": "默认分类",
+      "purpose": "资源分类。",
+      "usage": "用于资源库分类展示和搜索。",
+      "example": { "category": "暖通设备" }
+    },
+    {
+      "json": "tags",
+      "type": "string[]",
+      "default": [],
+      "purpose": "资源标签列表。",
+      "usage": "保存额外标签信息，用于资源检索与展示。",
+      "example": { "tags": ["冷站", "水泵"] }
+    },
+    {
+      "json": "canvasMode",
+      "type": "enum",
+      "options": ["2d", "3d"],
+      "default": "2d",
+      "purpose": "画布模式。",
+      "usage": "图标库/面板库资源使用 2d 模式，节点保存在 nodes2d 中。",
+      "example": { "canvasMode": "2d" }
+    },
+    {
+      "json": "width",
+      "type": "number",
+      "default": 160,
+      "min": 20,
+      "unit": "px",
+      "purpose": "资源画板宽度。",
+      "usage": "与 iconCanvas 画板、裁切和实例尺寸配合；详细说明见 canvas.json 的 width。",
+      "example": { "width": 140 }
+    },
+    {
+      "json": "height",
+      "type": "number",
+      "default": 120,
+      "min": 20,
+      "unit": "px",
+      "purpose": "资源画板高度。",
+      "usage": "与 iconCanvas 画板、裁切和实例尺寸配合；详细说明见 canvas.json 的 height。",
+      "example": { "height": 140 }
+    },
+    {
+      "json": "description",
+      "type": "string",
+      "default": "",
+      "purpose": "资源描述。",
+      "usage": "显示在资源卡片悬停提示等位置，说明资源用途。",
+      "example": { "description": "带运行状态与转速数据槽位的 2D 工业循环泵图标" }
+    },
+    {
+      "json": "thumbnailUrl",
+      "type": "string",
+      "optional": true,
+      "purpose": "资源缩略图地址。",
+      "usage": "保存资产时生成并用于资源库、素材面板图标页签的缩略图展示；可为 URL 或 data URL。",
+      "example": { "thumbnailUrl": "/api/v1/files/symbols/01MAP1WDDRWQZMM4JWV0S3Q0WT.png" }
+    },
+    {
+      "json": "imageUrl",
+      "type": "string",
+      "optional": true,
+      "purpose": "资源图片地址。",
+      "usage": "图片类资源使用；图标/面板一般通过 thumbnailUrl 展示缩略图。",
+      "example": { "imageUrl": "/api/v1/files/images/01MANSB0QWK5N7QWKKH0ZC2A1A.svg" }
+    },
+    {
+      "json": "nodes2d",
+      "type": "Node2D[]",
+      "default": [],
+      "purpose": "资源内部 2D 节点列表。",
+      "usage": "图标/面板编辑器编辑的图元集合；节点字段见 ../2d/common/node-base.json 和 ../2d/components/{basic,data,function,chart}/<type>.json。",
+      "example": {
+        "nodes2d": [
+          {
+            "id": "sym-pump-1",
+            "name": "循环液泵主体",
+            "type": "symbol",
+            "symbolId": "pump",
+            "x": 15,
+            "y": 15,
+            "width": 110,
+            "height": 110,
+            "state": "",
+            "visible": true,
+            "locked": false
+          }
+        ]
+      }
+    },
+    {
+      "json": "nodes3d",
+      "type": "Node3D[]",
+      "default": [],
+      "purpose": "资源内部 3D 节点列表。",
+      "usage": "3D 模型类资源使用；2D 图标/面板资源保持空数组。",
+      "example": { "nodes3d": [] }
+    },
+    {
+      "json": "states",
+      "type": "ResourceState[]",
+      "default": [],
+      "purpose": "资源多状态定义列表。",
+      "usage": "每个状态用于与内部节点的 state 匹配；字段说明见 states.json。",
+      "example": {
+        "states": [
+          { "id": "st-run", "name": "运行中", "value": "running", "description": "正常高亮态" },
+          { "id": "st-stop", "name": "停机", "value": "stop" }
+        ]
+      }
+    },
+    {
+      "json": "defaultStateId",
+      "type": "string",
+      "optional": true,
+      "purpose": "默认状态 ID。",
+      "usage": "指向 states[].id；缺省时使用 states[0]，用于初始化编辑态 activeIconState 和资源实例默认状态。",
+      "example": { "defaultStateId": "st-run" }
+    },
+    {
+      "json": "dataBindings",
+      "type": "CustomProperty[]",
+      "default": [],
+      "purpose": "资源对外数据属性列表。",
+      "usage": "供内部节点通过 attr@<key> 绑定、资源实例通过 a:<key> 接收外部数据；字段说明见 data-bindings.json。",
+      "example": {
+        "dataBindings": [
+          { "key": "running", "label": "运行状态", "type": "boolean", "value": true, "bindable": true, "accessType": "inout" }
+        ]
+      }
+    },
+    {
+      "json": "animBindings",
+      "type": "NodeAnimation[]",
+      "default": [],
+      "purpose": "资源内置动画列表。",
+      "usage": "定义图标/面板的旋转、闪烁、染色、跳动、心跳或自定义帧动画（注：管线水流不使用 animBindings，使用 pipe2d 节点的 flowEnabled + attr@ 绑定）；触发方式标准输出为 none/auto/data；字段说明见 animations.json。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-pump-rot",
+            "name": "叶轮旋转",
+            "type": "rotation",
+            "targetNodeId": "pump-impeller",
+            "triggerMode": "data",
+            "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]],
+            "durationMs": 1400,
+            "loop": "infinite"
+          }
+        ]
+      }
+    },
+    {
+      "json": "iconCanvas",
+      "type": "IconCanvasSpec",
+      "optional": true,
+      "purpose": "资源画布配置对象。",
+      "usage": "保存画板背景、边界、锚点、裁切、网格、指导线等配置；字段说明见 canvas.json。",
+      "example": {
+        "iconCanvas": {
+          "backgroundColor": "#0b1220",
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "showGrid": false
+        }
+      }
+    }
+  ]
+}

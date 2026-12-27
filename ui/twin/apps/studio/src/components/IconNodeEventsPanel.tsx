@@ -1,13 +1,15 @@
 import type { Canvas2DEventAction, Node2D, SceneLayer } from '@twin-studio/schema'
-import { Zap, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ActionTabsEditor } from '@/components/Canvas2DEventModal'
-import { makeAction } from '@/components/canvas2d-events'
+import { makeAction, type CanonicalActionType } from '@/components/canvas2d-events'
 import { EventHandlerDialog } from '@/components/NodeMetaPanels'
 import { useResourceStore } from '@/store/resource-store'
 import { useSceneListStore } from '@/store/scene-list-store'
+
+const ICON_COMPONENT_ACTION_TYPES: readonly CanonicalActionType[] = ['customEvent', 'animControl', 'notifierFire']
 
 export const ICON_COMPONENT_EVENTS: Array<{
   key: string
@@ -171,10 +173,7 @@ export function IconNodeEventsPanel({
   return (
     <section className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1 text-[11px] font-medium text-amber-400">
-          <Zap className="size-3" /> 事件
-        </span>
-        <span className="text-[10px] text-slate-500">预览态生效</span>
+        <span className="flex items-center gap-1 text-[11px] font-medium text-amber-400">事件</span>
       </div>
 
       <section className="rounded-lg border border-slate-800/90 bg-slate-950/40">
@@ -185,16 +184,16 @@ export function IconNodeEventsPanel({
           <button
             type="button"
             onClick={() => setHandlerOpen(true)}
-            className={`flex w-full items-center justify-between gap-2 rounded border px-2.5 py-2 text-left text-[11px] transition ${
+            className={`flex w-full items-center justify-between gap-2 rounded border px-2.5 py-2 text-center text-[11px] transition ${
               handlerCount > 0
                 ? 'border-amber-500/50 bg-amber-500/15 font-medium text-amber-300 hover:bg-amber-500/25'
                 : 'border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-amber-500/60 hover:text-slate-100'
             }`}
           >
-            <span className="truncate">事件处理</span>
-            <span className="shrink-0 text-[10px] text-slate-400">
-              {handlerCount > 0 ? `${handlerCount} 个已配置` : '编写脚本'}
-            </span>
+            <span className="min-w-0 flex-1 truncate text-center">事件处理</span>
+            {handlerCount > 0 ? (
+              <span className="shrink-0 text-[10px] text-slate-400">{handlerCount} 个已配置</span>
+            ) : null}
           </button>
         </div>
       </section>
@@ -212,13 +211,13 @@ export function IconNodeEventsPanel({
                 key={ev.key}
                 type="button"
                 onClick={() => openModal(ev.key)}
-                className={`relative flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-left text-[11px] transition ${
+                className={`relative flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-center text-[11px] transition ${
                   configured
                     ? 'border-sky-500/60 bg-sky-500/15 font-medium text-sky-300 hover:bg-sky-500/25'
                     : 'border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-sky-500/60 hover:text-slate-100'
                 }`}
               >
-                <span className="truncate">{ev.label}</span>
+                <span className="min-w-0 flex-1 truncate text-center">{ev.label}</span>
                 {configured ? (
                   <span className="shrink-0 rounded-full bg-emerald-500/25 px-1.5 text-[9px] text-emerald-300">
                     {count}
@@ -272,13 +271,13 @@ export function IconNodeEventsPanel({
                           key={ev.key}
                           type="button"
                           onClick={() => setModalEventKey(ev.key)}
-                          className={`flex w-full items-center justify-between gap-1 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                          className={`flex w-full items-center justify-between gap-1 rounded-md px-2.5 py-1.5 text-center text-xs font-medium transition ${
                             isActive
                               ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
                               : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
                           }`}
                         >
-                          <span className="truncate">{ev.label}</span>
+                          <span className="min-w-0 flex-1 truncate text-center">{ev.label}</span>
                           {count > 0 ? (
                             <span className="shrink-0 rounded-full bg-emerald-500/20 px-1.5 text-[10px] text-emerald-300">
                               {count}
@@ -301,6 +300,7 @@ export function IconNodeEventsPanel({
                       showCondition
                       argsSignature={activeDef.args}
                       scriptHint={activeDef.hint}
+                      allowedActionTypes={ICON_COMPONENT_ACTION_TYPES}
                       onChange={(next) =>
                         setDraftActions((prev) => ({
                           ...prev,

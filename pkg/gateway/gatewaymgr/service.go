@@ -44,7 +44,7 @@ func (s *Service) LoadOrCreate(ctx context.Context) (*GatewayMeta, error) {
 			}
 			meta.Secret = secret
 		}
-		if meta.Version == "" || isLegacyCommitETag(meta.Version) {
+		if meta.Version == "" {
 			meta.Version = uuidutil.UUID()
 		}
 		meta.ModTime = now
@@ -89,18 +89,6 @@ func (s *Service) Rename(ctx context.Context, id, name string) (string, error) {
 		return "", err
 	}
 	return eTag, nil
-}
-
-func isLegacyCommitETag(value string) bool {
-	if len(value) != 40 {
-		return false
-	}
-	for _, char := range value {
-		if !strings.ContainsRune("0123456789abcdefABCDEF", char) {
-			return false
-		}
-	}
-	return true
 }
 
 func validateGatewayName(name string) error {

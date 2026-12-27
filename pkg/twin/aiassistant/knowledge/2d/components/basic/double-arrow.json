@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "double-arrow",
+  "label": "双向箭头",
+  "category": "basic",
+  "defaultSize": { "width": 160, "height": 32 },
+  "description": "双向指示箭头：在 width × height 包围盒水平中线绘制左右两端对称带箭头的线段（可通过 rotation 旋转任意方向），常用于尺寸标注、双向流通管道或往复运动示意。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "stroke", "uiLabel": "颜色", "type": "string", "default": "#5bb5f9", "description": "箭杆与两端箭头颜色" },
+    { "key": "strokeWidth", "uiLabel": "线宽", "type": "number", "default": 2, "min": 1.5, "unit": "px" },
+    { "key": "arrowStyle", "uiLabel": "箭头样式", "type": "enum", "options": ["solid", "concave", "double", "double2", "doubleLine", "doubleLine2", "line"], "default": "solid" },
+    { "key": "borderDashPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashOffset", "uiLabel": "虚线偏移", "type": "number", "optional": true }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["stroke", "rotation", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "双向换热流向指示箭头",
+      "node": {
+        "name": "双向流向",
+        "type": "double-arrow",
+        "x": 30,
+        "y": 16,
+        "width": 100,
+        "height": 20,
+        "stroke": "#22d3ee",
+        "strokeWidth": 2,
+        "arrowStyle": "solid"
+      }
+    }
+  ]
+}

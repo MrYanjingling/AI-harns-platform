@@ -48,10 +48,6 @@ func (s *Store) Initialize(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, createTableSQL); err != nil {
 		return err
 	}
-	if err := s.ensureColumn(ctx, "drivers", "remark", "ALTER TABLE drivers ADD COLUMN remark TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -272,38 +268,6 @@ func builtinRemark(model string) string {
 	default:
 		return ""
 	}
-}
-
-func (s *Store) ensureColumn(ctx context.Context, table, column, ddl string) error {
-	rows, err := s.db.QueryContext(ctx, "PRAGMA table_info("+table+")")
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			cid      int
-			name     string
-			typ      string
-			notNull  int
-			defaultV sql.NullString
-			primary  int
-		)
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultV, &primary); err != nil {
-			return err
-		}
-		if name == column {
-			return rows.Err()
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, ddl)
-	return err
 }
 
 func schemaText(schema json.RawMessage) (string, error) {

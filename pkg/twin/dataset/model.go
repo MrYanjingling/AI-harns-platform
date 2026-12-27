@@ -228,13 +228,27 @@ type HarnsGatewayConfig struct {
 	DriverModel    string `json:"driverModel,omitempty"`
 }
 
-// HarnsIotConfig defines query settings for harnsIot datasets.
-// It is reserved for future implementation.
+// HarnsIotConfig defines query settings for harnsIot datasets (1 ThingModel = 1 Dataset).
 type HarnsIotConfig struct {
+	ThingModelID    string          `json:"thingModelId,omitempty"`
+	ThingModelKey   string          `json:"thingModelKey,omitempty"`
+	ThingModelName  string          `json:"thingModelName,omitempty"`
+	TestDeviceKey   string          `json:"testDeviceKey,omitempty"`
 	ResponsePath    string          `json:"responsePath,omitempty"`
 	SamplePayload   json.RawMessage `json:"samplePayload,omitempty"`
 	TransformScript string          `json:"transformScript,omitempty"`
 	Extra           map[string]any  `json:"extra,omitempty"`
+}
+
+// IoTDeviceItem describes a device (Thing) belonging to a harnsIot dataset's ThingModel.
+type IoTDeviceItem struct {
+	ID             string `json:"id"`
+	ThingModelID   string `json:"thingModelId"`
+	DeviceKey      string `json:"deviceKey"`
+	DeviceName     string `json:"deviceName"`
+	Enable         int    `json:"enable"`
+	OnlineStatus   int    `json:"onlineStatus"`
+	LastActiveTime *int64 `json:"lastActiveTime,omitempty"`
 }
 
 // ListQuery filters GET /api/v1/datasets.

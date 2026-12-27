@@ -3,91 +3,12 @@ package pushmgr
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"harns-platform/pkg/apis"
 )
-
-func (s *Store) backfillGroupTopics(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, push_config FROM push_connectors`)
-	if err != nil {
-		return err
-	}
-	topics := make(map[string]struct {
-		data    string
-		command string
-	})
-	for rows.Next() {
-		var id, raw string
-		if err := rows.Scan(&id, &raw); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		var config struct {
-			DataTopic    string `json:"dataTopic"`
-			CommandTopic string `json:"commandTopic"`
-		}
-		if err := json.Unmarshal([]byte(raw), &config); err == nil {
-			topics[id] = struct {
-				data    string
-				command string
-			}{data: config.DataTopic, command: config.CommandTopic}
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	groupRows, err := s.db.QueryContext(ctx, `SELECT id, connector_id, data_topic, command_topic FROM push_groups`)
-	if err != nil {
-		return err
-	}
-	type update struct {
-		id      string
-		data    string
-		command string
-	}
-	updates := make([]update, 0)
-	for groupRows.Next() {
-		var id, connectorID, dataTopic, commandTopic string
-		if err := groupRows.Scan(&id, &connectorID, &dataTopic, &commandTopic); err != nil {
-			_ = groupRows.Close()
-			return err
-		}
-		legacy, ok := topics[connectorID]
-		if !ok {
-			continue
-		}
-		nextData, nextCommand := dataTopic, commandTopic
-		if nextData == "" {
-			nextData = legacy.data
-		}
-		if nextCommand == "" {
-			nextCommand = legacy.command
-		}
-		if nextData == dataTopic && nextCommand == commandTopic {
-			continue
-		}
-		updates = append(updates, update{id: id, data: nextData, command: nextCommand})
-	}
-	if err := groupRows.Err(); err != nil {
-		_ = groupRows.Close()
-		return err
-	}
-	if err := groupRows.Close(); err != nil {
-		return err
-	}
-	for _, item := range updates {
-		if _, err := s.db.ExecContext(ctx,
-			`UPDATE push_groups SET data_topic = ?, command_topic = ? WHERE id = ?`,
-			item.data, item.command, item.id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 func (s *Store) ListAllGroups(ctx context.Context) ([]*PushGroup, error) {
 	rows, err := s.db.QueryContext(ctx,

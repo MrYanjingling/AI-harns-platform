@@ -17,6 +17,7 @@ type Store interface {
 	List(ctx context.Context, q ListQuery) ([]*Dataset, int64, error)
 	GetByID(ctx context.Context, id string) (*Dataset, error)
 	GetByCollectionRef(ctx context.Context, datasourceID, collectionID string) (*Dataset, error)
+	GetByThingModelRef(ctx context.Context, datasourceID, thingModelID string) (*Dataset, error)
 	Create(ctx context.Context, ds *Dataset) error
 	Update(ctx context.Context, ds *Dataset) error
 	UpdateStatus(ctx context.Context, id string, status int, updatedBy string) error
@@ -137,6 +138,21 @@ func (s *MySQLStore) GetByCollectionRef(ctx context.Context, datasourceID, colle
 	row := s.db.QueryRowContext(ctx,
 		selectColumns+" WHERE `datasource_id` = ? AND JSON_UNQUOTE(JSON_EXTRACT(`query_config`, '$.collectionId')) = ? LIMIT 1",
 		datasourceID, collectionID)
+	d, err := scanDataset(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, response.ErrInternalI18n("dataset.get_failed")
+	}
+	return d, nil
+}
+
+// GetByThingModelRef looks up a dataset by its harnsIot ThingModel ID stored in query_config.thingModelId.
+func (s *MySQLStore) GetByThingModelRef(ctx context.Context, datasourceID, thingModelID string) (*Dataset, error) {
+	row := s.db.QueryRowContext(ctx,
+		selectColumns+" WHERE `datasource_id` = ? AND JSON_UNQUOTE(JSON_EXTRACT(`query_config`, '$.thingModelId')) = ? LIMIT 1",
+		datasourceID, thingModelID)
 	d, err := scanDataset(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

@@ -1,0 +1,574 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "data-tree",
+  "label": "树形列表",
+  "category": "data",
+  "inIconDesigner": true,
+  "defaultSize": {
+    "width": 300,
+    "height": 320
+  },
+  "description": "树形列表（数据组件）。数据编辑模式为 items-list，静态数据与数据源绑定存于节点数据字段与 node.chartData；配置分组：树形列表、组件(控制)、组件(选择)、组件(样式)、组件(提示)、组件(编辑)、组件(函数)。常用属性包括 背景、背景图片、边框颜色、边框宽度、圆角半径、文字颜色、字体、字号；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "容器背景色，支持纯色或 CSS 渐变"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "textColor",
+      "uiLabel": "文字颜色",
+      "type": "string",
+      "default": "#e2e8f0"
+    },
+    {
+      "key": "fontFamily",
+      "uiLabel": "字体",
+      "type": "string",
+      "default": "Arial"
+    },
+    {
+      "key": "fontSize",
+      "uiLabel": "字号",
+      "type": "number",
+      "default": 14,
+      "min": 6,
+      "max": 96,
+      "unit": "px"
+    },
+    {
+      "key": "fontWeight",
+      "uiLabel": "字重",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "bold"
+      ]
+    },
+    {
+      "key": "fontStyle",
+      "uiLabel": "字形",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "italic"
+      ]
+    },
+    {
+      "key": "textAlign",
+      "uiLabel": "水平对齐",
+      "type": "enum",
+      "default": "left",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    {
+      "key": "disabled",
+      "uiLabel": "禁用",
+      "type": "boolean",
+      "default": false,
+      "description": "是否禁用组件交互"
+    },
+    {
+      "key": "options",
+      "uiLabel": "选项/节点数据",
+      "type": "string[]",
+      "default": [],
+      "description": "静态选项或节点标签数组"
+    },
+    {
+      "key": "dropdownData",
+      "uiLabel": "数据项列表",
+      "type": "object[]",
+      "default": [],
+      "description": "静态选项/节点数据数组"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "树形列表 的列表/表格样式、控制、提示与函数配置。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          {
+            "key": "checkMode",
+            "uiLabel": "启用勾选",
+            "type": "boolean",
+            "default": false,
+            "description": "是否显示行勾选框/勾选模式"
+          },
+          {
+            "key": "checkIconStyle",
+            "uiLabel": "勾选图标样式",
+            "type": "object",
+            "description": "勾选/未勾选图标尺寸与间距"
+          },
+          {
+            "key": "labelStyle",
+            "uiLabel": "文本样式",
+            "type": "object",
+            "description": "行文本颜色、字体、对齐与省略"
+          },
+          {
+            "key": "iconStyle",
+            "uiLabel": "图标样式",
+            "type": "object",
+            "description": "行图标尺寸、位置与间距"
+          },
+          {
+            "key": "emptyStyle",
+            "uiLabel": "空数据样式",
+            "type": "object",
+            "description": "无数据时占位图与提示样式"
+          },
+          {
+            "key": "loading",
+            "uiLabel": "加载状态",
+            "type": "boolean",
+            "default": false,
+            "description": "是否显示加载态"
+          },
+          {
+            "key": "loadingStyle",
+            "uiLabel": "加载样式",
+            "type": "object",
+            "description": "加载图标与尺寸配置"
+          },
+          {
+            "key": "headVisible",
+            "uiLabel": "显示表头",
+            "type": "boolean",
+            "default": true,
+            "description": "表格/树表是否显示表头"
+          },
+          {
+            "key": "headBackground",
+            "uiLabel": "表头背景",
+            "type": "string",
+            "default": "",
+            "description": "表头背景色或渐变"
+          },
+          {
+            "key": "columns",
+            "uiLabel": "列配置",
+            "type": "array",
+            "description": "表格/树表列定义"
+          },
+          {
+            "key": "rows",
+            "uiLabel": "行数据",
+            "type": "array",
+            "description": "表格/树表静态行数据"
+          },
+          {
+            "key": "treeConfig",
+            "uiLabel": "组件配置对象",
+            "type": "object",
+            "description": "树形列表 的完整组件配置对象（node.widgetConfig.treeConfig）"
+          }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          {
+            "key": "borderStyle",
+            "uiLabel": "边框样式",
+            "type": "object",
+            "description": "容器边框颜色、宽度、虚线、圆角"
+          },
+          {
+            "key": "hoverStyle",
+            "uiLabel": "悬浮样式",
+            "type": "object",
+            "description": "行悬浮状态样式"
+          },
+          {
+            "key": "selectStyle",
+            "uiLabel": "选中样式",
+            "type": "object",
+            "description": "行选中状态样式"
+          },
+          {
+            "key": "focusStyle",
+            "uiLabel": "聚焦样式",
+            "type": "object",
+            "description": "行聚焦状态样式"
+          },
+          {
+            "key": "disabledStyle",
+            "uiLabel": "禁用样式",
+            "type": "object",
+            "description": "禁用状态样式"
+          },
+          {
+            "key": "rowDragStyle",
+            "uiLabel": "行拖拽样式",
+            "type": "object",
+            "description": "行拖拽与投放配置"
+          },
+          {
+            "key": "rowLineStyle",
+            "uiLabel": "行线样式",
+            "type": "object",
+            "description": "行分隔线配置"
+          },
+          {
+            "key": "scrollbarStyle",
+            "uiLabel": "滚动条样式",
+            "type": "object",
+            "description": "滚动条颜色、宽度与自动隐藏"
+          },
+          {
+            "key": "expandIconStyle",
+            "uiLabel": "展开图标样式",
+            "type": "object",
+            "description": "树/树表展开折叠图标样式"
+          },
+          {
+            "key": "linkLineStyle",
+            "uiLabel": "连线样式",
+            "type": "object",
+            "description": "树形列表层级连线样式"
+          }
+        ]
+      },
+      {
+        "group": "组件(控制) (componentControl)",
+        "fields": [
+          {
+            "key": "clearWhenHitBlank",
+            "uiLabel": "点击空白清空",
+            "type": "boolean",
+            "default": false,
+            "description": "点击空白区域清空选中"
+          },
+          {
+            "key": "isEditable",
+            "uiLabel": "可编辑",
+            "type": "boolean",
+            "default": false,
+            "description": "是否允许编辑单元格/行"
+          },
+          {
+            "key": "isSelectable",
+            "uiLabel": "可选中",
+            "type": "boolean",
+            "default": true,
+            "description": "是否允许选中行"
+          },
+          {
+            "key": "isVisible",
+            "uiLabel": "可见判断函数",
+            "type": "string",
+            "description": "按行数据动态返回是否显示",
+            "args": "info, data, view"
+          },
+          {
+            "key": "isDisabled",
+            "uiLabel": "禁用判断函数",
+            "type": "string",
+            "description": "按行数据动态返回是否禁用",
+            "args": "info, data, view"
+          },
+          {
+            "key": "getRowHeight",
+            "uiLabel": "行高函数",
+            "type": "string",
+            "description": "按行数据动态返回行高",
+            "args": "info, data, view"
+          }
+        ]
+      },
+      {
+        "group": "组件(提示) (tooltip)",
+        "fields": [
+          {
+            "key": "toolTipEnabled",
+            "uiLabel": "启用提示",
+            "type": "boolean",
+            "default": true,
+            "description": "是否启用行悬浮提示"
+          },
+          {
+            "key": "toolTipImage",
+            "uiLabel": "提示图片",
+            "type": "string",
+            "default": "",
+            "description": "自定义提示图标 URL"
+          },
+          {
+            "key": "toolTipFormatter",
+            "uiLabel": "提示格式模板",
+            "type": "string",
+            "default": "",
+            "description": "文本模板"
+          },
+          {
+            "key": "toolTipFormatterCode",
+            "uiLabel": "提示格式化函数",
+            "type": "string",
+            "description": "自定义提示内容函数",
+            "args": "info, data, view"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          {
+            "key": "drawRowBackground",
+            "uiLabel": "绘制行背景",
+            "type": "string",
+            "description": "自定义行背景绘制函数",
+            "args": "g, info, data, view"
+          },
+          {
+            "key": "drawRow",
+            "uiLabel": "绘制行内容",
+            "type": "string",
+            "description": "自定义行内容绘制函数",
+            "args": "g, info, data, view"
+          },
+          {
+            "key": "drawTopPainter",
+            "uiLabel": "顶层绘制",
+            "type": "string",
+            "description": "组件顶层绘制函数",
+            "args": "g, info, data, view"
+          },
+          {
+            "key": "drawBottomPainter",
+            "uiLabel": "底层绘制",
+            "type": "string",
+            "description": "组件底层绘制函数",
+            "args": "g, info, data, view"
+          },
+          {
+            "key": "handleEvent",
+            "uiLabel": "组件事件",
+            "type": "string",
+            "description": "组件事件处理函数体 (event, data, view)",
+            "args": "event, data, view"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "树形列表 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】树形列表 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（data-tree 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "init",
+          "payload": "{ kind: 'init', ...事件数据 }",
+          "description": "初始化"
+        },
+        {
+          "kind": "clickData",
+          "payload": "{ kind: 'clickData', ...事件数据 }",
+          "description": "单击节点"
+        },
+        {
+          "kind": "doubleClickData",
+          "payload": "{ kind: 'doubleClickData', ...事件数据 }",
+          "description": "双击节点"
+        },
+        {
+          "kind": "enterData",
+          "payload": "{ kind: 'enterData', ...事件数据 }",
+          "description": "进入节点"
+        },
+        {
+          "kind": "leaveData",
+          "payload": "{ kind: 'leaveData', ...事件数据 }",
+          "description": "离开节点"
+        },
+        {
+          "kind": "selectionChange",
+          "payload": "{ kind: 'selectionChange', ...事件数据 }",
+          "description": "选中变化"
+        },
+        {
+          "kind": "expand",
+          "payload": "{ kind: 'expand', ...事件数据 }",
+          "description": "展开节点"
+        },
+        {
+          "kind": "collapse",
+          "payload": "{ kind: 'collapse', ...事件数据 }",
+          "description": "折叠节点"
+        },
+        {
+          "kind": "scrollToTop",
+          "payload": "{ kind: 'scrollToTop', ...事件数据 }",
+          "description": "滚动至顶部"
+        },
+        {
+          "kind": "scrollToBottom",
+          "payload": "{ kind: 'scrollToBottom', ...事件数据 }",
+          "description": "滚动至底部"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "树形列表静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "树形列表示例",
+        "type": "data-tree",
+        "x": 80,
+        "y": 80,
+        "width": 300,
+        "height": 320,
+        "fill": "#1e293b",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0,
+        "options": [
+          "节点 A",
+          "节点 B"
+        ]
+      }
+    },
+    {
+      "description": "树形列表数据源绑定示例（样式静态保留，bindingSlot 仅返回纯数据；替换真实数据集ID）",
+      "node": {
+        "name": "树形列表数据绑定示例",
+        "type": "data-tree",
+        "x": 120,
+        "y": 120,
+        "width": 300,
+        "height": 320,
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-data_tree",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Array.isArray(result) ? result : [];",
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasetId": "<真实数据集ID>",
+                  "fieldKey": "value",
+                  "valueType": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

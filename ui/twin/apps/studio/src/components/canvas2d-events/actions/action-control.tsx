@@ -5,7 +5,8 @@ export const actionControlAction: EventActionDefinition = {
   type: 'actionControl',
   label: '动作控制',
   group: '视图与控制',
-  tooltip: '触发设备的预设动作',
+  tooltip: '触发设备的预设动作（当前暂不可选）',
+  disabled: true,
   hasBottomDbCheck: true,
   renderForm: ({ action, setParam }) => {
     const actionControlType = getParamStr(action, 'actionControlType', 'device')

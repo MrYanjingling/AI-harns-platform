@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-scripting",
+  "description": "JS 配置函数（格式化、tooltip、组件事件、交互事件、动作函数、数据绑定、动画脚本等）的详细说明来自 docs/twin/知识库.md 的 js-config-functions 章节，后续可拆分到本文件。",
+  "functionCategories": [
+    "formatter-functions",
+    "tooltip-functions",
+    "component-event-functions",
+    "interaction-event-functions",
+    "event-action-functions",
+    "predicate-remote-search-functions",
+    "sort-merge-dynamic-size-visual-functions",
+    "custom-canvas-render-functions",
+    "data-binding-and-lowcode-script-functions"
+  ],
+  "events": [
+    "onClick",
+    "onDoubleClick",
+    "onEnter",
+    "onLeave",
+    "onChange",
+    "onValueChange"
+  ],
+  "signatures": {
+    "componentEvent": "function(event, data, view, rt)"
+  },
+  "notes": "AI 不应直接输出可执行 JS；需要脚本配置时只设置受控字段，由前端校验。"
+}

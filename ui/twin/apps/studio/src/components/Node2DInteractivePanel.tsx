@@ -563,13 +563,13 @@ export function Node2DInteractivePanel({
                   key={ev.key}
                   type="button"
                   onClick={() => openModal(ev.key, 'data')}
-                  className={`flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-left text-[11px] transition ${
+                  className={`flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-center text-[11px] transition ${
                     configured
                       ? 'border-sky-500/60 bg-sky-500/15 font-medium text-sky-300 hover:bg-sky-500/25'
                       : 'border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-sky-500/60 hover:text-slate-100'
                   }`}
                 >
-                  <span className="truncate">{ev.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-center">{ev.label}</span>
                   {configured ? (
                     <span className="shrink-0 rounded-full bg-emerald-500/25 px-1.5 text-[9px] text-emerald-300">
                       {count}
@@ -612,13 +612,13 @@ export function Node2DInteractivePanel({
                     <button
                       type="button"
                       onClick={() => setHandlerModalOpen(true)}
-                      className={`flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-left text-[11px] transition ${
+                      className={`flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-center text-[11px] transition ${
                         hasCode
                           ? 'border-sky-500/60 bg-sky-500/15 font-medium text-sky-300 hover:bg-sky-500/25'
                           : 'border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-sky-500/60 hover:text-slate-100'
                       }`}
                     >
-                      <span className="truncate">事件处理</span>
+                      <span className="min-w-0 flex-1 truncate text-center">事件处理</span>
                       {hasCode ? (
                         <span className="shrink-0 rounded-full bg-emerald-500/25 px-1.5 text-[9px] text-emerald-300">
                           已配置
@@ -633,13 +633,13 @@ export function Node2DInteractivePanel({
                           key={ev.key}
                           type="button"
                           onClick={() => openModal(ev.key, 'component')}
-                          className={`flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-left text-[11px] transition ${
+                          className={`flex items-center justify-between gap-1 rounded border px-2 py-1.5 text-center text-[11px] transition ${
                             configured
                               ? 'border-sky-500/60 bg-sky-500/15 font-medium text-sky-300 hover:bg-sky-500/25'
                               : 'border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-sky-500/60 hover:text-slate-100'
                           }`}
                         >
-                          <span className="truncate">{ev.label}</span>
+                          <span className="min-w-0 flex-1 truncate text-center">{ev.label}</span>
                           {configured ? (
                             <span className="shrink-0 rounded-full bg-emerald-500/25 px-1.5 text-[9px] text-emerald-300">
                               {count}
@@ -712,13 +712,13 @@ export function Node2DInteractivePanel({
                           key={ev.key}
                           type="button"
                           onClick={() => setModalEventKey(ev.key)}
-                          className={`flex w-full items-center justify-between gap-1 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                          className={`flex w-full items-center justify-between gap-1 rounded-md px-2.5 py-1.5 text-center text-xs font-medium transition ${
                             isActive
                               ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
                               : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
                           }`}
                         >
-                          <span className="truncate">{ev.label}</span>
+                          <span className="min-w-0 flex-1 truncate text-center">{ev.label}</span>
                           {count > 0 ? (
                             <span className="shrink-0 rounded-full bg-emerald-500/20 px-1.5 text-[10px] text-emerald-300">
                               {count}

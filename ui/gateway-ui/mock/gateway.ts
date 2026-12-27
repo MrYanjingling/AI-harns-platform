@@ -48,6 +48,7 @@ let aiDocuments: AIChatAttachment[] = []
 
 let aiSettings: AISettings = {
   assistantEnabled: false,
+  visionEnabled: false,
   mcpEnabled: false,
   name: '',
   remark: '',
@@ -56,6 +57,10 @@ let aiSettings: AISettings = {
   apiKey: '',
   hasApiKey: false,
   mcpToken: '',
+  imageModel: '',
+  imageEndpointUrl: '',
+  imageApiKey: '',
+  hasImageApiKey: false,
   updatedTime: nowIso(),
 }
 
@@ -428,6 +433,7 @@ export async function handleGateway(
     aiSettings = {
       ...aiSettings,
       assistantEnabled: Boolean(body.assistantEnabled),
+      visionEnabled: Boolean(body.visionEnabled),
       mcpEnabled,
       mcpToken,
       updatedTime: nowIso(),
@@ -451,6 +457,7 @@ export async function handleGateway(
       textSize: 512,
       chunkCount: 2,
       createdTime: nowIso(),
+      content: 'mock document content',
     }
     aiDocuments = [document, ...aiDocuments]
     send(res, 200, ok({ documents: [document] }))
@@ -484,11 +491,25 @@ export async function handleGateway(
     const model = typeof body?.model === 'string' ? body.model.trim() : ''
     const endpointUrl = typeof body?.endpointUrl === 'string' ? body.endpointUrl.trim() : ''
     const apiKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : ''
+    const imageModel = typeof body?.imageModel === 'string' ? body.imageModel.trim() : ''
+    const imageEndpointUrl =
+      typeof body?.imageEndpointUrl === 'string' ? body.imageEndpointUrl.trim() : ''
+    const imageApiKey = typeof body?.imageApiKey === 'string' ? body.imageApiKey.trim() : ''
     if (!name || !model || !endpointUrl || (!aiSettings.hasApiKey && !apiKey)) {
       badRequest(res, 'name, model, endpointUrl and apiKey are required')
       return true
     }
+    if (
+      aiSettings.visionEnabled &&
+      (!imageModel ||
+        !imageEndpointUrl ||
+        (!aiSettings.hasImageApiKey && !imageApiKey))
+    ) {
+      badRequest(res, 'imageModel, imageEndpointUrl and imageApiKey are required')
+      return true
+    }
     const hasApiKey = aiSettings.hasApiKey || Boolean(apiKey)
+    const hasImageApiKey = aiSettings.hasImageApiKey || Boolean(imageApiKey)
     aiSettings = {
       ...aiSettings,
       name,
@@ -497,6 +518,10 @@ export async function handleGateway(
       endpointUrl,
       apiKey: hasApiKey ? '********' : '',
       hasApiKey,
+      imageModel,
+      imageEndpointUrl,
+      imageApiKey: hasImageApiKey ? '********' : '',
+      hasImageApiKey,
       updatedTime: nowIso(),
     }
     send(res, 200, ok(aiSettings))
@@ -504,6 +529,11 @@ export async function handleGateway(
   }
 
   if (pathname === '/ai/model/test' && method === 'POST') {
+    send(res, 200, ok({ success: true }))
+    return true
+  }
+
+  if (pathname === '/ai/image-model/test' && method === 'POST') {
     send(res, 200, ok({ success: true }))
     return true
   }

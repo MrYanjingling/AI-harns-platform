@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "name": "AI-harns-twin knowledge base",
+  "chapters": [
+    { "id": "2d", "label": "2D 场景画布", "path": "2d/README.md" },
+    { "id": "3d", "label": "3D 场景画布", "path": "3d/README.md" },
+    { "id": "icon", "label": "图标库 / 面板库", "path": "icon/README.md" }
+  ],
+  "actions": {
+    "schema": "actions/actions.schema.json",
+    "examples": "actions/examples.json"
+  },
+  "documents": {
+    "2dCanvasProperties": "2d/canvas/properties.json",
+    "2dCanvasEvents": "2d/canvas/events.json",
+    "2dCanvasLayers": "2d/canvas/layers.json",
+    "2dNodeBase": "2d/common/node-base.json",
+    "2dTransform": "2d/common/transform.json",
+    "2dShadow": "2d/common/shadow.json",
+    "2dNote": "2d/common/note.json",
+    "2dLabel": "2d/common/label.json",
+    "2dSelected": "2d/common/selected.json",
+    "2dBinding": "2d/common/binding.json",
+    "2dEvents": "2d/common/events.json",
+    "2dActionTypes": "2d/common/action-types.json",
+    "2dAnimation": "2d/common/animation.json",
+    "2dScripting": "2d/common/scripting.json",
+    "3dReadme": "3d/README.md",
+    "iconAsset": "icon/asset.json",
+    "iconMaterials": "icon/materials.json",
+    "iconSceneList": "icon/scene-list.json",
+    "iconCanvas": "icon/canvas.json",
+    "iconStates": "icon/states.json",
+    "iconAnimations": "icon/animations.json",
+    "iconDataBindings": "icon/data-bindings.json",
+    "iconExamples": "icon/examples.json"
+  },
+  "componentDirectories": {
+    "2d": "2d/components",
+    "2dBasic": "2d/components/basic",
+    "2dData": "2d/components/data",
+    "2dFunction": "2d/components/function",
+    "2dChart": "2d/components/chart",
+    "3d": "3d/nodes"
+  }
+}

@@ -1,0 +1,425 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "search-box",
+  "label": "搜索框",
+  "category": "function",
+  "inIconDesigner": false,
+  "defaultSize": {
+    "width": 240,
+    "height": 38
+  },
+  "description": "搜索框（功能组件）。数据编辑模式为 generic，静态数据与数据源绑定存于节点数据字段与 node.chartData；配置分组：组件、组件(样式)、组件(控制)、组件(过渡)、组件(函数)。常用属性包括 输入值、占位提示、背景、禁用、背景图片、边框颜色、边框宽度、圆角半径；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "text",
+      "uiLabel": "输入值",
+      "type": "string",
+      "default": "",
+      "placeholder": "输入默认关键字…"
+    },
+    {
+      "key": "placeholder",
+      "uiLabel": "占位提示",
+      "type": "string",
+      "default": "",
+      "placeholder": "请输入关键字"
+    },
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "disabled",
+      "uiLabel": "禁用",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "textColor",
+      "uiLabel": "文字颜色",
+      "type": "string",
+      "default": "#e2e8f0"
+    },
+    {
+      "key": "fontFamily",
+      "uiLabel": "字体",
+      "type": "string",
+      "default": "Arial"
+    },
+    {
+      "key": "fontSize",
+      "uiLabel": "字号",
+      "type": "number",
+      "default": 14,
+      "min": 6,
+      "max": 96,
+      "unit": "px"
+    },
+    {
+      "key": "fontWeight",
+      "uiLabel": "字重",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "bold"
+      ]
+    },
+    {
+      "key": "fontStyle",
+      "uiLabel": "字形",
+      "type": "enum",
+      "default": "normal",
+      "options": [
+        "normal",
+        "italic"
+      ]
+    },
+    {
+      "key": "textAlign",
+      "uiLabel": "水平对齐",
+      "type": "enum",
+      "default": "left",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ]
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "搜索框 的组件配置、样式、控制、提示与函数配置。",
+    "groups": [
+      {
+        "group": "组件",
+        "fields": [
+          {
+            "key": "placeholderColor",
+            "uiLabel": "占位颜色",
+            "type": "string",
+            "default": "#a8abb2"
+          },
+          {
+            "key": "searchBgImage",
+            "uiLabel": "背景图片",
+            "type": "string"
+          },
+          {
+            "key": "searchPaddingTop",
+            "uiLabel": "上内边距",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 160,
+            "step": 1
+          },
+          {
+            "key": "searchPaddingRight",
+            "uiLabel": "右内边距",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 160,
+            "step": 1
+          },
+          {
+            "key": "searchPaddingBottom",
+            "uiLabel": "下内边距",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 160,
+            "step": 1
+          },
+          {
+            "key": "searchPaddingLeft",
+            "uiLabel": "左内边距",
+            "type": "number",
+            "default": 8,
+            "min": 0,
+            "max": 160,
+            "step": 1
+          }
+        ]
+      },
+      {
+        "group": "组件(控制)",
+        "fields": [
+          {
+            "key": "warning",
+            "uiLabel": "告警状态",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "enterEndable",
+            "uiLabel": "回车结束",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "escCancelable",
+            "uiLabel": "Esc 取消",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "selectTextOnFocus",
+            "uiLabel": "聚焦时选中文本",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "maxLength",
+            "uiLabel": "最大长度",
+            "type": "number",
+            "default": 200,
+            "min": 1,
+            "max": 2000,
+            "step": 1
+          },
+          {
+            "key": "searchKeep",
+            "uiLabel": "保持输入框",
+            "type": "boolean",
+            "default": false
+          }
+        ]
+      },
+      {
+        "group": "组件(过渡)",
+        "fields": [
+          {
+            "key": "searchTransitionEnabled",
+            "uiLabel": "启用过渡",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "searchTransitionDuration",
+            "uiLabel": "持续时间",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 10000,
+            "step": 50
+          },
+          {
+            "key": "searchTransitionFrames",
+            "uiLabel": "帧数",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 10000,
+            "step": 1
+          },
+          {
+            "key": "searchTransitionEasing",
+            "uiLabel": "缓动函数",
+            "type": "enum",
+            "options": [
+              "linear",
+              "ease",
+              "easeIn",
+              "easeOut",
+              "easeInOut",
+              "bounceOut",
+              "backOut"
+            ]
+          }
+        ]
+      },
+      {
+        "group": "组件(函数)",
+        "fields": [
+          {
+            "key": "searchGetFormatterCode",
+            "uiLabel": "格式化函数",
+            "type": "string",
+            "placeholder": "function(value, info) { return value }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "searchHandleEventCode",
+            "uiLabel": "组件事件",
+            "type": "string",
+            "placeholder": "function(event, data, view) { ... }",
+            "args": "event, data, view"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "搜索框 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】搜索框 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（search-box 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "搜索框静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "搜索框示例",
+        "type": "search-box",
+        "x": 80,
+        "y": 80,
+        "width": 240,
+        "height": 38,
+        "fill": "#ffffff",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0
+      }
+    },
+    {
+      "description": "搜索框数据源绑定示例（样式静态保留，bindingSlot 仅返回纯数据；替换真实数据集ID）",
+      "node": {
+        "name": "搜索框数据绑定示例",
+        "type": "search-box",
+        "x": 120,
+        "y": 120,
+        "width": 240,
+        "height": 38,
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-search_box",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Array.isArray(result) ? result : [];",
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasetId": "<真实数据集ID>",
+                  "fieldKey": "value",
+                  "valueType": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

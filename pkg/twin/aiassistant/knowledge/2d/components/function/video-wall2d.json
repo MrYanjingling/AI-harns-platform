@@ -1,0 +1,352 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "video-wall2d",
+  "label": "视频墙",
+  "category": "function",
+  "inIconDesigner": false,
+  "defaultSize": {
+    "width": 360,
+    "height": 220
+  },
+  "description": "视频墙（功能组件）。数据与交互由节点属性与事件配置驱动；配置分组：视频墙、视频地址配置、设备 ID 配置、播放与调试、后端配置、边框。常用属性包括 背景、边框颜色、边框宽度、圆角半径、虚线样式、背景图片；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#020617"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 6,
+      "step": 0.5,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 32,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "key": "borderDashPattern",
+      "uiLabel": "虚线样式",
+      "type": "number[]"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "视频墙 的组件配置、样式、控制、提示与函数配置。",
+    "groups": [
+      {
+        "group": "视频墙",
+        "fields": [
+          {
+            "key": "videoSpecsRow",
+            "uiLabel": "视频行",
+            "type": "number",
+            "default": 2,
+            "min": 1,
+            "max": 4,
+            "step": 1
+          },
+          {
+            "key": "videoSpecsColumn",
+            "uiLabel": "视频列",
+            "type": "number",
+            "default": 2,
+            "min": 1,
+            "max": 4,
+            "step": 1
+          },
+          {
+            "key": "videoColumnWidth",
+            "uiLabel": "行线宽",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 8,
+            "step": 1,
+            "unit": "px"
+          },
+          {
+            "key": "videoRowWidth",
+            "uiLabel": "列线宽",
+            "type": "number",
+            "default": 0,
+            "min": 0,
+            "max": 8,
+            "step": 1,
+            "unit": "px"
+          },
+          {
+            "key": "videoColumnColor",
+            "uiLabel": "行线颜色",
+            "type": "string",
+            "default": "rgba(255,0,0)"
+          },
+          {
+            "key": "videoRowColor",
+            "uiLabel": "列线颜色",
+            "type": "string",
+            "default": "rgba(255,0,0)"
+          }
+        ]
+      },
+      {
+        "group": "视频地址配置",
+        "fields": [
+          {
+            "key": "videosURL",
+            "uiLabel": "视频地址列表",
+            "type": "string[]"
+          }
+        ]
+      },
+      {
+        "group": "设备 ID 配置",
+        "fields": [
+          {
+            "key": "videosId",
+            "uiLabel": "设备与通道列表",
+            "type": "string[]"
+          }
+        ]
+      },
+      {
+        "group": "播放与调试",
+        "fields": [
+          {
+            "key": "debugMode",
+            "uiLabel": "调试 (debug)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "isLive",
+            "uiLabel": "直播 / 实时 (isLive)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "autoPlay",
+            "uiLabel": "自动播放 (autoplay)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "muted",
+            "uiLabel": "静音 (muted)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "useTransform",
+            "uiLabel": "变换布局 (useTransform)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "videoPlay",
+            "uiLabel": "播放 (videoPlay)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "hasAudio",
+            "uiLabel": "有声视频 (hasAudio)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "maxReconnCount",
+            "uiLabel": "重连次数 (maxReconnCount)",
+            "type": "number",
+            "default": 10,
+            "min": 0,
+            "max": 100,
+            "step": 1
+          }
+        ]
+      },
+      {
+        "group": "后端配置",
+        "fields": [
+          {
+            "key": "videoServiceNode",
+            "uiLabel": "视频服务节点 (videoServiceNodeUuid)",
+            "type": "string",
+            "placeholder": "node-01 / zlm-edge"
+          },
+          {
+            "key": "videoCopyCodec",
+            "uiLabel": "使用原始编码 (copyCodec)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "videoResolution",
+            "uiLabel": "视频分辨率 (resolution)",
+            "type": "enum",
+            "options": [
+              "",
+              "-2:480",
+              "-2:720",
+              "-2:1080"
+            ]
+          }
+        ]
+      },
+      {
+        "group": "边框",
+        "fields": [
+          {
+            "key": "borderType",
+            "uiLabel": "边框线型",
+            "type": "enum",
+            "options": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          {
+            "key": "borderDashOffset",
+            "uiLabel": "虚线偏移",
+            "type": "number",
+            "default": 0,
+            "step": 1
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "视频墙 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】视频墙 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（video-wall2d 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "视频墙静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "视频墙示例",
+        "type": "video-wall2d",
+        "x": 80,
+        "y": 80,
+        "width": 360,
+        "height": 220,
+        "fill": "#020617",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0
+      }
+    }
+  ]
+}

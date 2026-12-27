@@ -27,6 +27,18 @@ export interface HarnsGatewayDatasourceConfig {
   headers?: Record<string, string>
 }
 
+export interface HarnsIoTDatasourceConfig {
+  serverUrl: string
+  username?: string
+  password?: string
+  token?: string
+  healthUrl?: string
+  autoSyncDataset?: boolean
+  timeoutMs?: number
+  skipTlsVerify?: boolean
+  headers?: Record<string, string>
+}
+
 export interface DatasourceSyncResult {
   synced: number
   created: number

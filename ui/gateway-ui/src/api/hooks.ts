@@ -53,6 +53,7 @@ import {
   stopCollection,
   stopPushConnector,
   stopPushGroup,
+  testAIImageModel,
   testAIModel,
   updateAIModel,
   updateAISettings,
@@ -899,8 +900,11 @@ export function useAISettings() {
 export function useUpdateAISettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { assistantEnabled: boolean; mcpEnabled: boolean }) =>
-      updateAISettings(payload),
+    mutationFn: (payload: {
+      assistantEnabled: boolean
+      visionEnabled: boolean
+      mcpEnabled: boolean
+    }) => updateAISettings(payload),
     onSuccess: (settings) => {
       queryClient.setQueryData(queryKeys.gateway.aiSettings, settings)
     },
@@ -920,6 +924,12 @@ export function useUpdateAIModel() {
 export function useTestAIModel() {
   return useMutation({
     mutationFn: (payload: AIModelPayload) => testAIModel(payload),
+  })
+}
+
+export function useTestAIImageModel() {
+  return useMutation({
+    mutationFn: (payload: AIModelPayload) => testAIImageModel(payload),
   })
 }
 

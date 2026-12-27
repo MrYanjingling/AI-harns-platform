@@ -1,0 +1,474 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "icon-examples",
+  "description": "图标库(symbol)与面板库(panel)端到端标准资产结构及场景实例绑定范例。",
+  "examples": [
+    {
+      "title": "带水影、水阀开关控制水流启停、冷水(蓝)/温水(红)双状态的水管图标",
+      "asset": {
+        "name": "智能温控水管",
+        "kind": "symbol",
+        "category": "管道管件",
+        "canvasMode": "2d",
+        "width": 180,
+        "height": 64,
+        "description": "带半透明水影与管线流动效果：valveOpen=true 时水流动；cold 状态显示蓝水，warm 状态显示红水",
+        "iconCanvas": {
+          "backgroundColor": "transparent",
+          "clip": true,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "attachPoints": [
+            { "x": 0, "y": 0.5 },
+            { "x": 1, "y": 0.5 }
+          ]
+        },
+        "states": [
+          { "id": "st-cold", "name": "冷水", "value": "cold", "description": "低温冷水态（蓝色水影与水流）" },
+          { "id": "st-warm", "name": "温水", "value": "warm", "description": "高温温水态（红色水影与水流）" }
+        ],
+        "defaultStateId": "st-cold",
+        "dataBindings": [
+          {
+            "key": "valveOpen",
+            "label": "水阀开关",
+            "type": "boolean",
+            "value": true,
+            "bindable": true,
+            "accessType": "inout",
+            "description": "控制管内水流动画启停（true=流动，false=静止）"
+          }
+        ],
+        "nodes2d": [
+          {
+            "id": "pipe-shell",
+            "name": "管道外壁",
+            "type": "round-rect",
+            "state": "",
+            "x": 8,
+            "y": 14,
+            "width": 164,
+            "height": 36,
+            "cornerRadius": 6,
+            "fill": "#334155",
+            "stroke": "#64748b",
+            "strokeWidth": 2
+          },
+          {
+            "id": "pipe-flange-left",
+            "name": "左侧法兰",
+            "type": "round-rect",
+            "state": "",
+            "x": 2,
+            "y": 8,
+            "width": 10,
+            "height": 48,
+            "cornerRadius": 3,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "strokeWidth": 1
+          },
+          {
+            "id": "pipe-flange-right",
+            "name": "右侧法兰",
+            "type": "round-rect",
+            "state": "",
+            "x": 168,
+            "y": 8,
+            "width": 10,
+            "height": 48,
+            "cornerRadius": 3,
+            "fill": "#475569",
+            "stroke": "#94a3b8",
+            "strokeWidth": 1
+          },
+          {
+            "id": "water-shadow-cold",
+            "name": "冷水底影",
+            "type": "round-rect",
+            "state": "cold",
+            "x": 12,
+            "y": 20,
+            "width": 156,
+            "height": 24,
+            "cornerRadius": 4,
+            "fill": "rgba(56, 189, 248, 0.24)",
+            "strokeWidth": 0
+          },
+          {
+            "id": "water-flow-cold",
+            "name": "冷水水流",
+            "type": "pipe2d",
+            "state": "cold",
+            "x": 0,
+            "y": 0,
+            "points": [[14, 32], [166, 32]],
+            "stroke": "rgba(14, 165, 233, 0.28)",
+            "strokeWidth": 16,
+            "capStyle": "butt",
+            "flowEnabled": true,
+            "flowGradient": true,
+            "flowGradientColor": "#38bdf8",
+            "flowGradientEdgeColor": "#bae6fd",
+            "flowLength": 22,
+            "flowGap": 14,
+            "flowSpeed": 1.2,
+            "flowStep": 5,
+            "bindings": [
+              {
+                "id": "pbind-cold-flow",
+                "property": "flowEnabled",
+                "sourceType": "attr",
+                "sourceId": "attr@valveOpen",
+                "expression": "return Boolean(v1);"
+              }
+            ]
+          },
+          {
+            "id": "water-shadow-warm",
+            "name": "温水底影",
+            "type": "round-rect",
+            "state": "warm",
+            "x": 12,
+            "y": 20,
+            "width": 156,
+            "height": 24,
+            "cornerRadius": 4,
+            "fill": "rgba(239, 68, 68, 0.24)",
+            "strokeWidth": 0
+          },
+          {
+            "id": "water-flow-warm",
+            "name": "温水水流",
+            "type": "pipe2d",
+            "state": "warm",
+            "x": 0,
+            "y": 0,
+            "points": [[14, 32], [166, 32]],
+            "stroke": "rgba(220, 38, 38, 0.28)",
+            "strokeWidth": 16,
+            "capStyle": "butt",
+            "flowEnabled": true,
+            "flowGradient": true,
+            "flowGradientColor": "#ef4444",
+            "flowGradientEdgeColor": "#fecaca",
+            "flowLength": 22,
+            "flowGap": 14,
+            "flowSpeed": 1.2,
+            "flowStep": 5,
+            "bindings": [
+              {
+                "id": "pbind-warm-flow",
+                "property": "flowEnabled",
+                "sourceType": "attr",
+                "sourceId": "attr@valveOpen",
+                "expression": "return Boolean(v1);"
+              }
+            ]
+          },
+          {
+            "id": "pipe-highlight",
+            "name": "管壁高光",
+            "type": "rect",
+            "state": "",
+            "x": 14,
+            "y": 17,
+            "width": 152,
+            "height": 4,
+            "fill": "rgba(255, 255, 255, 0.16)",
+            "strokeWidth": 0
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-cold-flow",
+            "name": "冷水水流流动",
+            "type": "custom",
+            "targetNodeId": "water-flow-cold",
+            "triggerMode": "data",
+            "condition": [
+              [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+            ],
+            "loop": "infinite",
+            "frames": [
+              { "id": "fr-cold-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+            ]
+          },
+          {
+            "id": "anim-warm-flow",
+            "name": "温水水流流动",
+            "type": "custom",
+            "targetNodeId": "water-flow-warm",
+            "triggerMode": "data",
+            "condition": [
+              [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+            ],
+            "loop": "infinite",
+            "frames": [
+              { "id": "fr-warm-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+            ]
+          }
+        ]
+      },
+      "sceneInstanceUsage": {
+        "description": "拖入 2D 组态画布成为 resource-instance 后，将 a:valveOpen 绑定阀门开关字段，将 state 绑定水温字段按阈值切换冷/温水状态",
+        "instanceNode": {
+          "type": "resource-instance",
+          "name": "供水主管段",
+          "resourceAssetId": "<真实图标资产ID>",
+          "state": "cold",
+          "bindings": [
+            {
+              "id": "bind-pipe-valve",
+              "property": "a:valveOpen",
+              "sourceType": "dataset",
+              "datasetConfig": {
+                "items": [{ "variate": "v1", "datasetId": "<数据集ID>", "fieldKey": "valveOpen", "valueType": "boolean" }]
+              }
+            },
+            {
+              "id": "bind-pipe-temp-state",
+              "property": "state",
+              "sourceType": "dataset",
+              "expression": "return Number(v1) >= 40 ? 'warm' : 'cold';",
+              "datasetConfig": {
+                "transformEnabled": true,
+                "transformFunc": "return Number(v1) >= 40 ? 'warm' : 'cold';",
+                "items": [{ "variate": "v1", "datasetId": "<数据集ID>", "fieldKey": "waterTemp", "valueType": "number" }]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "三态分层 + 外壳静止 + 叶轮局部旋转与告警灯闪烁的循环水泵图标",
+      "asset": {
+        "name": "变频循环水泵",
+        "kind": "symbol",
+        "category": "暖通设备",
+        "canvasMode": "2d",
+        "width": 140,
+        "height": 140,
+        "states": [
+          { "id": "st-run", "name": "运行中", "value": "running", "description": "绿色状态灯，叶轮随 running=true 旋转" },
+          { "id": "st-alarm", "name": "故障告警", "value": "alarm", "description": "红色告警灯高频闪烁" },
+          { "id": "st-stop", "name": "停机", "value": "stop", "description": "灰色停机状态灯" }
+        ],
+        "defaultStateId": "st-run",
+        "dataBindings": [
+          { "key": "running", "label": "运行状态", "type": "boolean", "value": true, "bindable": true },
+          { "key": "fault", "label": "故障告警", "type": "boolean", "value": false, "bindable": true },
+          { "key": "freq", "label": "运行频率(Hz)", "type": "number", "value": 48.5, "bindable": true }
+        ],
+        "nodes2d": [
+          {
+            "id": "pump-base",
+            "name": "水泵外壳底座",
+            "type": "circle",
+            "state": "",
+            "x": 16,
+            "y": 16,
+            "width": 108,
+            "height": 108,
+            "fill": "#1e293b",
+            "stroke": "#64748b",
+            "strokeWidth": 4
+          },
+          {
+            "id": "pump-impeller",
+            "name": "水泵叶轮",
+            "type": "symbol",
+            "symbolId": "fan",
+            "state": "",
+            "x": 70,
+            "y": 70,
+            "width": 68,
+            "height": 68,
+            "anchorX": 0.5,
+            "anchorY": 0.5,
+            "fill": "#38bdf8"
+          },
+          {
+            "id": "lamp-run",
+            "name": "运行绿灯",
+            "type": "circle",
+            "state": "running",
+            "x": 104,
+            "y": 16,
+            "width": 16,
+            "height": 16,
+            "fill": "#22c55e"
+          },
+          {
+            "id": "lamp-stop",
+            "name": "停机灰灯",
+            "type": "circle",
+            "state": "stop",
+            "x": 104,
+            "y": 16,
+            "width": 16,
+            "height": 16,
+            "fill": "#64748b"
+          },
+          {
+            "id": "lamp-alarm",
+            "name": "故障红灯",
+            "type": "circle",
+            "state": "alarm",
+            "x": 104,
+            "y": 16,
+            "width": 16,
+            "height": 16,
+            "fill": "#ef4444"
+          },
+          {
+            "id": "freq-label",
+            "name": "频率读数",
+            "type": "text",
+            "state": "",
+            "x": 20,
+            "y": 116,
+            "width": 100,
+            "height": 20,
+            "fontSize": 12,
+            "textColor": "#e2e8f0",
+            "fill": "transparent",
+            "text": "48.5 Hz",
+            "bindings": [
+              {
+                "id": "pbind-freq-text",
+                "property": "text",
+                "sourceType": "attr",
+                "sourceId": "attr@freq",
+                "expression": "return Number(v1).toFixed(1) + ' Hz';"
+              }
+            ]
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-impeller-rot",
+            "name": "叶轮运行旋转",
+            "type": "rotation",
+            "targetNodeId": "pump-impeller",
+            "triggerMode": "data",
+            "condition": [
+              [{ "value1": "attr:running", "operator": "=", "value2": "true" }]
+            ],
+            "direction": "clockwise",
+            "durationMs": 1400,
+            "loop": "infinite"
+          },
+          {
+            "id": "anim-alarm-blink",
+            "name": "故障红灯闪烁",
+            "type": "blink",
+            "targetNodeId": "lamp-alarm",
+            "triggerMode": "data",
+            "condition": [
+              [{ "value1": "attr:fault", "operator": "=", "value2": "true" }]
+            ],
+            "durationMs": 600,
+            "loop": "infinite"
+          }
+        ]
+      }
+    },
+    {
+      "title": "内部属性全绑定的设备态势悬浮监控面板",
+      "asset": {
+        "name": "设备态势悬浮面板",
+        "kind": "panel",
+        "category": "监控弹窗",
+        "canvasMode": "2d",
+        "width": 360,
+        "height": 220,
+        "states": [
+          { "id": "st-normal", "name": "正常态", "value": "normal" },
+          { "id": "st-warn", "name": "告警态", "value": "warn" }
+        ],
+        "defaultStateId": "st-normal",
+        "dataBindings": [
+          { "key": "title", "label": "设备名称", "type": "string", "value": "精密冷机 #01", "bindable": true },
+          { "key": "load", "label": "负载率(%)", "type": "number", "value": 74, "bindable": true }
+        ],
+        "nodes2d": [
+          {
+            "id": "pnl-bg-normal",
+            "name": "正常态底板",
+            "type": "round-rect",
+            "state": "normal",
+            "x": 12,
+            "y": 12,
+            "width": 336,
+            "height": 196,
+            "cornerRadius": 10,
+            "fill": "rgba(15, 23, 42, 0.92)",
+            "stroke": "#38bdf8",
+            "strokeWidth": 1.5
+          },
+          {
+            "id": "pnl-bg-warn",
+            "name": "告警态底板",
+            "type": "round-rect",
+            "state": "warn",
+            "x": 12,
+            "y": 12,
+            "width": 336,
+            "height": 196,
+            "cornerRadius": 10,
+            "fill": "rgba(69, 10, 10, 0.92)",
+            "stroke": "#ef4444",
+            "strokeWidth": 2
+          },
+          {
+            "id": "pnl-title",
+            "name": "设备标题",
+            "type": "text",
+            "state": "",
+            "x": 28,
+            "y": 24,
+            "width": 300,
+            "height": 28,
+            "fontSize": 15,
+            "textColor": "#f8fafc",
+            "fill": "transparent",
+            "text": "精密冷机 #01",
+            "bindings": [
+              {
+                "id": "pbind-panel-title",
+                "property": "text",
+                "sourceType": "attr",
+                "sourceId": "attr@title",
+                "expression": "return v1;"
+              }
+            ]
+          },
+          {
+            "id": "pnl-gauge",
+            "name": "负载率仪表",
+            "type": "ring-progress",
+            "state": "",
+            "x": 36,
+            "y": 72,
+            "width": 104,
+            "height": 104,
+            "value": 74,
+            "text": "负载率",
+            "bindings": [
+              {
+                "id": "pbind-panel-load",
+                "property": "value",
+                "sourceType": "attr",
+                "sourceId": "attr@load",
+                "expression": "return Number(v1) || 0;"
+              }
+            ]
+          }
+        ],
+        "animBindings": []
+      }
+    }
+  ]
+}

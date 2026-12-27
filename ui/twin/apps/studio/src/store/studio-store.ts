@@ -4226,7 +4226,7 @@ export const useStudioStore = create<StudioState>()(
           set({ drawing2DType: type })
           return
         }
-        const id = `n2d-${Date.now().toString(36)}`
+        const id = `n2d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
         const count = get().document.nodes2d.length
         const isChart = type.startsWith('chart-')
         const isAnim = type.startsWith('anim-')

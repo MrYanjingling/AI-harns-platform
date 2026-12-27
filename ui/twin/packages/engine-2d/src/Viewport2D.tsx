@@ -2,7 +2,7 @@ import * as echarts from 'echarts'
 import { resolveLineChartConfig } from './lineChartStyle'
 import { registerVisualMap } from './visualMap'
 import Konva from 'konva'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import {
   Arc,
   Arrow,
@@ -40,6 +40,13 @@ import {
 } from '@twin-studio/schema'
 
 import { resolveNodes2DBindings } from './binding-eval'
+import {
+  applyBlendTintToNode2D,
+  buildResourceCacheKey,
+  pickEdgeAttachPoint,
+  resolveCanvasNodeInteractive,
+  resolveIconCanvasFit,
+} from './iconCanvasRuntime'
 import { buildEChartsOption } from './charts2d'
 import {
   applyResolvedAnimationsToNode2D,
@@ -361,7 +368,7 @@ export interface Viewport2DProps {
   }) => void
 }
 
-type EdgeAttachSide = 'top' | 'right' | 'bottom' | 'left'
+type EdgeAttachSide = 'top' | 'right' | 'bottom' | 'left' | `attach-${number}`
 
 interface EdgeAttachPoint {
   nodeId: string
@@ -370,6 +377,47 @@ interface EdgeAttachPoint {
   anchorY: number
   x: number
   y: number
+  attachStyle: IconCanvasSpec['attachStyle']
+  bounds: { left: number; top: number; right: number; bottom: number }
+}
+
+function CachedResourceGroup({
+  enabled,
+  cacheKey,
+  pixelRatio,
+  children,
+  ...groupProps
+}: {
+  enabled: boolean
+  cacheKey: string
+  pixelRatio: number
+  children: ReactNode
+} & Omit<ComponentProps<typeof Group>, 'children'>) {
+  const groupRef = useRef<Konva.Group>(null)
+  useEffect(() => {
+    const group = groupRef.current
+    if (!group) return
+    try {
+      if (!enabled) {
+        group.clearCache()
+        group.getLayer()?.batchDraw()
+        return
+      }
+      group.clearCache()
+      group.cache({ pixelRatio: Math.max(1, Math.min(2, pixelRatio)) })
+      group.getLayer()?.batchDraw()
+    } catch {
+      try {
+        group.clearCache()
+      } catch {
+      }
+    }
+  }, [enabled, cacheKey, pixelRatio])
+  return (
+    <Group ref={groupRef} {...groupProps}>
+      {children}
+    </Group>
+  )
 }
 
 const EDGE_ATTACH_ANCHORS: Array<{ side: EdgeAttachSide; x: number; y: number }> = [
@@ -2134,10 +2182,6 @@ function WidgetShape({
   if (node.type === 'resource-instance') {
     const asset = linkedResourceAsset
     if (asset && asset.nodes2d.length > 0) {
-      const artboardW = Math.max(1, asset.width || 160)
-      const artboardH = Math.max(1, asset.height || 120)
-      const sx = w / artboardW
-      const sy = h / artboardH
       const currentResourceState = resolveResourceStateValue(asset, node.state)
       const rawChildren = asset.nodes2d.filter(
         (c) =>
@@ -2234,12 +2278,47 @@ function WidgetShape({
           ? applyResolvedAnimationsToNode2D(child, entries, boundChildren, effectiveProps)
           : child
       }
-      return (
-        <Group {...commonProps}>
-          <Group scaleX={sx} scaleY={sy} listening={false}>
-            {boundChildren.map((rawChild) => {
-              const child = resolveChildAnimatedNode(rawChild)
-              return (
+      const fit = resolveIconCanvasFit(asset, w, h)
+      const blendMode = asset.iconCanvas?.blendMode ?? 'multiply'
+      const cacheEnabled =
+        asset.iconCanvas?.cacheRule === true || asset.iconCanvas?.textureCache === true
+      const canCache = cacheEnabled && childAssetAnimations.length === 0
+      const cacheKey = canCache
+        ? buildResourceCacheKey({
+            asset,
+            node: {
+              id: node.id,
+              name: node.name,
+              state: node.state,
+              width: w,
+              height: h,
+              blendColor: node.blendColor,
+            },
+            effectiveProps,
+            boundChildren,
+            canvasScale,
+            mode,
+            tintColor: resourceBlendTint,
+          })
+        : ''
+      const pixelRatio =
+        typeof window !== 'undefined'
+          ? Math.min(2, Math.max(1, (window.devicePixelRatio || 1) * Math.max(1, canvasScale)))
+          : 1
+      const content = (
+        <Group
+          x={fit.offsetX}
+          y={fit.offsetY}
+          scaleX={fit.scaleX}
+          scaleY={fit.scaleY}
+          listening={false}
+        >
+          {boundChildren.map((rawChild) => {
+            const animated = resolveChildAnimatedNode(rawChild)
+            const child = resourceBlendTint
+              ? applyBlendTintToNode2D(animated, resourceBlendTint, blendMode)
+              : animated
+            return (
               <WidgetShape
                 key={child.id}
                 node={child}
@@ -2259,19 +2338,24 @@ function WidgetShape({
                 embeddedScenes={embeddedScenes}
                 embedDepth={embedDepth}
               />
-              )
-            })}
-          </Group>
-          {resourceBlendTint ? (
-            <Rect
-              width={w}
-              height={h}
-              cornerRadius={node.cornerRadius ?? 0}
-              fill={resourceBlendTint}
-              opacity={0.35}
+            )
+          })}
+        </Group>
+      )
+      return (
+        <Group {...commonProps}>
+          {canCache && cacheKey ? (
+            <CachedResourceGroup
+              enabled
+              cacheKey={cacheKey}
+              pixelRatio={pixelRatio}
               listening={false}
-            />
-          ) : null}
+            >
+              {content}
+            </CachedResourceGroup>
+          ) : (
+            content
+          )}
           <Rect width={w} height={h} fill="transparent" />
         </Group>
       )
@@ -6009,14 +6093,17 @@ export function Viewport2D({
     return !layer || (!layer.locked && layer.editable !== false)
   }
   const resolvedNodes = useMemo(() => {
-    const withResourceProps = nodes.map((node) =>
-      node.type === 'resource-instance'
-        ? {
-            ...node,
-            customProperties: getResourceInstanceEffectiveProperties(node, resourceAssets),
-          }
-        : node,
-    )
+    const withResourceProps = nodes.map((node) => {
+      const withProps =
+        node.type === 'resource-instance'
+          ? {
+              ...node,
+              customProperties: getResourceInstanceEffectiveProperties(node, resourceAssets),
+            }
+          : node
+      const interactive = resolveCanvasNodeInteractive(withProps, iconCanvas, resourceAssets, mode)
+      return interactive === withProps.interactive ? withProps : { ...withProps, interactive }
+    })
     const base =
       mode === 'preview'
         ? resolveNodes2DBindings(withResourceProps, sceneProperties, datasetData)
@@ -6028,7 +6115,7 @@ export function Viewport2D({
           )
         : base
     return applyNodeLayouts(withOptimistic)
-  }, [nodes, sceneProperties, datasetData, optimisticNodePatches, mode, resourceAssets])
+  }, [nodes, sceneProperties, datasetData, optimisticNodePatches, mode, resourceAssets, iconCanvas])
   for (const n of resolvedNodes) {
     if (n.type !== 'chart-line') continue
     const cfg = resolveLineChartConfig(n.widgetConfig ?? {}, n)
@@ -6401,7 +6488,34 @@ export function Viewport2D({
       if (n.type === 'edge' || n.type === 'cross-line' || n.type === 'edge2d') continue
       if (n.selectable === false) continue
       if (!isLayerSelectableFor(n) || !isLayerEditableFor(n)) continue
-      for (const anchor of EDGE_ATTACH_ANCHORS) {
+      const linkedAsset =
+        n.type === 'resource-instance' && n.resourceAssetId
+          ? resourceAssets.find((asset) => asset.id === n.resourceAssetId)
+          : undefined
+      const customAnchors = linkedAsset?.iconCanvas?.attachPoints
+      const customStyle = linkedAsset?.iconCanvas?.attachStyle ?? 'close'
+      const anchors: Array<{ side: EdgeAttachSide; x: number; y: number; style: IconCanvasSpec['attachStyle'] }> =
+        customAnchors && customAnchors.length > 0
+          ? customAnchors.map((anchor, index) => ({
+              side: `attach-${index}` as const,
+              x: anchor.x,
+              y: anchor.y,
+              style: customStyle,
+            }))
+          : EDGE_ATTACH_ANCHORS.map((anchor) => ({ ...anchor, style: 'close' }))
+      const corners = [
+        getEdgeAttachWorldPoint(n, 0, 0),
+        getEdgeAttachWorldPoint(n, 1, 0),
+        getEdgeAttachWorldPoint(n, 1, 1),
+        getEdgeAttachWorldPoint(n, 0, 1),
+      ]
+      const bounds = {
+        left: Math.min(...corners.map((corner) => corner.x)),
+        top: Math.min(...corners.map((corner) => corner.y)),
+        right: Math.max(...corners.map((corner) => corner.x)),
+        bottom: Math.max(...corners.map((corner) => corner.y)),
+      }
+      for (const anchor of anchors) {
         const world = getEdgeAttachWorldPoint(n, anchor.x, anchor.y)
         points.push({
           nodeId: n.id,
@@ -6410,28 +6524,19 @@ export function Viewport2D({
           anchorY: anchor.y,
           x: world.x,
           y: world.y,
+          attachStyle: anchor.style,
+          bounds,
         })
       }
     }
     return points
-  }, [isEdgeDrawing, visibleNodes, layers])
+  }, [isEdgeDrawing, visibleNodes, layers, resourceAssets])
   const findEdgeAttachPoint = (
     wx: number,
     wy: number,
-    exclude?: { nodeId: string; side: EdgeAttachSide } | null,
+    exclude?: { nodeId: string; side: string } | null,
   ): EdgeAttachPoint | null => {
-    const threshold = 11 / Math.max(0.25, scale)
-    let best: EdgeAttachPoint | null = null
-    let bestDist = threshold
-    for (const point of edgeAttachPoints) {
-      if (exclude && point.nodeId === exclude.nodeId && point.side === exclude.side) continue
-      const dist = Math.hypot(point.x - wx, point.y - wy)
-      if (dist <= bestDist) {
-        bestDist = dist
-        best = point
-      }
-    }
-    return best
+    return pickEdgeAttachPoint(edgeAttachPoints, wx, wy, scale, exclude) as EdgeAttachPoint | null
   }
   useEffect(() => {
     if (mode !== 'edit') {

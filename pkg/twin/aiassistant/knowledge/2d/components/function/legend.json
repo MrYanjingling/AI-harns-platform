@@ -1,0 +1,432 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "legend",
+  "label": "自定义图例",
+  "category": "function",
+  "inIconDesigner": true,
+  "defaultSize": {
+    "width": 260,
+    "height": 140
+  },
+  "description": "自定义图例（功能组件）。数据编辑模式为 items-list，静态数据与数据源绑定存于节点数据字段与 node.chartData；配置分组：组件、边框、组件(样式)、组件(提示)、组件(函数)。常用属性包括 水平对齐、边框颜色、边框宽度、圆角半径、虚线样式、背景、背景图片；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "textAlign",
+      "uiLabel": "水平对齐",
+      "type": "enum",
+      "default": "left",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 6,
+      "step": 0.5,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 32,
+      "step": 1,
+      "unit": "px"
+    },
+    {
+      "key": "borderDashPattern",
+      "uiLabel": "虚线样式",
+      "type": "number[]"
+    },
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "容器背景色，支持纯色或 CSS 渐变"
+    },
+    {
+      "key": "imageUrl",
+      "uiLabel": "背景图片",
+      "type": "string",
+      "default": "",
+      "description": "容器背景图片 URL"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "自定义图例 的组件配置、样式、控制、提示与函数配置。",
+    "groups": [
+      {
+        "group": "组件",
+        "fields": [
+          {
+            "key": "items",
+            "uiLabel": "图例项(逗号分隔)",
+            "type": "string[]",
+            "placeholder": "运行中,待机,故障,离线"
+          },
+          {
+            "key": "legendLayout",
+            "uiLabel": "排列方向",
+            "type": "enum",
+            "options": [
+              "horizontal",
+              "vertical"
+            ]
+          },
+          {
+            "key": "legendBoxDirection",
+            "uiLabel": "内容方向",
+            "type": "enum",
+            "options": [
+              "left-top",
+              "left-bottom",
+              "right-top",
+              "right-bottom",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right"
+            ]
+          },
+          {
+            "key": "legendAutoSize",
+            "uiLabel": "自适应尺寸",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "legendSize",
+            "uiLabel": "尺寸",
+            "type": "number",
+            "default": 24,
+            "min": 8,
+            "max": 120,
+            "step": 1
+          },
+          {
+            "key": "visibleToggleEnabled",
+            "uiLabel": "允许点击切换显隐",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "key": "vAlign",
+            "uiLabel": "垂直对齐",
+            "type": "enum",
+            "options": [
+              "top",
+              "middle",
+              "bottom"
+            ]
+          },
+          {
+            "key": "gap",
+            "uiLabel": "横间距",
+            "type": "number",
+            "default": 20,
+            "min": 0,
+            "max": 48,
+            "step": 1,
+            "unit": "px"
+          },
+          {
+            "key": "vGap",
+            "uiLabel": "纵间距",
+            "type": "number",
+            "default": 5,
+            "min": 0,
+            "max": 48,
+            "step": 1,
+            "unit": "px"
+          },
+          {
+            "key": "legendPaddingTop",
+            "uiLabel": "上内边距",
+            "type": "number",
+            "default": 2,
+            "min": 0,
+            "max": 64,
+            "step": 1
+          },
+          {
+            "key": "legendPaddingRight",
+            "uiLabel": "右内边距",
+            "type": "number",
+            "default": 2,
+            "min": 0,
+            "max": 64,
+            "step": 1
+          },
+          {
+            "key": "legendPaddingBottom",
+            "uiLabel": "下内边距",
+            "type": "number",
+            "default": 2,
+            "min": 0,
+            "max": 64,
+            "step": 1
+          },
+          {
+            "key": "legendPaddingLeft",
+            "uiLabel": "左内边距",
+            "type": "number",
+            "default": 2,
+            "min": 0,
+            "max": 64,
+            "step": 1
+          },
+          {
+            "key": "legendThemeClass",
+            "uiLabel": "主题类名",
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "group": "边框",
+        "fields": [
+          {
+            "key": "borderType",
+            "uiLabel": "边框线型",
+            "type": "enum",
+            "options": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          {
+            "key": "borderDashOffset",
+            "uiLabel": "虚线偏移",
+            "type": "number",
+            "default": 0,
+            "step": 1
+          }
+        ]
+      },
+      {
+        "group": "组件(提示)",
+        "fields": [
+          {
+            "key": "toolTipEnabled",
+            "uiLabel": "提示",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "key": "legendToolTipImage",
+            "uiLabel": "提示图片",
+            "type": "string"
+          },
+          {
+            "key": "legendToolTipFormatter",
+            "uiLabel": "提示格式",
+            "type": "string",
+            "placeholder": "{a} / {name}"
+          },
+          {
+            "key": "legendToolTipFormatterCode",
+            "uiLabel": "提示格式化函数",
+            "type": "string",
+            "placeholder": "function(item, index) { return ... }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "legendToolTipSizeCode",
+            "uiLabel": "提示尺寸函数",
+            "type": "string",
+            "placeholder": "function(item, index) { return { width, height } }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "legendToolTipAttrCode",
+            "uiLabel": "提示属性函数",
+            "type": "string",
+            "placeholder": "function(item, index) { return { background, color } }",
+            "args": "event, data, view"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数)",
+        "fields": [
+          {
+            "key": "legendLabelGetFormatterCode",
+            "uiLabel": "获取文本格式函数",
+            "type": "string",
+            "placeholder": "function(item, index) { return ... }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "legendItemSizeCode",
+            "uiLabel": "获取项尺寸函数",
+            "type": "string",
+            "placeholder": "function(item, index) { return 24 }",
+            "args": "event, data, view"
+          },
+          {
+            "key": "legendHandleCode",
+            "uiLabel": "点击事件函数",
+            "type": "string",
+            "placeholder": "function(item, index, event) { ... }",
+            "args": "event, data, view"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "自定义图例 的数据模型区：静态数据、数据源绑定及数据项级静态样式存放位置。",
+    "topLevelFields": [
+      {
+        "key": "sourceMode",
+        "uiLabel": "数据来源模式",
+        "type": "enum",
+        "default": "static",
+        "description": "static 使用静态数据；datasource 使用 chartData.bindingSlot；property 绑定资产属性",
+        "options": [
+          "static",
+          "property",
+          "datasource"
+        ]
+      },
+      {
+        "key": "bindingSlot",
+        "uiLabel": "整组件数据绑定",
+        "type": "object",
+        "description": "数据源整表数据绑定槽位"
+      },
+      {
+        "key": "transformExpr",
+        "uiLabel": "数据转换表达式",
+        "type": "string",
+        "description": "绑定数据转换脚本"
+      }
+    ]
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】自定义图例 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（legend 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "自定义图例静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "自定义图例示例",
+        "type": "legend",
+        "x": 80,
+        "y": 80,
+        "width": 260,
+        "height": 140,
+        "fill": "#1e293b",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0
+      }
+    },
+    {
+      "description": "自定义图例数据源绑定示例（样式静态保留，bindingSlot 仅返回纯数据；替换真实数据集ID）",
+      "node": {
+        "name": "自定义图例数据绑定示例",
+        "type": "legend",
+        "x": 120,
+        "y": 120,
+        "width": 260,
+        "height": 140,
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-legend",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "return Array.isArray(result) ? result : [];",
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasetId": "<真实数据集ID>",
+                  "fieldKey": "value",
+                  "valueType": "string"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

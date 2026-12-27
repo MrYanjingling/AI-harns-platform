@@ -100,47 +100,6 @@ func TestPushConnectorAndGroupCRUD(t *testing.T) {
 	require.ErrorIs(t, err, ErrGroupNotFound)
 }
 
-func TestStoreMigratesGroupTopicsFromConnector(t *testing.T) {
-	db, err := sqlite.Open(":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	_, err = db.Exec(`
-		CREATE TABLE push_connectors (
-			id TEXT PRIMARY KEY,
-			type TEXT NOT NULL,
-			name TEXT NOT NULL,
-			push_config TEXT NOT NULL DEFAULT '{}',
-			version INTEGER NOT NULL DEFAULT 1,
-			created_time TEXT NOT NULL,
-			updated_time TEXT NOT NULL
-		);
-		CREATE TABLE push_groups (
-			id TEXT PRIMARY KEY,
-			name TEXT NOT NULL,
-			connector_id TEXT NOT NULL,
-			push_interval_ms INTEGER NOT NULL,
-			all_collections INTEGER NOT NULL DEFAULT 0,
-			max_collections_per_push_message INTEGER NOT NULL DEFAULT 10,
-			version INTEGER NOT NULL DEFAULT 1,
-			created_time TEXT NOT NULL,
-			updated_time TEXT NOT NULL
-		);
-		INSERT INTO push_connectors (id, type, name, push_config, version, created_time, updated_time)
-		VALUES ('c1', 'mqtt', 'legacy', '{"brokerUrl":"tcp://127.0.0.1:1883","dataTopic":"legacy/data","commandTopic":"legacy/cmd"}', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
-		INSERT INTO push_groups (id, name, connector_id, push_interval_ms, all_collections, max_collections_per_push_message, version, created_time, updated_time)
-		VALUES ('g1', 'legacy-group', 'c1', 1000, 0, 10, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
-	`)
-	require.NoError(t, err)
-	store := NewStore(db)
-	require.NoError(t, store.Initialize(context.Background()))
-	group, err := store.GetGroup(context.Background(), "g1")
-	require.NoError(t, err)
-	assert.Equal(t, "legacy/data", group.DataTopic)
-	assert.Equal(t, "legacy/cmd", group.CommandTopic)
-	assert.Equal(t, ConnectorRunStateRunning, group.RunState)
-	assert.Empty(t, group.CollectionIDs)
-}
-
 func TestPushGroupCollectionLinks(t *testing.T) {
 	service, store := newPushTestStore(t)
 	ctx := context.Background()

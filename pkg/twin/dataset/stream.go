@@ -30,9 +30,10 @@ type datasetStreamMessage struct {
 }
 
 type datasetStreamInbound struct {
-	Type      string              `json:"type"`
-	RequestID string              `json:"requestId"`
-	Actions   []ControlActionItem `json:"actions"`
+	Type       string              `json:"type"`
+	RequestID  string              `json:"requestId"`
+	Actions    []ControlActionItem `json:"actions"`
+	DeviceKeys []string            `json:"deviceKeys,omitempty"`
 }
 
 var streamUpgrader = websocket.Upgrader{
@@ -43,7 +44,7 @@ var streamUpgrader = websocket.Upgrader{
 
 func isStreamingDatasetType(dsType string) bool {
 	switch dsType {
-	case datasource.TypeMQTT, datasource.TypeKafka, datasource.TypeWebSocket, datasource.TypeHarnsGateway:
+	case datasource.TypeMQTT, datasource.TypeKafka, datasource.TypeWebSocket, datasource.TypeHarnsGateway, datasource.TypeHarnsIoT:
 		return true
 	default:
 		return false
@@ -124,6 +125,9 @@ func (s *Service) StreamHandler(c *gin.Context) {
 		write("data", data, "")
 	}
 
+	var iotDeviceUpdaterMu sync.Mutex
+	var iotDeviceUpdater func(keys []string)
+
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
 	go func() {
@@ -147,6 +151,13 @@ func (s *Service) StreamHandler(c *gin.Context) {
 					Type:      "pong",
 					RequestID: inbound.RequestID,
 				})
+			case "subscribe_devices":
+				iotDeviceUpdaterMu.Lock()
+				updater := iotDeviceUpdater
+				iotDeviceUpdaterMu.Unlock()
+				if updater != nil {
+					updater(inbound.DeviceKeys)
+				}
 			case "control":
 				reqID := strings.TrimSpace(inbound.RequestID)
 				actions := inbound.Actions
@@ -289,6 +300,49 @@ func (s *Service) StreamHandler(c *gin.Context) {
 		}
 		ch, errCh, release := subscribeHarnsGatewayStream(d, ds, dsCfg, q)
 		defer release()
+		for {
+			select {
+			case row, ok := <-ch:
+				if !ok {
+					return
+				}
+				write("data", row, "")
+			case errMsg, ok := <-errCh:
+				if !ok {
+					return
+				}
+				write("error", nil, errMsg)
+			case <-ctx.Done():
+				return
+			}
+		}
+	case datasource.TypeHarnsIoT:
+		var dsCfg datasource.HarnsIoTConfig
+		if err := json.Unmarshal(ds.Config, &dsCfg); err != nil {
+			write("error", nil, "解析 Harns IoT 数据源配置失败")
+			return
+		}
+		var q HarnsIotConfig
+		if err := json.Unmarshal(d.QueryConfig, &q); err != nil {
+			write("error", nil, "解析 Harns IoT 数据集配置失败")
+			return
+		}
+		if strings.TrimSpace(q.ThingModelID) == "" {
+			data, _, sampleErr := execSamplePayload(d.QueryConfig, "", datasource.TypeHarnsIoT)
+			if sampleErr != nil {
+				write("error", nil, sampleErr.Error())
+			} else {
+				write("data", data, "")
+			}
+			<-ctx.Done()
+			return
+		}
+		initialKeys := parseDeviceKeyCSV(c.Query("deviceKeys"))
+		ch, errCh, updateDevices, release := subscribeHarnsIoTStream(d, ds, dsCfg, q, initialKeys)
+		defer release()
+		iotDeviceUpdaterMu.Lock()
+		iotDeviceUpdater = updateDevices
+		iotDeviceUpdaterMu.Unlock()
 		for {
 			select {
 			case row, ok := <-ch:
@@ -685,6 +739,288 @@ func broadcastHarnsGatewayError(key string, entry *harnsGatewayStreamEntry, msg 
 	harnsGatewayStreamHub.mu.Lock()
 	defer harnsGatewayStreamHub.mu.Unlock()
 	if harnsGatewayStreamHub.streams[key] != entry {
+		return
+	}
+	for _, l := range entry.listeners {
+		select {
+		case l.errCh <- msg:
+		default:
+		}
+	}
+}
+
+type harnsIoTStreamListener struct {
+	dataCh     chan map[string]any
+	errCh      chan string
+	deviceKeys []string
+}
+
+type harnsIoTStreamEntry struct {
+	datasetID string
+	cancel    context.CancelFunc
+	listeners map[uint64]*harnsIoTStreamListener
+	nextID    uint64
+	latest    map[string]any
+	latestRaw []byte
+	pollNow   chan struct{}
+}
+
+var harnsIoTStreamHub = struct {
+	mu      sync.Mutex
+	streams map[string]*harnsIoTStreamEntry
+}{streams: map[string]*harnsIoTStreamEntry{}}
+
+func sanitizeIoTStreamDeviceKeys(keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	return parseDeviceKeyCSV(strings.Join(keys, ","))
+}
+
+func subscribeHarnsIoTStream(
+	d *Dataset,
+	ds *datasource.Datasource,
+	cfg datasource.HarnsIoTConfig,
+	q HarnsIotConfig,
+	initialDeviceKeys []string,
+) (<-chan map[string]any, <-chan string, func([]string), func()) {
+	intervalMs := d.RefreshIntervalMs
+	if intervalMs <= 0 {
+		intervalMs = 2000
+	}
+	if intervalMs < 200 {
+		intervalMs = 200
+	}
+	tmID := strings.TrimSpace(q.ThingModelID)
+	key := fmt.Sprintf("%s|%s|%s|%d|%s", d.ID, ds.ID, tmID, intervalMs, string(ds.Config))
+
+	harnsIoTStreamHub.mu.Lock()
+	isNew := false
+	entry := harnsIoTStreamHub.streams[key]
+	if entry == nil {
+		isNew = true
+		ctx, cancel := context.WithCancel(context.Background())
+		entry = &harnsIoTStreamEntry{
+			datasetID: d.ID,
+			cancel:    cancel,
+			listeners: make(map[uint64]*harnsIoTStreamListener),
+			pollNow:   make(chan struct{}, 1),
+		}
+		harnsIoTStreamHub.streams[key] = entry
+		go runHarnsIoTPoller(ctx, key, entry, cfg, q, time.Duration(intervalMs)*time.Millisecond)
+	}
+	entry.nextID++
+	subID := entry.nextID
+	listener := &harnsIoTStreamListener{
+		dataCh:     make(chan map[string]any, 16),
+		errCh:      make(chan string, 4),
+		deviceKeys: sanitizeIoTStreamDeviceKeys(initialDeviceKeys),
+	}
+	entry.listeners[subID] = listener
+	latest := cloneGatewayRow(entry.latest)
+	harnsIoTStreamHub.mu.Unlock()
+
+	if latest != nil {
+		listener.dataCh <- latest
+	}
+	if !isNew && len(listener.deviceKeys) > 0 {
+		select {
+		case entry.pollNow <- struct{}{}:
+		default:
+		}
+	}
+
+	updateDevices := func(nextKeys []string) {
+		cleaned := sanitizeIoTStreamDeviceKeys(nextKeys)
+		harnsIoTStreamHub.mu.Lock()
+		cur, ok := harnsIoTStreamHub.streams[key]
+		if ok && cur == entry {
+			if l, exists := cur.listeners[subID]; exists {
+				l.deviceKeys = cleaned
+			}
+		}
+		harnsIoTStreamHub.mu.Unlock()
+		select {
+		case entry.pollNow <- struct{}{}:
+		default:
+		}
+	}
+
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			harnsIoTStreamHub.mu.Lock()
+			if cur, ok := harnsIoTStreamHub.streams[key]; ok && cur == entry {
+				delete(cur.listeners, subID)
+				if len(cur.listeners) == 0 {
+					delete(harnsIoTStreamHub.streams, key)
+					cur.cancel()
+				}
+			}
+			harnsIoTStreamHub.mu.Unlock()
+		})
+	}
+	return listener.dataCh, listener.errCh, updateDevices, release
+}
+
+func collectActiveIoTDeviceKeys(key string, entry *harnsIoTStreamEntry) (wantAll bool, keys []string) {
+	harnsIoTStreamHub.mu.Lock()
+	defer harnsIoTStreamHub.mu.Unlock()
+	if harnsIoTStreamHub.streams[key] != entry {
+		return false, nil
+	}
+	seen := make(map[string]struct{})
+	for _, l := range entry.listeners {
+		for _, dk := range l.deviceKeys {
+			if dk == harnsIoTAllDevicesKey {
+				wantAll = true
+				continue
+			}
+			if _, dup := seen[dk]; !dup {
+				seen[dk] = struct{}{}
+				keys = append(keys, dk)
+			}
+		}
+	}
+	return wantAll, keys
+}
+
+func runHarnsIoTPoller(
+	ctx context.Context,
+	key string,
+	entry *harnsIoTStreamEntry,
+	cfg datasource.HarnsIoTConfig,
+	q HarnsIotConfig,
+	interval time.Duration,
+) {
+	tmID := strings.TrimSpace(q.ThingModelID)
+	deviceCache := make(map[string]IoTDeviceItem)
+	var cachedList []IoTDeviceItem
+	var lastDeviceRefresh time.Time
+
+	refreshDevices := func(pollCtx context.Context, force bool) error {
+		if !force && len(cachedList) > 0 && time.Since(lastDeviceRefresh) < 15*time.Second {
+			return nil
+		}
+		items, err := fetchHarnsIoTDevices(pollCtx, cfg, tmID, "")
+		if err != nil {
+			return err
+		}
+		cachedList = items
+		deviceCache = make(map[string]IoTDeviceItem, len(items))
+		for _, it := range items {
+			if strings.TrimSpace(it.DeviceKey) != "" {
+				deviceCache[it.DeviceKey] = it
+			}
+		}
+		lastDeviceRefresh = time.Now()
+		return nil
+	}
+
+	pollOnce := func(forceBroadcast bool) {
+		pollCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
+
+		wantAll, requestedKeys := collectActiveIoTDeviceKeys(key, entry)
+		needRefresh := wantAll || len(cachedList) == 0
+		if !needRefresh {
+			for _, dk := range requestedKeys {
+				if _, ok := deviceCache[dk]; !ok {
+					needRefresh = true
+					break
+				}
+			}
+		}
+		if err := refreshDevices(pollCtx, needRefresh); err != nil {
+			broadcastHarnsIoTError(key, entry, err.Error())
+			return
+		}
+
+		var targets []IoTDeviceItem
+		if wantAll {
+			targets = cachedList
+		} else if len(requestedKeys) > 0 {
+			for _, dk := range requestedKeys {
+				if dev, ok := deviceCache[dk]; ok {
+					targets = append(targets, dev)
+				}
+			}
+		}
+		if len(targets) == 0 && len(cachedList) > 0 {
+			if def := selectTargetIoTDevice(cachedList, strings.TrimSpace(q.TestDeviceKey), ""); def != nil {
+				targets = []IoTDeviceItem{*def}
+			}
+		}
+
+		snapshots := fetchHarnsIoTAllDeviceSnapshots(pollCtx, cfg, targets)
+		devicesMap := make(map[string]any, len(snapshots))
+		for _, snap := range snapshots {
+			if dk, ok := snap["deviceKey"].(string); ok && dk != "" {
+				devicesMap[dk] = snap
+			}
+		}
+		payload := make(map[string]any, 4)
+		if len(snapshots) > 0 {
+			for k, v := range snapshots[0] {
+				payload[k] = v
+			}
+		}
+		payload["_devices"] = devicesMap
+		payload["_list"] = snapshots
+
+		encoded, _ := json.Marshal(payload)
+
+		harnsIoTStreamHub.mu.Lock()
+		if harnsIoTStreamHub.streams[key] != entry {
+			harnsIoTStreamHub.mu.Unlock()
+			return
+		}
+		unchanged := !forceBroadcast && entry.latestRaw != nil && bytes.Equal(entry.latestRaw, encoded)
+		entry.latest = cloneGatewayRow(payload)
+		entry.latestRaw = encoded
+		if unchanged {
+			harnsIoTStreamHub.mu.Unlock()
+			return
+		}
+		for _, l := range entry.listeners {
+			snapshot := cloneGatewayRow(payload)
+			select {
+			case l.dataCh <- snapshot:
+			default:
+				select {
+				case <-l.dataCh:
+				default:
+				}
+				select {
+				case l.dataCh <- snapshot:
+				default:
+				}
+			}
+		}
+		harnsIoTStreamHub.mu.Unlock()
+	}
+
+	pollOnce(true)
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-entry.pollNow:
+			pollOnce(true)
+		case <-ticker.C:
+			pollOnce(false)
+		}
+	}
+}
+
+func broadcastHarnsIoTError(key string, entry *harnsIoTStreamEntry, msg string) {
+	harnsIoTStreamHub.mu.Lock()
+	defer harnsIoTStreamHub.mu.Unlock()
+	if harnsIoTStreamHub.streams[key] != entry {
 		return
 	}
 	for _, l := range entry.listeners {

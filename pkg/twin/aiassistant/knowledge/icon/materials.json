@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "icon-material-properties",
+  "aiUsage": "qa-only",
+  "description": "【仅用于回答编辑器界面操作问题】图标/面板编辑器左侧「素材」面板三个页签的拖拽机制说明。AI 生成或修改画布节点时禁止输出 AssetDragPayload，必须输出 actions.schema.json 中的 addNode / addNodes / insertResource / addImage / addSvg。",
+  "properties": [
+    {
+      "json": "material.component",
+      "uiLabel": "素材 → 组件",
+      "type": "Node2D type / AssetDragPayload",
+      "purpose": "向资源 nodes2d 添加一个 2D 基础功能/数据/图表组件。",
+      "usage": "素材面板组件页签列出 ICON_DESIGNER_WIDGETS 的 basic/function/data/chart 组件；点击普通组件调用 addNode2D(type)，点击 interactiveDraw 组件进入绘制模式；拖拽到画布的 payload 为 { kind:'node2d', type, symbolId? }，落点按画布世界坐标创建节点。",
+      "example": {
+        "payload": { "kind": "node2d", "type": "round-rect" },
+        "resultNode": {
+          "type": "round-rect",
+          "name": "圆角矩形 1",
+          "x": 100,
+          "y": 90,
+          "width": 140,
+          "height": 84,
+          "state": "running"
+        }
+      }
+    },
+    {
+      "json": "material.icon",
+      "uiLabel": "素材 → 图标",
+      "type": "AssetDragPayload",
+      "purpose": "将图标库资产作为 resource-instance 放入当前资源。",
+      "usage": "列出 kind='symbol' 且 canvasMode='2d' 的资产，按 name/category 搜索并分页；点击调用 instantiateResourceAsset（节点为空时先加载资产）；拖拽 payload 为 { kind:'resource-asset', assetId }。",
+      "example": {
+        "payload": { "kind": "resource-asset", "assetId": "01MAMCWV52NGA5BG2M1NTB2W2X" },
+        "resultNode": {
+          "type": "resource-instance",
+          "name": "变频循环泵图标",
+          "resourceAssetId": "01MAMCWV52NGA5BG2M1NTB2W2X",
+          "resourceKind": "symbol",
+          "state": "running",
+          "width": 140,
+          "height": 140
+        }
+      }
+    },
+    {
+      "json": "material.image",
+      "uiLabel": "素材 → 图片",
+      "type": "AssetDragPayload",
+      "purpose": "将图片库资产作为 image 节点放入当前资源。",
+      "usage": "列出 kind='image' 的资产，按 name/category 搜索并分页，可通过「+」打开新建图片弹窗；有 imageUrl 时点击调用 addImage2D(name, imageUrl, undefined, { width, height })，拖拽 payload 为 { kind:'image', name, imageUrl, width, height }。",
+      "example": {
+        "payload": {
+          "kind": "image",
+          "name": "泵图标",
+          "imageUrl": "/api/v1/files/images/xxx.svg",
+          "width": 64,
+          "height": 64
+        },
+        "resultNode": {
+          "type": "image",
+          "name": "泵图标",
+          "imageUrl": "/api/v1/files/images/xxx.svg",
+          "x": 110,
+          "y": 95,
+          "width": 64,
+          "height": 64
+        }
+      }
+    }
+  ]
+}

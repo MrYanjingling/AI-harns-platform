@@ -13,9 +13,13 @@ import {
   type AuthUserInfo,
 } from '@/api/resource-api'
 import type { DatasourceType } from '@/api/datasource-api'
+import { getAISettings } from '@/api/ai-api'
 import { getDataset, testDatasetById } from '@/api/dataset-api'
 import { datasetStreamManager, isStreamingDatasetType } from '@/api/dataset-stream'
 import { AnimationTimeline } from '@/components/AnimationTimeline'
+import { AIAssistantDrawer } from '@/components/AIAssistantDrawer'
+import { ConvertToIconDialog } from '@/components/ConvertToIconDialog'
+import { AIModelsPage } from '@/components/AIModelsPage'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ContextMenuPositioner } from '@/components/ContextMenuPositioner'
 import { AssetVault } from '@/components/AssetVault'
@@ -92,6 +96,7 @@ const PLATFORM_MENU_KEYS: readonly PlatformMenuKey[] = [
   'resources',
   'datasources',
   'datasets',
+  'ai',
   'users',
 ]
 
@@ -204,12 +209,16 @@ export function App() {
     nodeId: string | null
     canvasPos?: { x: number; y: number }
   } | null>(null)
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const [convertToIconOpen, setConvertToIconOpen] = useState(false)
+  const [aiAssistantEnabled, setAiAssistantEnabled] = useState(false)
   const [panels, setPanels] = useState({ asset: true, outliner: true, inspector: true })
-  const [dockedTabs, setDockedTabs] = useState<FloatingPanelKey[]>(['asset', 'outliner'])
-  const [rightDockedTabs, setRightDockedTabs] = useState<FloatingPanelKey[]>(['inspector'])
+  const [dockedTabs, setDockedTabs] = useState<FloatingPanelKey[]>(['asset', 'outliner', 'inspector'])
+  const [rightDockedTabs, setRightDockedTabs] = useState<FloatingPanelKey[]>([])
   const [activeDockTab, setActiveDockTab] = useState<FloatingPanelKey>('asset')
   const [activeRightDockTab, setActiveRightDockTab] = useState<FloatingPanelKey>('inspector')
   const [floatingOrder, setFloatingOrder] = useState<FloatingPanelKey[]>([])
+  const [dockDragHint, setDockDragHint] = useState<'left' | 'right' | null>(null)
   const [panelLayouts, setPanelLayouts] = useState<Record<FloatingPanelKey, FloatingPanelLayout>>({
     asset: { x: 0, y: 0 },
     outliner: { x: 16, y: 16 },
@@ -227,10 +236,6 @@ export function App() {
           setActiveRightDockTab(key)
         } else if (dockedTabs.includes(key)) {
           setActiveDockTab(key)
-        } else if (key === 'inspector') {
-          setDockedTabs((prev) => prev.filter((k) => k !== key))
-          setRightDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
-          setActiveRightDockTab(key)
         } else {
           setRightDockedTabs((prev) => prev.filter((k) => k !== key))
           setDockedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
@@ -254,7 +259,22 @@ export function App() {
     }
     setPanels((prev) => ({ ...prev, [key]: true }))
     setFloatingOrder((prev) => prev.filter((k) => k !== key))
+    setDockDragHint(null)
   }, [])
+
+  const detectDockDropSide = useCallback(
+    (clientX: number, clientY: number): 'left' | 'right' | null => {
+      const workspaceEl = workspaceRef.current
+      if (!workspaceEl) return null
+      const rect = workspaceEl.getBoundingClientRect()
+      if (clientY < rect.top || clientY > rect.bottom) return null
+      const x = clientX - rect.left
+      if (x <= DOCKED_PANEL_WIDTH + 24) return 'left'
+      if (x >= rect.width - DOCKED_PANEL_WIDTH - 24) return 'right'
+      return null
+    },
+    [],
+  )
 
   const bringPanelToFront = useCallback((key: FloatingPanelKey) => {
     setFloatingOrder((prev) => (prev[prev.length - 1] === key ? prev : [...prev.filter((k) => k !== key), key]))
@@ -286,19 +306,24 @@ export function App() {
         setPanels((prev) => ({ ...prev, [key]: true }))
         setFloatingOrder((prev) => [...prev.filter((k) => k !== key), key])
       }
+      setDockDragHint(detectDockDropSide(ev.clientX, ev.clientY))
       moveTo(ev.clientX, ev.clientY)
     }
-    const onUp = () => {
+    const onUp = (ev: MouseEvent) => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      setDockDragHint(null)
       if (!detached) {
         if (side === 'right') setActiveRightDockTab(key)
         else setActiveDockTab(key)
+        return
       }
+      const dropSide = detectDockDropSide(ev.clientX, ev.clientY)
+      if (dropSide) dockPanel(key, dropSide)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
-  }, [])
+  }, [detectDockDropSide, dockPanel])
 
   useEffect(() => {
     if (!signedIn || workspaceView !== 'designer') return
@@ -338,18 +363,30 @@ export function App() {
     const offsetY = e.clientY - rect.top
     const maxX = Math.max(0, wsRect.width - size.width)
     const maxY = Math.max(0, wsRect.height - size.height)
+    const startX = e.clientX
+    const startY = e.clientY
+    let moved = false
     const onMove = (ev: MouseEvent) => {
+      if (!moved) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
+        moved = true
+      }
+      setDockDragHint(detectDockDropSide(ev.clientX, ev.clientY))
       const x = Math.min(Math.max(ev.clientX - wsRect.left - offsetX, 0), maxX)
       const y = Math.min(Math.max(ev.clientY - wsRect.top - offsetY, 0), maxY)
       setPanelLayouts((prev) => ({ ...prev, [key]: { x, y } }))
     }
-    const onUp = () => {
+    const onUp = (ev: MouseEvent) => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      setDockDragHint(null)
+      if (!moved) return
+      const dropSide = detectDockDropSide(ev.clientX, ev.clientY)
+      if (dropSide) dockPanel(key, dropSide)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
-  }, [])
+  }, [detectDockDropSide, dockPanel])
 
   const getFloatingPanelStyle = (key: FloatingPanelKey): React.CSSProperties => {
     const size = FLOATING_PANEL_SIZES[key]
@@ -367,6 +404,98 @@ export function App() {
 
   const doc = useStudioStore((s) => s.document)
   const studioMode = useStudioStore((s) => s.studioMode)
+  useEffect(() => {
+    if (studioMode !== 'edit' || doc.mode !== '2d' || !aiAssistantEnabled) setAssistantOpen(false)
+  }, [studioMode, doc.mode, aiAssistantEnabled])
+  const [aiSettingsLoaded, setAiSettingsLoaded] = useState(false)
+  useEffect(() => {
+    if (!signedIn) {
+      setAiAssistantEnabled(false)
+      setAssistantOpen(false)
+      setAiSettingsLoaded(false)
+      return
+    }
+    const onAISettingsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ assistantEnabled?: boolean }>).detail
+      if (typeof detail?.assistantEnabled === 'boolean') {
+        setAiAssistantEnabled(detail.assistantEnabled)
+        setAiSettingsLoaded(true)
+        if (!detail.assistantEnabled) setAssistantOpen(false)
+      }
+    }
+    window.addEventListener('twin-studio:ai-settings-changed', onAISettingsChanged)
+    return () => {
+      window.removeEventListener('twin-studio:ai-settings-changed', onAISettingsChanged)
+    }
+  }, [signedIn])
+  useEffect(() => {
+    if (!signedIn || workspaceView !== 'designer' || aiSettingsLoaded) return
+    let cancelled = false
+    void getAISettings()
+      .then((settings) => {
+        if (!cancelled) {
+          setAiAssistantEnabled(Boolean(settings.assistantEnabled))
+          setAiSettingsLoaded(true)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAiAssistantEnabled(false)
+          setAiSettingsLoaded(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, workspaceView, aiSettingsLoaded])
+  const runtimeVariables = useStudioStore((s) => s.runtimeVariables)
+  const runtimeQueries = useStudioStore((s) => s.runtimeQueries)
+  const runtimeDialog = useStudioStore((s) => s.runtimeDialog)
+  const closeRuntimeDialog = useStudioStore((s) => s.closeRuntimeDialog)
+  const runtimePanels2D = useStudioStore((s) => s.runtimePanels2D)
+  const closeRuntimePanel2D = useStudioStore((s) => s.closeRuntimePanel2D)
+
+  const boundIoTDevicesByDataset = useMemo(() => {
+    const byDataset = new Map<string, Set<string>>()
+    if (studioMode !== 'preview') return byDataset
+
+    const resolveKey = (rawKey?: string): string => {
+      const trimmed = (rawKey ?? '').trim()
+      if (!trimmed) return ''
+      const match = /^\{\{\s*([^{}\s]+)\s*\}\}$/.exec(trimmed)
+      if (!match) return trimmed
+      const varName = match[1]!
+      const resolved = runtimeVariables[varName]
+      return resolved === undefined || resolved === null ? '' : String(resolved).trim()
+    }
+    const recordItem = (datasetId?: string, deviceKey?: string) => {
+      if (!datasetId) return
+      const resolved = resolveKey(deviceKey)
+      if (!resolved) return
+      let set = byDataset.get(datasetId)
+      if (!set) {
+        set = new Set<string>()
+        byDataset.set(datasetId, set)
+      }
+      set.add(resolved)
+    }
+
+    for (const node of doc.nodes2d ?? []) {
+      for (const binding of node.bindings ?? []) {
+        if (binding.sourceType !== 'dataset' || !binding.datasetConfig) continue
+        for (const item of binding.datasetConfig.items) {
+          recordItem(item.datasetId, item.deviceKey)
+        }
+      }
+      if (node.chartData?.sourceMode === 'datasource' && node.chartData.bindingSlot?.datasetConfig) {
+        for (const item of node.chartData.bindingSlot.datasetConfig.items) {
+          recordItem(item.datasetId, item.deviceKey)
+        }
+      }
+    }
+    return byDataset
+  }, [doc.nodes2d, runtimeVariables, studioMode])
+
   const boundDatasetIds = useMemo(() => {
     if (studioMode !== 'preview') return []
     const ids = new Set<string>()
@@ -482,7 +611,8 @@ export function App() {
       for (const meta of metas) {
         if (isStreamingDatasetType(meta.type)) {
           if (shouldAutoConnectStream(meta.id)) {
-            datasetStreamManager.connect(meta.id)
+            const iotKeys = boundIoTDevicesByDataset.get(meta.id)
+            datasetStreamManager.connect(meta.id, iotKeys ? Array.from(iotKeys) : undefined)
           }
           continue
         }
@@ -501,6 +631,15 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studioMode, boundDatasetKey])
+
+  useEffect(() => {
+    if (studioMode !== 'preview' || !datasetStreamManager.isSessionActive()) return
+    for (const [datasetId, keySet] of boundIoTDevicesByDataset.entries()) {
+      if (datasetStreamManager.isConnected(datasetId)) {
+        datasetStreamManager.connect(datasetId, Array.from(keySet))
+      }
+    }
+  }, [studioMode, boundIoTDevicesByDataset])
 
   const selectedId = useStudioStore((s) => s.selectedId)
   const activeLayerId = useStudioStore((s) => s.activeLayerId)
@@ -524,12 +663,6 @@ export function App() {
   const animationTime = useStudioStore((s) => s.animationTime)
   const triggerNodeEvents = useStudioStore((s) => s.triggerNodeEvents)
   const triggerCanvas2DEvent = useStudioStore((s) => s.triggerCanvas2DEvent)
-  const runtimeVariables = useStudioStore((s) => s.runtimeVariables)
-  const runtimeQueries = useStudioStore((s) => s.runtimeQueries)
-  const runtimeDialog = useStudioStore((s) => s.runtimeDialog)
-  const closeRuntimeDialog = useStudioStore((s) => s.closeRuntimeDialog)
-  const runtimePanels2D = useStudioStore((s) => s.runtimePanels2D)
-  const closeRuntimePanel2D = useStudioStore((s) => s.closeRuntimePanel2D)
   const mergedDatasetRuntimeData = useMemo(
     () => ({
       ...datasetRuntimeData,
@@ -546,7 +679,6 @@ export function App() {
   const setSelectedIds = useStudioStore((s) => s.setSelectedIds)
   const groupSelected = useStudioStore((s) => s.groupSelected)
   const ungroupSelected = useStudioStore((s) => s.ungroupSelected)
-  const convertSelectedToSymbol = useStudioStore((s) => s.convertSelectedToSymbol)
   const copySelectedNode = useStudioStore((s) => s.copySelectedNode)
   const pasteCopiedNode = useStudioStore((s) => s.pasteCopiedNode)
   const focusSelectedNode = useStudioStore((s) => s.focusSelectedNode)
@@ -591,14 +723,13 @@ export function App() {
   const playingAnimId = useResourceStore((s) => s.playingAnimId)
   const saveSceneToCatalog = useSceneListStore((s) => s.saveScene)
   const syncScenesFromBackend = useSceneListStore((s) => s.syncFromBackend)
-  const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const sceneDetails = useSceneListStore((s) => s.sceneDetails)
+  const loadSceneDetails = useSceneListStore((s) => s.loadSceneDetails)
   const embeddedScenes = useMemo(() => {
     const map: Record<string, SceneDocument> = {}
-    for (const list of Object.values(scenesByCategory)) {
-      for (const scene of list) map[scene.id] = scene
-    }
+    for (const scene of Object.values(sceneDetails)) map[scene.id] = scene
     return map
-  }, [scenesByCategory])
+  }, [sceneDetails])
   const isIconDesign = editingAsset?.kind === 'symbol' || editingAsset?.kind === 'panel'
   const viewportNodes = useMemo(() => {
     if (!frozenOtherIds) return doc.nodes2d
@@ -714,10 +845,19 @@ export function App() {
       : undefined
 
   useEffect(() => {
-    void syncScenesFromBackend().catch((err) => {
-      toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
-    })
-  }, [syncScenesFromBackend])
+    if (!signedIn || workspaceView !== 'designer') return
+    void (async () => {
+      try {
+        await syncScenesFromBackend()
+        const ids = Object.values(useSceneListStore.getState().scenesByCategory)
+          .flat()
+          .map((scene) => scene.id)
+        await loadSceneDetails(ids)
+      } catch (err) {
+        toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
+      }
+    })()
+  }, [signedIn, workspaceView, syncScenesFromBackend, loadSceneDetails])
 
   const hydratedResourceIdsRef = useRef<Set<string>>(new Set())
 
@@ -1033,6 +1173,8 @@ export function App() {
               initialCreateDatasource={datasetCreateSource}
               onInitialCreateConsumed={() => setDatasetCreateSource(null)}
             />
+          ) : activeMenu === 'ai' ? (
+            <AIModelsPage />
           ) : activeMenu === 'users' ? (
             <UserManagementPage />
           ) : (
@@ -1055,6 +1197,9 @@ export function App() {
         <IconPanelEditor
           onDropAsset={handleDropAsset2D}
           datasetData={mergedDatasetRuntimeData}
+          assistantOpen={assistantOpen}
+          onOpenAssistant={aiAssistantEnabled ? () => setAssistantOpen(true) : undefined}
+          onCloseAssistant={() => setAssistantOpen(false)}
           onExit={() => {
             const restored = finishAssetDesign(false, doc)
             if (restored) replaceDocument(restored)
@@ -1075,8 +1220,10 @@ export function App() {
     <div className="designer-shell flex h-dvh w-screen flex-col overflow-hidden bg-bg text-fg">
       <AppToaster />
       <RuntimeConfirmDialog />
+      <AIAssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} />
       <TopToolbar
         onSnapshot={handleSnapshot}
+        onOpenAssistant={aiAssistantEnabled ? () => setAssistantOpen(true) : undefined}
         onBackToPlatform={() => {
           if (editingAsset) {
             const restored = finishAssetDesign(false, doc)
@@ -1227,6 +1374,7 @@ export function App() {
                     : doc.canvas2d
                       ? {
                           ...DEFAULT_ICON_CANVAS,
+                          interactive: true,
                           backgroundColor: doc.canvas2d.backgroundColor,
                           showGrid: doc.canvas2d.showGrid,
                           gridSize: doc.canvas2d.gridSize,
@@ -1437,6 +1585,16 @@ export function App() {
         </div>
         {studioMode === 'edit' && doc.mode !== 'report' ? (
           <>
+            {dockDragHint ? (
+              <div
+                style={{ width: DOCKED_PANEL_WIDTH }}
+                className={`pointer-events-none absolute top-0 bottom-0 z-[45] flex justify-center border-2 border-sky-400/80 bg-sky-500/15 px-2 pt-2.5 text-[11px] font-medium text-sky-200 ${
+                  dockDragHint === 'left' ? 'left-0 rounded-r-lg border-l-0' : 'right-0 rounded-l-lg border-r-0'
+                }`}
+              >
+                {locale === 'en-US' ? 'Drop to merge' : '松开合并到面板'}
+              </div>
+            ) : null}
             {renderDockPanel('left', visibleDockedTabs, activeDocking, setActiveDockTab)}
             {renderDockPanel('right', visibleRightDockedTabs, activeRightDocking, setActiveRightDockTab)}
             {floatingTabs.map((key) => (
@@ -1642,7 +1800,7 @@ export function App() {
                     type="button"
                     disabled={activeIds.length === 0}
                     onClick={() => {
-                      convertSelectedToSymbol(`自定义图标 ${(doc.customSymbols?.length ?? 0) + 1}`)
+                      setConvertToIconOpen(true)
                       setCanvasCtxMenu(null)
                     }}
                     className={itemClass}
@@ -1814,6 +1972,7 @@ export function App() {
           onApply={(patch) => updateNodeMaterial(selected3d.id, patch)}
         />
       ) : null}
+      <ConvertToIconDialog open={convertToIconOpen} onClose={() => setConvertToIconOpen(false)} />
     </div>
   )
 }

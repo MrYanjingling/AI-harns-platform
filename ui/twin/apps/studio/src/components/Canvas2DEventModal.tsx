@@ -60,12 +60,22 @@ const CLIPBOARD_KEY = 'twin-studio.canvas2d.event-action-clipboard'
 function ActionTypePicker({
   value,
   onChange,
+  allowedTypes,
 }: {
   value: CanonicalActionType
   onChange: (next: CanonicalActionType) => void
+  allowedTypes?: readonly CanonicalActionType[]
 }) {
   const [open, setOpen] = useState(false)
   const current = getActionDefinition(value)
+  const allowedSet = allowedTypes ? new Set(allowedTypes) : null
+  const availableItems = allowedSet
+    ? EVENT_ACTION_REGISTRY.filter((item) => allowedSet.has(item.type))
+    : EVENT_ACTION_REGISTRY
+  const visibleGroups = ACTION_GROUPS.map((group) => ({
+    group,
+    items: availableItems.filter((item) => item.group === group),
+  })).filter((entry) => entry.items.length > 0)
 
   return (
     <div className="relative">
@@ -86,8 +96,7 @@ function ActionTypePicker({
 
       {open ? (
         <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-[340px] space-y-3 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-3 shadow-2xl">
-          {ACTION_GROUPS.map((group) => {
-            const items = EVENT_ACTION_REGISTRY.filter((t) => t.group === group)
+          {visibleGroups.map(({ group, items }) => {
             return (
               <div key={group} className="space-y-1.5">
                 <div className="text-[10px] font-semibold tracking-wide text-slate-400">
@@ -141,6 +150,7 @@ function ActionDetailForm({
   showKeybinding,
   argsSignature,
   scriptHint,
+  allowedActionTypes,
   onUpdate,
 }: {
   action: Canvas2DEventAction
@@ -153,6 +163,7 @@ function ActionDetailForm({
   showKeybinding: boolean
   argsSignature?: string
   scriptHint?: string
+  allowedActionTypes?: readonly CanonicalActionType[]
   onUpdate: (patch: Partial<Canvas2DEventAction>) => void
 }) {
   const canonicalType = normalizeActionType(action.type)
@@ -241,9 +252,12 @@ function ActionDetailForm({
 
       {/* 动作类型选择器（26 种 CDP 动作类型） */}
       <div className="space-y-1">
-        <div className="text-[11px] text-slate-400">类型（共 {EVENT_ACTION_REGISTRY.length} 种）</div>
+        <div className="text-[11px] text-slate-400">
+          类型（共 {allowedActionTypes ? allowedActionTypes.length : EVENT_ACTION_REGISTRY.length} 种）
+        </div>
         <ActionTypePicker
           value={canonicalType}
+          allowedTypes={allowedActionTypes}
           onChange={(nextType) => {
             const nextDef = getActionDefinition(nextType)
             onUpdate({
@@ -287,6 +301,7 @@ export function ActionTabsEditor({
   showKeybinding = false,
   argsSignature,
   scriptHint,
+  allowedActionTypes,
   onChange,
 }: {
   actions: Canvas2DEventAction[]
@@ -299,14 +314,20 @@ export function ActionTabsEditor({
   showKeybinding?: boolean
   argsSignature?: string
   scriptHint?: string
+  allowedActionTypes?: readonly CanonicalActionType[]
   onChange: (next: Canvas2DEventAction[]) => void
 }) {
   const [activeIdx, setActiveIdx] = useState(0)
+  const allowedActionSet = useMemo(
+    () => (allowedActionTypes ? new Set(allowedActionTypes) : null),
+    [allowedActionTypes],
+  )
   const safeIdx = actions.length > 0 ? Math.min(activeIdx, actions.length - 1) : -1
   const currentAction = safeIdx >= 0 ? actions[safeIdx] : null
 
-  const handleAdd = (initialType: CanonicalActionType = 'customEvent') => {
-    const created = makeAction(initialType, scriptHint)
+  const handleAdd = (initialType: CanonicalActionType = allowedActionTypes?.[0] ?? 'customEvent') => {
+    const resolvedType = allowedActionSet && !allowedActionSet.has(initialType) ? allowedActionTypes?.[0] ?? 'customEvent' : initialType
+    const created = makeAction(resolvedType, scriptHint)
     const next = [...actions, created]
     onChange(next)
     setActiveIdx(next.length - 1)
@@ -327,6 +348,7 @@ export function ActionTabsEditor({
       if (!raw) return
       const parsed = JSON.parse(raw) as Canvas2DEventAction
       if (!parsed || typeof parsed !== 'object' || !parsed.type) return
+      if (allowedActionSet && !allowedActionSet.has(normalizeActionType(parsed.type))) return
       const pasted: Canvas2DEventAction = {
         ...parsed,
         id: `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -430,6 +452,7 @@ export function ActionTabsEditor({
             showKeybinding={showKeybinding}
             argsSignature={argsSignature}
             scriptHint={scriptHint}
+            allowedActionTypes={allowedActionTypes}
             onUpdate={updateCurrent}
           />
         </div>
@@ -444,13 +467,15 @@ export function ActionTabsEditor({
             >
               <Plus className="size-3.5" /> 创建动作（自定义事件）
             </button>
-            <button
-              type="button"
-              onClick={() => handleAdd('execScript')}
-              className="flex items-center gap-1 rounded-md border border-emerald-500/60 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
-            >
-              <Code2 className="size-3.5" /> 执行脚本
-            </button>
+            {!allowedActionSet || allowedActionSet.has('execScript') ? (
+              <button
+                type="button"
+                onClick={() => handleAdd('execScript')}
+                className="flex items-center gap-1 rounded-md border border-emerald-500/60 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+              >
+                <Code2 className="size-3.5" /> 执行脚本
+              </button>
+            ) : null}
           </div>
         </div>
       )}

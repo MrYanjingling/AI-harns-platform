@@ -49,6 +49,7 @@ export type PlatformMenuKey =
   | 'resources'
   | 'datasources'
   | 'datasets'
+  | 'ai'
   | 'users'
 
 function PreferencesPopover() {
@@ -240,6 +241,7 @@ export function PlatformShell({
     if (activeMenu === 'dashboard' || activeMenu === 'scada' || activeMenu === 'scene3d') return 'scene'
     if (activeMenu === 'users') return 'system'
     if (activeMenu === 'datasources' || activeMenu === 'datasets') return 'data'
+    if (activeMenu === 'ai') return 'ai'
     if (activeMenu === 'resources') return 'resource'
     return null
   })
@@ -262,6 +264,7 @@ export function PlatformShell({
   const isSceneMenu = activeMenu === 'dashboard' || activeMenu === 'scada' || activeMenu === 'scene3d'
   const isSystemMenu = activeMenu === 'users'
   const isDataMenu = activeMenu === 'datasources' || activeMenu === 'datasets'
+  const isAIMenu = activeMenu === 'ai'
   const isResourceMenu = activeMenu === 'resources'
   const sceneMenus: Array<{ key: PlatformMenuKey; label: string; icon: typeof Box }> = [
     { key: 'dashboard', label: t('nav.dashboard'), icon: Monitor },
@@ -270,20 +273,24 @@ export function PlatformShell({
   ]
   const currentBreadcrumbMain = isSceneMenu
     ? t('nav.sceneDesign')
-    : isSystemMenu
-      ? t('nav.system')
-      : isDataMenu
-        ? t('nav.data')
-        : isResourceMenu
-          ? t('nav.resources')
-          : t('nav.sceneDesign')
+    : isAIMenu
+      ? t('nav.ai')
+      : isSystemMenu
+        ? t('nav.system')
+        : isDataMenu
+          ? t('nav.data')
+          : isResourceMenu
+            ? t('nav.resources')
+            : t('nav.sceneDesign')
   const effectiveBreadcrumbSub = isSceneMenu
     ? t(activeMenu === 'dashboard' ? 'nav.dashboard' : activeMenu === 'scada' ? 'nav.scada' : 'nav.scene3d')
-    : isSystemMenu
-      ? t('nav.users')
-      : isDataMenu
-        ? t(activeMenu === 'datasources' ? 'nav.datasources' : 'nav.datasets')
-        : breadcrumbSub
+    : isAIMenu
+      ? t('nav.aiModels')
+      : isSystemMenu
+        ? t('nav.users')
+        : isDataMenu
+          ? t(activeMenu === 'datasources' ? 'nav.datasources' : 'nav.datasets')
+          : breadcrumbSub
 
   return (
     <div
@@ -480,6 +487,52 @@ export function PlatformShell({
                       </span>
                     ) : (
                       <span className="min-w-0 flex-1 truncate">{t('nav.datasets')}</span>
+                    )}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            {/* AI 配置分组（参考 Gateway Sidebar） */}
+            <div className="space-y-1">
+              {collapsed ? null : (
+                <button
+                  type="button"
+                  onClick={() => setOpenGroup((cur) => (cur === 'ai' ? null : 'ai'))}
+                  aria-expanded={openGroup === 'ai'}
+                  className={`app-nav-item app-nav-group w-full text-left ${
+                    isAIMenu ? 'app-nav-group--active' : ''
+                  }`}
+                >
+                  <span className="flex size-4 shrink-0 items-center justify-center">
+                    <Sparkles className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-left">{t('nav.ai')}</span>
+                  <ChevronDown
+                    className={`app-nav-chevron ${openGroup !== 'ai' ? 'app-nav-chevron--collapsed' : ''}`}
+                  />
+                </button>
+              )}
+              {openGroup === 'ai' || collapsed ? (
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenGroup('ai')
+                      onSelectMenu('ai')
+                    }}
+                    title={collapsed ? t('nav.aiModels') : undefined}
+                    aria-label={collapsed ? t('nav.aiModels') : undefined}
+                    className={`app-nav-item app-nav-leaf w-full text-left ${
+                      collapsed ? 'app-nav-item--icon-only' : 'app-nav-leaf--nested'
+                    } ${activeMenu === 'ai' ? 'app-nav-leaf--active' : ''}`}
+                  >
+                    {collapsed ? (
+                      <span className="flex size-4 shrink-0 items-center justify-center">
+                        <Sparkles className="size-4" />
+                      </span>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate">{t('nav.aiModels')}</span>
                     )}
                   </button>
                 </div>

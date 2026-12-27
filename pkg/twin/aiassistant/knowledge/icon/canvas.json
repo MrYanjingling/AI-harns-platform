@@ -1,0 +1,369 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "icon-canvas-properties",
+  "schema": "iconCanvasSchema",
+  "description": "图标/面板资源画布属性的 JSON 字段说明。",
+  "properties": [
+    {
+      "json": "width",
+      "uiLabel": "宽",
+      "group": "基础",
+      "scope": "ResourceAsset",
+      "type": "number",
+      "default": 160,
+      "min": 20,
+      "unit": "px",
+      "purpose": "画板宽度。",
+      "usage": "决定画板矩形宽度、裁切/命中范围、锚点 X 位置及拖入场景实例的 width。",
+      "example": { "width": 100 }
+    },
+    {
+      "json": "height",
+      "uiLabel": "高",
+      "group": "基础",
+      "scope": "ResourceAsset",
+      "type": "number",
+      "default": 120,
+      "min": 20,
+      "unit": "px",
+      "purpose": "画板高度。",
+      "usage": "决定画板矩形高度、裁切/命中范围、锚点 Y 位置及拖入场景实例的 height。",
+      "example": { "height": 80 }
+    },
+    {
+      "json": "iconCanvas.interactive",
+      "uiLabel": "可交互",
+      "group": "基础",
+      "type": "boolean",
+      "default": false,
+      "purpose": "画布可交互开关。",
+      "usage": "图标/面板预览与资源实例预览的交互总开关；开启后节点按 node.interactive !== false 响应事件，关闭时默认不响应（节点显式 interactive=true 仍可单独开启）。",
+      "example": { "iconCanvas": { "interactive": true } }
+    },
+    {
+      "json": "iconCanvas.scrollable",
+      "uiLabel": "可滚动",
+      "group": "基础",
+      "type": "boolean",
+      "default": false,
+      "purpose": "控制预览态画布是否允许拖动平移和滚轮缩放。",
+      "usage": "为 true 时预览态可平移/缩放；为 false 时预览态锁定；编辑态始终可平移/缩放。",
+      "example": { "iconCanvas": { "scrollable": true } }
+    },
+    {
+      "json": "iconCanvas.fitSize",
+      "uiLabel": "适配大小",
+      "group": "基础",
+      "type": "boolean",
+      "default": false,
+      "purpose": "适配大小开关。",
+      "usage": "为 true 时在资源实例范围内等比缩放并居中适配；为 false 时按实例宽高拉伸填充。",
+      "example": { "iconCanvas": { "fitSize": true } }
+    },
+    {
+      "json": "iconCanvas.backgroundColor",
+      "uiLabel": "背景",
+      "group": "基础",
+      "type": "string",
+      "default": "#0b1220",
+      "purpose": "画布背景色。",
+      "usage": "用于预览/运行画面、资源缩略图和资源卡片缩略图；编辑态画板区域显示白色矩形，画板外由编辑器背景层覆盖。",
+      "example": { "iconCanvas": { "backgroundColor": "#0f172a" } }
+    },
+    {
+      "json": "iconCanvas.opacity",
+      "group": "通用（配置面板未暴露）",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "purpose": "画布内容层整体不透明度。",
+      "usage": "同时作用于 Konva Layer 与画板叠加层。",
+      "example": { "iconCanvas": { "opacity": 0.8 } }
+    },
+    {
+      "json": "iconCanvas.visible",
+      "group": "通用（配置面板未暴露）",
+      "type": "boolean",
+      "default": true,
+      "purpose": "是否显示画布内容层。",
+      "usage": "为 false 时隐藏画布内容。",
+      "example": { "iconCanvas": { "visible": false } }
+    },
+    {
+      "json": "iconCanvas.pixelPerfect",
+      "group": "通用（配置面板未暴露）",
+      "type": "boolean",
+      "default": true,
+      "purpose": "画布坐标像素取整开关。",
+      "usage": "节点未单独设置 pixelPerfect 时生效，优先级 node.pixelPerfect ?? iconCanvas.pixelPerfect ?? true；为 true 时拖动/吸附后坐标四舍五入。",
+      "example": { "iconCanvas": { "pixelPerfect": false } }
+    },
+    {
+      "json": "iconCanvas.disableSelectedBorder",
+      "group": "通用（配置面板未暴露）",
+      "type": "boolean",
+      "default": false,
+      "purpose": "隐藏编辑态选中边框。",
+      "usage": "为 true 时 Konva Transformer 不显示边框，但仍可选中和变换。",
+      "example": { "iconCanvas": { "disableSelectedBorder": true } }
+    },
+    {
+      "json": "iconCanvas.dynamicSize",
+      "group": "通用（配置面板未暴露）",
+      "type": "boolean",
+      "default": false,
+      "purpose": "动态尺寸标记。",
+      "usage": "保存到 iconCanvas，作为资源画布动态尺寸标记。",
+      "example": { "iconCanvas": { "dynamicSize": true } }
+    },
+    {
+      "json": "iconCanvas.boundExtend",
+      "uiLabel": "边界扩充",
+      "group": "基础",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "unit": "px",
+      "purpose": "向画板四周扩展边界。",
+      "usage": "影响裁切范围、命中范围和编辑态边界显示；编辑态以橙色虚线矩形显示扩展边界。",
+      "example": { "iconCanvas": { "boundExtend": 12 } }
+    },
+    {
+      "json": "iconCanvas.blendMode",
+      "uiLabel": "染色模式",
+      "group": "基础",
+      "type": "enum",
+      "options": ["multiply", "override", "override_rgb", "override_a"],
+      "default": "multiply",
+      "purpose": "资源染色模式。",
+      "usage": "作用于资源实例的 tint 颜色（node.blendColor）：multiply 颜色各通道相乘；override 直接使用 tint 颜色；override_rgb 使用 tint 的 RGB 并保留原 alpha；override_a 保留原 RGB 并使用 tint 的 alpha。",
+      "example": { "iconCanvas": { "blendMode": "override" } }
+    },
+    {
+      "json": "iconCanvas.attachStyle",
+      "uiLabel": "吸附方式",
+      "group": "基础",
+      "type": "enum",
+      "options": ["close", "strict"],
+      "default": "close",
+      "purpose": "图标被引用时的吸附方式。",
+      "usage": "资源实例设置吸附点后用于连线端点选择：close 在最近吸附点距离不超过 16/缩放倍率时吸附（否则不吸附）；strict 在指针位于节点范围内时始终吸附到最近吸附点。未配置吸附点时回退到默认连线锚点。",
+      "example": { "iconCanvas": { "attachStyle": "strict" } }
+    },
+    {
+      "json": "iconCanvas.anchorX",
+      "uiLabel": "锚点 X",
+      "group": "基础",
+      "type": "number",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "purpose": "画板锚点 X（归一化坐标）。",
+      "usage": "编辑态显示为画板 width * anchorX 处的蓝色十字；拖入场景实例化 resource-instance 时作为实例 anchorX 与定位基准。",
+      "example": { "iconCanvas": { "anchorX": 0.2 } }
+    },
+    {
+      "json": "iconCanvas.anchorY",
+      "uiLabel": "锚点 Y",
+      "group": "基础",
+      "type": "number",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "purpose": "画板锚点 Y（归一化坐标）。",
+      "usage": "编辑态显示为画板 height * anchorY 处的蓝色十字；拖入场景实例化 resource-instance 时作为实例 anchorY 与定位基准。",
+      "example": { "iconCanvas": { "anchorY": 0.8 } }
+    },
+    {
+      "json": "iconCanvas.attachPoints",
+      "uiLabel": "吸附点",
+      "group": "基础",
+      "type": "{x:number,y:number}[]",
+      "default": [],
+      "purpose": "图标/面板的吸附点列表。",
+      "usage": "每个点为相对画板的 0..1 归一化坐标 {x,y}；资源实例绘制连线时作为连接候选点（配置了吸附点时替代默认的上/右/下/左四个锚点），通过「吸附点编辑」弹窗编辑并随资产保存。",
+      "example": { "iconCanvas": { "attachPoints": [{ "x": 0.2, "y": 0.3 }, { "x": 0.8, "y": 0.7 }] } }
+    },
+    {
+      "json": "iconCanvas.clip",
+      "uiLabel": "裁切",
+      "group": "基础",
+      "type": "boolean",
+      "default": false,
+      "purpose": "是否启用画板裁切。",
+      "usage": "为 true 时按 clipNodeId 或 clipFunc 或扩展画板矩形裁切内容。",
+      "example": { "iconCanvas": { "clip": true } }
+    },
+    {
+      "json": "iconCanvas.clipFunc",
+      "uiLabel": "裁切函数",
+      "group": "基础",
+      "type": "string",
+      "default": null,
+      "optional": true,
+      "purpose": "自定义裁切路径函数体。",
+      "usage": "入参 (g, width, height, data, view, image)，可写函数体或完整函数/箭头函数；仅当 clip=true 且未设置 clipNodeId 时生效，执行异常时回退到扩展画板矩形裁切。",
+      "example": { "iconCanvas": { "clip": true, "clipFunc": "g.beginPath(); g.rect(0, 0, width / 2, height); g.closePath();" } }
+    },
+    {
+      "json": "iconCanvas.clipNodeId",
+      "uiLabel": "裁切节点",
+      "group": "基础",
+      "type": "string",
+      "default": null,
+      "optional": true,
+      "purpose": "跟随指定节点几何的裁切路径。",
+      "usage": "设置 clip=true 且 clipNodeId 指向内部节点时，以该节点路径作为裁切区域，优先于 clipFunc；节点右键「转成裁切」会自动设置该字段。",
+      "example": { "iconCanvas": { "clip": true, "clipNodeId": "n2d-clip-shape", "clipFunc": null } }
+    },
+    {
+      "json": "iconCanvas.cacheRule",
+      "uiLabel": "2D 缓存",
+      "group": "基础",
+      "type": "boolean",
+      "default": false,
+      "purpose": "2D 贴图缓存开关。",
+      "usage": "开启资源实例 2D 渲染缓存，配合 cacheRuleFunc 或 dataBindings 属性值决定缓存键；属性或子节点内容变化时自动刷新缓存（子图元动画播放时不缓存）。",
+      "example": { "iconCanvas": { "cacheRule": true, "cacheRuleFunc": "return String(data.a('status'));" } }
+    },
+    {
+      "json": "iconCanvas.cacheRuleFunc",
+      "uiLabel": "2D 缓存函数",
+      "group": "基础",
+      "type": "string",
+      "default": null,
+      "optional": true,
+      "purpose": "2D 缓存规则函数体。",
+      "usage": "函数体或函数/箭头函数，入参 (data, view)，data 提供 a/getAttr/ca 读取资源属性；返回值作为缓存键的一部分。",
+      "example": { "iconCanvas": { "cacheRule": true, "cacheRuleFunc": "return data.a('state') + '_' + data.a('color');" } }
+    },
+    {
+      "json": "iconCanvas.textureCache",
+      "uiLabel": "3D 缓存",
+      "group": "基础",
+      "type": "boolean",
+      "default": false,
+      "purpose": "3D 贴图缓存开关。",
+      "usage": "开启资源渲染结果的离屏纹理缓存复用（Twin 2D 渲染阶段与其他缓存标记共用离屏缓存通路）。",
+      "example": { "iconCanvas": { "textureCache": true } }
+    },
+    {
+      "json": "iconCanvas.showGrid",
+      "uiLabel": "网格 → 可见",
+      "group": "网格",
+      "type": "boolean",
+      "default": false,
+      "purpose": "是否显示编辑网格。",
+      "usage": "仅在编辑态渲染网格，预览态不显示。",
+      "example": { "iconCanvas": { "showGrid": true, "gridSize": 40 } }
+    },
+    {
+      "json": "iconCanvas.gridSize",
+      "uiLabel": "网格 → 尺寸",
+      "group": "网格",
+      "type": "number",
+      "default": 40,
+      "min": 1,
+      "unit": "px",
+      "purpose": "网格步长。",
+      "usage": "控制相邻网格线间距；渲染时按 max(4, gridSize) 限制最小值。",
+      "example": { "iconCanvas": { "showGrid": true, "gridSize": 20 } }
+    },
+    {
+      "json": "iconCanvas.gridThickLinesEvery",
+      "uiLabel": "网格 → 深线间隔",
+      "group": "网格",
+      "type": "number",
+      "default": 10,
+      "min": 1,
+      "purpose": "每隔多少条网格线加粗。",
+      "usage": "渲染时取 max(1, round(value))；粗线 strokeWidth=1.5，普通线 strokeWidth=1。",
+      "example": { "iconCanvas": { "showGrid": true, "gridThickLinesEvery": 5 } }
+    },
+    {
+      "json": "iconCanvas.gridLightColor",
+      "uiLabel": "网格 → 浅线颜色",
+      "group": "网格",
+      "type": "string",
+      "default": "rgba(190, 190, 190, 0.3)",
+      "purpose": "普通网格线颜色。",
+      "usage": "浅色主题下若仍为默认深色值（#162238/#1e293b/#1e3050/#334155）会映射为 #e2e8f0，自定义颜色保持。",
+      "example": { "iconCanvas": { "showGrid": true, "gridLightColor": "rgba(56, 189, 248, 0.25)" } }
+    },
+    {
+      "json": "iconCanvas.gridThickColor",
+      "uiLabel": "网格 → 深线颜色",
+      "group": "网格",
+      "type": "string",
+      "default": "rgb(192, 192, 192, 0.6)",
+      "purpose": "加粗网格线颜色。",
+      "usage": "浅色主题下默认深色值会映射为 #cbd5e1，自定义颜色保持。",
+      "example": { "iconCanvas": { "showGrid": true, "gridThickColor": "rgba(56, 189, 248, 0.55)" } }
+    },
+    {
+      "json": "iconCanvas.gridAngle",
+      "uiLabel": "网格 → 网格角度",
+      "group": "网格",
+      "type": "number",
+      "default": 90,
+      "unit": "deg",
+      "purpose": "网格第一组平行线的倾斜角度。",
+      "usage": "渲染时夹紧到 15..165；90 为竖直线。",
+      "example": { "iconCanvas": { "showGrid": true, "gridAngle": 120, "gridRotation": 30 } }
+    },
+    {
+      "json": "iconCanvas.gridRotation",
+      "uiLabel": "网格 → 网格旋转",
+      "group": "网格",
+      "type": "number",
+      "default": 0,
+      "unit": "deg",
+      "purpose": "网格整体旋转角度。",
+      "usage": "整个 GridLayer 绕世界原点旋转；配合 gridAngle 可制作倾斜网格。",
+      "example": { "iconCanvas": { "showGrid": true, "gridAngle": 120, "gridRotation": 30 } }
+    },
+    {
+      "json": "iconCanvas.alignmentGuideEnabled",
+      "uiLabel": "指导线 → 启用指导线",
+      "group": "指导线",
+      "type": "boolean",
+      "default": true,
+      "purpose": "是否启用指导线功能。",
+      "usage": "控制编辑态指导线渲染、标尺拖拽创建指导线以及节点拖动吸附到指导线。",
+      "example": { "iconCanvas": { "alignmentGuideEnabled": false } }
+    },
+    {
+      "json": "iconCanvas.alignmentGuideColor",
+      "uiLabel": "指导线 → 指导线颜色",
+      "group": "指导线",
+      "type": "string",
+      "default": "red",
+      "purpose": "指导线颜色。",
+      "usage": "决定指导线虚线及 X:/Y: 标签颜色。",
+      "example": { "iconCanvas": { "alignmentGuideColor": "#22c55e" } }
+    },
+    {
+      "json": "iconCanvas.xAlignmentGuides",
+      "uiLabel": "指导线 → X 指导线",
+      "group": "指导线",
+      "type": "number[]",
+      "default": [],
+      "unit": "px",
+      "purpose": "垂直指导线的 X 坐标列表。",
+      "usage": "编辑态绘制贯穿画布的虚线并显示 X:值 标签；从顶部标尺按下拖动到画布可添加，取整、限制 0..width、去重并升序。",
+      "example": { "iconCanvas": { "xAlignmentGuides": [20, 40] } }
+    },
+    {
+      "json": "iconCanvas.yAlignmentGuides",
+      "uiLabel": "指导线 → Y 指导线",
+      "group": "指导线",
+      "type": "number[]",
+      "default": [],
+      "unit": "px",
+      "purpose": "水平指导线的 Y 坐标列表。",
+      "usage": "编辑态绘制贯穿画布的虚线并显示 Y:值 标签；从左侧标尺拖动创建，规则同 xAlignmentGuides。",
+      "example": { "iconCanvas": { "yAlignmentGuides": [20, 50] } }
+    }
+  ]
+}

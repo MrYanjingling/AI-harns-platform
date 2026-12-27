@@ -1,0 +1,356 @@
+{
+  "examples": [
+    {
+      "editorMode": "2d",
+      "description": "2D 场景画布：添加一个文本标题和一个温度柱状图",
+      "actions": [
+        {
+          "op": "addNode",
+          "node": {
+            "type": "text",
+            "name": "标题",
+            "x": 80,
+            "y": 40,
+            "width": 320,
+            "height": 40,
+            "text": "1号冷机监控",
+            "fontSize": 24,
+            "fill": "transparent",
+            "textColor": "#ffffff"
+          }
+        },
+        {
+          "op": "addChartComponent",
+          "chartType": "bar",
+          "name": "温度柱状图",
+          "x": 80,
+          "y": 120,
+          "width": 420,
+          "height": 260,
+          "title": "温度趋势"
+        }
+      ]
+    },
+    {
+      "editorMode": "2d",
+      "description": "2D 场景画布：修改已有节点颜色并配置网关反控点击事件",
+      "actions": [
+        {
+          "op": "updateNode",
+          "nodeId": "n2d-xxx",
+          "patch": { "fill": "#ef4444", "textColor": "#ffffff" }
+        },
+        {
+          "op": "setEventAction",
+          "nodeId": "n2d-xxx",
+          "trigger": "click",
+          "action": {
+            "type": "issuingControl",
+            "params": {
+              "transport": "harnsGateway",
+              "datasetId": "dataset-id",
+              "variableName": "a",
+              "valueType": "boolean",
+              "valueMode": "widget"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "editorMode": "icon",
+      "description": "图标编辑器：生成带水影、阀门开关(valveOpen)控制水流启停、冷水(蓝)/温水(红)双状态的水管图标",
+      "actions": [
+        {
+          "op": "setIconAsset",
+          "name": "智能温控水管",
+          "width": 180,
+          "height": 64,
+          "description": "带水影与水流动画的双状态水管图标：valveOpen=true 时水流动；支持 cold(冷水蓝) 与 warm(温水红) 两种状态",
+          "iconCanvas": {
+            "backgroundColor": "transparent",
+            "clip": true,
+            "attachPoints": [
+              { "x": 0, "y": 0.5 },
+              { "x": 1, "y": 0.5 }
+            ]
+          }
+        },
+        {
+          "op": "setIconStates",
+          "mode": "replace",
+          "defaultStateId": "st-cold",
+          "activeState": "cold",
+          "states": [
+            { "id": "st-cold", "name": "冷水", "value": "cold", "description": "低温冷水状态，蓝色水影与蓝色水流" },
+            { "id": "st-warm", "name": "温水", "value": "warm", "description": "高温温水状态，红色水影与红色水流" }
+          ]
+        },
+        {
+          "op": "setIconDataBindings",
+          "mode": "replace",
+          "dataBindings": [
+            {
+              "key": "valveOpen",
+              "label": "水阀开关",
+              "type": "boolean",
+              "value": true,
+              "bindable": true,
+              "accessType": "inout",
+              "description": "为 true 时管内水开始流动，为 false 时停止流动"
+            }
+          ]
+        },
+        {
+          "op": "addNodes",
+          "clearExisting": true,
+          "nodes": [
+            {
+              "id": "pipe-shell",
+              "name": "管道外壁",
+              "type": "round-rect",
+              "state": "",
+              "x": 8,
+              "y": 14,
+              "width": 164,
+              "height": 36,
+              "cornerRadius": 6,
+              "fill": "#334155",
+              "stroke": "#64748b",
+              "strokeWidth": 2
+            },
+            {
+              "id": "pipe-flange-left",
+              "name": "左侧法兰",
+              "type": "round-rect",
+              "state": "",
+              "x": 2,
+              "y": 8,
+              "width": 10,
+              "height": 48,
+              "cornerRadius": 3,
+              "fill": "#475569",
+              "stroke": "#94a3b8",
+              "strokeWidth": 1
+            },
+            {
+              "id": "pipe-flange-right",
+              "name": "右侧法兰",
+              "type": "round-rect",
+              "state": "",
+              "x": 168,
+              "y": 8,
+              "width": 10,
+              "height": 48,
+              "cornerRadius": 3,
+              "fill": "#475569",
+              "stroke": "#94a3b8",
+              "strokeWidth": 1
+            },
+            {
+              "id": "water-shadow-cold",
+              "name": "冷水底影",
+              "type": "round-rect",
+              "state": "cold",
+              "x": 12,
+              "y": 20,
+              "width": 156,
+              "height": 24,
+              "cornerRadius": 4,
+              "fill": "rgba(56, 189, 248, 0.24)",
+              "strokeWidth": 0
+            },
+            {
+              "id": "water-flow-cold",
+              "name": "冷水水流",
+              "type": "pipe2d",
+              "state": "cold",
+              "x": 0,
+              "y": 0,
+              "points": [[14, 32], [166, 32]],
+              "stroke": "rgba(14, 165, 233, 0.28)",
+              "strokeWidth": 16,
+              "capStyle": "butt",
+              "flowEnabled": true,
+              "flowGradient": true,
+              "flowGradientColor": "#38bdf8",
+              "flowGradientEdgeColor": "#bae6fd",
+              "flowLength": 22,
+              "flowGap": 14,
+              "flowSpeed": 1.2,
+              "flowStep": 5,
+              "bindings": [
+                {
+                  "id": "pbind-cold-flow",
+                  "property": "flowEnabled",
+                  "sourceType": "attr",
+                  "sourceId": "attr@valveOpen",
+                  "expression": "return Boolean(v1);"
+                }
+              ]
+            },
+            {
+              "id": "water-shadow-warm",
+              "name": "温水底影",
+              "type": "round-rect",
+              "state": "warm",
+              "x": 12,
+              "y": 20,
+              "width": 156,
+              "height": 24,
+              "cornerRadius": 4,
+              "fill": "rgba(239, 68, 68, 0.24)",
+              "strokeWidth": 0
+            },
+            {
+              "id": "water-flow-warm",
+              "name": "温水水流",
+              "type": "pipe2d",
+              "state": "warm",
+              "x": 0,
+              "y": 0,
+              "points": [[14, 32], [166, 32]],
+              "stroke": "rgba(220, 38, 38, 0.28)",
+              "strokeWidth": 16,
+              "capStyle": "butt",
+              "flowEnabled": true,
+              "flowGradient": true,
+              "flowGradientColor": "#ef4444",
+              "flowGradientEdgeColor": "#fecaca",
+              "flowLength": 22,
+              "flowGap": 14,
+              "flowSpeed": 1.2,
+              "flowStep": 5,
+              "bindings": [
+                {
+                  "id": "pbind-warm-flow",
+                  "property": "flowEnabled",
+                  "sourceType": "attr",
+                  "sourceId": "attr@valveOpen",
+                  "expression": "return Boolean(v1);"
+                }
+              ]
+            },
+            {
+              "id": "pipe-highlight",
+              "name": "管壁高光",
+              "type": "rect",
+              "state": "",
+              "x": 14,
+              "y": 17,
+              "width": 152,
+              "height": 4,
+              "fill": "rgba(255, 255, 255, 0.16)",
+              "strokeWidth": 0
+            }
+          ]
+        },
+        {
+          "op": "setIconAnimations",
+          "mode": "replace",
+          "animBindings": [
+            {
+              "id": "anim-cold-flow",
+              "name": "冷水水流流动",
+              "type": "custom",
+              "targetNodeId": "water-flow-cold",
+              "triggerMode": "data",
+              "condition": [
+                [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+              ],
+              "loop": "infinite",
+              "frames": [
+                { "id": "fr-cold-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+              ]
+            },
+            {
+              "id": "anim-warm-flow",
+              "name": "温水水流流动",
+              "type": "custom",
+              "targetNodeId": "water-flow-warm",
+              "triggerMode": "data",
+              "condition": [
+                [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+              ],
+              "loop": "infinite",
+              "frames": [
+                { "id": "fr-warm-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editorMode": "icon",
+      "description": "图标编辑器：生成外壳静止、仅内部扇叶在 running=true 时整圈旋转的冷却风机图标",
+      "actions": [
+        {
+          "op": "setIconAsset",
+          "name": "冷却风机图标",
+          "width": 120,
+          "height": 120
+        },
+        {
+          "op": "setIconDataBindings",
+          "mode": "replace",
+          "dataBindings": [
+            { "key": "running", "label": "运行开关", "type": "boolean", "value": true, "bindable": true }
+          ]
+        },
+        {
+          "op": "addNodes",
+          "clearExisting": true,
+          "nodes": [
+            {
+              "id": "fan-housing",
+              "name": "风机圆形外框",
+              "type": "circle",
+              "state": "",
+              "x": 8,
+              "y": 8,
+              "width": 104,
+              "height": 104,
+              "fill": "#0f172a",
+              "stroke": "#475569",
+              "strokeWidth": 4
+            },
+            {
+              "id": "fan-rotor",
+              "name": "风机扇叶",
+              "type": "symbol",
+              "symbolId": "fan",
+              "state": "",
+              "x": 60,
+              "y": 60,
+              "width": 76,
+              "height": 76,
+              "anchorX": 0.5,
+              "anchorY": 0.5,
+              "fill": "#38bdf8"
+            }
+          ]
+        },
+        {
+          "op": "setIconAnimations",
+          "mode": "replace",
+          "animBindings": [
+            {
+              "id": "anim-fan-spin",
+              "name": "扇叶旋转",
+              "type": "rotation",
+              "targetNodeId": "fan-rotor",
+              "triggerMode": "data",
+              "condition": [
+                [{ "value1": "attr:running", "operator": "=", "value2": "true" }]
+              ],
+              "direction": "clockwise",
+              "durationMs": 1200,
+              "loop": "infinite"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

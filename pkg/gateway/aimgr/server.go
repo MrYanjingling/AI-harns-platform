@@ -19,6 +19,8 @@ func InstallHandler(group *gin.RouterGroup, svc *Service) {
 	g.PUT("/settings", updateSettings(svc))
 	g.PUT("/model", updateModel(svc))
 	g.POST("/model/test", testModel(svc))
+	g.PUT("/image-model", updateImageModel(svc))
+	g.POST("/image-model/test", testImageModel(svc))
 }
 
 func getSettings(svc *Service) gin.HandlerFunc {
@@ -96,5 +98,36 @@ func writeErr(c *gin.Context, err error) {
 		response.WriteError(c, http.StatusBadRequest, err)
 	default:
 		response.WriteError(c, http.StatusBadRequest, response.ErrInternal(err))
+	}
+}
+
+func updateImageModel(svc *Service) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req v1.UpdateModelReq
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.WriteError(c, http.StatusBadRequest, response.ErrMalformedJSON)
+			return
+		}
+		item, err := svc.UpdateImageModel(c.Request.Context(), &req)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		response.WriteOK(c, item)
+	}
+}
+
+func testImageModel(svc *Service) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req v1.UpdateModelReq
+		if err := c.ShouldBindJSON(&req); err != nil {
+			response.WriteError(c, http.StatusBadRequest, response.ErrMalformedJSON)
+			return
+		}
+		if err := svc.TestImageModel(c.Request.Context(), &req); err != nil {
+			writeErr(c, err)
+			return
+		}
+		response.WriteOK(c, gin.H{"success": true})
 	}
 }

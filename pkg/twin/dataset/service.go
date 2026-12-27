@@ -484,7 +484,28 @@ func (s *Service) TestByID(ctx context.Context, id string, req TestByIDRequest, 
 		s.dsSvc.RecordConnectResult(ctx, ds.ID, res.OK, errMsg)
 	}
 	if res.OK && req.SyncSchema {
-		if uerr := s.store.UpdateSchema(ctx, d.ID, res.DataShape, res.Fields, operator); uerr != nil {
+		fieldsToSave := res.Fields
+		shapeToSave := res.DataShape
+		if ds.Type == datasource.TypeHarnsIoT {
+			var dsCfg datasource.HarnsIoTConfig
+			var qCfg HarnsIotConfig
+			if json.Unmarshal(ds.Config, &dsCfg) == nil && json.Unmarshal(d.QueryConfig, &qCfg) == nil && strings.TrimSpace(qCfg.ThingModelID) != "" {
+				if detail, derr := fetchHarnsIoTThingModelDetail(ctx, dsCfg, strings.TrimSpace(qCfg.ThingModelID)); derr == nil && detail != nil {
+					tslFields := buildIoTThingModelFields(detail)
+					if rowMap, ok := res.Data.(map[string]any); ok {
+						for i := range tslFields {
+							if val, exists := rowMap[tslFields[i].FieldKey]; exists {
+								tslFields[i].SampleValue = val
+							}
+						}
+					}
+					fieldsToSave = tslFields
+					shapeToSave = DataShapeObject
+					res.Fields = tslFields
+				}
+			}
+		}
+		if uerr := s.store.UpdateSchema(ctx, d.ID, shapeToSave, fieldsToSave, operator); uerr != nil {
 			logging.ErrorS(uerr, "sync dataset schema failed", "id", d.ID)
 		}
 	}

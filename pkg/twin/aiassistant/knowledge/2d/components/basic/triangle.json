@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "triangle",
+  "label": "三角形",
+  "category": "basic",
+  "defaultSize": { "width": 150, "height": 110 },
+  "description": "等腰三角形组件：在包围盒内按顶部中点 (width/2, 0)、右下角 (width, height)、左下角 (0, height) 绘制正立三角形（配合 rotation=90/180/-90 可朝向任意方向）。常用于告警三角牌、泵出口流向三角标、单边阀瓣、仪表指针。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#1e293b", "description": "填充色，支持纯色或渐变" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "borderDashPattern", "uiLabel": "边框虚线", "type": "number[]", "optional": true },
+    { "key": "joinStyle", "uiLabel": "交汇样式", "type": "enum", "options": ["miter", "round", "bevel"], "default": "miter" },
+    { "key": "shapeRepeatImage", "uiLabel": "图案叠加", "type": "string", "optional": true },
+    { "key": "dashEnabled", "uiLabel": "虚线层", "type": "boolean", "default": false },
+    { "key": "dashCustomPattern", "uiLabel": "虚线样式", "type": "number[]", "optional": true },
+    { "key": "dashWidth", "uiLabel": "虚线宽度", "type": "number", "default": 1 },
+    { "key": "dashColor", "uiLabel": "虚线颜色", "type": "string", "default": "#38bdf8" }
+  ],
+  "widgetConfig": [],
+  "dataBinding": {
+    "bindableProperties": ["fill", "stroke", "rotation", "visible"]
+  },
+  "events": {
+    "supportedTriggers": ["click", "dblclick", "mouseenter", "mouseleave"]
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+  "examples": [
+    {
+      "description": "告警黄色三角警示底牌",
+      "node": {
+        "name": "告警三角",
+        "type": "triangle",
+        "state": "alarm",
+        "x": 96,
+        "y": 8,
+        "width": 24,
+        "height": 22,
+        "fill": "#f59e0b",
+        "stroke": "#fef3c7",
+        "strokeWidth": 1.5,
+        "joinStyle": "round"
+      }
+    }
+  ]
+}

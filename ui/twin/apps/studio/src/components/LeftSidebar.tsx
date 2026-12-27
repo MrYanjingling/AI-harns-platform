@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 
+import { ConvertToIconDialog } from '@/components/ConvertToIconDialog'
 import { useStudioStore } from '@/store/studio-store'
 
 import type { LightKind, Node2DType, Node3DType } from '@twin-studio/schema'
@@ -135,6 +136,7 @@ export function LeftSidebar() {
   const [query, setQuery] = useState('')
   const [newLayerName, setNewLayerName] = useState('')
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
+  const [convertToIconOpen, setConvertToIconOpen] = useState(false)
 
   const doc = useStudioStore((s) => s.document)
   const selectedId = useStudioStore((s) => s.selectedId)
@@ -146,7 +148,6 @@ export function LeftSidebar() {
   const addLayer = useStudioStore((s) => s.addLayer)
   const updateLayer = useStudioStore((s) => s.updateLayer)
   const deleteLayer = useStudioStore((s) => s.deleteLayer)
-  const convertSelectedToSymbol = useStudioStore((s) => s.convertSelectedToSymbol)
   const addCustomSymbolInstance = useStudioStore((s) => s.addCustomSymbolInstance)
   const connectSelected2D = useStudioStore((s) => s.connectSelected2D)
   const reorderNode2D = useStudioStore((s) => s.reorderNode2D)
@@ -316,7 +317,7 @@ export function LeftSidebar() {
                 {doc.mode === '2d' && (selectedId || selectedIds.length > 0) ? (
                   <button
                     type="button"
-                    onClick={() => convertSelectedToSymbol(`自定义图标 ${(doc.customSymbols?.length ?? 0) + 1}`)}
+                    onClick={() => setConvertToIconOpen(true)}
                     className="rounded bg-emerald-600/80 px-2 py-0.5 text-[11px] text-white hover:bg-emerald-500"
                   >
                     转为图标 (Symbol)
@@ -638,6 +639,7 @@ export function LeftSidebar() {
           </div>
         </>
       ) : null}
+      <ConvertToIconDialog open={convertToIconOpen} onClose={() => setConvertToIconOpen(false)} />
     </aside>
   )
 }

@@ -1,0 +1,318 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "area-select",
+  "label": "分区下拉",
+  "category": "function",
+  "inIconDesigner": false,
+  "defaultSize": { "width": 240, "height": 38 },
+  "description": "面向园区/楼宇/车间/楼层等空间分区切换的单选下拉功能组件：支持前缀文本与图标、当前选中项图标、搜索过滤、一键清空、格式化显示、悬浮气泡提示以及高度可定制的下拉弹窗样式，常配合 valueChange 交互触发切换场景、视图控制、图层控制或变量控制。容器与文本基础属性存于节点顶层；全局样式、控制与下拉弹框配置存于 node.widgetConfig；静态分区列表存于 node.dropdownData（同步镜像 node.options），数据源整表绑定存于 node.chartData。",
+  "commonPropertyGroups": ["transform", "shadow", "note", "label", "selected"],
+  "properties": [
+    { "key": "selectedOption", "uiLabel": "当前值", "type": "string", "default": "全部园区", "description": "当前选中分区的 value（设为空字符串 \"\" 时显示 placeholder 占位文本）" },
+    { "key": "placeholder", "uiLabel": "占位文本", "type": "string", "default": "请选择分区", "description": "未选中任何有效分区时显示的提示文案" },
+    { "key": "fill", "uiLabel": "背景", "type": "string", "default": "#ffffff", "description": "选择框容器背景（支持纯色或 CSS 线性/径向渐变）" },
+    { "key": "imageUrl", "uiLabel": "背景图片", "type": "string", "default": "", "description": "容器背景图 URL（widgetConfig.searchBgImage 未设置时作为兜底背景图）" },
+    { "key": "stroke", "uiLabel": "边框颜色", "type": "string", "default": "#ffffff" },
+    { "key": "strokeWidth", "uiLabel": "边框宽度", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "cornerRadius", "uiLabel": "圆角半径", "type": "number", "default": 0, "min": 0, "unit": "px" },
+    { "key": "textColor", "uiLabel": "文字颜色", "type": "string", "default": "#606266", "description": "已选分区文本颜色" },
+    { "key": "fontFamily", "uiLabel": "字体", "type": "string", "default": "Arial" },
+    { "key": "fontSize", "uiLabel": "字号", "type": "number", "default": 14, "min": 8, "max": 48, "unit": "px" },
+    { "key": "fontWeight", "uiLabel": "字重", "type": "enum", "options": ["normal", "bold"], "default": "normal" },
+    { "key": "fontStyle", "uiLabel": "字形", "type": "enum", "options": ["normal", "italic"], "default": "normal" },
+    { "key": "textAlign", "uiLabel": "水平对齐", "type": "enum", "options": ["left", "center", "right"], "default": "left" },
+    { "key": "disabled", "uiLabel": "禁用", "type": "boolean", "default": false },
+    { "key": "selectable", "uiLabel": "可选中", "type": "boolean", "default": true, "description": "为 false 时禁止点击切换或清空选项" },
+    {
+      "key": "dropdownData",
+      "uiLabel": "分区选项数据",
+      "type": "AreaOption[]",
+      "default": [
+        { "label": "全部园区", "value": "全部园区" },
+        { "label": "A栋厂房", "value": "A栋厂房" },
+        { "label": "B栋机房", "value": "B栋机房" }
+      ],
+      "description": "分区下拉的权威选项数组（每项含 label、value 及可选 icon）；修改时应同步将 dropdownData.map(o => o.label) 写入 options"
+    },
+    { "key": "options", "uiLabel": "选项标签镜像", "type": "string[]", "default": ["全部园区", "A栋厂房", "B栋机房"], "description": "与 dropdownData 同步的纯标签字符串数组（未设置 dropdownData 时也可单独作为简易选项源）" }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig",
+    "description": "分区下拉组件的全局布局、各交互态样式、控制开关、下拉弹框配置（dropdownProperties）与事件函数。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          { "key": "areaPaddingTop", "uiLabel": "上内边距", "type": "number", "default": 0, "min": 0, "unit": "px" },
+          { "key": "areaPaddingRight", "uiLabel": "右内边距", "type": "number", "default": 0, "min": 0, "unit": "px" },
+          { "key": "areaPaddingBottom", "uiLabel": "下内边距", "type": "number", "default": 0, "min": 0, "unit": "px" },
+          { "key": "areaPaddingLeft", "uiLabel": "左内边距", "type": "number", "default": 10, "min": 0, "unit": "px" },
+          { "key": "iconLabelGap", "uiLabel": "图标文字间距", "type": "number", "default": 6, "min": 0, "unit": "px", "description": "当前选中项 icon 与显示文本之间的间距" },
+          { "key": "searchBgImage", "uiLabel": "容器背景图", "type": "string", "default": "", "description": "常态容器背景图 URL（优先级高于 node.imageUrl）" },
+          { "key": "areaTransitionEnabled", "uiLabel": "启用过渡", "type": "boolean", "default": false, "description": "状态切换时是否启用 CSS 颜色/边框过渡动画" },
+          { "key": "areaTransitionDuration", "uiLabel": "持续时间", "type": "number", "default": 0, "min": 0, "unit": "ms" },
+          { "key": "areaTransitionFrames", "uiLabel": "帧数", "type": "number", "default": 0, "min": 0, "description": "duration 为 0 且 frames > 0 时按 frames * 16ms 计算过渡时长" },
+          { "key": "areaTransitionEasing", "uiLabel": "缓动函数", "type": "enum", "options": ["linear", "ease", "easeIn", "easeOut", "easeInOut", "bounceOut"], "default": "linear" }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          {
+            "key": "文本样式 (label)",
+            "type": "flat-group",
+            "description": "除顶层 textColor/fontFamily/fontSize/fontWeight/fontStyle/textAlign 外，在 widgetConfig 上支持：{ placeholderColor: '#a8abb2', areaTextOverflow: 'ellipsis'|'clip', areaFormatter: ''（模板占位支持 {a}、{value}、{label}，如 '当前：{label}'）, areaGetFormatterCode: ''（JS 格式化函数 (value, info) => string）, textShadowColor: '#000000', textShadowBlur: 0, textShadowOffsetX: 0, textShadowOffsetY: 0 }"
+          },
+          {
+            "key": "前缀样式 (prefix)",
+            "type": "flat-group",
+            "description": "输入框左侧固定前缀文本与前缀图标：{ prefixText: '', prefixFontFamily: 'Arial', prefixFontSize: 12, prefixFontWeight: 'normal'|'bold', prefixFontStyle: 'normal'|'italic', prefixColor: '#606266', prefixTextBgColor: '', prefixTextLeftGap: 0, prefixTextRightGap: 0, icon: ''（前缀图标 URL 或字符）, prefixIconWidth: 16, prefixIconHeight: 16, prefixIconLeftGap: 0, prefixIconRightGap: 6 }"
+          },
+          {
+            "key": "图标样式 (icon)",
+            "type": "flat-group",
+            "description": "当前选中项携带 option.icon 时的渲染尺寸与偏移：{ selectIconWidth: 14, selectIconHeight: 14, selectIconOffsetX: 0, selectIconOffsetY: 0 }"
+          },
+          {
+            "key": "边框样式 (border)",
+            "type": "flat-group",
+            "description": "除顶层 stroke/strokeWidth/cornerRadius 外，在 widgetConfig 上支持：{ borderType: 'solid'|'dashed'|'dotted', areaBorderPattern: ''（自定义虚线如 '6,4'）, borderDashOffset: 0, borderCapStyle: 'butt'|'round'|'square', borderJoinStyle: 'miter'|'round'|'bevel', areaBorderSimpleMode: false（true 时仅绘制底部下划线边框） }"
+          },
+          {
+            "key": "下拉图标样式 (dropdownIcon)",
+            "type": "flat-group",
+            "description": "右侧下拉箭头样式：{ dropdownIcon: ''（留空绘制默认箭头，支持图片 URL 或字符）, dropdownIconColor: '#63a4ff', dropdownIconWidth: 12, dropdownIconHeight: 12, dropdownIconRightGap: 8, dropdownIconCursor: 'pointer'|'default'|'not-allowed' }"
+          },
+          {
+            "key": "清空按钮样式 (clear)",
+            "type": "flat-group",
+            "description": "一键清空按钮样式：{ clearable: true, clearBtnIcon: '<内置蓝色×图标>', clearBtnWidth: 12, clearBtnHeight: 12, clearBtnColor: '#63a4ff', clearBtnRightGap: 6, clearBtnCursor: 'pointer', clearBtnShowWhenHover: false（true 时仅鼠标悬停显示） }"
+          },
+          {
+            "key": "悬浮/选中/告警/禁用状态样式 (stateStyles)",
+            "type": "flat-group",
+            "description": "交互状态覆盖字段：悬浮 { hoverBorderColor, hoverBgColor, hoverBgImage, hoverCursor: 'pointer' }；展开聚焦 { focusBorderColor, focusBgColor, focusBgImage, focusTextColor }；告警 { warning: false, warnBorderColor, warnBgColor: '#fef2f2', warnBgImage, warnTextColor }；禁用 { disabledBorderColor, disabledBgColor, disabledBgImage, disabledTextColor: '#94a3b8', disabledCursor: 'not-allowed' }"
+          },
+          {
+            "key": "气泡弹窗样式 (popover)",
+            "type": "flat-group",
+            "description": "触发图片气泡浮层：{ areaPopoverTrigger: ''|'hover'|'focus'|'click'（默认 '' 关闭）, areaPopoverPlacement: 'top'|'bottom'|'left'|'right'|'topLeft'|'topRight'|'rightTop'|'rightBottom'|'bottomRight'|'bottomLeft'|'leftBottom'|'leftTop', areaPopoverImage: '', areaPopoverDistance: 8, areaPopoverWidth: 120, areaPopoverHeight: 60, areaPopoverHideLater: true }"
+          }
+        ]
+      },
+      {
+        "group": "组件(控制) (componentControl)",
+        "fields": [
+          { "key": "readonly", "uiLabel": "只读", "type": "boolean", "default": false, "description": "只读态禁止展开修改与清空" },
+          { "key": "invalidValueVisible", "uiLabel": "显示无效值", "type": "boolean", "default": false, "description": "当 selectedOption 不在 dropdownData 列表内时，true 直接回显该原值，false 显示 placeholder" },
+          { "key": "searchable", "uiLabel": "可搜索", "type": "boolean", "default": false, "description": "为 true 时下拉弹框顶部出现搜索输入框，按 label / value 实时过滤分区" },
+          { "key": "enterEndable", "uiLabel": "回车结束", "type": "boolean", "default": true, "description": "键盘上下移动后按 Enter 确认选中" },
+          { "key": "escCancelable", "uiLabel": "Esc 取消", "type": "boolean", "default": true, "description": "按 Esc 收起下拉面板与气泡" },
+          { "key": "selectTextOnFocus", "uiLabel": "聚焦时选中文本", "type": "boolean", "default": true, "description": "可搜索输入框聚焦时是否自动全选过滤词" },
+          { "key": "maxLength", "uiLabel": "最大长度", "type": "number", "default": 200, "min": 1, "max": 2000, "description": "搜索输入框最大字符长度" },
+          { "key": "areaDropdownSearchPlaceholder", "uiLabel": "搜索占位文案", "type": "string", "default": "搜索选项…" },
+          { "key": "areaDropdownEmptyText", "uiLabel": "空选项文案", "type": "string", "default": "暂无选项" },
+          {
+            "key": "dropdownProperties",
+            "uiLabel": "下拉选项弹窗配置",
+            "type": "object",
+            "description": "点击属性面板「下拉选项」按钮打开的 6 页签下拉菜单配置对象：① 容器 { 'box.width': 0（0 跟随组件宽）, 'box.minHeight': 0, 'box.maxHeight': 360, 'box.gap': 2, 'box.popupDirection': 'bottom'|'top', 'box.align': 'left'|'center'|'right', 'box.background': 'linear-gradient(180deg, rgba(12,24,43,0.9) 0%, rgba(16,42,79,0.90) 100%)', 'box.borderWidth': 1, 'box.borderColor': 'rgba(91,181,249,0.4)', 'box.cornerRadius': 4, 'box.shadow': true, 'box.shadowColor': 'rgba(9,18,41,0.80)', 'box.shadowBlur': 12, 'box.shadowOffsetX': 0, 'box.shadowOffsetY': 4, image: '' }；② 基础 { rowHeight: 36, rowPadding: [0,20,0,20], rowBackgroundImage: '', rowIcon: '', rowBackgroundPattern: [] }；③ 控制 { transition: { enabled: false, duration: 500, frames: 0, easing: '' } }；④ 选择 { checkMode: true, clearWhenHitBlank: false, checkIconStyle: { checkIcon: 'drawing.check', uncheckIcon: 'drawing.uncheck', width: 15, height: 15, rightGap: 6, offsetX: 0, offsetY: 0 } }；⑤ 样式子表 { labelStyle: { color: '#5bb5f9', font: '14px arial, sans-serif', align: 'left', overflow: 'clip'|'ellipsis' }, hoverStyle: { labelColor, background, backgroundImage }, selectStyle: { labelColor, background, backgroundImage }, disabledStyle: { labelColor, background, backgroundImage, cursor }, iconStyle: { icon, width, height, rightGap, offsetX, offsetY }, badgeStyle: { width, height, gap, color, rightGap, float, getBadges }, separatorStyle: { width, color, cap, padding }, titleStyle: { color, font, indent, rowHeight, background }, emptyStyle: { image, label, width, height }, rowDragStyle, rowLineStyle, borderStyle, scrollbarStyle }；⑥ 函数 { sortFunc, isVisible, isDisabled, isSelectable, getRowHeight, drawRowBackground, drawRow, handleEvent }"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          {
+            "key": "handleEvent",
+            "aliasKeys": ["areaSelectEventHandler", "eventHandlers.handleDrawingEvent"],
+            "uiLabel": "组件事件",
+            "type": "string",
+            "args": "event, data, view",
+            "description": "分区下拉组件事件处理 JS 函数体（编辑器自动同步写入 widgetConfig.handleEvent 与 node.eventHandlers.handleDrawingEvent）"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "dropdownData / chartData",
+    "description": "分区下拉的数据存储区：静态选项列表存于 node.dropdownData（并同步 node.options 与 node.selectedOption）；当在「数据」页签切换为数据源整表绑定时，通过 node.chartData.sourceMode = 'datasource' + node.chartData.bindingSlot 驱动。",
+    "topLevelFields": [
+      { "key": "node.dropdownData", "type": "AreaOption[]", "description": "静态或初始分区选项数组" },
+      { "key": "node.options", "type": "string[]", "description": "与 dropdownData 同步的标签字符串数组（dropdownData.map(o => o.label)）" },
+      { "key": "node.selectedOption", "type": "string", "description": "当前选中分区的 value" },
+      { "key": "node.chartData.sourceMode", "type": "enum", "options": ["static", "datasource"], "default": "static", "description": "static 使用静态 node.dropdownData；datasource 启用 node.chartData.bindingSlot 动态获取分区列表" },
+      { "key": "node.chartData.bindingSlot", "type": "BindingSlot", "optional": true, "description": "sourceMode='datasource' 时的整组件数据模型绑定（property='dataModel'）" }
+    ],
+    "optionItemSchema": {
+      "description": "node.dropdownData[i] 单个分区选项结构（按 value 自动去重）。",
+      "dataFields": [
+        { "key": "label", "type": "string", "required": true, "description": "下拉列表与选择框内展示的分区名称（绑定入参兼容 label / name / title）" },
+        { "key": "value", "type": "string", "required": true, "description": "分区唯一业务值（绑定入参兼容 value / id；同列表中重复 value 会自动去重）" },
+        { "key": "icon", "type": "string", "optional": true, "description": "可选分区图标（图片 URL、data:image SVG 或字符图标；选中后同步展示在输入框左侧）" }
+      ],
+      "staticRowControlFields": [
+        { "key": "type", "type": "enum", "options": ["title", "separator"], "optional": true, "description": "设为 'title' 渲染为不可选的分组标题行（使用 dropdownProperties.titleStyle）；设为 'separator' 渲染为水平分隔线（使用 dropdownProperties.separatorStyle）" },
+        { "key": "disabled", "type": "boolean", "optional": true, "description": "静态标记该分区行禁用不可选" },
+        { "key": "visible", "type": "boolean", "optional": true, "description": "静态控制该分区行是否显示（默认 true）" },
+        { "key": "badges", "type": "Array<string | object>", "optional": true, "description": "下拉行右侧静态徽章列表（配合 dropdownProperties.badgeStyle 渲染）" }
+      ]
+    }
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】分区下拉运行时数据绑定统一经 applyAreaBoundPayload / mergeAreaBindingOptions 合并：按选项的 value / id / label / name / title（或数组下标）匹配静态 node.dropdownData 中的已有项，【仅更新选项的 label、value（以及显式提供的 icon；未传 icon 时自动继承所匹配静态项的 icon）和顶层 selectedOption】。任何容器样式（fill、stroke、textColor）、组件样式（widgetConfig.*）及下拉弹窗样式（widgetConfig.dropdownProperties.*）均属于静态样式，绝不会被运行时数据绑定覆盖。AI 生成带绑定的分区下拉时，必须把所有视觉样式静态写入节点与 widgetConfig，绑定脚本仅返回纯分区数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode = 'datasource' + node.chartData.bindingSlot (property = 'dataModel')",
+        "expectedPayload": {
+          "options": [
+            { "label": "全部园区", "value": "all" },
+            { "label": "1号总装车间", "value": "workshop_1" },
+            { "label": "2号动力站房", "value": "power_station_2" }
+          ],
+          "selectedOption": "workshop_1"
+        }
+      },
+      {
+        "mode": "选项列表独立绑定",
+        "path": "node.bindings[] -> property = 'dropdownData' 或 'options'",
+        "expectedPayload": "[{ label: '1F 制冷机房', value: 'F1' }, { label: '2F 洁净车间', value: 'F2' }] 或 { options: [...], selectedOption?: 'F1' }"
+      },
+      {
+        "mode": "当前选中分区值动态绑定",
+        "path": "node.bindings[] -> property = 'selectedOption' 或 'value'",
+        "expectedPayload": "string（如 'workshop_1'，常用于与全局场景变量或外部设备状态双向同步当前分区）"
+      },
+      {
+        "mode": "单个分区项按索引绑定",
+        "path": "node.bindings[] -> property = 'options[0]' 或 'options[0].label' / 'options[0].value' / 'options[0].icon'",
+        "expectedPayload": "object（{ label, value, icon? }）或对应字段 string"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig.handleEvent / widgetConfig.areaSelectEventHandler（签名 function(event, data, view)）或 widgetConfig.dropdownProperties.handleEvent（下拉列表行级事件）",
+      "kinds": [
+        { "kind": "change", "payload": "{ kind: 'change', type: 'change' | 'clear', oldValue, newValue, value, data }", "description": "用户切换分区或点击清空按钮导致 selectedOption 变化时触发（清空时 type='clear', newValue=''）" },
+        { "kind": "clickData", "payload": "{ kind: 'clickData', type: 'clickData', value, label, index, selected: true, data, rowData }", "description": "点击下拉弹框中的某个分区行时触发" },
+        { "kind": "enterData", "payload": "{ kind: 'enterData', type: 'enterData', value, index, data, rowData }", "description": "鼠标移入下拉分区行（在 dropdownProperties.handleEvent 中接收）" },
+        { "kind": "leaveData", "payload": "{ kind: 'leaveData', type: 'leaveData', value, index, data, rowData }", "description": "鼠标移出下拉分区行（在 dropdownProperties.handleEvent 中接收）" },
+        { "kind": "clear", "payload": "{ kind: 'clear', type: 'clear', value: '', data }", "description": "开启 clearWhenHitBlank 点击空白处清空时在 dropdownProperties.handleEvent 中触发" }
+      ]
+    },
+    "publicInteractiveTriggers": ["valueChange", "click", "dblclick", "contextmenu", "mouseenter", "mouseleave", "hover"],
+    "typicalActionPattern": "在 node.interactions 中监听 trigger='valueChange'，配合『切换场景』『视图控制』『图层控制』『变量控制』或『接口控制』动作实现切换园区/楼层/车间视图。"
+  },
+  "animations": ["blink", "blend", "throb", "heartbeat", "custom"],
+  "examples": [
+    {
+      "description": "深蓝科技风园区楼层分区下拉（带固定前缀『当前区域』、可搜索过滤、自定义暗色下拉面板样式，并在值变化时将所选分区写入场景变量 currentZone）",
+      "node": {
+        "name": "园区区域切换器",
+        "type": "area-select",
+        "x": 40,
+        "y": 24,
+        "width": 260,
+        "height": 38,
+        "fill": "linear-gradient(180deg, rgba(15, 35, 68, 0.92) 0%, rgba(10, 24, 48, 0.95) 100%)",
+        "stroke": "rgba(56, 189, 248, 0.45)",
+        "strokeWidth": 1,
+        "cornerRadius": 6,
+        "textColor": "#e2e8f0",
+        "fontFamily": "Arial",
+        "fontSize": 14,
+        "placeholder": "请选择监控分区",
+        "selectedOption": "zone_all",
+        "dropdownData": [
+          { "label": "全厂总览", "value": "zone_all" },
+          { "label": "A栋 · 制冷站房", "value": "zone_chiller_a" },
+          { "label": "B栋 · 空压机房", "value": "zone_air_b" },
+          { "label": "C栋 · 变配电室", "value": "zone_power_c" }
+        ],
+        "options": ["全厂总览", "A栋 · 制冷站房", "B栋 · 空压机房", "C栋 · 变配电室"],
+        "widgetConfig": {
+          "areaPaddingLeft": 10,
+          "areaPaddingRight": 4,
+          "prefixText": "当前区域",
+          "prefixColor": "#38bdf8",
+          "prefixFontSize": 12,
+          "prefixTextRightGap": 8,
+          "placeholderColor": "#64748b",
+          "searchable": true,
+          "clearable": true,
+          "dropdownIconColor": "#38bdf8",
+          "hoverBorderColor": "#38bdf8",
+          "focusBorderColor": "#38bdf8",
+          "dropdownProperties": {
+            "box.background": "linear-gradient(180deg, rgba(12, 24, 43, 0.96) 0%, rgba(16, 42, 79, 0.96) 100%)",
+            "box.borderColor": "rgba(56, 189, 248, 0.45)",
+            "box.borderWidth": 1,
+            "box.cornerRadius": 6,
+            "rowHeight": 36,
+            "checkMode": true,
+            "labelStyle": { "color": "#cbd5e1", "font": "14px Arial, sans-serif", "align": "left", "overflow": "ellipsis" },
+            "hoverStyle": { "labelColor": "#38bdf8", "background": "rgba(56, 189, 248, 0.16)" },
+            "selectStyle": { "labelColor": "#ffffff", "background": "rgba(14, 165, 233, 0.35)" }
+          }
+        },
+        "interactions": [
+          {
+            "trigger": "valueChange",
+            "actions": [
+              {
+                "type": "variableControl",
+                "variableName": "currentZone",
+                "valueSource": "componentValue"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "description": "绑定数据集动态加载车间列表的分区下拉（静态样式与下拉面板样式完整保留在节点上，bindingSlot 仅返回纯数据 options 与默认 selectedOption）",
+      "node": {
+        "name": "动态车间分区下拉",
+        "type": "area-select",
+        "x": 320,
+        "y": 24,
+        "width": 240,
+        "height": 38,
+        "fill": "rgba(15, 23, 42, 0.88)",
+        "stroke": "rgba(99, 164, 255, 0.4)",
+        "strokeWidth": 1,
+        "cornerRadius": 4,
+        "textColor": "#f8fafc",
+        "selectedOption": "ws_1",
+        "dropdownData": [
+          { "label": "1号车间", "value": "ws_1" }
+        ],
+        "options": ["1号车间"],
+        "widgetConfig": {
+          "searchable": true,
+          "clearable": false,
+          "dropdownIconColor": "#63a4ff"
+        },
+        "chartData": {
+          "sourceMode": "datasource",
+          "bindingSlot": {
+            "id": "slot-area-list",
+            "property": "dataModel",
+            "sourceType": "dataset",
+            "datasetConfig": {
+              "transformEnabled": true,
+              "transformFunc": "const rows = Array.isArray(result) ? result : []; const options = rows.map(r => ({ label: r.areaName, value: r.areaCode })); return { options, selectedOption: options[0]?.value ?? '' };",
+              "items": [
+                { "variate": "v1", "datasetId": "<真实数据集ID>", "fieldKey": "areaCode", "valueType": "string" }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

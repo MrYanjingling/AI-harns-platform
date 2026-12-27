@@ -11,6 +11,7 @@ const schemaSQL = `
 CREATE TABLE IF NOT EXISTS ai_settings (
     singleton          INTEGER PRIMARY KEY CHECK (singleton = 1),
     assistant_enabled  INTEGER NOT NULL DEFAULT 0,
+    vision_enabled     INTEGER NOT NULL DEFAULT 0,
     mcp_enabled        INTEGER NOT NULL DEFAULT 0,
     name               TEXT NOT NULL DEFAULT '',
     remark             TEXT NOT NULL DEFAULT '',
@@ -18,8 +19,12 @@ CREATE TABLE IF NOT EXISTS ai_settings (
     endpoint_url       TEXT NOT NULL DEFAULT '',
     api_key_cipher     BLOB,
     mcp_token          TEXT NOT NULL DEFAULT '',
+    image_model        TEXT NOT NULL DEFAULT '',
+    image_endpoint_url TEXT NOT NULL DEFAULT '',
+    image_api_key_cipher BLOB,
     updated_time       TEXT NOT NULL,
     CHECK (assistant_enabled IN (0, 1)),
+    CHECK (vision_enabled IN (0, 1)),
     CHECK (mcp_enabled IN (0, 1))
 );
 `
@@ -50,30 +55,38 @@ func (s *Store) Initialize(ctx context.Context) error {
 	now := formatTime(time.Now().UTC())
 	_, err := s.db.ExecContext(ctx,
 		`INSERT OR IGNORE INTO ai_settings
-		 (singleton, assistant_enabled, mcp_enabled, name, remark, model, endpoint_url, api_key_cipher, mcp_token, updated_time)
-		 VALUES (1, 0, 0, '', '', '', '', NULL, '', ?)`, now)
+		 (singleton, assistant_enabled, vision_enabled, mcp_enabled, name, remark, model, endpoint_url, api_key_cipher, mcp_token,
+		  image_model, image_endpoint_url, image_api_key_cipher, updated_time)
+		 VALUES (1, 0, 0, 0, '', '', '', '', NULL, '', '', '', NULL, ?)`, now)
 	return err
 }
 
 // GetSettings returns the AI configuration.
 func (s *Store) GetSettings(ctx context.Context) (*Settings, error) {
 	var (
-		item        Settings
-		assistant   int
-		mcp         int
-		cipher      []byte
-		updatedTime string
+		item                Settings
+		assistant, vision   int
+		mcp                 int
+		cipher, imageCipher []byte
+		updatedTime         string
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT assistant_enabled, mcp_enabled, name, remark, model, endpoint_url, api_key_cipher, mcp_token, updated_time
+		`SELECT assistant_enabled, vision_enabled, mcp_enabled, name, remark, model, endpoint_url, api_key_cipher, mcp_token,
+		        image_model, image_endpoint_url, image_api_key_cipher, updated_time
 		 FROM ai_settings WHERE singleton = 1`).Scan(
-		&assistant, &mcp, &item.Name, &item.Remark, &item.Model, &item.EndpointURL, &cipher, &item.MCPToken, &updatedTime)
+		&assistant, &vision, &mcp, &item.Name, &item.Remark, &item.Model, &item.EndpointURL, &cipher, &item.MCPToken,
+		&item.ImageModel, &item.ImageEndpointURL, &imageCipher, &updatedTime)
 	if err != nil {
 		return nil, err
 	}
 	item.AssistantEnabled = assistant == 1
+	item.VisionEnabled = vision == 1
 	item.MCPEnabled = mcp == 1
 	item.APIKey, err = s.codec.decryptString(cipher)
+	if err != nil {
+		return nil, err
+	}
+	item.ImageAPIKey, err = s.codec.decryptString(imageCipher)
 	if err != nil {
 		return nil, err
 	}
@@ -95,13 +108,19 @@ func (s *Store) UpdateSettings(ctx context.Context, item *Settings) error {
 	if err != nil {
 		return err
 	}
+	imageCipherText, err := s.codec.encryptString(item.ImageAPIKey)
+	if err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE ai_settings
-		 SET assistant_enabled = ?, mcp_enabled = ?, name = ?, remark = ?, model = ?, endpoint_url = ?,
-		     api_key_cipher = ?, mcp_token = ?, updated_time = ?
+		 SET assistant_enabled = ?, vision_enabled = ?, mcp_enabled = ?, name = ?, remark = ?, model = ?, endpoint_url = ?,
+		     api_key_cipher = ?, mcp_token = ?, image_model = ?, image_endpoint_url = ?,
+		     image_api_key_cipher = ?, updated_time = ?
 		 WHERE singleton = 1`,
-		boolInt(item.AssistantEnabled), boolInt(item.MCPEnabled), item.Name, item.Remark, item.Model,
-		item.EndpointURL, cipherText, item.MCPToken, formatTime(now))
+		boolInt(item.AssistantEnabled), boolInt(item.VisionEnabled), boolInt(item.MCPEnabled),
+		item.Name, item.Remark, item.Model, item.EndpointURL, cipherText, item.MCPToken,
+		item.ImageModel, item.ImageEndpointURL, imageCipherText, formatTime(now))
 	if err != nil {
 		return err
 	}

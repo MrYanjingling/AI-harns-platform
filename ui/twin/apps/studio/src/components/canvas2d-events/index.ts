@@ -3,7 +3,6 @@ import type { Canvas2DEventAction, Canvas2DEventActionType } from '@twin-studio/
 import { actionControlAction } from './actions/action-control'
 import { animControlAction } from './actions/anim-control'
 import { audioControlAction } from './actions/audio-control'
-import { businessControlAction } from './actions/business-control'
 import { customEventAction } from './actions/custom-event'
 import { dataControlAction } from './actions/data-control'
 import { execScriptAction } from './actions/exec-script'
@@ -21,7 +20,6 @@ import { showMessageAction } from './actions/show-message'
 import { showPanel2dAction } from './actions/show-panel-2d'
 import { switchPageAction } from './actions/switch-page'
 import { switchPageDeviceAction } from './actions/switch-page-device'
-import { updateDevicePointAction } from './actions/update-device-point'
 import { updateProjectConfigAction } from './actions/update-project-config'
 import { variableControlAction } from './actions/variable-control'
 import { videoControlAction } from './actions/video-control'
@@ -34,21 +32,20 @@ export type { ActionGroup, CanonicalActionType, EventActionDefinition, EventActi
 export const ACTION_GROUPS: ActionGroup[] = ['脚本与自定义', '页面与设备', '视图与控制', '低代码与反馈']
 
 /**
- * 25 种 2D 画布事件动作注册表（每个动作类型独立文件，按分组与顺序注册）
+ * 23 种 2D 画布事件动作注册表（每个动作类型独立文件，按分组与顺序注册）
  * 新增动作类型只需在 actions/ 下新建单文件并在此注册即可。
  */
 export const EVENT_ACTION_REGISTRY: EventActionDefinition[] = [
   // 脚本与自定义（2）
   customEventAction,
   execScriptAction,
-  // 页面与设备（6）
+  // 页面与设备（5）
   switchPageAction,
   openDialogAction,
   openLinkAction,
   updateProjectConfigAction,
   switchPageDeviceAction,
-  updateDevicePointAction,
-  // 视图与控制（11）
+  // 视图与控制（10）
   dataControlAction,
   layerControlAction,
   videoControlAction,
@@ -58,7 +55,6 @@ export const EVENT_ACTION_REGISTRY: EventActionDefinition[] = [
   issuingControlAction,
   actionControlAction,
   graphControlAction,
-  businessControlAction,
   flowControlAction,
   // 低代码与反馈（6）
   queryControlAction,

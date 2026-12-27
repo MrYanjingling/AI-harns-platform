@@ -18,6 +18,7 @@ import {
   Ruler,
   Save,
   Scale,
+  Sparkles,
   Square,
   Undo2,
   Upload,
@@ -60,10 +61,19 @@ export interface TopToolbarProps {
   onSaveScene?: () => void | Promise<void>
   panels: { asset: boolean; outliner: boolean; inspector: boolean }
   onTogglePanel: (key: 'asset' | 'outliner' | 'inspector') => void
+  onOpenAssistant?: () => void
   previewToolbar?: ReactNode
 }
 
-export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels, onTogglePanel, previewToolbar }: TopToolbarProps) {
+export function TopToolbar({
+  onBackToPlatform,
+  onSaveAsset,
+  onSaveScene,
+  panels,
+  onTogglePanel,
+  onOpenAssistant,
+  previewToolbar,
+}: TopToolbarProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
   const lastSaveAtRef = useRef(0)
@@ -308,6 +318,17 @@ export function TopToolbar({ onBackToPlatform, onSaveAsset, onSaveScene, panels,
 
         {studioMode === 'edit' ? (
           <>
+            {doc.mode === '2d' && onOpenAssistant ? (
+              <button
+                type="button"
+                title="AI 助手"
+                aria-label="AI 助手"
+                onClick={onOpenAssistant}
+                className="flex items-center justify-center rounded border border-slate-700 bg-slate-800 p-1.5 text-sky-300 transition-colors hover:border-sky-500 hover:bg-slate-700 hover:text-sky-200"
+              >
+                <Sparkles className="size-3.5" />
+              </button>
+            ) : null}
             <div className="flex rounded border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
               {(
                 [

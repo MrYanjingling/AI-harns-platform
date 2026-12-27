@@ -1,0 +1,389 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-component",
+  "type": "chart-axis",
+  "label": "坐标轴",
+  "category": "chart",
+  "inIconDesigner": false,
+  "defaultSize": {
+    "width": 500,
+    "height": 500
+  },
+  "description": "坐标轴（图表组件）。数据与交互由节点属性与事件配置驱动；配置分组：组件、组件（横轴配置）、组件（纵轴配置）、组件（动态获取函数）、组件（提示）。常用属性包括 背景、边框颜色、边框宽度、圆角半径；全局样式、控制、提示与函数配置存于 node.widgetConfig。",
+  "commonPropertyGroups": [
+    "transform",
+    "shadow",
+    "note",
+    "label",
+    "selected"
+  ],
+  "properties": [
+    {
+      "key": "fill",
+      "uiLabel": "背景",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "容器背景色，支持纯色或 CSS 渐变"
+    },
+    {
+      "key": "stroke",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#ffffff"
+    },
+    {
+      "key": "strokeWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 0,
+      "description": "边框宽度",
+      "min": 0,
+      "unit": "px"
+    },
+    {
+      "key": "cornerRadius",
+      "uiLabel": "圆角半径",
+      "type": "number",
+      "default": 0,
+      "description": "容器圆角",
+      "min": 0,
+      "unit": "px"
+    }
+  ],
+  "widgetConfig": {
+    "rootKey": "widgetConfig.chartAxisConfig",
+    "description": "坐标轴 的图表级全局样式、坐标/图形、提示框与函数配置。",
+    "groups": [
+      {
+        "group": "组件 (component)",
+        "fields": [
+          {
+            "key": "colors",
+            "uiLabel": "系列调色板",
+            "type": "string[]",
+            "default": [
+              "#69c1f2",
+              "rgb(66,117,255)",
+              "rgb(20,62,179)",
+              "rgb(255,216,59)",
+              "rgb(252,182,154)",
+              "rgb(98,245,242)",
+              "#68d48f",
+              "rgb(138,117,255)"
+            ],
+            "description": "系列默认颜色数组"
+          },
+          {
+            "key": "seriesModelUseTheme",
+            "uiLabel": "系列使用主题",
+            "type": "boolean",
+            "default": false,
+            "description": "是否用全局主题样式覆盖单系列静态样式"
+          },
+          {
+            "key": "padding",
+            "uiLabel": "绘图区内边距",
+            "type": "number[]",
+            "default": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "description": "绘图区额外内边距 [上,右,下,左]"
+          },
+          {
+            "key": "backgroundImage",
+            "uiLabel": "背景图片",
+            "type": "string",
+            "default": "",
+            "description": "图表绘图区背景图 URL"
+          },
+          {
+            "key": "themeClass",
+            "uiLabel": "主题类名",
+            "type": "string",
+            "default": "",
+            "description": "图表主题类名"
+          },
+          {
+            "key": "loading",
+            "uiLabel": "加载状态",
+            "type": "boolean",
+            "default": false,
+            "description": "显示加载遮罩"
+          },
+          {
+            "key": "transition",
+            "uiLabel": "过渡动画",
+            "type": "object",
+            "default": {
+              "enabled": true,
+              "duration": 500,
+              "easing": "easeOut"
+            },
+            "description": "数据更新过渡动画"
+          },
+          {
+            "key": "horizontal",
+            "uiLabel": "横向排列",
+            "type": "boolean",
+            "default": false,
+            "description": "交换横纵轴方向"
+          },
+          {
+            "key": "yAsMainAxis",
+            "uiLabel": "纵轴为主轴",
+            "type": "boolean",
+            "default": false,
+            "description": "以纵轴作为类目主轴"
+          },
+          {
+            "key": "mainAxisProperty",
+            "uiLabel": "主类目字段",
+            "type": "string",
+            "default": "",
+            "description": "数据源对象中用作类目轴的字段"
+          },
+          {
+            "key": "xAxisList",
+            "uiLabel": "横轴列表",
+            "type": "object[]",
+            "description": "多横轴配置数组"
+          },
+          {
+            "key": "yAxisList",
+            "uiLabel": "纵轴列表",
+            "type": "object[]",
+            "description": "多纵轴配置数组"
+          }
+        ]
+      },
+      {
+        "group": "组件(样式) (componentStyle)",
+        "fields": [
+          {
+            "key": "lineStyle",
+            "uiLabel": "默认线样式",
+            "type": "object",
+            "description": "系列默认折线/边框样式"
+          },
+          {
+            "key": "itemStyle",
+            "uiLabel": "默认点/图形样式",
+            "type": "object",
+            "description": "系列默认数据点样式"
+          },
+          {
+            "key": "labelStyle",
+            "uiLabel": "默认标签样式",
+            "type": "object",
+            "description": "系列默认数值标签样式"
+          },
+          {
+            "key": "legendStyle",
+            "uiLabel": "图例样式",
+            "type": "object",
+            "default": {
+              "visible": true,
+              "orientation": "top",
+              "align": "center",
+              "vAlign": "middle",
+              "size": 24,
+              "hGap": 20,
+              "vGap": 5
+            },
+            "description": "图例位置、布局与样式"
+          },
+          {
+            "key": "hoverStyle",
+            "uiLabel": "悬浮高亮样式",
+            "type": "object",
+            "default": {
+              "focusable": false,
+              "blurOpacity": 0.5
+            },
+            "description": "悬停时其他系列淡化配置"
+          },
+          {
+            "key": "focusStyle",
+            "uiLabel": "聚焦高亮样式",
+            "type": "object",
+            "default": {
+              "focusable": false,
+              "blurOpacity": 0.5
+            },
+            "description": "聚焦时其他系列淡化配置"
+          },
+          {
+            "key": "emptyStyle",
+            "uiLabel": "空数据占位样式",
+            "type": "object",
+            "description": "无数据时占位图与偏移"
+          }
+        ]
+      },
+      {
+        "group": "组件(提示) (tooltip)",
+        "fields": [
+          {
+            "key": "toolTipEnabled",
+            "uiLabel": "启用提示框",
+            "type": "boolean",
+            "default": true,
+            "description": "是否显示悬浮提示框"
+          },
+          {
+            "key": "toolTipTrigger",
+            "uiLabel": "提示触发方式",
+            "type": "enum",
+            "default": "axis",
+            "description": "axis/item/series 触发",
+            "options": [
+              "axis",
+              "item",
+              "series",
+              ""
+            ]
+          },
+          {
+            "key": "pointerStyle",
+            "uiLabel": "指示器样式",
+            "type": "object",
+            "default": {
+              "type": "background",
+              "color": "rgba(29,74,140,0.30)"
+            },
+            "description": "坐标轴指示器样式"
+          },
+          {
+            "key": "toolTipOption",
+            "uiLabel": "提示框配置",
+            "type": "object",
+            "description": "提示框容器、标题、文本、图标与边框样式"
+          }
+        ]
+      },
+      {
+        "group": "组件(函数) (functions)",
+        "fields": [
+          {
+            "key": "isVisible",
+            "uiLabel": "可见判断",
+            "type": "string",
+            "description": "动态显隐函数 (data, view)",
+            "args": "data, view"
+          },
+          {
+            "key": "bottomPainter",
+            "uiLabel": "底层绘制",
+            "type": "string",
+            "description": "底层绘制函数 (g, rect, data, view)",
+            "args": "g, rect, data, view"
+          },
+          {
+            "key": "topPainter",
+            "uiLabel": "顶层绘制",
+            "type": "string",
+            "description": "顶层绘制函数 (g, rect, data, view)",
+            "args": "g, rect, data, view"
+          },
+          {
+            "key": "handleEvent",
+            "uiLabel": "组件事件",
+            "type": "string",
+            "description": "组件事件处理函数 (event, data, view)",
+            "args": "event, data, view"
+          }
+        ]
+      }
+    ]
+  },
+  "chartData": {
+    "rootKey": "chartData",
+    "description": "坐标轴 为静态坐标轴组件，不需要数据模型。",
+    "topLevelFields": []
+  },
+  "dataBinding": {
+    "stylePreservationRule": "【最高优先级红线】坐标轴 运行时数据绑定只更新纯数据字段；任何容器样式（fill/stroke 等）、组件样式（node.widgetConfig.*）、静态数据项样式（如 chartData 项内样式子表）均属于静态配置，运行时绑定严禁覆盖。AI 生成带绑定示例时，视觉样式必须静态写入节点/widgetConfig/数据项，绑定表达式仅返回纯数据 JSON。",
+    "bindingTargets": [
+      {
+        "mode": "整组件数据模型绑定（推荐）",
+        "path": "node.chartData.sourceMode='datasource' + node.chartData.bindingSlot",
+        "expectedPayload": "组件对应的纯数据对象/数组"
+      },
+      {
+        "mode": "属性数据绑定",
+        "path": "node.bindings[] -> property=<节点字段名>",
+        "expectedPayload": "对应节点属性的纯数据值；样式字段不得覆盖"
+      }
+    ]
+  },
+  "events": {
+    "componentEvents": {
+      "entry": "widgetConfig 对应的组件函数配置（chart-axis 事件处理）或节点 eventHandlers（签名 function(rt, view, data, event)）",
+      "kinds": [
+        {
+          "kind": "click",
+          "payload": "{ kind: 'click', nativeEvent }",
+          "description": "点击组件"
+        },
+        {
+          "kind": "dblclick",
+          "payload": "{ kind: 'dblclick', nativeEvent }",
+          "description": "双击组件"
+        },
+        {
+          "kind": "change",
+          "payload": "{ kind: 'change', oldValue, newValue, value, nativeEvent }",
+          "description": "组件值或选中状态变化"
+        }
+      ]
+    },
+    "publicInteractiveTriggers": [
+      "click",
+      "dblclick",
+      "contextmenu",
+      "mouseenter",
+      "mouseleave",
+      "hover"
+    ]
+  },
+  "animations": [
+    "blink",
+    "blend",
+    "throb",
+    "heartbeat",
+    "custom"
+  ],
+  "examples": [
+    {
+      "description": "坐标轴静态配置示例（样式静态写入节点与 widgetConfig）",
+      "node": {
+        "name": "坐标轴示例",
+        "type": "chart-axis",
+        "x": 80,
+        "y": 80,
+        "width": 500,
+        "height": 500,
+        "fill": "#1e293b",
+        "stroke": "#ffffff",
+        "strokeWidth": 0,
+        "cornerRadius": 0,
+        "chartData": {
+          "sourceMode": "static"
+        },
+        "widgetConfig": {
+          "chartAxisConfig": {
+            "colors": [
+              "#38bdf8",
+              "#34d399",
+              "#fbbf24"
+            ],
+            "toolTipEnabled": true
+          }
+        }
+      }
+    }
+  ]
+}

@@ -2,8 +2,22 @@ import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
 
 import { requestJson } from '@/api/resource-api'
 
+export interface SceneSummary {
+  id: string
+  version: string
+  sceneCategory: SceneCategory
+  name: string
+  description: string
+  mode: '2d' | '3d' | 'report'
+  thumbnailUrl: string
+  createdBy: string
+  updatedBy: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface RemoteScenePage {
-  list: SceneDocument[]
+  list: SceneSummary[]
   total: number
   page: number
   pageSize: number
@@ -22,6 +36,10 @@ export async function listRemoteScenes(params: {
   if (params.pageSize) qs.set('pageSize', String(params.pageSize))
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
   return requestJson<RemoteScenePage>(`/api/v1/scenes${suffix}`)
+}
+
+export async function getRemoteScene(id: string): Promise<SceneDocument> {
+  return requestJson<SceneDocument>(`/api/v1/scenes/${encodeURIComponent(id)}`)
 }
 
 export async function createRemoteScene(scene: SceneDocument): Promise<SceneDocument> {
