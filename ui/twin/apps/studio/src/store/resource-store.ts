@@ -1,6 +1,5 @@
 import {
   createBlankScene,
-  createDefaultMaterial,
   getDefaultResourceStateValue,
   type CustomProperty,
   type Node2D,
@@ -73,649 +72,20 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
-function makeBaseNode2D(patch: Partial<Node2D> & Pick<Node2D, 'id' | 'name' | 'type'>): Node2D {
-  return {
-    parentId: null,
-    visible: true,
-    locked: false,
-    x: 40,
-    y: 40,
-    width: 120,
-    height: 80,
-    rotation: 0,
-    fill: '#0f172a',
-    stroke: '#38bdf8',
-    strokeWidth: 2,
-    opacity: 1,
-    cornerRadius: 8,
-    fontSize: 13,
-    sides: 6,
-    value: 68,
-    checked: true,
-    dashFlow: false,
-    ...patch,
-  }
-}
-
-function makeBaseNode3D(patch: Partial<Node3D> & Pick<Node3D, 'id' | 'name' | 'type'>): Node3D {
-  return {
-    parentId: null,
-    visible: true,
-    locked: false,
-    castShadow: true,
-    receiveShadow: true,
-    transform: { position: [0, 1, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-    material: createDefaultMaterial({ color: '#38bdf8' }),
-    ...patch,
-  }
-}
-
-function createPumpCabinetAsset(ts: string): ResourceAsset {
-  const rowDefs: Array<{
-    key: string
-    icon: string
-    label: string
-    val?: string
-    numValue?: number
-    unit?: string
-    y: number
-  }> = [
-    { key: 'run', icon: 'power-btn', label: '运行状态', val: '运行中', y: 82 },
-    { key: 'fault', icon: 'alert-tri', label: '故障', val: '无故障', y: 136 },
-    { key: 'curr', icon: 'bolt', label: '电流', numValue: 12.6, unit: 'A', y: 190 },
-    { key: 'volt', icon: 'bolt', label: '设备状态', numValue: 12.3, unit: 'V', y: 244 },
-  ]
-
-  const rowNodes: Node2D[] = rowDefs.flatMap((row) => [
-    makeBaseNode2D({
-      id: `cab-row-bg-${row.key}`,
-      name: `${row.label}底条`,
-      type: 'round-rect',
-      x: 20,
-      y: row.y,
-      width: 340,
-      height: 44,
-      cornerRadius: 6,
-      fill: '#132336',
-      stroke: '#3c587a',
-      strokeWidth: 1,
-      shadowEnabled: true,
-      shadowInset: true,
-      shadowColor: '#040b15',
-      shadowBlur: 10,
-      shadowOffsetY: 3,
-    }),
-    makeBaseNode2D({
-      id: `cab-row-hl-${row.key}`,
-      name: `${row.label}顶边高光`,
-      type: 'line',
-      x: 26,
-      y: row.y + 1,
-      width: 328,
-      height: 1,
-      points: [
-        [26, row.y + 1],
-        [354, row.y + 1],
-      ],
-      stroke: '#7aa2cc',
-      strokeWidth: 1,
-      opacity: 0.42,
-    }),
-    makeBaseNode2D({
-      id: `cab-row-ico-${row.key}`,
-      name: `${row.label}图标`,
-      type: 'icon-svg',
-      iconName: row.icon,
-      text: '',
-      x: 26,
-      y: row.y + 4,
-      width: 36,
-      height: 36,
-      cornerRadius: 18,
-      fill: '#264363',
-      stroke: '#e0f2fe',
-      strokeWidth: 1.5,
-      shadowEnabled: true,
-      shadowColor: '#7dd3fc',
-      shadowBlur: 10,
-    }),
-    makeBaseNode2D({
-      id: `cab-row-lbl-${row.key}`,
-      name: `${row.label}标签`,
-      type: 'text',
-      x: 74,
-      y: row.y + 11,
-      width: 120,
-      height: 22,
-      text: row.label,
-      textColor: '#d8e6f5',
-      fontSize: 15,
-      fontWeight: 'normal',
-      textAlign: 'left',
-      fill: 'transparent',
-      strokeWidth: 0,
-    }),
-    row.numValue !== undefined
-      ? makeBaseNode2D({
-          id: `cab-row-val-${row.key}`,
-          name: `${row.label}数字牌`,
-          type: 'count-card',
-          x: 204,
-          y: row.y + 4,
-          width: 146,
-          height: 36,
-          value: row.numValue,
-          unit: row.unit ?? '',
-          text: '',
-          textColor: '#bae6fd',
-          fontSize: 17,
-          fontWeight: 'bold',
-          textAlign: 'right',
-          fill: 'transparent',
-          stroke: 'transparent',
-          strokeWidth: 0,
-          cornerRadius: 4,
-          widgetConfig: {
-            decimals: 1,
-            inputPadding: 4,
-            valueUnitGap: 5,
-            unitColor: '#cbd5e1',
-            unitFontSize: 14,
-          },
-        })
-      : makeBaseNode2D({
-          id: `cab-row-val-${row.key}`,
-          name: `${row.label}数值`,
-          type: 'text',
-          x: 210,
-          y: row.y + 10,
-          width: 136,
-          height: 24,
-          text: row.val ?? '',
-          textColor: '#bae6fd',
-          fontSize: 16,
-          fontWeight: 'bold',
-          textAlign: 'right',
-          fill: 'transparent',
-          strokeWidth: 0,
-        }),
-  ])
-
-  return {
-    id: 'res-panel-pump-cabinet',
-    name: '水泵/风机控制柜',
-    kind: 'panel',
-    category: '暖通设备',
-    tags: ['水泵', '风机', '控制柜', '远程启停'],
-    canvasMode: '2d',
-    width: 380,
-    height: 364,
-    description: '工业水泵/风机控制柜状态监测与远程启停控制面板（含运行状态、故障、电流、电压与双按钮）',
-    createdAt: ts,
-    updatedAt: ts,
-    nodes2d: [
-      makeBaseNode2D({
-        id: 'cab-bg',
-        name: '控制柜主底板',
-        type: 'round-rect',
-        x: 0,
-        y: 0,
-        width: 380,
-        height: 364,
-        cornerRadius: 12,
-        fill: '#22354e',
-        stroke: '#7ea1c4',
-        strokeWidth: 1.5,
-        shadowEnabled: true,
-        shadowColor: '#020617',
-        shadowBlur: 18,
-      }),
-      makeBaseNode2D({
-        id: 'cab-top-bar',
-        name: '顶部高光装饰条',
-        type: 'round-rect',
-        x: 2,
-        y: 2,
-        width: 376,
-        height: 54,
-        cornerRadius: 10,
-        fill: '#385272',
-        opacity: 0.45,
-        stroke: 'transparent',
-        strokeWidth: 0,
-      }),
-      makeBaseNode2D({
-        id: 'cab-title',
-        name: '控制柜标题',
-        type: 'text',
-        x: 24,
-        y: 22,
-        width: 260,
-        height: 30,
-        text: '水泵/风机控制柜',
-        textColor: '#ffffff',
-        fontSize: 20,
-        fontWeight: 'bold',
-        textAlign: 'left',
-        fill: 'transparent',
-        strokeWidth: 0,
-      }),
-      makeBaseNode2D({
-        id: 'cab-divider',
-        name: '标题分割线',
-        type: 'line',
-        x: 22,
-        y: 66,
-        width: 336,
-        height: 2,
-        points: [
-          [22, 66],
-          [358, 66],
-        ],
-        stroke: '#93c5fd',
-        strokeWidth: 1.5,
-        opacity: 0.85,
-      }),
-      ...rowNodes,
-      makeBaseNode2D({
-        id: 'cab-btn-start',
-        name: '远程启动按钮',
-        type: 'button',
-        x: 20,
-        y: 302,
-        width: 162,
-        height: 44,
-        cornerRadius: 6,
-        fill: '#2e4766',
-        stroke: '#94b8db',
-        strokeWidth: 1.3,
-        text: '远程启动',
-        textColor: '#ffffff',
-        fontSize: 16,
-        fontWeight: 'bold',
-        shadowEnabled: true,
-        shadowColor: '#020617',
-        shadowBlur: 12,
-        shadowOffsetY: 4,
-      }),
-      makeBaseNode2D({
-        id: 'cab-btn-stop',
-        name: '远程停止按钮',
-        type: 'button',
-        x: 198,
-        y: 302,
-        width: 162,
-        height: 44,
-        cornerRadius: 6,
-        fill: '#2e4766',
-        stroke: '#94b8db',
-        strokeWidth: 1.3,
-        text: '远程停止',
-        textColor: '#ffffff',
-        fontSize: 16,
-        fontWeight: 'bold',
-        shadowEnabled: true,
-        shadowColor: '#020617',
-        shadowBlur: 12,
-        shadowOffsetY: 4,
-      }),
-    ],
-    nodes3d: [],
-    states: [
-      { id: 'st-run', name: '运行中', description: '设备正常运行' },
-      { id: 'st-fault', name: '故障告警', description: '存在过载或异常告警' },
-      { id: 'st-stop', name: '已停机', description: '远程停止离线态' },
-    ],
-    dataBindings: [
-      { key: 'running', label: '运行状态', type: 'string', value: '运行中', bindable: true },
-      { key: 'fault', label: '故障状态', type: 'string', value: '无故障', bindable: true },
-      { key: 'current', label: '电流(A)', type: 'number', value: 12.6, bindable: true },
-      { key: 'voltage', label: '电压(V)', type: 'number', value: 12.3, bindable: true },
-    ],
-    animBindings: [],
-  }
-}
-
-function createInitialResources(): ResourceAsset[] {
-  const ts = nowIso()
-  return [
-    createPumpCabinetAsset(ts),
-    {
-      id: 'res-sym-pump',
-      name: '变频循环泵图标',
-      kind: 'symbol',
-      category: '暖通设备',
-      tags: ['冷站', '水泵'],
-      canvasMode: '2d',
-      width: 140,
-      height: 140,
-      description: '带运行状态与转速数据槽位的 2D 工业循环泵图标',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [
-        makeBaseNode2D({
-          id: 'sym-pump-1',
-          name: '循环液泵主体',
-          type: 'symbol',
-          symbolId: 'pump',
-          x: 60,
-          y: 50,
-          width: 110,
-          height: 110,
-          text: '1# 循环泵',
-        }),
-      ],
-      nodes3d: [],
-      states: [
-        { id: 'st-run', name: '运行中', description: '正常绿/蓝高亮态' },
-        { id: 'st-alarm', name: '过载告警', description: '红色闪烁告警态' },
-        { id: 'st-stop', name: '停机', description: '灰色离线态' },
-      ],
-      dataBindings: [
-        { key: 'running', label: '运行状态', type: 'boolean', value: true, bindable: true },
-        { key: 'freq', label: '运行频率(Hz)', type: 'number', value: 48.5, bindable: true },
-      ],
-      animBindings: [
-        {
-          id: 'anim-pump-rot',
-          name: '运行旋转',
-          type: 'rotation',
-          triggerMode: 'expression',
-          expression: 'a:running == true',
-          durationMs: 1600,
-          loop: 'infinite',
-          retrace: false,
-        },
-      ],
-    },
-    {
-      id: 'res-panel-device',
-      name: '设备态势悬浮面板',
-      kind: 'panel',
-      category: '监控弹窗',
-      tags: ['KPI', '状态卡'],
-      canvasMode: '2d',
-      width: 360,
-      height: 220,
-      description: '用于 3D/2D 点击设备后弹出的实时指标与状态信息面板',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [
-        makeBaseNode2D({
-          id: 'pnl-bg',
-          name: '设备态势底板',
-          type: 'panel-status',
-          x: 40,
-          y: 40,
-          width: 320,
-          height: 180,
-          text: '精密冷机 #01 · 运行正常',
-        }),
-        makeBaseNode2D({
-          id: 'pnl-gauge',
-          name: '负载率仪表',
-          type: 'ring-progress',
-          x: 64,
-          y: 96,
-          width: 96,
-          height: 96,
-          value: 74,
-          text: '负载',
-        }),
-      ],
-      nodes3d: [],
-      states: [
-        { id: 'st-normal', name: '正常态' },
-        { id: 'st-warn', name: '告警态' },
-      ],
-      dataBindings: [
-        { key: 'title', label: '设备名称', type: 'string', value: '精密冷机 #01', bindable: true },
-        { key: 'load', label: '负载率(%)', type: 'number', value: 74, bindable: true },
-      ],
-      animBindings: [],
-    },
-    {
-      id: 'res-model-rack',
-      name: '算力机柜标准模型',
-      kind: 'model',
-      category: '数据中心',
-      tags: ['机柜', '3D模型'],
-      canvasMode: '3d',
-      width: 300,
-      height: 300,
-      description: '标准 42U 算力机柜 3D 模型，预留温度与功耗数据属性',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [],
-      nodes3d: [
-        makeBaseNode3D({
-          id: 'mdl-rack-1',
-          name: '算力机柜',
-          type: 'device3d',
-          device3d: { kind: 'server-rack', accentColor: '#38bdf8' },
-          transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-        }),
-      ],
-      states: [
-        { id: 'st-ok', name: '正常' },
-        { id: 'st-hot', name: '高温预警' },
-      ],
-      dataBindings: [
-        { key: 'temp', label: '柜内温度(℃)', type: 'number', value: 26.4, bindable: true },
-        { key: 'power', label: '实时功耗(kW)', type: 'number', value: 6.8, bindable: true },
-      ],
-      animBindings: [],
-    },
-    {
-      id: 'res-comp-chiller',
-      name: '冷站双机组合模型',
-      kind: 'composite-model',
-      category: '暖通装配',
-      tags: ['组合模型', '支持爆炸'],
-      canvasMode: '3d',
-      width: 400,
-      height: 320,
-      description: '由精密冷机 + 循环冷却塔 + 管道组成的 3D 装配体，内置一键爆炸动画',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [],
-      nodes3d: [
-        makeBaseNode3D({
-          id: 'cmp-ac-1',
-          name: '精密冷机',
-          type: 'device3d',
-          device3d: { kind: 'precision-ac', accentColor: '#38bdf8' },
-          transform: { position: [-2.2, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-        }),
-        makeBaseNode3D({
-          id: 'cmp-ct-1',
-          name: '循环冷却塔',
-          type: 'device3d',
-          device3d: { kind: 'cooling-tower', accentColor: '#34d399' },
-          transform: { position: [2.2, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-        }),
-      ],
-      states: [
-        { id: 'st-assembled', name: '装配态' },
-        { id: 'st-exploded', name: '分解态' },
-      ],
-      dataBindings: [{ key: 'cop', label: '综合能效 COP', type: 'number', value: 5.2, bindable: true }],
-      animBindings: [
-        {
-          id: 'anim-cmp-explode',
-          name: '设备一键爆炸',
-          type: 'explode',
-          triggerMode: 'manual',
-          durationMs: 1000,
-          loop: 'once',
-          retrace: false,
-          explodeScope: 2,
-          explodeState: 'expand',
-        },
-      ],
-    },
-    {
-      id: 'res-fx-fire',
-      name: '高温火焰告警特效',
-      kind: 'special',
-      category: '告警特效',
-      tags: ['粒子', '火焰'],
-      canvasMode: '3d',
-      width: 240,
-      height: 240,
-      description: '3D 粒子火焰告警特效模板，可绑定温度表达式触发',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [],
-      nodes3d: [
-        makeBaseNode3D({
-          id: 'fx-fire-1',
-          name: '告警火焰粒子',
-          type: 'particle',
-          transform: { position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1.2, 1.2, 1.2] },
-          material: createDefaultMaterial({ color: '#f97316' }),
-        }),
-      ],
-      states: [{ id: 'st-active', name: '燃烧态' }],
-      dataBindings: [{ key: 'alarm', label: '告警开关', type: 'boolean', value: true, bindable: true }],
-      animBindings: [],
-    },
-    {
-      id: 'res-biz-energy',
-      name: '园区能效总览业务块',
-      kind: 'component',
-      category: '大屏业务块',
-      tags: ['能效', '趋势图'],
-      canvasMode: '2d',
-      width: 420,
-      height: 260,
-      description: '组合了指标卡 + 折线趋势图的可复用 2D 业务组件',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [
-        makeBaseNode2D({
-          id: 'biz-kpi',
-          name: '总用电负荷',
-          type: 'panel-kpi',
-          x: 40,
-          y: 40,
-          width: 180,
-          height: 92,
-          text: '1,284 kW',
-        }),
-        makeBaseNode2D({
-          id: 'biz-chart',
-          name: '24h 负荷曲线',
-          type: 'chart-area',
-          x: 40,
-          y: 146,
-          width: 340,
-          height: 170,
-          text: '园区负荷趋势',
-          chartSmooth: true,
-          chartShowGrid: true,
-        }),
-      ],
-      nodes3d: [],
-      states: [{ id: 'st-default', name: '默认' }],
-      dataBindings: [{ key: 'totalKw', label: '总负荷(kW)', type: 'number', value: 1284, bindable: true }],
-      animBindings: [],
-    },
-    // 以下两类（插件库、主题库）已完成数据结构与设计器实现，UI 中默认隐藏
-    {
-      id: 'res-plugin-alarm',
-      name: '超温告警判定脚本',
-      kind: 'plugin',
-      category: '场景脚本',
-      tags: ['告警'],
-      canvasMode: '2d',
-      width: 200,
-      height: 120,
-      description: '根据设备温度与阈值返回告警等级（当前隐藏）',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [],
-      nodes3d: [],
-      states: [],
-      dataBindings: [],
-      animBindings: [],
-      plugin: {
-        pluginType: 'snippet',
-        namespace: 'alarmRules',
-        funcName: 'checkTemp',
-        params: [
-          { name: 'temp', description: '当前温度' },
-          { name: 'threshold', description: '告警阈值' },
-        ],
-        code: 'export function checkTemp(temp, threshold = 80) {\n  return temp > threshold ? "alarm" : "normal"\n}\n',
-      },
-    },
-    {
-      id: 'res-theme-cyber',
-      name: '深空科技蓝主题',
-      kind: 'theme',
-      category: '深色主题',
-      tags: ['默认'],
-      canvasMode: '2d',
-      width: 200,
-      height: 120,
-      description: 'Twin Studio 默认深色工业科技蓝主题色卡（当前隐藏）',
-      createdAt: ts,
-      updatedAt: ts,
-      nodes2d: [],
-      nodes3d: [],
-      states: [],
-      dataBindings: [],
-      animBindings: [],
-      theme: {
-        palette: [
-          { id: 'pal-1', name: '主强调蓝', group: '品牌色', sourceColor: '#0284c7', targetColor: '#38bdf8' },
-          { id: 'pal-2', name: '运行绿', group: '状态色', sourceColor: '#16a34a', targetColor: '#34d399' },
-          { id: 'pal-3', name: '告警琥珀', group: '状态色', sourceColor: '#d97706', targetColor: '#f59e0b' },
-        ],
-        tokens: {
-          canvasBg: '#0b1220',
-          surface: '#0f172a',
-          primary: '#38bdf8',
-          accent: '#34d399',
-          text: '#e2e8f0',
-          border: '#1e293b',
-        },
-      },
-    },
-  ]
-}
-
 function loadResources(): ResourceAsset[] {
   try {
-    const raw = window.localStorage.getItem(RESOURCE_STORAGE_KEY)
-    if (!raw) return createInitialResources()
-    const parsed = JSON.parse(raw) as ResourceAsset[]
-    if (!Array.isArray(parsed) || parsed.length === 0) return createInitialResources()
-    const existingPanelCab = parsed.find((a) => a.id === 'res-panel-pump-cabinet')
-    const legacySymCab = parsed.find((a) => a.id === 'res-sym-pump-cabinet')
-    const cleaned = legacySymCab ? parsed.filter((a) => a.id !== 'res-sym-pump-cabinet') : parsed
-    if (!existingPanelCab) {
-      const migrated = legacySymCab
-        ? { ...legacySymCab, id: 'res-panel-pump-cabinet', kind: 'panel' as const }
-        : createPumpCabinetAsset(nowIso())
-      return [migrated, ...cleaned]
-    }
-    if (!existingPanelCab.nodes2d.some((n) => n.id === 'cab-row-val-curr' && n.type === 'count-card')) {
-      const upgraded = createPumpCabinetAsset(nowIso())
-      return cleaned.map((a) => (a.id === 'res-panel-pump-cabinet' ? upgraded : a))
-    }
-    return cleaned
+    window.localStorage.removeItem(RESOURCE_STORAGE_KEY)
   } catch {
-    return createInitialResources()
+    // ignore storage errors
   }
+  return []
 }
 
-function persistResources(list: ResourceAsset[]) {
+function persistResources(_list: ResourceAsset[]) {
   try {
-    window.localStorage.setItem(RESOURCE_STORAGE_KEY, JSON.stringify(list))
+    window.localStorage.removeItem(RESOURCE_STORAGE_KEY)
   } catch {
-    // localStorage 不可用或配额不足时静默忽略
+    // ignore storage errors
   }
 }
 
@@ -725,6 +95,7 @@ export interface ResourceStoreState {
   hubOpen: boolean
   activeLibrary: ResourceLibraryKind
   assets: ResourceAsset[]
+  assetsLoading: boolean
   categories: RemoteCategory[]
   backendStatus: BackendSyncStatus
   /** 当前正在设计器中编辑的资产 ID（非 null 时进入资产设计模式） */
@@ -787,10 +158,13 @@ export interface ResourceStoreState {
   setPlayingAnimId: (animId: string | null) => void
 }
 
+let syncingResources: Promise<BackendSyncStatus> | null = null
+
 export const useResourceStore = create<ResourceStoreState>((set, get) => ({
   hubOpen: false,
   activeLibrary: loadActiveLibrary(),
   assets: loadResources(),
+  assetsLoading: false,
   categories: [],
   backendStatus: 'idle',
   editingAssetId: loadAssetDesignSession()?.editingAssetId ?? null,
@@ -818,29 +192,34 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
   },
 
   syncFromBackend: async () => {
-    try {
-      const [page] = await Promise.all([
-        listRemoteAssets(),
-        get().syncCategoriesFromBackend(),
-      ])
-      const localMap = new Map(get().assets.map((a) => [a.id, a]))
-      const remoteAssets = (page?.list ?? []).map((meta) =>
-        mergeRemoteMetaToResourceAsset(meta, localMap.get(meta.id)),
-      )
-      // 若后端面板库尚未保存「水泵/风机控制柜」，保留本地预置面板以便用户直接设计并一键保存至后端
-      const hasRemotePumpPanel = remoteAssets.some(
-        (a) => a.kind === 'panel' && (a.id === 'res-panel-pump-cabinet' || a.name === '水泵/风机控制柜'),
-      )
-      const localPumpPanel = localMap.get('res-panel-pump-cabinet') ?? createPumpCabinetAsset(nowIso())
-      const mergedAssets = hasRemotePumpPanel ? remoteAssets : [localPumpPanel, ...remoteAssets]
-      persistResources(mergedAssets)
-      set({ assets: mergedAssets, backendStatus: 'online' })
-      return 'online'
-    } catch (err) {
-      const status: BackendSyncStatus = err instanceof ApiError && err.status === 401 ? 'unauth' : 'offline'
-      set({ backendStatus: status })
-      return status
-    }
+    if (syncingResources) return syncingResources
+    set({
+      assetsLoading: true,
+      assets: [],
+      categories: [],
+      backendStatus: 'idle',
+    })
+    syncingResources = (async () => {
+      try {
+        const [page] = await Promise.all([
+          listRemoteAssets(),
+          get().syncCategoriesFromBackend(),
+        ])
+        const remoteAssets = (page?.list ?? []).map((meta) =>
+          mergeRemoteMetaToResourceAsset(meta),
+        )
+        persistResources(remoteAssets)
+        set({ assets: remoteAssets, assetsLoading: false, backendStatus: 'online' })
+        return 'online'
+      } catch (err) {
+        const status: BackendSyncStatus = err instanceof ApiError && err.status === 401 ? 'unauth' : 'offline'
+        set({ assetsLoading: false, backendStatus: status })
+        return status
+      } finally {
+        syncingResources = null
+      }
+    })()
+    return syncingResources
   },
 
   createAssetRemote: async (kind, name, options) => {

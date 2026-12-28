@@ -326,6 +326,8 @@ export function DatasetManager({
   }, [apiLang])
 
   const fetchList = useCallback(async () => {
+    setItems([])
+    setTotal(0)
     setLoading(true)
     try {
       const res = await listDatasets(

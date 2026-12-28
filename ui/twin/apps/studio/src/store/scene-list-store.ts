@@ -77,7 +77,15 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
   syncCategory: (category) => {
     const existing = syncingCategories.get(category)
     if (existing) return existing
-    set({ loading: true })
+    set((state) => ({
+      loading: true,
+      scenesByCategory: { ...state.scenesByCategory, [category]: [] },
+      sceneDetails: Object.fromEntries(
+        Object.entries(state.sceneDetails).filter(
+          ([, detail]) => resolveSceneCategory(detail) !== category,
+        ),
+      ),
+    }))
     const task = fetchCategorySummaries(category)
       .then((list) => {
         set((state) => ({
@@ -96,7 +104,11 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
   syncFromBackend: () => {
     if (syncing) return syncing
     syncing = (async () => {
-      set({ loading: true })
+      set({
+        loading: true,
+        scenesByCategory: { dashboard: [], scada: [], scene3d: [] },
+        sceneDetails: {},
+      })
       try {
         const [dashboard, scada, scene3d] = await Promise.all([
           fetchCategorySummaries('dashboard'),
@@ -113,8 +125,6 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
   },
 
   loadSceneDetail: (id) => {
-    const cached = get().sceneDetails[id]
-    if (cached) return Promise.resolve(cached)
     const existing = loadingDetails.get(id)
     if (existing) return existing
     const task = getRemoteScene(id)

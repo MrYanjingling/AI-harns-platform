@@ -367,6 +367,8 @@ export function DatasourceManager({
   const pageSize = 20
 
   const fetchList = useCallback(async () => {
+    setItems([])
+    setTotal(0)
     setLoading(true)
     try {
       const res = await listDatasources(

@@ -71,6 +71,7 @@ export function ResourceHub({
   const hubOpen = useResourceStore((s) => s.hubOpen)
   const activeLibrary = useResourceStore((s) => s.activeLibrary)
   const assets = useResourceStore((s) => s.assets)
+  const assetsLoading = useResourceStore((s) => s.assetsLoading)
   const categories = useResourceStore((s) => s.categories)
   const setHubOpen = useResourceStore((s) => s.setHubOpen)
   const setActiveLibrary = useResourceStore((s) => s.setActiveLibrary)
@@ -523,7 +524,9 @@ export function ResourceHub({
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {list.length === 0 ? (
+          {assetsLoading ? (
+            <div className="flex h-48 items-center justify-center text-xs text-muted">加载中…</div>
+          ) : list.length === 0 ? (
             <div className="flex h-48 items-center justify-center text-xs text-muted">暂无数据</div>
           ) : (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

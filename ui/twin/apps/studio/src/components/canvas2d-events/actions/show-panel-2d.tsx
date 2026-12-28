@@ -5,8 +5,6 @@ import { listDatasets, type DatasetItem } from '@/api/dataset-api'
 import { getParamBool, getParamStr, INPUT_CLS, RadioRow } from '../controls'
 import type { EventActionDefinition } from '../types'
 
-let cachedPanelDatasets: DatasetItem[] | null = null
-
 function ShowPanel2dForm({
   action,
   nodes2d,
@@ -14,7 +12,8 @@ function ShowPanel2dForm({
   onUpdate,
   setParam,
 }: Parameters<EventActionDefinition['renderForm']>[0]) {
-  const [datasets, setDatasets] = useState<DatasetItem[]>(() => cachedPanelDatasets ?? [])
+  const [datasets, setDatasets] = useState<DatasetItem[]>([])
+  const [loading, setLoading] = useState(false)
   const actionType = getParamStr(action, 'actionType', 'show')
   const dataSource = getParamStr(action, 'dataSource', 'node')
   const panelVal = getParamStr(action, 'panel')
@@ -23,15 +22,18 @@ function ShowPanel2dForm({
   useEffect(() => {
     if (actionType !== 'show' || dataSource !== 'query') return
     let cancelled = false
+    setDatasets([])
+    setLoading(true)
     void listDatasets({ status: '1' })
       .then((res) => {
         if (cancelled) return
-        const list = res?.list ?? []
-        cachedPanelDatasets = list
-        setDatasets(list)
+        setDatasets(res?.list ?? [])
       })
       .catch(() => {
-        // 离线或单测环境保留已有缓存
+        if (!cancelled) setDatasets([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true
@@ -110,7 +112,11 @@ function ShowPanel2dForm({
             {dataSource === 'query' ? (
               <label className="space-y-1 text-[11px] text-slate-400">
                 <span>数据集 / 接口</span>
-                {datasets.length > 0 ? (
+                {loading ? (
+                  <select disabled className={INPUT_CLS}>
+                    <option value="">加载数据集中…</option>
+                  </select>
+                ) : datasets.length > 0 ? (
                   <div className="flex gap-1.5">
                     <select
                       value={isDatasetSelected ? queryId : '__custom__'}

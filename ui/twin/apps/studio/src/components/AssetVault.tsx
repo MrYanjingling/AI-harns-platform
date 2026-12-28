@@ -397,6 +397,7 @@ export function AssetVault({
   const addImage2D = useStudioStore((s) => s.addImage2D)
   const instantiateResourceAsset = useStudioStore((s) => s.instantiateResourceAsset)
   const resourceAssets = useResourceStore((s) => s.assets)
+  const assetsLoading = useResourceStore((s) => s.assetsLoading)
   const backendStatus = useResourceStore((s) => s.backendStatus)
   const syncFromBackend = useResourceStore((s) => s.syncFromBackend)
   const loadAssetForDesign = useResourceStore((s) => s.loadAssetForDesign)
@@ -774,7 +775,7 @@ export function AssetVault({
                   )
                 })
               ) : (
-                <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+                <div className="py-6 text-center text-[11px] text-slate-500">{assetsLoading ? '加载中…' : '暂无数据'}</div>
               )
             ) : null}
 
@@ -830,7 +831,7 @@ export function AssetVault({
                 </div>
                 </>
               ) : (
-                <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+                <div className="py-6 text-center text-[11px] text-slate-500">{assetsLoading ? '加载中…' : '暂无数据'}</div>
               )}
               </>
             ) : null}
@@ -887,7 +888,7 @@ export function AssetVault({
                 </div>
                 </>
               ) : (
-                <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+                <div className="py-6 text-center text-[11px] text-slate-500">{assetsLoading ? '加载中…' : '暂无数据'}</div>
               )}
               </>
             ) : null}
@@ -912,7 +913,7 @@ export function AssetVault({
                   </div>
                 </div>
                 {imagePagination.items.length === 0 ? (
-                  <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+                  <div className="py-6 text-center text-[11px] text-slate-500">{assetsLoading ? '加载中…' : '暂无数据'}</div>
                 ) : (
                   <div className="grid grid-cols-2 gap-1.5">
                     {imagePagination.items.map((asset) => {

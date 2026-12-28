@@ -118,6 +118,7 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
   const instantiateResourceAsset = useStudioStore((s) => s.instantiateResourceAsset)
 
   const resourceAssets = useResourceStore((s) => s.assets)
+  const assetsLoading = useResourceStore((s) => s.assetsLoading)
   const loadAssetForDesign = useResourceStore((s) => s.loadAssetForDesign)
 
   const q = query.trim().toLowerCase()
@@ -351,7 +352,7 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
               <LibraryPagination page={iconPagination.page} totalPages={iconPagination.totalPages} onChange={setLibraryPage} />
             </div>
             {iconAssets.length === 0 ? (
-              <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+              <div className="py-6 text-center text-[11px] text-slate-500">{assetsLoading ? '加载中…' : '暂无数据'}</div>
             ) : (
               <div className="grid grid-cols-2 gap-1.5">
                 {iconPagination.items.map((asset) => (
@@ -412,7 +413,7 @@ export function IconAssetPanel({ onClose, embedded = false }: { onClose?: () => 
               </div>
             </div>
             {imageAssets.length === 0 ? (
-              <div className="py-6 text-center text-[11px] text-slate-500">暂无数据</div>
+              <div className="py-6 text-center text-[11px] text-slate-500">{assetsLoading ? '加载中…' : '暂无数据'}</div>
             ) : (
               <div className="grid grid-cols-2 gap-1.5">
                 {imagePagination.items.map((asset) => {

@@ -18,8 +18,6 @@ import {
 } from '../controls'
 import type { EventActionDefinition } from '../types'
 
-let cachedGatewayDatasets: DatasetItem[] | null = null
-
 function isFieldWritable(field: DatasetFieldSchema): boolean {
   if (field.writable === true) return true
   if (field.accessMode === 'rw' || field.accessMode === 'w') return true
@@ -56,22 +54,22 @@ function HarnsGatewayControlForm({
   action: Canvas2DEventAction
   setParam: (key: string, val: unknown) => void
 }) {
-  const [datasets, setDatasets] = useState<DatasetItem[]>(() => cachedGatewayDatasets ?? [])
-  const [loading, setLoading] = useState(false)
+  const [datasets, setDatasets] = useState<DatasetItem[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
+    setDatasets([])
     setLoading(true)
     void listDatasets({ type: 'harnsGateway', status: '1' })
       .then((res) => {
         if (cancelled) return
         const list = res?.list ?? []
-        cachedGatewayDatasets = list
         setDatasets(list)
         useStudioStore.getState().registerKnownDatasets(list)
       })
       .catch(() => {
-        // 离线或单测环境保留已有列表
+        if (!cancelled) setDatasets([])
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
