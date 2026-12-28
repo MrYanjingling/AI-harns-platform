@@ -40,6 +40,7 @@ import {
 } from '@/store/ai-canvas-actions'
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
+import { buildAssistantEditorContext } from '@/utils/ai-editor-context'
 
 const SESSION_KEY_PREFIX = 'twin-studio:ai:assistant:session:'
 const ATTACHMENTS_KEY_PREFIX = 'twin-studio:ai:assistant:attachments:'
@@ -404,79 +405,23 @@ export function AIAssistantDrawer({
   const inputId = useId()
   const editingAsset = useResourceStore((s) => s.assets.find((item) => item.id === s.editingAssetId))
   const activeIconState = useResourceStore((s) => s.activeIconState)
-  const nodes2d = useStudioStore((s) => s.document.nodes2d)
-  const canvasWidth = useStudioStore((s) => s.document.canvas2d?.width ?? 1920)
-  const canvasHeight = useStudioStore((s) => s.document.canvas2d?.height ?? 1080)
+  const sceneDocument = useStudioStore((s) => s.document)
+  const selectedId = useStudioStore((s) => s.selectedId)
   const selectedIds = useStudioStore((s) => s.selectedIds)
   const editorKind: keyof typeof RECOMMENDATIONS =
     editingAsset?.kind === 'panel' ? 'panel' : editingAsset?.kind === 'symbol' ? 'icon' : 'scene'
   const recommendations = RECOMMENDATIONS[editorKind]
-  const assistantContext = useMemo(() => {
-    const selectedNodeTypes = Array.from(
-      new Set(
-        nodes2d
-          .filter((n) => selectedIds.includes(n.id))
-          .map((n) => n.type),
-      ),
-    )
-    if (editingAsset && (editingAsset.kind === 'symbol' || editingAsset.kind === 'panel')) {
-      return {
-        editor: editorKind,
-        editorMode: editorKind,
-        asset: {
-          id: editingAsset.id,
-          name: editingAsset.name,
-          kind: editingAsset.kind,
-          width: editingAsset.width,
-          height: editingAsset.height,
-          defaultStateId: editingAsset.defaultStateId,
-          activeState: activeIconState,
-          states: editingAsset.states.map((st) => ({
-            id: st.id,
-            name: st.name,
-            value: st.value,
-          })),
-          dataBindings: editingAsset.dataBindings.map((p) => ({
-            key: p.key,
-            label: p.label,
-            type: p.type,
-            value: p.value,
-          })),
-          animBindings: editingAsset.animBindings.map((a) => ({
-            id: a.id,
-            name: a.name,
-            type: a.type,
-            triggerMode: a.triggerMode,
-            condition: a.condition,
-          })),
-        },
-        canvas: {
-          width: editingAsset.width,
-          height: editingAsset.height,
-          nodeCount: nodes2d.length,
-          nodes: nodes2d.slice(0, 30).map((n) => ({
-            id: n.id,
-            name: n.name,
-            type: n.type,
-            state: n.state ?? '',
-            x: n.x,
-            y: n.y,
-            width: n.width,
-            height: n.height,
-          })),
-        },
-        selectedNodeIds: selectedIds,
-        selectedNodeTypes,
-      }
-    }
-    return {
-      editor: editorKind,
-      editorMode: '2d',
-      canvas: { width: canvasWidth, height: canvasHeight, nodeCount: nodes2d.length },
-      selectedNodeIds: selectedIds,
-      selectedNodeTypes,
-    }
-  }, [editorKind, editingAsset, activeIconState, canvasWidth, canvasHeight, nodes2d, selectedIds])
+  const assistantContext = useMemo(
+    () =>
+      buildAssistantEditorContext({
+        document: sceneDocument,
+        editingAsset,
+        activeIconState,
+        selectedId,
+        selectedIds,
+      }),
+    [sceneDocument, editingAsset, activeIconState, selectedId, selectedIds],
+  )
 
   useEffect(() => {
     try {

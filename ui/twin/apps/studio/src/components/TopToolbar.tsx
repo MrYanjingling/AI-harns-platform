@@ -318,7 +318,7 @@ export function TopToolbar({
 
         {studioMode === 'edit' ? (
           <>
-            {doc.mode === '2d' && onOpenAssistant ? (
+            {(doc.mode === '2d' || doc.mode === '3d') && onOpenAssistant ? (
               <button
                 type="button"
                 title="AI 助手"

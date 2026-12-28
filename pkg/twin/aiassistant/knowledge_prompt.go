@@ -410,6 +410,9 @@ func buildSystemPrompt(lang string, rawContext json.RawMessage, messages []provi
 			sb.WriteString("\n## 当前编辑器实时上下文 (JSON)\n")
 			sb.WriteString(contextText)
 			sb.WriteByte('\n')
+			if scope == "icon" || scope == "2d" || scope == "3d" {
+				sb.WriteString("说明：context.selectedNodes 是当前选中组件的字段摘要；当用户提到“当前选中组件”时，优先依据其中的 id、name、type 和现有属性生成修改，actions 中引用对应节点 id；selectedNodeIds/selectedNodeTypes 为选中集合。\n")
+			}
 		}
 	}
 

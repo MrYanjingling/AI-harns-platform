@@ -406,7 +406,7 @@ export function App() {
   const doc = useStudioStore((s) => s.document)
   const studioMode = useStudioStore((s) => s.studioMode)
   useEffect(() => {
-    if (studioMode !== 'edit' || doc.mode !== '2d' || !aiAssistantEnabled) setAssistantOpen(false)
+    if (studioMode !== 'edit' || (doc.mode !== '2d' && doc.mode !== '3d') || !aiAssistantEnabled) setAssistantOpen(false)
   }, [studioMode, doc.mode, aiAssistantEnabled])
   const [aiSettingsLoaded, setAiSettingsLoaded] = useState(false)
   useEffect(() => {
