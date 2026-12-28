@@ -144,7 +144,7 @@
     }
   ],
   "widgetConfig": {
-    "rootKey": "widgetConfig",
+    "rootKey": "widgetConfig.checkboxGroupConfig",
     "description": "复选按钮 的容器、选项样式、下拉弹框与控制配置。",
     "groups": [
       {

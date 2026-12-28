@@ -1,5 +1,5 @@
 import { Calendar, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
 import { CdpPagination } from '@/components/CdpPagination'
@@ -9,7 +9,7 @@ import { useSceneListStore } from '@/store/scene-list-store'
 import { formatDateTime } from '@/utils/date-format'
 
 import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
-import type { SceneSummary } from '@/api/scene-api'
+import { listRemoteScenes, type SceneSummary } from '@/api/scene-api'
 
 const CATEGORY_META: Record<
   SceneCategory,
@@ -59,6 +59,9 @@ export function ScenesPage({
 
   const [query, setQuery] = useState('')
   const [queryInput, setQueryInput] = useState('')
+  const [searchResults, setSearchResults] = useState<SceneSummary[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const searchSeqRef = useRef(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -72,6 +75,11 @@ export function ScenesPage({
   const [openingId, setOpeningId] = useState<string | null>(null)
 
   useEffect(() => {
+    searchSeqRef.current += 1
+    setQuery('')
+    setQueryInput('')
+    setSearchResults(null)
+    setSearching(false)
     void syncCategory(category).catch((err) => {
       toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
     })
@@ -87,16 +95,36 @@ export function ScenesPage({
     return () => window.removeEventListener('click', close)
   }, [openMenuId])
 
-  const applySearch = () => setQuery(queryInput.trim())
+  const runSearch = (keyword: string) => {
+    setQuery(keyword)
+    const seq = searchSeqRef.current + 1
+    searchSeqRef.current = seq
+    setSearching(true)
+    void listRemoteScenes({ category, keyword })
+      .then((res) => {
+        if (searchSeqRef.current !== seq) return
+        setSearchResults(Array.isArray(res?.list) ? res.list : [])
+      })
+      .catch((err) => {
+        if (searchSeqRef.current !== seq) return
+        setSearchResults(null)
+        toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
+      })
+      .finally(() => {
+        if (searchSeqRef.current === seq) setSearching(false)
+      })
+  }
+  const applySearch = () => runSearch(queryInput.trim())
   const resetSearch = () => {
     setQueryInput('')
-    setQuery('')
+    runSearch('')
+  }
+  const refreshSearch = () => {
+    if (searchResults !== null) runSearch(query)
   }
 
-  const filtered = scenes.filter((scene) => {
-    if (query.trim() && !scene.name.toLowerCase().includes(query.trim().toLowerCase())) return false
-    return true
-  })
+  const filtered = searchResults ?? scenes
+  const listLoading = loading || searching
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePage = Math.min(Math.max(1, page), totalPages)
   const pagedScenes = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
@@ -132,6 +160,7 @@ export function ScenesPage({
       await createScene(trimmedName, category, trimmedDesc)
       setCreateOpen(false)
       toast.success('创建成功')
+      refreshSearch()
     } catch (err) {
       toast.warning(err instanceof Error ? err.message : '创建失败')
     } finally {
@@ -149,7 +178,7 @@ export function ScenesPage({
     if (openingId) return
     setOpeningId(scene.id)
     try {
-      const detail = await loadSceneDetail(scene.id)
+      const detail = await loadSceneDetail(scene.id, { force: true })
       onDesignScene(detail)
     } catch (err) {
       toast.warning(err instanceof Error ? err.message : '加载场景详情失败')
@@ -178,6 +207,7 @@ export function ScenesPage({
       })
       setEditTarget(null)
       toast.success('修改成功')
+      refreshSearch()
     } catch (err) {
       toast.warning(err instanceof Error ? err.message : '修改失败')
     } finally {
@@ -235,7 +265,7 @@ export function ScenesPage({
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {filtered.length === 0 ? (
           <div className="flex h-48 items-center justify-center text-xs text-muted">
-            {loading ? '加载中…' : '暂无数据'}
+            {listLoading ? '加载中…' : '暂无数据'}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -338,6 +368,7 @@ export function ScenesPage({
                                 try {
                                   await duplicateScene(scene.id, category)
                                   toast.success('复制成功')
+                                  refreshSearch()
                                 } catch (err) {
                                   toast.warning(err instanceof Error ? err.message : '复制失败')
                                 }
@@ -355,6 +386,7 @@ export function ScenesPage({
                                 try {
                                   await deleteScene(scene.id, category)
                                   toast.success('删除成功')
+                                  refreshSearch()
                                 } catch (err) {
                                   toast.warning(err instanceof Error ? err.message : '删除失败')
                                 }

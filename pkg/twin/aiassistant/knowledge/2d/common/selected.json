@@ -6,13 +6,111 @@
   "aiUsage": "qa-or-editor-style",
   "description": "Node2D 公共「选中」属性分组：仅控制编辑态下节点被选中时的轮廓/光晕样式，不影响预览态运行外观。",
   "properties": [
-    { "key": "selectWidth", "uiLabel": "边框宽度", "type": "number", "default": 1, "min": 0, "unit": "px", "description": "编辑态选中边框线宽，0 隐藏普通选框线" },
-    { "key": "selectColor", "uiLabel": "边框颜色", "type": "string", "default": "#38bdf8", "description": "选中边框及选中阴影颜色" },
-    { "key": "selectPadding", "uiLabel": "内边距", "type": "number", "default": 2, "min": 0, "unit": "px", "description": "选中框相对组件边界向外扩展间距" },
-    { "key": "selectType", "uiLabel": "选中类型", "type": "enum", "options": ["shadow", "rect", "circle", "oval", "roundRect"], "default": "rect", "description": "选中轮廓形状或阴影式选中" },
-    { "key": "selectKeepShadow", "uiLabel": "保留阴影", "type": "boolean", "default": false, "description": "selectType='shadow' 时是否复用节点自身 shadow 分组配置" },
-    { "key": "selectShadowBlur", "uiLabel": "阴影模糊", "type": "number", "default": 8, "min": 0, "unit": "px", "description": "选中光晕模糊半径" },
-    { "key": "selectShadowOffsetX", "uiLabel": "阴影偏移 X", "type": "number", "default": 3, "unit": "px", "description": "选中光晕水平偏移" },
-    { "key": "selectShadowOffsetY", "uiLabel": "阴影偏移 Y", "type": "number", "default": 3, "unit": "px", "description": "选中光晕垂直偏移" }
-  ]
+    {
+      "key": "selectWidth",
+      "uiLabel": "边框宽度",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "unit": "px",
+      "description": "编辑态选中边框线宽，0 隐藏普通选框线",
+      "json": "node.selectWidth",
+      "purpose": "编辑态选中边框线宽，0 隐藏普通选框线",
+      "usage": "编辑态选中边框线宽，0 隐藏普通选框线 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "selectWidth": 1
+        }
+      }
+    },
+    {
+      "key": "selectColor",
+      "uiLabel": "边框颜色",
+      "type": "string",
+      "default": "#38bdf8",
+      "description": "选中边框及选中阴影颜色",
+      "json": "node.selectColor",
+      "purpose": "选中边框及选中阴影颜色",
+      "usage": "选中边框及选中阴影颜色 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "selectColor": "#38bdf8"
+        }
+      }
+    },
+    {
+      "key": "selectPadding",
+      "uiLabel": "内边距",
+      "type": "number",
+      "default": 2,
+      "min": 0,
+      "unit": "px",
+      "description": "选中框相对组件边界向外扩展间距",
+      "json": "node.selectPadding",
+      "purpose": "选中框相对组件边界向外扩展间距",
+      "usage": "选中框相对组件边界向外扩展间距 按节点公共属性配置；"
+    },
+    {
+      "key": "selectType",
+      "uiLabel": "选中类型",
+      "type": "enum",
+      "options": [
+        "shadow",
+        "rect",
+        "circle",
+        "oval",
+        "roundRect"
+      ],
+      "default": "rect",
+      "description": "选中轮廓形状或阴影式选中（默认 rect）",
+      "json": "node.selectType",
+      "purpose": "编辑态自定义选中轮廓/光晕样式类型。",
+      "usage": "enum shadow/rect/circle/oval/roundRect；仅在 schema 显式设置 selectType 时 NodeSelectionOverlay 才绘制自定义选中层；未设置时不绘制该层，由 Konva Transformer 画默认边框（不要误认为默认已绘制 rect）。"
+    },
+    {
+      "key": "selectKeepShadow",
+      "uiLabel": "保留阴影",
+      "type": "boolean",
+      "default": false,
+      "description": "selectType='shadow' 时是否复用节点自身 shadow 分组配置",
+      "json": "node.selectKeepShadow",
+      "purpose": "selectType='shadow' 时是否复用节点自身 shadow 分组配置",
+      "usage": "selectType='shadow' 时是否复用节点自身 shadow 分组配置 按节点公共属性配置；"
+    },
+    {
+      "key": "selectShadowBlur",
+      "uiLabel": "阴影模糊",
+      "type": "number",
+      "default": 6,
+      "min": 0,
+      "unit": "px",
+      "description": "选中光晕模糊半径",
+      "json": "node.selectShadowBlur",
+      "purpose": "选中光晕模糊半径",
+      "usage": "selectType=shadow 且未 selectKeepShadow 时的光晕模糊半径（px）；默认 6，运行时与属性面板统一兜底 6。"
+    },
+    {
+      "key": "selectShadowOffsetX",
+      "uiLabel": "阴影偏移 X",
+      "type": "number",
+      "default": 3,
+      "unit": "px",
+      "description": "选中光晕水平偏移",
+      "json": "node.selectShadowOffsetX",
+      "purpose": "选中光晕水平偏移",
+      "usage": "selectType=shadow 且未 selectKeepShadow 时的水平偏移（px）；默认 3，运行时与属性面板统一兜底 3。"
+    },
+    {
+      "key": "selectShadowOffsetY",
+      "uiLabel": "阴影偏移 Y",
+      "type": "number",
+      "default": 3,
+      "unit": "px",
+      "description": "选中光晕垂直偏移",
+      "json": "node.selectShadowOffsetY",
+      "purpose": "选中光晕垂直偏移",
+      "usage": "selectType=shadow 且未 selectKeepShadow 时的垂直偏移（px）；默认 3，运行时与属性面板统一兜底 3。"
+    }
+  ],
+  "propertyDocRule": "每个属性均提供 json（节点字段路径）、type、default/options、purpose（作用）、usage（用法/效果）和 example（示例）。"
 }

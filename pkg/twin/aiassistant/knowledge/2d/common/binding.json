@@ -2,109 +2,570 @@
   "schemaVersion": "1.0",
   "kind": "2d-data-binding",
   "schema": "bindingSlotSchema",
-  "properties": [
+  "description": "2D 场景节点与资源实例的数据绑定。节点上 bindings 为数组，每个元素将节点属性 property 绑定到数据源。Twin 的外部数据源绑定只有两类，且都使用 sourceType='dataset'，通过 datasetConfig.items[].datasourceType 区分：1) 普通数据集；2) Harns IoT 物模型（一个物模型同步为一个数据集，再选设备、再选点位）。资产内部属性绑定（attr/property）与脚本绑定（code）分别见 assetPropertyBinding / codeBinding。",
+  "entryFields": [
     {
-      "key": "id",
-      "type": "string"
-    },
-    {
-      "key": "property",
+      "json": "bindings[].id",
       "type": "string",
-      "description": "绑定到的节点属性，如 checked/text/value/chartData"
+      "purpose": "绑定项唯一 ID。",
+      "usage": "如 bind-xxx，节点内唯一。",
+      "example": "bind-1"
     },
     {
-      "key": "sourceType",
+      "json": "bindings[].property",
+      "type": "string",
+      "purpose": "目标节点属性名。",
+      "usage": "如 checked/text/value/chartData/flowEnabled/opacity；资源实例节点只支持 a:<key>（如 a:temperature）映射资产内部 customProperties，不支持 attr@<key> 作为 property。",
+      "example": "text"
+    },
+    {
+      "json": "bindings[].sourceType",
       "type": "enum",
       "options": [
-        "property",
-        "dataset",
-        "dataPoint",
-        "device",
-        "code",
-        "i18n"
+        "dataset"
       ],
-      "description": "绑定来源类型"
+      "purpose": "数据源绑定来源类型。",
+      "usage": "外部数据源绑定固定为 dataset；Harns IoT 物模型也使用 dataset，不要把 sourceType 写成 harnsIot。资产设计态内部属性绑定使用 attr/property，代码脚本绑定使用 code，均不属于外部数据源绑定。",
+      "example": "dataset"
     },
     {
-      "key": "sourceId",
-      "type": "string"
+      "json": "bindings[].sourceId",
+      "type": "string",
+      "purpose": "绑定摘要/兼容字段；不是数据集解析的权威来源。",
+      "usage": "UI 会写入摘要：普通数据集为 datasetId.fieldKey；Harns IoT 为 datasetId:deviceKey.fieldKey（例如 ds-tm-chiller:chiller_01.supplyTemp）。运行时 evaluateDatasetBinding 只从 datasetConfig.items[] 解析，不从 sourceId 拼表达式；多设备/多点位配置必须写完整 items[]。",
+      "example": "ds-tm-chiller:chiller_01.supplyTemp"
     },
     {
-      "key": "expression",
-      "type": "string"
+      "json": "bindings[].expression",
+      "type": "string",
+      "purpose": "表达式/脚本函数体（dataset 绑定的兼容字段）。",
+      "usage": "dataset 绑定的取数与转换以 datasetConfig.items[] 和 datasetConfig.transformEnabled/transformFunc 为准；DataSourceBindingDialog 在启用转换时会同时把转换体写入 expression 作为兼容/摘要。代码绑定与资产属性绑定使用 expression，格式见 codeBinding / assetPropertyBinding。",
+      "example": "return v1;"
     },
     {
-      "key": "displayLabel",
-      "type": "string"
+      "json": "bindings[].displayLabel",
+      "type": "string",
+      "purpose": "绑定显示名称。",
+      "usage": "便于在绑定列表识别，不影响运行。",
+      "example": "Harns IoT: 离心式冷水机组 [1#冷水机组].supplyTemp"
     },
     {
-      "key": "datasetConfig",
+      "json": "bindings[].datasetConfig",
       "type": "object",
-      "fields": [
-        "items",
-        "transformEnabled",
-        "transformFunc",
-        "processorId"
-      ]
+      "purpose": "数据集/Harns IoT 物模型绑定配置，唯一权威字段。",
+      "usage": "包含 items、transformEnabled、transformFunc；多个变量映射到一个属性时由 transformFunc 汇总返回。processorId 当前仅 schema 保留，binding-eval 未消费。",
+      "example": {
+        "items": [
+          {
+            "variate": "v1",
+            "datasourceType": "harnsIot",
+            "datasetId": "ds-tm-chiller",
+            "datasetName": "离心式冷水机组",
+            "deviceId": "th-01",
+            "deviceKey": "chiller_01",
+            "deviceName": "1#冷水机组",
+            "fieldKey": "supplyTemp",
+            "fieldName": "供水温度",
+            "valueType": "number"
+          }
+        ],
+        "transformEnabled": false,
+        "transformFunc": "return v1;"
+      }
     },
     {
-      "key": "dataPointConfig",
+      "json": "bindings[].codeConfig",
       "type": "object",
-      "fields": [
-        "mode",
-        "onlyPointTag",
-        "pointTagText",
-        "datasetId",
-        "updateNodeInfo",
-        "items",
-        "transformEnabled",
-        "transformFunc",
-        "processorId"
-      ]
-    },
+      "purpose": "代码绑定配置（非外部数据源绑定）。",
+      "usage": "仅 sourceType='code' 使用，结构 { script }；详见 codeBinding。当前普通节点通过同一绑定上的 expression 执行，资源实例使用 codeConfig.script 执行，生成配置时不要在数据源绑定中混用。"
+    }
+  ],
+  "sourceTypes": [
     {
-      "key": "deviceConfig",
-      "type": "object",
-      "fields": [
-        "items",
-        "transformEnabled",
-        "transformFunc",
-        "processorId"
-      ]
-    },
-    {
-      "key": "codeConfig",
-      "type": "object",
-      "fields": [
-        "script"
-      ]
-    },
-    {
-      "key": "i18nConfig",
-      "type": "object",
-      "fields": [
-        "key",
-        "defaultValue",
-        "value"
+      "type": "dataset",
+      "effect": "所有外部数据源绑定统一使用 sourceType='dataset'，items[] 中每个字段映射到目标属性。",
+      "usage": "通过 datasetConfig.items[].datasourceType 区分普通数据集与 Harns IoT 物模型：普通数据集来自 HTTP/Database/WebSocket/MQTT/Redis/Kafka/Harns Gateway 等；datasourceType='harnsIot' 表示物模型数据集，必须再选择 deviceKey 和 fieldKey。",
+      "variants": [
+        {
+          "type": "dataset",
+          "label": "普通数据集",
+          "effect": "把数据集查询结果字段绑定到节点属性。",
+          "usage": "选择真实 datasetId 与字段 items；可选 transformEnabled/transformFunc。items[].datasourceType 不是 harnsIot。普通数组数据集可在 UI 保存 judgeType/filterProperty，但当前 binding-eval 未消费这些过滤字段。",
+          "example": {
+            "property": "text",
+            "sourceType": "dataset",
+            "sourceId": "ds-energy-01.totalKwh",
+            "datasetConfig": {
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasourceType": "http",
+                  "datasourceId": "demo-http-1",
+                  "datasourceName": "示范 HTTP 数据源",
+                  "datasetId": "ds-energy-01",
+                  "datasetName": "设备运行实时数据集",
+                  "fieldKey": "totalKwh",
+                  "fieldName": "总用电量(kWh)",
+                  "valueType": "number"
+                }
+              ],
+              "transformEnabled": false
+            }
+          }
+        },
+        {
+          "type": "harnsIot",
+          "label": "Harns IoT 物模型",
+          "effect": "一个 Harns IoT 物模型同步为一个数据集；数据集下再选择设备，再选择物模型属性/特征（点位）绑定。",
+          "usage": "固定使用 sourceType='dataset' + datasetConfig.items[].datasourceType='harnsIot'。数据选择顺序保持当前 Twin 实现：先选数据集（同步后的 ThingModel 产品数据集）→ 再选设备 → 再选点位。设备值写入 deviceKey，点位写入 fieldKey；一个 items[] 可以配置不同设备/不同点位，变量名由 variate 决定。",
+          "example": {
+            "property": "text",
+            "sourceType": "dataset",
+            "sourceId": "ds-tm-chiller:chiller_01.supplyTemp",
+            "displayLabel": "Harns IoT: 离心式冷水机组 [1#冷水机组].supplyTemp",
+            "datasetConfig": {
+              "items": [
+                {
+                  "variate": "v1",
+                  "datasourceType": "harnsIot",
+                  "datasourceId": "ds-harns-iot-01",
+                  "datasourceName": "Harns IoT 平台",
+                  "datasetId": "ds-tm-chiller",
+                  "datasetName": "离心式冷水机组",
+                  "deviceId": "th-01",
+                  "deviceKey": "chiller_01",
+                  "deviceName": "1#冷水机组",
+                  "fieldKey": "supplyTemp",
+                  "fieldName": "供水温度",
+                  "valueType": "number"
+                }
+              ],
+              "transformEnabled": false
+            }
+          }
+        }
       ]
     }
   ],
   "datasetItemFields": [
-    "variate",
-    "datasourceType",
-    "datasourceId",
-    "datasourceName",
-    "datasetId",
-    "datasetName",
-    "deviceId",
-    "deviceKey",
-    "deviceName",
-    "fieldKey",
-    "fieldName",
-    "valueType",
-    "judgeType",
-    "filterProperty",
-    "filterExpr"
+    {
+      "json": "items[].variate",
+      "type": "string",
+      "required": true,
+      "purpose": "绑定变量名/转换函数参数名。",
+      "usage": "按 items 顺序命名为 v1、v2...（或语义化名称），作为 transformFunc 参数；单变量且不启用转换时直接返回该字段值。",
+      "example": "v1"
+    },
+    {
+      "json": "items[].datasourceType",
+      "type": "string",
+      "purpose": "数据源类型。",
+      "usage": "普通数据集为 http/database/harnsGateway/websocket/mqtt/redis/kafka 等；Harns IoT 物模型固定填写 harnsIot。它是区分两类数据绑定的关键。",
+      "example": "harnsIot"
+    },
+    {
+      "json": "items[].datasourceId",
+      "type": "string",
+      "optional": true,
+      "purpose": "数据源 ID。",
+      "usage": "来自真实数据源列表；仅展示/链路标识，运行时按 datasetId 索引。",
+      "example": "ds-harns-iot-01"
+    },
+    {
+      "json": "items[].datasourceName",
+      "type": "string",
+      "optional": true,
+      "purpose": "数据源名称。",
+      "usage": "仅供展示/匹配。",
+      "example": "Harns IoT 平台"
+    },
+    {
+      "json": "items[].datasetId",
+      "type": "string",
+      "required": true,
+      "purpose": "数据集 ID。",
+      "usage": "来自真实数据集列表。Harns IoT 中这是一个物模型同步生成的“产品数据集”ID（1 ThingModel = 1 Dataset），不是设备 ID。",
+      "example": "ds-tm-chiller"
+    },
+    {
+      "json": "items[].datasetName",
+      "type": "string",
+      "optional": true,
+      "purpose": "数据集名称。",
+      "usage": "仅供展示；Harns IoT 通常为物模型名称（产品名）。",
+      "example": "离心式冷水机组"
+    },
+    {
+      "json": "items[].deviceId",
+      "type": "string",
+      "optional": true,
+      "purpose": "Harns IoT 设备 ID（元数据）。",
+      "usage": "来自 listDatasetDevices 的 IoTDeviceItem.id；用于展示及数组行 thingId 兼容匹配。实际设备选择与运行时解析以 deviceKey 为主。",
+      "example": "th-01"
+    },
+    {
+      "json": "items[].deviceKey",
+      "type": "string",
+      "optional": true,
+      "purpose": "Harns IoT 设备选择值。",
+      "usage": "Harns IoT 绑定应指定（当前 UI 在数据集/设备/点位选择流程中必选）。普通数据集不要填写。支持：真实设备 deviceKey（如 chiller_01）、__all__（全部设备列表/整表）、{{currentDevice}}（跟随页面运行时变量）。当前 UI 仍保留“跟随页面变量”和“全部设备列表”选项。",
+      "example": "chiller_01"
+    },
+    {
+      "json": "items[].deviceName",
+      "type": "string",
+      "optional": true,
+      "purpose": "Harns IoT 设备名称。",
+      "usage": "仅展示/摘要。",
+      "example": "1#冷水机组"
+    },
+    {
+      "json": "items[].fieldKey",
+      "type": "string",
+      "required": true,
+      "purpose": "字段/点位 key。",
+      "usage": "普通数据集为字段 key；Harns IoT 为物模型属性/特征 identifier（点位）。特殊值 '*' 或 '__row__' 返回整机对象/整表数组，用于 transformFunc 处理完整数据。",
+      "example": "supplyTemp"
+    },
+    {
+      "json": "items[].fieldName",
+      "type": "string",
+      "optional": true,
+      "purpose": "字段/点位名称。",
+      "usage": "仅展示；来自数据集字段 schema 或物模型属性名称。",
+      "example": "供水温度"
+    },
+    {
+      "json": "items[].valueType",
+      "type": "string",
+      "optional": true,
+      "purpose": "值类型。",
+      "usage": "string/number/boolean/object/array；来自数据集或物模型同步 schema，影响展示/转换预期。",
+      "example": "number"
+    },
+    {
+      "json": "items[].judgeType",
+      "type": "number",
+      "optional": true,
+      "options": [
+        0,
+        1
+      ],
+      "purpose": "普通数组数据集 UI 过滤组合方式。",
+      "usage": "0=满足所有条件(AND)，1=满足任一条件(OR)。针对 dataShape='array' 的普通数据集在绑定配置弹窗中保存；Harns IoT 数据集通常为 object，不使用。当前 binding-eval 未消费该字段。",
+      "example": 0
+    },
+    {
+      "json": "items[].filterProperty",
+      "type": "array",
+      "optional": true,
+      "purpose": "普通数组数据集 UI 行过滤条件列表。",
+      "usage": "每项为 { property: string, condition: 'equal'|'noEqual'|'lighter'|'greater', valueType: 'string'|'number'|'boolean', value: string }。当前 binding-eval 未消费该字段，不要把它当作已经生效的运行时过滤。",
+      "example": [
+        {
+          "property": "lineId",
+          "condition": "equal",
+          "valueType": "string",
+          "value": "A"
+        }
+      ]
+    },
+    {
+      "json": "items[].filterExpr",
+      "type": "string",
+      "optional": true,
+      "purpose": "旧兼容/过滤表达式字段。",
+      "usage": "当前 binding-eval 未消费该字段；如需过滤或计算请使用 datasetConfig.transformFunc。"
+    }
   ],
-  "notes": "AI 只能引用当前上下文中真实存在的 datasetId/deviceId，不可编造。"
+  "harnsIotDataset": {
+    "description": "Harns IoT 物模型绑定说明：产品/物模型在数据源同步后成为普通数据集（datasetId），一个物模型对应一个 dataset；字段 schema 来自物模型 properties + features。绑定配置保持 Twin 的现有交互顺序：先选择数据集（物模型/产品）→ 再选择设备（deviceKey）→ 再选择点位（fieldKey）。",
+    "selectionOrder": [
+      "选择 Harns IoT 同步生成的数据集（datasetId）",
+      "选择设备（deviceKey）",
+      "选择物模型属性/特征点位（fieldKey）"
+    ],
+    "deviceKeySpecialValues": [
+      {
+        "value": "chiller_01",
+        "meaning": "精确设备 key：绑定该设备实时数据。"
+      },
+      {
+        "value": "__all__",
+        "meaning": "全部设备列表：返回 _list（或 _devices 的值数组）；fieldKey='*' 返回整表数组，适合做设备表格/统计。"
+      },
+      {
+        "value": "{{variableName}}",
+        "meaning": "跟随页面变量：运行时从 datasetData.variables[variableName]（或节点属性/datasetData 同名键）解析设备 key；变量变化后 App.tsx 会重新计算 Stream deviceKeys 并发送 subscribe_devices。UI 当前提供 {{currentDevice}} 选项。"
+      }
+    ],
+    "runtimeResolution": {
+      "summary": "运行时 evaluateDatasetBinding 按 datasetConfig.items[] 逐项解析，不依赖 sourceId。",
+      "payloadShape": "datasetData[datasetId] 常见形态：{ deviceKey, ...字段, _devices: { [deviceKey]: {...} }, _list: [{ deviceKey, ... }] }；单设备实时值也可直接是设备对象。",
+      "resolution": [
+        "普通单设备：从 _devices[deviceKey] 取设备快照；若 _devices 不存在，则匹配 datasetData[datasetId].deviceKey，或数组行 deviceKey/thingId。",
+        "__all__：优先从 _list 取数组，否则取 _devices 的所有值；fieldKey 非 '*' 时返回列表中每个设备的 fieldKey 数组，fieldKey='*' 返回整行数组。",
+        "动态设备 {{var}}：先解析 datasetData.variables[var]（其次 attrMap[var]、datasetData[var]）；为空时回退到整个原始 datasetData。",
+        "fieldKey='*'/'__row__'/空字符串：返回目标设备对象或 __all__ 设备数组，交给 transformFunc 处理。"
+      ],
+      "stream": "预览态 App.tsx 扫描 bindings[].datasetConfig.items[]，收集 deviceKey（跳过尚未解析的 {{...}}）并连接 /api/v1/datasets/:datasetId/stream?deviceKeys=...；设备集合变化时 WebSocket 发送 { type: 'subscribe_devices', deviceKeys }。"
+    },
+    "transform": {
+      "usage": "多个设备/点位需要合并计算时，在 datasetConfig 中配置 transformEnabled=true 与 transformFunc；items[].variate 决定参数名。",
+      "functionSignature": "function(rt, dm, data, result, v1, v2, ...)",
+      "args": {
+        "rt": "当前实现传入 {}（占位对象，不是完整 ScadaRuntime），不要依赖 rt.foo。",
+        "dm": "datasetData（按 datasetId 索引的运行时数据）。",
+        "data": "当前节点 Node2D 对象。",
+        "result": "解析出的原始目标数据：单个 item 时为该设备的 targetData，多个 item 时为 targetData 数组。",
+        "v1/v2/...": "按 items[].variate 命名的字段取值；单 item 默认直接返回 v1。"
+      },
+      "example": "return (v2 - v1).toFixed(1);"
+    },
+    "examples": [
+      {
+        "title": "单个设备点位绑定",
+        "binding": {
+          "id": "bind-temp",
+          "property": "text",
+          "sourceType": "dataset",
+          "sourceId": "ds-tm-chiller:chiller_01.supplyTemp",
+          "datasetConfig": {
+            "items": [
+              {
+                "variate": "v1",
+                "datasourceType": "harnsIot",
+                "datasourceId": "ds-harns-iot-01",
+                "datasourceName": "Harns IoT 平台",
+                "datasetId": "ds-tm-chiller",
+                "datasetName": "离心式冷水机组",
+                "deviceId": "th-01",
+                "deviceKey": "chiller_01",
+                "deviceName": "1#冷水机组",
+                "fieldKey": "supplyTemp",
+                "fieldName": "供水温度",
+                "valueType": "number"
+              }
+            ],
+            "transformEnabled": false
+          }
+        }
+      },
+      {
+        "title": "同一物模型下两台设备点位计算温差",
+        "binding": {
+          "id": "bind-temp-diff",
+          "property": "text",
+          "sourceType": "dataset",
+          "sourceId": "ds-tm-chiller:chiller_01.supplyTemp",
+          "displayLabel": "Harns IoT: 两台冷机供水温度差",
+          "datasetConfig": {
+            "items": [
+              {
+                "variate": "v1",
+                "datasourceType": "harnsIot",
+                "datasetId": "ds-tm-chiller",
+                "datasetName": "离心式冷水机组",
+                "deviceId": "th-01",
+                "deviceKey": "chiller_01",
+                "deviceName": "1#冷水机组",
+                "fieldKey": "supplyTemp",
+                "valueType": "number"
+              },
+              {
+                "variate": "v2",
+                "datasourceType": "harnsIot",
+                "datasetId": "ds-tm-chiller",
+                "datasetName": "离心式冷水机组",
+                "deviceId": "th-02",
+                "deviceKey": "chiller_02",
+                "deviceName": "2#冷水机组",
+                "fieldKey": "supplyTemp",
+                "valueType": "number"
+              }
+            ],
+            "transformEnabled": true,
+            "transformFunc": "return (v2 - v1).toFixed(1);"
+          }
+        }
+      },
+      {
+        "title": "全部设备列表转下拉选项（__all__ + 整表）",
+        "binding": {
+          "id": "bind-device-options",
+          "property": "dataModel",
+          "sourceType": "dataset",
+          "sourceId": "ds-tm-chiller:__all__.*",
+          "datasetConfig": {
+            "items": [
+              {
+                "variate": "rows",
+                "datasourceType": "harnsIot",
+                "datasetId": "ds-tm-chiller",
+                "deviceKey": "__all__",
+                "fieldKey": "*",
+                "valueType": "array"
+              }
+            ],
+            "transformEnabled": true,
+            "transformFunc": "const list = Array.isArray(rows) ? rows : []; return { options: list.map(r => ({ label: r.deviceName, value: r.deviceKey })) };"
+          }
+        }
+      }
+    ],
+    "notes": [
+      "Harns IoT 绑定没有独立 sourceType；必须是 sourceType='dataset' 且 datasetConfig.items[].datasourceType='harnsIot'。",
+      "必须保持 UI 顺序：先选数据集（产品/物模型），再选设备，再选点位；不要拆分独立的数据来源类型。",
+      "deviceKey 选择值 deviceKey/__all__/{{currentDevice}} 由 App.tsx 传给流订阅；不要编造不存在的 deviceKey。",
+      "fieldKey 必须是同步物模型 fieldsSchema 中的字段（properties/features 的 identifier），或 '*'/ '__row__' 取整机/整表。",
+      "datasetConfig.items[].deviceKey 为空时按普通对象读取 datasetData[datasetId]；Harns IoT 点位绑定应填 deviceKey。"
+    ]
+  },
+  "transform": {
+    "description": "datasetConfig 绑定值转换：支持 transformEnabled、transformFunc。processorId 为 schema 保留字段，当前 binding-eval 未消费。",
+    "fields": [
+      {
+        "json": "transformEnabled",
+        "type": "boolean",
+        "default": false,
+        "purpose": "是否启用绑定转换。",
+        "usage": "为 true 时执行 datasetConfig.transformFunc；未启用时单 item 直接返回 v1。"
+      },
+      {
+        "json": "transformFunc",
+        "type": "string",
+        "purpose": "JS 转换函数体。",
+        "usage": "实际调用签名 (rt, dm, data, result, v1, v2, ...vN)：rt 当前为 {} 占位；dm 是 datasetData；data 是节点对象；result 是 targetData（单 item 对象/多 item 数组）；v1... 是 items[].variate 对应的字段值。必须 return 目标属性值。",
+        "example": "return Number(v1) * 0.1;"
+      }
+    ]
+  },
+  "codeBinding": {
+    "description": "脚本绑定不属于外部数据源绑定；当前 DataSourceBindingDialog 仍保留代码页签，运行时只在 sourceType='code' 时使用。",
+    "slot": {
+      "sourceType": "code",
+      "codeConfig": {
+        "script": "函数体"
+      },
+      "expression": "同一 script 体的兼容镜像（DataSourceBindingDialog 会同时写入）"
+    },
+    "ordinaryNode": {
+      "runtime": "binding-eval.applyNodeBindings 的非 dataset 分支通过 expression 编译为 function(data, view, ...v1...)；data 是 { id, name, a(key), getAttr(key) } 简化代理，view 为空对象 {}；codeConfig.script 仅作配置/兼容。",
+      "example": {
+        "property": "text",
+        "sourceType": "code",
+        "expression": "const t = Number(data.a('temperature') || 0); return t > 80 ? '高温' : '正常';",
+        "codeConfig": {
+          "script": "const t = Number(data.a('temperature') || 0); return t > 80 ? '高温' : '正常';"
+        }
+      }
+    },
+    "resourceInstance": {
+      "runtime": "evaluateResourceBindingSlot 在 sourceType='code' 时执行 codeConfig.script（缺省回退 expression），采用 new Function('rt','dm','data','datasets', script)，rt 传入 {}，dm/datasets 为 datasetData，data 为节点对象。",
+      "example": "return Number(data.value ?? 0) * 0.1;"
+    },
+    "notes": [
+      "不要在 dataset 绑定的 datasetConfig 上同时依赖 codeConfig/expression；dataset 转换统一使用 datasetConfig.transformEnabled/transformFunc。"
+    ]
+  },
+  "assetPropertyBinding": {
+    "description": "资产/图标设计态内部属性绑定（非外部数据源绑定）；仍被资源配置、chartData.sourceMode='property' 与动画属性桥接使用。",
+    "sourceTypes": [
+      "attr",
+      "property"
+    ],
+    "usage": "property 绑定到当前资产/节点的属性 key；sourceId 写 attr@<key>（多 key 用逗号），expression 是 function(data, view, v1, ...) 函数体，默认 return v1;。运行时 evaluateBindingExpression 的 data 参数是 { id, name, a(key), getAttr(key) }，view 为空对象。",
+    "example": {
+      "property": "text",
+      "sourceType": "attr",
+      "sourceId": "attr@deviceName",
+      "expression": "return v1;"
+    },
+    "notes": [
+      "attr@ 只用于 sourceId 的属性引用；不要写到资源实例的 property 上。",
+      "图标/面板内部 data-bindings 详见 ../icon/data-bindings.json；资源实例通过 a:<key> 注入其 customProperties。"
+    ]
+  },
+  "resourceInstanceBinding": {
+    "description": "2D 资源实例节点（type=resource-instance）把画布数据绑定到资产内部 customProperties 和外部状态。",
+    "patterns": [
+      {
+        "pattern": "a:<key>",
+        "effect": "把外部值传入资源内部 customProperties key。",
+        "usage": "property 填 \"a:<key>\"（如 a:temperature），运行时只剥掉 a: 前缀后匹配资源实例 customProperties；attr@<key> 不能作为 resource-instance 的 property。数据源由 sourceType='dataset' + datasetConfig.items[]，或资产设计态 sourceType='attr' + sourceId='attr@...' 提供。"
+      },
+      {
+        "pattern": "a:<stateKey>?",
+        "effect": "资源实例状态值可通过节点 state 字段/绑定表达式驱动。",
+        "usage": "节点 state 配置为当前激活状态 value；状态列表来自资源资产的 states。"
+      }
+    ],
+    "examples": [
+      {
+        "title": "资产内部属性绑定（attr，非外部数据源）",
+        "binding": {
+          "id": "bind-title",
+          "property": "a:title",
+          "sourceType": "attr",
+          "sourceId": "attr@deviceName",
+          "expression": "return v1;"
+        }
+      },
+      {
+        "title": "资源实例绑定 Harns IoT 点位",
+        "node": {
+          "id": "res-pump-1",
+          "name": "水泵实例",
+          "type": "resource-instance",
+          "x": 300,
+          "y": 200,
+          "width": 140,
+          "height": 140,
+          "state": "running",
+          "bindings": [
+            {
+              "id": "bind-temp",
+              "property": "a:temperature",
+              "sourceType": "dataset",
+              "sourceId": "ds-pump-01:chiller_01.supplyTemp",
+              "datasetConfig": {
+                "items": [
+                  {
+                    "variate": "v1",
+                    "datasourceType": "harnsIot",
+                    "datasetId": "ds-pump-01",
+                    "deviceKey": "chiller_01",
+                    "fieldKey": "supplyTemp",
+                    "valueType": "number"
+                  }
+                ],
+                "transformEnabled": false
+              }
+            }
+          ],
+          "customProperties": [
+            {
+              "key": "temperature",
+              "label": "温度",
+              "type": "number",
+              "value": 0
+            }
+          ]
+        }
+      }
+    ],
+    "notes": [
+      "资源实例数据集绑定必须有 datasetConfig.items[]；只写 sourceId/expression 不会解析出值。",
+      "property 必须匹配资源实例 customProperties 的实际 key（去掉 a: 前缀后）。"
+    ]
+  },
+  "notes": [
+    "当前 Twin 外部数据源绑定只有 dataset 与 Harns IoT 物模型两种；两者都用 sourceType='dataset'，用 items[].datasourceType='harnsIot' 区分物模型。",
+    "dataset 绑定以 datasetConfig.items[] 为运行时权威数据；sourceId 只是 UI 摘要/兼容字段；expression 不是 dataset 取数来源。",
+    "Harns IoT 绑定必须保持顺序：先选数据集（产品/物模型）→ 再选设备（deviceKey）→ 再选点位（fieldKey）；deviceKey 支持真实设备 key、__all__、{{currentDevice}}（跟随页面变量），当前 UI 选项和流订阅逻辑不变。",
+    "只引用当前上下文中真实存在的 datasetId/deviceId/deviceKey/datasourceId/assetId，不可编造；deviceKey 来自 listDatasetDevices，fieldKey 来自数据集 fieldsSchema/物模型属性特征。",
+    "processorId 当前不参与前端绑定求值，不要生成；judgeType/filterProperty/filterExpr 目前是普通数组数据集 UI 保存的过滤元数据，binding-eval 未消费。",
+    "资产内部属性绑定使用 attr/property（不属于外部数据源），脚本绑定使用 code；两者不应写成外部数据源。",
+    "图标/面板资产内部绑定规则见 ../icon/data-bindings.json；资源实例外部参数注入与图标内部属性读写语义不同。"
+  ]
 }

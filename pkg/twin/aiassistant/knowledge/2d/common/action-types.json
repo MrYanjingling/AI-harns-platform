@@ -1,44 +1,555 @@
 {
   "schemaVersion": "1.0",
   "kind": "2d-action-types",
-  "groups": {
-    "脚本与自定义": [
-      "customEvent",
-      "execScript"
-    ],
-    "页面与设备": [
-      "switchPage",
-      "openDialog",
-      "openLink",
-      "updateProjectConfig",
-      "switchPageDevice",
-      "dataControl"
-    ],
-    "视图与控制": [
-      "layerControl",
-      "videoControl",
-      "audioControl",
-      "animControl",
-      "seriesAnimControl",
-      "issuingControl",
-      "actionControl",
-      "graphControl",
-      "businessControl",
-      "flowControl"
-    ],
-    "低代码与反馈": [
-      "queryControl",
-      "variableControl",
-      "notifierFire",
-      "multiScreenEventFire",
-      "showMessage",
-      "showPanel2d"
-    ]
-  },
+  "schema": "canvas2dEventActionSchema",
+  "description": "2D 画布事件动作类型（23 种 canonical）及历史别名。动作统一结构请见 canvas/events.json 的 actionFields；实际字段以对应动作编辑器与运行时分派为准。",
+  "groups": [
+    {
+      "group": "脚本与自定义",
+      "types": [
+        "customEvent",
+        "execScript"
+      ]
+    },
+    {
+      "group": "页面与设备",
+      "types": [
+        "switchPage",
+        "openDialog",
+        "openLink",
+        "updateProjectConfig",
+        "switchPageDevice"
+      ]
+    },
+    {
+      "group": "视图与控制",
+      "types": [
+        "dataControl",
+        "layerControl",
+        "videoControl",
+        "audioControl",
+        "animControl",
+        "seriesAnimControl",
+        "issuingControl",
+        "actionControl",
+        "graphControl",
+        "flowControl"
+      ]
+    },
+    {
+      "group": "低代码与反馈",
+      "types": [
+        "queryControl",
+        "variableControl",
+        "notifierFire",
+        "multiScreenEventFire",
+        "showMessage",
+        "showPanel2d"
+      ]
+    }
+  ],
   "aliases": {
     "nodeControl": "dataControl",
     "apiCall": "queryControl",
     "fireEvent": "notifierFire"
   },
-  "description": "每个动作的参数字段以 actions/actions.schema.json 和对应动作表单为准；事件动作统一结构见 canvas/events.json actionFields。"
+  "types": [
+    {
+      "type": "customEvent",
+      "label": "自定义事件",
+      "group": "脚本与自定义",
+      "effect": "执行自定义交互脚本，适合页面对节点/变量的自定义逻辑。",
+      "usage": "使用 action.script，函数参数随所在 scope 不同：节点交互为 (rt, view, data, event, dm)，场景事件为 (rt, view, dm, json, event)，订阅/多屏事件为 (rt, params, view, event)，定时器事件为 (rt, view, dm)；没有 gv。AI 不可输出可执行脚本，除非明确提供模板/安全配置。",
+      "keyFields": [
+        "script",
+        "dbCheck"
+      ],
+      "example": {
+        "id": "act-1",
+        "type": "customEvent",
+        "label": "自定义事件",
+        "script": "return true;"
+      }
+    },
+    {
+      "type": "execScript",
+      "label": "执行脚本",
+      "group": "脚本与自定义",
+      "effect": "运行低代码代码段，常用于复杂业务逻辑或动态计算。",
+      "usage": "使用 action.script；前置确认 dbCheck 可选。",
+      "keyFields": [
+        "script"
+      ],
+      "example": {
+        "id": "act-2",
+        "type": "execScript",
+        "label": "执行脚本",
+        "script": ""
+      }
+    },
+    {
+      "type": "switchPage",
+      "label": "切换场景",
+      "group": "页面与设备",
+      "effect": "在预览态切换到 targetSceneId 目标场景；支持携带筛选参数给目标场景。",
+      "usage": "填写真实 targetSceneId；可选 params.biFilterEnabled/biFilterField/biFilterSource/biFilterValue/biSourceField；需确保目标场景详情可加载。",
+      "keyFields": [
+        "targetSceneId",
+        "params"
+      ],
+      "example": {
+        "id": "act-3",
+        "type": "switchPage",
+        "label": "切换场景",
+        "targetSceneId": "scene-detail-id",
+        "params": {
+          "biFilterEnabled": true,
+          "biFilterField": "deviceId",
+          "biFilterSource": "event",
+          "biSourceField": "deviceId"
+        }
+      }
+    },
+    {
+      "type": "openDialog",
+      "label": "打开弹窗",
+      "group": "页面与设备",
+      "effect": "在预览态打开弹窗，弹窗可展示 targetSceneId 场景、链接或面板资产。",
+      "usage": "常用 params.dialogTitle/dialogWidth/dialogHeight/background/titleBackground/dialogTitleVisible/dialogModal；targetSceneId 指向场景 ID。",
+      "keyFields": [
+        "targetSceneId",
+        "params"
+      ],
+      "example": {
+        "id": "act-4",
+        "type": "openDialog",
+        "label": "打开详情",
+        "targetSceneId": "scene-detail-id",
+        "params": {
+          "dialogTitle": "设备详情",
+          "dialogWidth": 800,
+          "dialogHeight": 600,
+          "dialogModal": true
+        }
+      }
+    },
+    {
+      "type": "openLink",
+      "label": "打开链接",
+      "group": "页面与设备",
+      "effect": "打开外部链接或场景：可新窗口打开或在弹窗中打开。",
+      "usage": "params.linkType=link|scene；params.linkOpen=newPage|dialog；linkType=scene 使用 targetSceneId，否则使用 url；弹窗参数同 openDialog。",
+      "keyFields": [
+        "url",
+        "targetSceneId",
+        "params"
+      ],
+      "example": {
+        "id": "act-5",
+        "type": "openLink",
+        "label": "打开链接",
+        "url": "https://example.com",
+        "params": {
+          "linkType": "link",
+          "linkOpen": "newPage"
+        }
+      }
+    },
+    {
+      "type": "updateProjectConfig",
+      "label": "项目配置",
+      "group": "页面与设备",
+      "effect": "修改画布/项目全局配置（如组件主题风格、语言配置）。",
+      "usage": "params.actionType=theme|i18n；params.configValue 为配置值（如深蓝，或 zh-CN/en-US）。当前界面可能标记暂不可选。",
+      "keyFields": [
+        "params"
+      ],
+      "example": {
+        "id": "act-6",
+        "type": "updateProjectConfig",
+        "label": "切换主题",
+        "params": {
+          "actionType": "theme",
+          "configValue": "深蓝"
+        }
+      }
+    },
+    {
+      "type": "switchPageDevice",
+      "label": "切换设备",
+      "group": "页面与设备",
+      "effect": "切换当前页面展示设备数据所需设备上下文。",
+      "usage": "params.dataFrom/event/filter 等；当前界面可能标记暂不可选，保留兼容。",
+      "keyFields": [
+        "params"
+      ],
+      "example": {
+        "id": "act-7",
+        "type": "switchPageDevice",
+        "label": "切换设备",
+        "params": {
+          "paramsType": "property"
+        }
+      }
+    },
+    {
+      "type": "dataControl",
+      "label": "节点控制",
+      "group": "视图与控制",
+      "effect": "按目标关系控制一个/多个节点的可见性、染色、透明度或自定义属性。",
+      "usage": "targetNodeId + params.targetRelation（self/children/siblings/descendant/parent/host/attaches）；params.dataFrom=''|'event'|'filterFunc'（event 使用事件源节点；filterFunc 调用 params.filterFunc，函数形式 function(rt, dm, data) 返回节点/节点 ID 数组，或 function(data) 返回布尔值）；params.dataProperty=isVisible|blendColor|changeOpacity|customProperty；visibleAction 可 show/hide/toggle；customProperty 使用 propertyKey/propertyValue、customPropertyType=property|style|attr、customPropertyValueType=string|number|boolean。",
+      "keyFields": [
+        "targetNodeId",
+        "propertyKey",
+        "propertyValue",
+        "visibleAction",
+        "params"
+      ],
+      "example": {
+        "id": "act-8",
+        "type": "dataControl",
+        "label": "切换告警灯",
+        "targetNodeId": "alarm-light",
+        "visibleAction": "toggle",
+        "params": {
+          "targetRelation": [
+            "self"
+          ],
+          "dataProperty": "isVisible"
+        }
+      }
+    },
+    {
+      "type": "layerControl",
+      "label": "图层控制",
+      "group": "视图与控制",
+      "effect": "显示/隐藏/切换指定业务图层（或直接关联该图层的节点）。",
+      "usage": "params.layerName 填图层名称或 ID；params.propertyValue=true/false 或 visibleAction=show/hide/toggle；可配合多屏/按钮显隐图层。",
+      "keyFields": [
+        "visibleAction",
+        "params"
+      ],
+      "example": {
+        "id": "act-9",
+        "type": "layerControl",
+        "label": "显示告警层",
+        "params": {
+          "layerName": "告警提示层",
+          "propertyValue": true
+        },
+        "visibleAction": "show"
+      }
+    },
+    {
+      "type": "videoControl",
+      "label": "视频控制",
+      "group": "视图与控制",
+      "effect": "控制视频组件播放、暂停或停止。",
+      "usage": "targetNodeId 指向视频/媒体节点；params.videoStatus=play|pause|stop；未填目标时作用于当前源节点。",
+      "keyFields": [
+        "targetNodeId",
+        "params"
+      ],
+      "example": {
+        "id": "act-10",
+        "type": "videoControl",
+        "label": "暂停视频",
+        "targetNodeId": "video-1",
+        "params": {
+          "videoStatus": "pause"
+        }
+      }
+    },
+    {
+      "type": "audioControl",
+      "label": "音频控制",
+      "group": "视图与控制",
+      "effect": "控制音频组件播放、暂停或停止。",
+      "usage": "targetNodeId 指向音频节点；params.audioStatus=play|pause|stop。",
+      "keyFields": [
+        "targetNodeId",
+        "params"
+      ],
+      "example": {
+        "id": "act-11",
+        "type": "audioControl",
+        "label": "播放音频",
+        "targetNodeId": "audio-1",
+        "params": {
+          "audioStatus": "play"
+        }
+      }
+    },
+    {
+      "type": "animControl",
+      "label": "动画控制",
+      "group": "视图与控制",
+      "effect": "播放、暂停、停止、倒放或调速 2D 图纸/节点动画。",
+      "usage": "params.animType=global2d|data2d|clipAnim2d；params.animStatus=play|pause|stop|backward|speed；目标节点/动画名用 targetNodeId/params.animName；速度用 params.speed 或 speedScript；支持 targetRelation。",
+      "keyFields": [
+        "targetNodeId",
+        "params"
+      ],
+      "example": {
+        "id": "act-12",
+        "type": "animControl",
+        "label": "播放节点动画",
+        "targetNodeId": "fan-1",
+        "params": {
+          "animType": "data2d",
+          "animName": "扇叶旋转",
+          "animStatus": "play"
+        }
+      }
+    },
+    {
+      "type": "seriesAnimControl",
+      "label": "系列群控",
+      "group": "视图与控制",
+      "effect": "按 seriesId 批量控制动画播放/暂停/停止/倒放/调速（多节点按系列同控）。",
+      "usage": "params.seriesId、animStatus、speed；系列标识需与节点动画 seriesId 对应。",
+      "keyFields": [
+        "params"
+      ],
+      "example": {
+        "id": "act-13",
+        "type": "seriesAnimControl",
+        "label": "群控水泵动画",
+        "params": {
+          "seriesId": "pump-group",
+          "animStatus": "play"
+        }
+      }
+    },
+    {
+      "type": "issuingControl",
+      "label": "下发控制",
+      "group": "视图与控制",
+      "effect": "向设备发送反控指令，支持 Harns Gateway、HTTP、WS 传输及二次确认。",
+      "usage": "常用 params.transport=harnsGateway|http|ws、datasetId/variableName/valueType/valueMode/value/valueScript、httpQueryId/equipUuid，以及脉冲/序列参数；实际字段按反控表单和数据集协议。",
+      "keyFields": [
+        "params",
+        "dbCheck",
+        "dbCheckTitle",
+        "dbCheckMessage"
+      ],
+      "example": {
+        "id": "act-14",
+        "type": "issuingControl",
+        "label": "开启水泵",
+        "dbCheck": true,
+        "dbCheckTitle": "反控确认",
+        "dbCheckMessage": "确认开启设备吗？",
+        "params": {
+          "transport": "harnsGateway",
+          "datasetId": "dataset-id",
+          "variableName": "run",
+          "valueType": "boolean",
+          "valueMode": "fixed",
+          "value": true
+        }
+      }
+    },
+    {
+      "type": "actionControl",
+      "label": "动作控制",
+      "group": "视图与控制",
+      "effect": "触发设备预设动作/通用规则动作。",
+      "usage": "params.actionType=device|rule 等；当前界面可能标记暂不可选，保留兼容。",
+      "keyFields": [
+        "params"
+      ],
+      "example": {
+        "id": "act-15",
+        "type": "actionControl",
+        "label": "动作控制",
+        "params": {
+          "actionType": "device"
+        }
+      }
+    },
+    {
+      "type": "graphControl",
+      "label": "视图控制",
+      "group": "视图与控制",
+      "effect": "切换 embed-view 嵌入视图组件展示的目标场景。",
+      "usage": "targetNodeId 指向 embed-view 节点；action.targetSceneId 填目标场景 ID，运行时更新节点 widgetConfig.embedSceneId。",
+      "keyFields": [
+        "targetNodeId",
+        "targetSceneId"
+      ],
+      "example": {
+        "id": "act-16",
+        "type": "graphControl",
+        "label": "切换嵌入视图",
+        "targetNodeId": "embed-1",
+        "targetSceneId": "scene-overview-id"
+      }
+    },
+    {
+      "type": "flowControl",
+      "label": "流动控制",
+      "group": "视图与控制",
+      "effect": "开启/关闭管线等节点的流动特效（节点 dashFlow）。",
+      "usage": "targetNodeId + params.targetRelation（self/children/siblings/descendant/parent/host/attaches）；params.flowState=true|false；支持参数字段 percentage/completeStop/delay/sync（当前运行时仅消费 flowState/targetRelation）。",
+      "keyFields": [
+        "targetNodeId",
+        "params"
+      ],
+      "example": {
+        "id": "act-17",
+        "type": "flowControl",
+        "label": "开启水流",
+        "targetNodeId": "pipe-water",
+        "params": {
+          "targetRelation": [
+            "self"
+          ],
+          "flowState": true,
+          "delay": 0
+        }
+      }
+    },
+    {
+      "type": "queryControl",
+      "label": "接口控制",
+      "group": "低代码与反馈",
+      "effect": "触发/停止低代码接口请求，或打开/关闭场景数据连接。",
+      "usage": "params.type=query|connection；query 使用 action.url（http(s):// 或 / 开头才真正请求）+ params.extraParams；params.sync 当前不生效；connection 使用 params.connectionId/params.action=trigger|stop，连接名需为当前场景连接名称或标识。",
+      "keyFields": [
+        "url",
+        "params"
+      ],
+      "example": {
+        "id": "act-18",
+        "type": "queryControl",
+        "label": "刷新接口",
+        "url": "/api/v1/device/status",
+        "params": {
+          "type": "query",
+          "action": "trigger",
+          "extraParams": [
+            {
+              "key": "siteId",
+              "value": "A01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "variableControl",
+      "label": "变量控制",
+      "group": "低代码与反馈",
+      "effect": "设置画布低代码运行变量值，支持条件表达式和脚本赋值。",
+      "usage": "params.condition 单行表达式可选；propertyKey 变量名；propertyValue 值；使用 {{ ... }} 表达式或 JS 表达式时必须设置 params.valueScript=true，否则按字面量写入。",
+      "keyFields": [
+        "propertyKey",
+        "propertyValue",
+        "params"
+      ],
+      "example": {
+        "id": "act-19",
+        "type": "variableControl",
+        "label": "设置选中设备",
+        "propertyKey": "selectedDevice",
+        "propertyValue": "chiller-01"
+      }
+    },
+    {
+      "type": "notifierFire",
+      "label": "事件派发",
+      "group": "低代码与反馈",
+      "effect": "派发自定义订阅事件，触发 notifierEvents 中匹配的事件。",
+      "usage": "eventName 匹配 notifierEvents 的 name/topic（UI 中名称与 topic 同步）；params.notifierParamsType 可为 string/number/boolean/object/event；string/number/boolean 与 object 的载荷写动作顶层 propertyValue（object 填 JSON 字符串），event 类型用 propertyValue 指定事件属性名、params.paramsType 指定 property/style/attr。",
+      "keyFields": [
+        "eventName",
+        "propertyValue",
+        "params"
+      ],
+      "example": {
+        "id": "act-20",
+        "type": "notifierFire",
+        "label": "派发告警",
+        "eventName": "alarmFire",
+        "propertyValue": "{\"level\":\"high\"}",
+        "params": {
+          "notifierParamsType": "object"
+        }
+      }
+    },
+    {
+      "type": "multiScreenEventFire",
+      "label": "多屏事件",
+      "group": "低代码与反馈",
+      "effect": "向同源其他屏幕发送多屏联动事件（按事件名称匹配）。",
+      "usage": "eventName 匹配 multiScreenEvents.name；将 { value, ts, key, valueType } 写入 localStorage 同源共享消息通道；载荷写顶层 propertyValue（object 填 JSON 字符串），类型由 params.notifierParamsType 指定；不支持 targetScreen 字段，目标屏由事件名控制。",
+      "keyFields": [
+        "eventName",
+        "propertyValue",
+        "params"
+      ],
+      "example": {
+        "id": "act-21",
+        "type": "multiScreenEventFire",
+        "label": "同步设备",
+        "eventName": "syncSelection",
+        "propertyValue": "{\"deviceId\":\"chiller-01\"}",
+        "params": {
+          "notifierParamsType": "object"
+        }
+      }
+    },
+    {
+      "type": "showMessage",
+      "label": "显示消息",
+      "group": "低代码与反馈",
+      "effect": "在画布中弹出提示消息 toast。",
+      "usage": "message 内容（可切换脚本表达式 contentOriginScript）；params.title/icon/closeKind=auto|no|delay/delay；配合 dbCheck 可二次确认。",
+      "keyFields": [
+        "message",
+        "params"
+      ],
+      "example": {
+        "id": "act-22",
+        "type": "showMessage",
+        "label": "提示",
+        "message": "操作成功",
+        "params": {
+          "title": "系统提示",
+          "icon": "success",
+          "closeKind": "auto"
+        }
+      }
+    },
+    {
+      "type": "showPanel2d",
+      "label": "面板控制",
+      "group": "低代码与反馈",
+      "effect": "在组件旁边/跟随鼠标显示或隐藏悬浮面板（面板库资产或画布节点）。",
+      "usage": "params.actionType=show|hide；params.panel=panel:<assetId> 或节点 ID；params.location=top|bottom|left|right|follow-cursor；params.dataSource=node|query + queryId；params.autoClose。",
+      "keyFields": [
+        "params"
+      ],
+      "example": {
+        "id": "act-23",
+        "type": "showPanel2d",
+        "label": "显示设备面板",
+        "params": {
+          "actionType": "show",
+          "panel": "panel:res-panel-device",
+          "location": "right",
+          "dataSource": "node",
+          "autoClose": true
+        }
+      }
+    }
+  ],
+  "notes": [
+    "所有动作均可用 dbCheck=true 开启执行前二次确认（部分动作内部已有确认配置）。",
+    "历史别名 nodeControl/apiCall/fireEvent 在新配置中不建议输出；读取旧场景时会自动归一化到 dataControl/queryControl/notifierFire。",
+    "动作顺序按数组顺序执行；同一事件的动作中可混用不同动作类型。",
+    "动作字段 pros 中 targetNodeId/sceneId 等 ID 必须来自当前文档/真实资源上下文，不可臆造。",
+    "twin 条件模型仅支持 conditionType=none/custom + conditionFunc 表达式（上下文 rt/view/dm/data/event/params），不实现 relationOperation 结构化条件。"
+  ]
 }

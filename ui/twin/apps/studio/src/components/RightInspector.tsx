@@ -14,7 +14,7 @@ import { CustomPropertiesPanel, NodeAnimationsPanel, NodeEventsPanel } from '@/c
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
 
-import { supportsNodeDataBinding, type Vec3 } from '@twin-studio/schema'
+import { supportsNodeDataBinding, type Node2D, type Vec3 } from '@twin-studio/schema'
 
 export function RightInspector({
   onGetLiveCamera,
@@ -203,7 +203,7 @@ export function RightInspector({
               inheritedAnimations={linkedResourceAsset?.animBindings}
               nodes2d={doc.nodes2d}
               customProperties={node2d.customProperties ?? []}
-              onChange={(animations) => updateNode2D(node2d.id, { animations })}
+              onChange={(animations) => updateNode2D(node2d.id, { animations: animations as Node2D['animations'] })}
             />
           ) : (
             <>

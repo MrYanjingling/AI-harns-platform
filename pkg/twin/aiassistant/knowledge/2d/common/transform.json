@@ -5,34 +5,481 @@
   "schema": "node2dSchema",
   "description": "Node2D 公共「变换」属性分组：坐标、宽高、锚点、缩放、旋转、裁切、吸附布局、染色与交互开关。",
   "properties": [
-    { "key": "x", "uiLabel": "X", "type": "number", "default": 0, "unit": "px", "description": "横向逻辑坐标；视觉左边界 = x - width * anchorX" },
-    { "key": "y", "uiLabel": "Y", "type": "number", "default": 0, "unit": "px", "description": "纵向逻辑坐标；视觉上边界 = y - height * anchorY" },
-    { "key": "width", "uiLabel": "宽度", "type": "number", "default": 140, "min": 1, "unit": "px", "description": "节点基础宽度" },
-    { "key": "height", "uiLabel": "高度", "type": "number", "default": 84, "min": 1, "unit": "px", "description": "节点基础高度" },
-    { "key": "anchorX", "uiLabel": "横锚点", "type": "number", "default": 0, "min": 0, "max": 1, "description": "横向旋转/缩放锚点比例（0=左，0.5=水平居中，1=右）；自转零件如扇叶/齿轮建议设 0.5" },
-    { "key": "anchorY", "uiLabel": "纵锚点", "type": "number", "default": 0, "min": 0, "max": 1, "description": "纵向旋转/缩放锚点比例（0=上，0.5=垂直居中，1=下）；自转零件建议设 0.5" },
-    { "key": "scaleX", "uiLabel": "横缩放", "type": "number", "default": 1, "description": "水平方向缩放倍率" },
-    { "key": "scaleY", "uiLabel": "纵缩放", "type": "number", "default": 1, "description": "垂直方向缩放倍率" },
-    { "key": "rotation", "uiLabel": "角度", "type": "number", "default": 0, "unit": "deg", "description": "绕锚点顺时针旋转角度（度）" },
-    { "key": "opacity", "uiLabel": "透明度", "type": "number", "default": 1, "min": 0, "max": 1, "description": "节点整体不透明度" },
-    { "key": "state", "uiLabel": "状态", "type": "string", "default": "", "description": "图标内部节点归属状态 value（空字符串表示公共底图）；场景 resource-instance 节点表示当前激活状态" },
-    { "key": "layerId", "uiLabel": "图层", "type": "string", "optional": true, "description": "2D 场景画布所属业务图层 ID" },
-    { "key": "parentId", "uiLabel": "父亲节点", "type": "string|null", "default": null, "description": "逻辑父节点 ID（禁止指向自身或子孙节点）" },
-    { "key": "stretch", "uiLabel": "拉伸", "type": "enum", "options": ["fill", "uniform", "centerUniform"], "default": "fill", "description": "图片类节点拉伸适配方式" },
-    { "key": "clipPercentage", "uiLabel": "裁切", "type": "number", "default": 1, "min": 0, "max": 1, "description": "按比例裁剪节点显示区域（配合 clipDirection 使用，如液位填充）" },
-    { "key": "clipDirection", "uiLabel": "裁切方向", "type": "enum", "options": ["none", "left", "right", "top", "bottom"], "default": "none", "description": "比例裁切方向；clipPercentage < 1 且不为 none 时生效" },
-    { "key": "hostNodeId", "uiLabel": "吸附节点", "type": "string", "optional": true, "description": "相对布局参照宿主节点 ID" },
-    { "key": "layoutH", "uiLabel": "横向布局", "type": "enum", "options": ["left", "right", "leftright", "center", "scale"], "optional": true, "description": "相对 hostNodeId 的横向排布规则" },
-    { "key": "layoutV", "uiLabel": "纵向布局", "type": "enum", "options": ["top", "bottom", "topbottom", "center", "scale"], "optional": true, "description": "相对 hostNodeId 的纵向排布规则" },
-    { "key": "blendColor", "uiLabel": "染色", "type": "string", "optional": true, "description": "主体染色颜色（配合图标 blendMode 或形状填充生效）" },
-    { "key": "gray", "uiLabel": "灰化", "type": "boolean", "default": false, "description": "是否按灰度去色渲染" },
-    { "key": "cursor", "uiLabel": "鼠标样式", "type": "string", "optional": true, "description": "CSS 鼠标指针样式，如 pointer、move、crosshair、not-allowed" },
-    { "key": "visible", "uiLabel": "可见", "type": "boolean", "default": true, "description": "是否在画布中渲染" },
-    { "key": "selectable", "uiLabel": "可选中", "type": "boolean", "default": true, "description": "是否允许在画布点击或框选选中" },
-    { "key": "movable", "uiLabel": "可移动", "type": "boolean", "default": true, "description": "是否允许编辑态拖拽移动" },
-    { "key": "editable", "uiLabel": "可编辑", "type": "boolean", "default": true, "description": "是否允许编辑态拖拽与控制框变换" },
-    { "key": "interactive", "uiLabel": "可交互", "type": "boolean", "default": true, "description": "预览态是否响应交互事件" },
-    { "key": "pixelPerfect", "uiLabel": "像素精确", "type": "boolean", "default": true, "description": "坐标像素取整对齐" },
-    { "key": "isClickDisabled", "uiLabel": "禁用单击", "type": "boolean", "default": false, "description": "预览态仅禁用单击事件触发" }
-  ]
+    {
+      "key": "x",
+      "uiLabel": "X",
+      "type": "number",
+      "default": 0,
+      "unit": "px",
+      "description": "横向逻辑坐标；视觉左边界 = x - width * anchorX",
+      "json": "node.x",
+      "purpose": "横向逻辑坐标；视觉左边界 = x - width * anchorX",
+      "usage": "逻辑坐标，单位 px；视觉边界受 anchorX/anchorY 影响，调整时要与 width/height 一起计算。",
+      "example": {
+        "node": {
+          "x": 120
+        }
+      }
+    },
+    {
+      "key": "y",
+      "uiLabel": "Y",
+      "type": "number",
+      "default": 0,
+      "unit": "px",
+      "description": "纵向逻辑坐标；视觉上边界 = y - height * anchorY",
+      "json": "node.y",
+      "purpose": "纵向逻辑坐标；视觉上边界 = y - height * anchorY",
+      "usage": "逻辑坐标，单位 px；视觉边界受 anchorX/anchorY 影响，调整时要与 width/height 一起计算。",
+      "example": {
+        "node": {
+          "y": 80
+        }
+      }
+    },
+    {
+      "key": "width",
+      "uiLabel": "宽度",
+      "type": "number",
+      "default": 140,
+      "unit": "px",
+      "description": "节点基础宽度",
+      "json": "node.width",
+      "purpose": "节点基础宽度",
+      "usage": "schema 未设置最小值；建议 ≥1，渲染阶段兜底最小 20；配合 x/y、anchorX/Y 确定视觉边界。",
+      "example": {
+        "node": {
+          "width": 140
+        }
+      }
+    },
+    {
+      "key": "height",
+      "uiLabel": "高度",
+      "type": "number",
+      "default": 84,
+      "unit": "px",
+      "description": "节点基础高度",
+      "json": "node.height",
+      "purpose": "节点基础高度",
+      "usage": "schema 未设置最小值；建议 ≥1，渲染阶段兜底最小 20；配合 x/y、anchorX/Y 确定视觉边界。",
+      "example": {
+        "node": {
+          "height": 84
+        }
+      }
+    },
+    {
+      "key": "anchorX",
+      "uiLabel": "横锚点",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "横向旋转/缩放锚点比例（0=左，0.5=水平居中，1=右）；自转零件如扇叶/齿轮建议设 0.5",
+      "json": "node.anchorX",
+      "purpose": "横向旋转/缩放锚点比例（0=左，0.5=水平居中，1=右）；自转零件如扇叶/齿轮建议设 0.5",
+      "usage": "0=左，0.5=水平居中，1=右；用于旋转/缩放中心，自转零件建议 0.5。",
+      "example": {
+        "node": {
+          "anchorX": 0.5
+        }
+      }
+    },
+    {
+      "key": "anchorY",
+      "uiLabel": "纵锚点",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "纵向旋转/缩放锚点比例（0=上，0.5=垂直居中，1=下）；自转零件建议设 0.5",
+      "json": "node.anchorY",
+      "purpose": "纵向旋转/缩放锚点比例（0=上，0.5=垂直居中，1=下）；自转零件建议设 0.5",
+      "usage": "0=上，0.5=垂直居中，1=下；用于旋转/缩放中心，自转零件建议 0.5。",
+      "example": {
+        "node": {
+          "anchorY": 0.5
+        }
+      }
+    },
+    {
+      "key": "scaleX",
+      "uiLabel": "横缩放",
+      "type": "number",
+      "default": 1,
+      "description": "水平方向缩放倍率",
+      "json": "node.scaleX",
+      "purpose": "水平方向缩放倍率",
+      "usage": "水平缩放倍率，默认 1；动画/绑定可驱动。",
+      "example": {
+        "node": {
+          "scaleX": 1
+        }
+      }
+    },
+    {
+      "key": "scaleY",
+      "uiLabel": "纵缩放",
+      "type": "number",
+      "default": 1,
+      "description": "垂直方向缩放倍率",
+      "json": "node.scaleY",
+      "purpose": "垂直方向缩放倍率",
+      "usage": "垂直缩放倍率，默认 1；动画/绑定可驱动。",
+      "example": {
+        "node": {
+          "scaleY": 1
+        }
+      }
+    },
+    {
+      "key": "rotation",
+      "uiLabel": "角度",
+      "type": "number",
+      "default": 0,
+      "unit": "deg",
+      "description": "绕锚点顺时针旋转角度（度）",
+      "json": "node.rotation",
+      "purpose": "绕锚点顺时针旋转角度（度）",
+      "usage": "绕锚点顺时针角度，单位 deg，默认 0；旋转动画会修改此值。",
+      "example": {
+        "node": {
+          "rotation": 0
+        }
+      }
+    },
+    {
+      "key": "opacity",
+      "uiLabel": "透明度",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "description": "节点整体不透明度",
+      "json": "node.opacity",
+      "purpose": "节点整体不透明度",
+      "usage": "整体不透明度，仅接受 0~1（schema min=0 max=1），默认 1；闪烁动画/控制动作会修改。",
+      "example": {
+        "node": {
+          "opacity": 1
+        }
+      }
+    },
+    {
+      "key": "state",
+      "uiLabel": "状态",
+      "type": "string",
+      "default": "",
+      "description": "图标内部节点归属状态 value（空字符串表示公共底图）；场景 resource-instance 节点表示当前激活状态",
+      "json": "node.state",
+      "purpose": "图标内部节点归属状态 value（空字符串表示公共底图）；场景 resource-instance 节点表示当前激活状态",
+      "usage": "图标内部节点填所属状态 value，公共底图留空；resource-instance 节点填当前激活状态 value（须来自资产 states）。",
+      "example": {
+        "node": {
+          "state": ""
+        }
+      }
+    },
+    {
+      "key": "layerId",
+      "uiLabel": "图层",
+      "type": "string",
+      "optional": true,
+      "description": "2D 场景画布所属业务图层 ID",
+      "json": "node.layerId",
+      "purpose": "2D 场景画布所属业务图层 ID",
+      "usage": "2D 场景中对应 document.layers[].id；图层控制动作可显隐整个图层。",
+      "example": {
+        "node": {
+          "layerId": "layer-main"
+        }
+      }
+    },
+    {
+      "key": "parentId",
+      "uiLabel": "父亲节点",
+      "type": "string|null",
+      "default": null,
+      "description": "逻辑父节点 ID（禁止指向自身或子孙节点）",
+      "json": "node.parentId",
+      "purpose": "逻辑父节点 ID（禁止指向自身或子孙节点）",
+      "usage": "group2d 或层级父节点 ID；不能指向自身或子孙，避免循环引用。",
+      "example": {
+        "node": {
+          "parentId": null
+        }
+      }
+    },
+    {
+      "key": "stretch",
+      "uiLabel": "拉伸",
+      "type": "enum",
+      "options": [
+        "fill",
+        "uniform",
+        "centerUniform"
+      ],
+      "default": "fill",
+      "description": "图片类节点拉伸适配方式",
+      "json": "node.stretch",
+      "purpose": "图片类节点拉伸适配方式",
+      "usage": "图片类节点填充方式（fill/uniform/centerUniform）；未设置时图片节点回退 imageStretch（fill/uniform/center），image-card 同样回退。",
+      "example": {
+        "node": {
+          "stretch": "uniform"
+        }
+      }
+    },
+    {
+      "key": "clipPercentage",
+      "uiLabel": "裁切",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "description": "按比例裁剪节点显示区域（配合 clipDirection 使用，如液位填充）",
+      "json": "node.clipPercentage",
+      "purpose": "按比例裁剪节点显示区域（配合 clipDirection 使用，如液位填充）",
+      "usage": "0~1 比例裁剪显示区域，1 为完整显示；常用于液位/进度裁切。",
+      "example": {
+        "node": {
+          "clipPercentage": 0.5
+        }
+      }
+    },
+    {
+      "key": "clipDirection",
+      "uiLabel": "裁切方向",
+      "type": "enum",
+      "options": [
+        "none",
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ],
+      "default": "none",
+      "description": "比例裁切方向；clipPercentage < 1 且不为 none 时生效",
+      "json": "node.clipDirection",
+      "purpose": "比例裁切方向；clipPercentage < 1 且不为 none 时生效",
+      "usage": "配合 clipPercentage 使用裁剪方向（none/上下左右，以组件实际选项为准）。",
+      "example": {
+        "node": {
+          "clipDirection": "top"
+        }
+      }
+    },
+    {
+      "key": "hostNodeId",
+      "uiLabel": "吸附节点",
+      "type": "string",
+      "optional": true,
+      "description": "相对布局参照宿主节点 ID",
+      "json": "node.hostNodeId",
+      "purpose": "相对布局参照宿主节点 ID",
+      "usage": "宿主节点 ID，用于 layoutH/layoutV 相对排布；目标节点须存在于当前文档。",
+      "example": {
+        "node": {
+          "hostNodeId": "group-1"
+        }
+      }
+    },
+    {
+      "key": "layoutH",
+      "uiLabel": "横向布局",
+      "type": "enum",
+      "options": [
+        "left",
+        "right",
+        "leftright",
+        "center",
+        "scale"
+      ],
+      "optional": true,
+      "description": "相对 hostNodeId 的横向排布规则",
+      "json": "node.layoutH",
+      "purpose": "相对 hostNodeId 的横向排布规则",
+      "usage": "相对 hostNodeId 的横向布局规则（无/左/右/居中/拉伸等，按表单选项）。",
+      "example": {
+        "node": {
+          "layoutH": "center"
+        }
+      }
+    },
+    {
+      "key": "layoutV",
+      "uiLabel": "纵向布局",
+      "type": "enum",
+      "options": [
+        "top",
+        "bottom",
+        "topbottom",
+        "center",
+        "scale"
+      ],
+      "optional": true,
+      "description": "相对 hostNodeId 的纵向排布规则",
+      "json": "node.layoutV",
+      "purpose": "相对 hostNodeId 的纵向排布规则",
+      "usage": "相对 hostNodeId 的纵向布局规则（无/上/下/居中/拉伸等，按表单选项）。",
+      "example": {
+        "node": {
+          "layoutV": "bottom"
+        }
+      }
+    },
+    {
+      "key": "blendColor",
+      "uiLabel": "染色",
+      "type": "string",
+      "optional": true,
+      "description": "全局染色颜色（对所有 2D 组件颜色做相乘染色）",
+      "json": "node.blendColor",
+      "purpose": "全局染色颜色",
+      "usage": "对所有 2D 组件及嵌套配置中的颜色执行 RGB/Alpha 相乘染色（含形状、图片、图表、表单等）；gray=true 时灰化优先，不叠加染色。",
+      "example": {
+        "node": {
+          "blendColor": "#ef4444"
+        }
+      }
+    },
+    {
+      "key": "gray",
+      "uiLabel": "灰化",
+      "type": "boolean",
+      "default": false,
+      "description": "是否按灰度去色渲染",
+      "json": "node.gray",
+      "purpose": "是否按灰度去色渲染",
+      "usage": "对所有 2D 组件颜色、图片与图表统一灰度去色；为 true 时优先于 blendColor。",
+      "example": {
+        "node": {
+          "gray": false
+        }
+      }
+    },
+    {
+      "key": "cursor",
+      "uiLabel": "鼠标样式",
+      "type": "string",
+      "optional": true,
+      "description": "CSS 鼠标指针样式，如 pointer、move、crosshair、not-allowed",
+      "json": "node.cursor",
+      "purpose": "CSS 鼠标指针样式，如 pointer、move、crosshair、not-allowed",
+      "usage": "CSS cursor 值，预览态鼠标悬停时生效。",
+      "example": {
+        "node": {
+          "cursor": "pointer"
+        }
+      }
+    },
+    {
+      "key": "visible",
+      "uiLabel": "可见",
+      "type": "boolean",
+      "default": true,
+      "description": "是否在画布中渲染",
+      "json": "node.visible",
+      "purpose": "是否在画布中渲染",
+      "usage": "为 false 时节点不渲染；动画/控制动作可切换。",
+      "example": {
+        "node": {
+          "visible": true
+        }
+      }
+    },
+    {
+      "key": "selectable",
+      "uiLabel": "可选中",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许在画布点击或框选选中",
+      "json": "node.selectable",
+      "purpose": "是否允许在画布点击或框选选中",
+      "usage": "编辑态是否允许点击/框选；为 false 时不会被选中。",
+      "example": {
+        "node": {
+          "selectable": true
+        }
+      }
+    },
+    {
+      "key": "movable",
+      "uiLabel": "可移动",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许编辑态拖拽移动",
+      "json": "node.movable",
+      "purpose": "是否允许编辑态拖拽移动",
+      "usage": "编辑态是否允许拖动移动。",
+      "example": {
+        "node": {
+          "movable": true
+        }
+      }
+    },
+    {
+      "key": "editable",
+      "uiLabel": "可编辑",
+      "type": "boolean",
+      "default": true,
+      "description": "是否允许编辑态拖拽与控制框变换",
+      "json": "node.editable",
+      "purpose": "是否允许编辑态拖拽与控制框变换",
+      "usage": "编辑态是否允许控制框缩放/旋转编辑。",
+      "example": {
+        "node": {
+          "editable": true
+        }
+      }
+    },
+    {
+      "key": "interactive",
+      "uiLabel": "可交互",
+      "type": "boolean",
+      "default": true,
+      "description": "预览态是否响应交互事件",
+      "json": "node.interactive",
+      "purpose": "预览态是否响应交互事件",
+      "usage": "预览态是否响应点击等交互事件；普通 2D 场景默认按 node.interactive !== false；图标/面板上下文还受 iconCanvas.interactive 主开关影响（未显式设置时可能解析为 false）。",
+      "example": {
+        "node": {
+          "interactive": true
+        }
+      }
+    },
+    {
+      "key": "pixelPerfect",
+      "uiLabel": "像素精确",
+      "type": "boolean",
+      "default": true,
+      "description": "坐标像素取整对齐",
+      "json": "node.pixelPerfect",
+      "purpose": "坐标像素取整对齐",
+      "usage": "坐标渲染是否取整像素；开启可减少模糊。",
+      "example": {
+        "node": {
+          "pixelPerfect": true
+        }
+      }
+    },
+    {
+      "key": "isClickDisabled",
+      "uiLabel": "禁用单击",
+      "type": "boolean",
+      "default": false,
+      "description": "预览态仅禁用单击事件触发",
+      "json": "node.isClickDisabled",
+      "purpose": "预览态仅禁用单击事件触发",
+      "usage": "仅禁用预览态单击事件，不影响其他交互（双击/悬停等）。",
+      "example": {
+        "node": {
+          "isClickDisabled": false
+        }
+      }
+    }
+  ],
+  "propertyDocRule": "每个属性均提供 json（节点字段路径）、type、default/options、purpose（作用）、usage（用法/效果）和 example（示例）。",
+  "runtimeDefaultNote": "schema 中 transform 多数字段为 optional，文档 default 为运行时兜底值。"
 }

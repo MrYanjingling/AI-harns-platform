@@ -31,7 +31,7 @@ export async function listRemoteScenes(params: {
 } = {}): Promise<RemoteScenePage> {
   const qs = new URLSearchParams()
   if (params.category) qs.set('category', params.category)
-  if (params.keyword?.trim()) qs.set('keyword', params.keyword.trim())
+  if (params.keyword !== undefined) qs.set('keyword', params.keyword.trim())
   if (params.page) qs.set('page', String(params.page))
   if (params.pageSize) qs.set('pageSize', String(params.pageSize))
   const suffix = qs.toString() ? `?${qs.toString()}` : ''

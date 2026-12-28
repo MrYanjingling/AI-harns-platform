@@ -9,7 +9,7 @@
       "type": "CustomProperty[]",
       "default": [],
       "purpose": "资源对外暴露的数据属性列表。",
-      "usage": "定义在 ResourceAsset.dataBindings；内部节点通过 bindings.sourceId='attr@<key>' 读取，资源实例通过 customProperties 中的 a:<key> 接收外部数据绑定。",
+      "usage": "定义在 ResourceAsset.dataBindings；内部节点通过 bindings.sourceId='attr@<key>' 读取，资源实例通过 customProperties 接收外部数据，实例绑定目标的 property 写 a:<key>。",
       "example": {
         "dataBindings": [
           { "key": "running", "label": "运行状态", "type": "boolean", "value": true, "bindable": true, "accessType": "inout" },
@@ -112,14 +112,14 @@
       "type": "string",
       "default": "dataset",
       "purpose": "绑定来源类型。",
-      "usage": "图标/面板内部绑定资产属性使用 'attr'；资源实例外部绑定可使用 dataset、dataPoint、device、code、i18n、property 等；内部 attr 绑定按 attrMap 求值，其它类型按对应数据源配置求值。",
+      "usage": "图标/面板内部绑定资产属性使用 'attr'；资源实例外部绑定使用 dataset（普通数据集或 Harns IoT 物模型），内部 attr 绑定按 attrMap 求值，dataset 绑定按 datasetConfig.items[] 求值。",
       "example": { "bindings": [{ "id": "pbind-1", "property": "visible", "sourceType": "attr", "sourceId": "attr@fault", "expression": "return v1 === true;" }] }
     },
     {
       "json": "bindings[].sourceId",
       "type": "string",
       "purpose": "绑定来源标识或属性引用。",
-      "usage": "sourceType='attr' 时格式为 attr@<key>，多个属性用逗号分隔如 attr@running,attr@freq；实例资源属性绑定目标为 a:<key>；其它数据源类型填写真实的数据集/测点/设备/脚本 ID。",
+      "usage": "sourceType='attr' 时格式为 attr@<key>，多个属性用逗号分隔如 attr@running,attr@freq；资源实例外部绑定的目标属性由 bindings[].property 的 a:<key> 指定（不是 sourceId）；其它数据源类型填写真实的数据集/测点/设备/脚本 ID。",
       "example": { "bindings": [{ "id": "pbind-text", "property": "text", "sourceType": "attr", "sourceId": "attr@running,attr@freq", "expression": "return v1 + ' · ' + v2 + 'Hz';" }] }
     },
     {
@@ -154,12 +154,12 @@
       "json": "a:<key>",
       "type": "binding property target",
       "purpose": "资源实例绑定资产属性的目标属性名格式。",
-      "usage": "在 resource-instance 节点的数据绑定中，property 写 a:<key>（如 a:running）；求值时剥离 a: 前缀匹配 customProperties 中的属性 key。",
+      "usage": "仅在场景中的 resource-instance 节点外部绑定中使用；在 bindings[].property 写 a:<key>（如 a:running），求值时去掉 a: 前缀并写入该实例 customProperties 中同名属性 key，供内部子图元通过 attr@<key> 读取。图标内部子图元本身不使用 a:<key>，应使用 sourceType='attr' + sourceId='attr@<key>'。",
       "example": {
         "type": "resource-instance",
         "resourceAssetId": "res-sym-pump",
         "bindings": [
-          { "id": "bind-running", "property": "a:running", "sourceType": "dataPoint", "sourceId": "point-1", "expression": "return v1;" }
+          { "id": "bind-running", "property": "a:running", "sourceType": "dataset", "sourceId": "ds-1.running", "datasetConfig": { "items": [{ "variate": "v1", "datasourceType": "http", "datasetId": "ds-1", "fieldKey": "running", "valueType": "boolean" }], "transformEnabled": false } }
         ]
       }
     }

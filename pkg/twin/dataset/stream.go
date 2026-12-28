@@ -16,6 +16,7 @@ import (
 
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/datasource"
+	"harns-platform/pkg/twin/i18n"
 )
 
 type datasetStreamMessage struct {
@@ -34,6 +35,7 @@ type datasetStreamInbound struct {
 	RequestID  string              `json:"requestId"`
 	Actions    []ControlActionItem `json:"actions"`
 	DeviceKeys []string            `json:"deviceKeys,omitempty"`
+	Data       json.RawMessage     `json:"data,omitempty"`
 }
 
 var streamUpgrader = websocket.Upgrader{
@@ -51,13 +53,16 @@ func isStreamingDatasetType(dsType string) bool {
 	}
 }
 
-func extractStreamErrorMessage(err error) string {
+func extractStreamErrorMessage(lang string, err error) string {
 	if err == nil {
 		return ""
 	}
 	var apiErr *response.APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Error()
+		if apiErr.MsgID != "" {
+			return i18n.Translate(lang, apiErr.MsgID, apiErr.Args...)
+		}
+		return apiErr.Message
 	}
 	return err.Error()
 }
@@ -67,7 +72,7 @@ func extractStreamErrorMessage(err error) string {
 func (s *Service) StreamHandler(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
-		response.WriteError(c, response.ErrBadRequest("数据集 ID 不能为空"))
+		response.WriteError(c, response.ErrBadRequestI18n("dataset.id_required"))
 		return
 	}
 	operator := operatorFromContext(c)
@@ -77,9 +82,10 @@ func (s *Service) StreamHandler(c *gin.Context) {
 		return
 	}
 	if d.Status != StatusEnabled {
-		response.WriteError(c, response.ErrBadRequest("数据集已禁用"))
+		response.WriteError(c, response.ErrBadRequestI18n("dataset.disabled"))
 		return
 	}
+	lang := i18n.Lang(c)
 	if !isStreamingDatasetType(d.Type) {
 		response.WriteError(c, response.ErrBadRequest("该数据集类型不支持流式订阅"))
 		return
@@ -171,7 +177,7 @@ func (s *Service) StreamHandler(c *gin.Context) {
 							Type:      "control_ack",
 							RequestID: reqID,
 							OK:        &okVal,
-							Message:   extractStreamErrorMessage(ctrlErr),
+							Message:   extractStreamErrorMessage(lang, ctrlErr),
 						})
 						return
 					}
@@ -186,6 +192,13 @@ func (s *Service) StreamHandler(c *gin.Context) {
 						OK:        &okVal,
 						Accepted:  accepted,
 					})
+				}()
+			case "message":
+				payload := append([]byte(nil), bytes.TrimSpace(inbound.Data)...)
+				go func() {
+					if msgErr := s.forwardStreamMessage(ctx, d, ds, payload); msgErr != nil {
+						write("error", nil, extractStreamErrorMessage(lang, msgErr))
+					}
 				}()
 			}
 		}
@@ -264,7 +277,7 @@ func (s *Service) StreamHandler(c *gin.Context) {
 		if err := json.Unmarshal(d.QueryConfig, &q); err == nil {
 			// query config is optional for websocket datasets
 		}
-		ch, release := subscribeUpstreamWebSocket(ds, dsCfg, q)
+		ch, release := subscribeUpstreamWebSocket(d.ID, ds, dsCfg, q)
 		defer release()
 		for {
 			select {
@@ -382,7 +395,58 @@ func decodeDatasetStreamPayload(d *Dataset, raw []byte) (any, error) {
 	}
 }
 
+func (s *Service) forwardStreamMessage(
+	ctx context.Context,
+	d *Dataset,
+	ds *datasource.Datasource,
+	payload []byte,
+) error {
+	if len(payload) == 0 || bytes.Equal(payload, []byte("null")) {
+		return response.ErrBadRequestI18n("dataset.connection_message_empty")
+	}
+	switch d.Type {
+	case datasource.TypeWebSocket:
+		return sendUpstreamWebSocketMessage(d.ID, payload)
+	case datasource.TypeMQTT:
+		var q MQTTQueryConfig
+		if err := json.Unmarshal(d.QueryConfig, &q); err != nil {
+			return response.ErrBadRequestI18n("dataset.mqtt_query_config_invalid", err.Error())
+		}
+		topic := strings.TrimSpace(q.Topic)
+		if topic == "" {
+			return response.ErrBadRequestI18n("dataset.mqtt_topic_required")
+		}
+		client, err := datasource.AcquireMQTTClient(ds)
+		if err != nil {
+			return response.ErrInternalI18n("datasource.mqtt_publish_failed", topic, err.Error())
+		}
+		return client.Publish(ctx, topic, payload, q.QoS)
+	default:
+		return response.ErrBadRequestI18n("dataset.connection_message_unsupported", d.Type)
+	}
+}
+
+func sendUpstreamWebSocketMessage(datasetID string, payload []byte) error {
+	upstreamWSHub.mu.Lock()
+	var conn *websocket.Conn
+	for _, entry := range upstreamWSHub.streams {
+		if entry.datasetID == datasetID && entry.conn != nil {
+			conn = entry.conn
+			break
+		}
+	}
+	upstreamWSHub.mu.Unlock()
+	if conn == nil {
+		return response.ErrBadRequestI18n("dataset.websocket_not_connected")
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+		return response.ErrInternalI18n("dataset.websocket_send_failed", err.Error())
+	}
+	return nil
+}
+
 type upstreamWSStream struct {
+	datasetID string
 	cancel    context.CancelFunc
 	listeners map[uint64]chan []byte
 	nextID    uint64
@@ -396,6 +460,7 @@ var upstreamWSHub = struct {
 }{streams: map[string]*upstreamWSStream{}}
 
 func subscribeUpstreamWebSocket(
+	datasetID string,
 	ds *datasource.Datasource,
 	cfg datasource.WebSocketConfig,
 	q WebSocketQueryConfig,
@@ -406,11 +471,14 @@ func subscribeUpstreamWebSocket(
 	if entry == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		entry = &upstreamWSStream{
+			datasetID: datasetID,
 			cancel:    cancel,
 			listeners: map[uint64]chan []byte{},
 		}
 		upstreamWSHub.streams[key] = entry
 		go runUpstreamWebSocket(ctx, key, entry, cfg, q)
+	} else if entry.datasetID == "" {
+		entry.datasetID = datasetID
 	}
 	entry.nextID++
 	subID := entry.nextID

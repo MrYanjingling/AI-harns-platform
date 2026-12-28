@@ -130,7 +130,7 @@
     }
   ],
   "widgetConfig": {
-    "rootKey": "widgetConfig",
+    "rootKey": "widgetConfig.datePickerConfig",
     "description": "日期选择 的容器、选项样式、下拉弹框与控制配置。",
     "groups": [
       {

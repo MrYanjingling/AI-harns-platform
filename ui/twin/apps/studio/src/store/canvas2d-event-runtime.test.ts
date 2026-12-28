@@ -16,8 +16,13 @@ import {
   type NodeEventTrigger,
 } from '@twin-studio/schema'
 
-import { handleIncomingMultiScreenMessage } from '@/store/canvas2d-event-runtime'
-import { useStudioStore } from '@/store/studio-store'
+import { datasetStreamManager, setDatasetStreamWebSocketFactory, type WebSocketLike } from '@/api/dataset-stream'
+import {
+  createScadaRuntime,
+  createView2DProxy,
+  handleIncomingMultiScreenMessage,
+} from '@/store/canvas2d-event-runtime'
+import { buildStudioRuntimeHost, useStudioStore } from '@/store/studio-store'
 
 function makeNode(overrides: Partial<Node2D> & Pick<Node2D, 'id' | 'name' | 'type'>): Node2D {
   return node2dSchema.parse({
@@ -694,7 +699,114 @@ describe('2D public interactions & unified component events', () => {
     assert.equal(useStudioStore.getState().runtimePanels2D.length, 0)
   })
 
-  it('delivers multiScreenEventFire with targetScreen filtering and params injection into downstream actions', () => {
+  it('dispatches fireEvent by eventType and keeps notifier dispatch via notifierFire', async () => {
+    const scene = createBlankScene('2d')
+    scene.canvas2d = {
+      ...DEFAULT_CANVAS2D_CONFIG,
+      notifierEvents: [
+        {
+          id: 'notif-harns',
+          name: 'alarmTopic',
+          topic: 'alarmTopic',
+          script: 'rt.setVariable("harnsNotifier", params.level)',
+          actions: [],
+        },
+      ],
+    }
+    scene.nodes2d = [makeNode({ id: 'pump-1', name: '1#水泵', type: 'rect' })]
+    const store = useStudioStore.getState()
+    store.replaceDocument(scene)
+    store.setStudioMode('preview')
+
+    const host = buildStudioRuntimeHost(useStudioStore.getState, useStudioStore.setState)
+    const rt = createScadaRuntime(host)
+    const view = createView2DProxy(host)
+
+    await rt.fireEvent('showMessage', view, { content: 'harns事件提示' })
+    assert.equal(useStudioStore.getState().toastMessage, 'harns事件提示')
+
+    await rt.fireEvent('variableControl', view, { variableId: 'firedByEvent', value: 'yes' })
+    assert.equal(useStudioStore.getState().runtimeVariables.firedByEvent, 'yes')
+
+    // notifierFire event type maps notifierName/notifierParams to the notifier action
+    await rt.fireEvent('notifierFire', view, {
+      notifierName: 'alarmTopic',
+      notifierParams: { level: 'high' },
+    })
+    assert.equal(useStudioStore.getState().runtimeVariables.harnsNotifier, 'high')
+
+    // Legacy notifier-name form is no longer routed through fireEvent
+    await rt.fireEvent('alarmTopic', view, { level: 'legacy' })
+    assert.equal(useStudioStore.getState().runtimeVariables.harnsNotifier, 'high')
+  })
+
+  it('sends connection messages through dataset stream sockets with the sendMessage signature', async () => {
+    class FakeSocket implements WebSocketLike {
+      readyState = 0
+      onopen: ((ev: unknown) => void) | null = null
+      onmessage: ((ev: { data: unknown }) => void) | null = null
+      onclose: ((ev: unknown) => void) | null = null
+      onerror: ((ev: unknown) => void) | null = null
+      sent: string[] = []
+
+      send(data: string): void {
+        this.sent.push(data)
+      }
+
+      close(): void {
+        this.readyState = 3
+      }
+
+      triggerOpen(): void {
+        this.readyState = 1
+        this.onopen?.({})
+      }
+    }
+
+    const sockets: FakeSocket[] = []
+    setDatasetStreamWebSocketFactory(() => {
+      const next = new FakeSocket()
+      sockets.push(next)
+      return next
+    })
+    datasetStreamManager.startSession({})
+    try {
+      const scene = createBlankScene('2d')
+      scene.connections = [
+        { id: 'conn-1', name: 'device-stream', datasetId: 'ds-stream', manual: false, isDefault: false },
+      ]
+      scene.canvas2d = {
+        ...DEFAULT_CANVAS2D_CONFIG,
+        notifierEvents: [
+          {
+            id: 'notif-stream',
+            name: 'device-stream',
+            topic: 'device-stream',
+            script: 'rt.setVariable("legacyStreamNotifier", true)',
+            actions: [],
+          },
+        ],
+      }
+      const store = useStudioStore.getState()
+      store.replaceDocument(scene)
+      store.setStudioMode('preview')
+
+      const host = buildStudioRuntimeHost(useStudioStore.getState, useStudioStore.setState)
+      const rt = createScadaRuntime(host)
+      const promise = rt.sendMessage('device-stream', { ping: true })
+      const socket = sockets[0]
+      assert.ok(socket)
+      socket.triggerOpen()
+      await promise
+      assert.deepEqual(JSON.parse(socket.sent[0]!), { type: 'message', data: { ping: true } })
+      assert.equal(useStudioStore.getState().runtimeVariables.legacyStreamNotifier, undefined)
+    } finally {
+      datasetStreamManager.stopSession()
+      setDatasetStreamWebSocketFactory(null)
+    }
+  })
+
+  it('writes harns.mse envelope for multiScreenEventFire and injects params into downstream actions', () => {
     const scene = createBlankScene('2d')
     scene.id = 'screen-detail'
     scene.name = '车间详情屏'
@@ -704,8 +816,6 @@ describe('2D public interactions & unified component events', () => {
         {
           id: 'ms-1',
           name: 'sync.workshop',
-          channel: 'sync.workshop',
-          targetScreen: '',
           script: '',
           actions: [
             {
@@ -741,7 +851,6 @@ describe('2D public interactions & unified component events', () => {
               eventName: 'sync.workshop',
               propertyValue: '{"area":"B区"}',
               params: {
-                targetScreen: '能耗总览屏',
                 notifierParamsType: 'object',
               },
             },
@@ -754,7 +863,6 @@ describe('2D public interactions & unified component events', () => {
               eventName: 'sync.workshop',
               propertyValue: '{"area":"A区"}',
               params: {
-                targetScreen: '车间详情屏',
                 notifierParamsType: 'object',
               },
             },
@@ -767,16 +875,17 @@ describe('2D public interactions & unified component events', () => {
     store.replaceDocument(scene)
     store.setStudioMode('preview')
 
-    // 1. Firing targeted at another screen ("能耗总览屏") must NOT execute on "车间详情屏"
+    // 1. Firing writes harns.mse envelope; sender does not locally dispatch
     useStudioStore.getState().triggerNodeEvents('btn-send-other', 'click')
+    const rawEnvelope = localStorage.getItem('harns.mse')
+    assert.ok(rawEnvelope)
+    const envelope = JSON.parse(rawEnvelope!) as { value: unknown; key: string; valueType: string; ts: number }
+    assert.equal(envelope.key, 'sync.workshop')
+    assert.equal(envelope.valueType, 'object')
+    assert.deepEqual(envelope.value, { area: 'B区' })
     assert.equal(useStudioStore.getState().runtimeVariables.activeArea, undefined)
 
-    // 2. Firing targeted at "车间详情屏" (or broadcast empty targetScreen) executes and exposes `params` to variableControl & showMessage
-    useStudioStore.getState().triggerNodeEvents('btn-send-other', 'dblclick')
-    assert.equal(useStudioStore.getState().runtimeVariables.activeArea, 'A区')
-    assert.equal(useStudioStore.getState().toastMessage, '已切换至 A区')
-
-    // 3. Deduplicates duplicate cross-tab message IDs
+    // 2. Incoming harns.mse envelope keyed by event name triggers matching event and exposes params
     const host = {
       getDocument: () => useStudioStore.getState().document,
       getStudioMode: () => useStudioStore.getState().studioMode,
@@ -799,17 +908,22 @@ describe('2D public interactions & unified component events', () => {
       pushSceneHistory: () => undefined,
       popSceneHistory: () => undefined,
     }
+    handleIncomingMultiScreenMessage(host, { key: envelope.key, value: { area: 'A区' }, ts: envelope.ts })
+    assert.equal(useStudioStore.getState().runtimeVariables.activeArea, 'A区')
+    assert.equal(useStudioStore.getState().toastMessage, '已切换至 A区')
+
+    // 3. Deduplicates duplicate cross-tab message IDs
     handleIncomingMultiScreenMessage(host, {
       msgId: 'dup-msg-1',
-      channel: 'sync.workshop',
-      payload: { area: 'C区' },
+      key: 'sync.workshop',
+      value: { area: 'C区' },
     })
     assert.equal(useStudioStore.getState().runtimeVariables.activeArea, 'C区')
     useStudioStore.setState({ runtimeVariables: { activeArea: 'UNCHANGED' } })
     handleIncomingMultiScreenMessage(host, {
       msgId: 'dup-msg-1',
-      channel: 'sync.workshop',
-      payload: { area: 'C区' },
+      key: 'sync.workshop',
+      value: { area: 'C区' },
     })
     assert.equal(useStudioStore.getState().runtimeVariables.activeArea, 'UNCHANGED')
   })

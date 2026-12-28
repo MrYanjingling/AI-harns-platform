@@ -2,9 +2,21 @@
   "schemaVersion": "1.0",
   "name": "AI-harns-twin knowledge base",
   "chapters": [
-    { "id": "2d", "label": "2D 场景画布", "path": "2d/README.md" },
-    { "id": "3d", "label": "3D 场景画布", "path": "3d/README.md" },
-    { "id": "icon", "label": "图标库 / 面板库", "path": "icon/README.md" }
+    {
+      "id": "2d",
+      "label": "2D 场景画布",
+      "path": "2d/README.md"
+    },
+    {
+      "id": "3d",
+      "label": "3D 场景画布",
+      "path": "3d/README.md"
+    },
+    {
+      "id": "icon",
+      "label": "图标库 / 面板库",
+      "path": "icon/README.md"
+    }
   ],
   "actions": {
     "schema": "actions/actions.schema.json",
@@ -33,7 +45,8 @@
     "iconStates": "icon/states.json",
     "iconAnimations": "icon/animations.json",
     "iconDataBindings": "icon/data-bindings.json",
-    "iconExamples": "icon/examples.json"
+    "iconExamples": "icon/examples.json",
+    "2dExamples": "2d/examples.json"
   },
   "componentDirectories": {
     "2d": "2d/components",

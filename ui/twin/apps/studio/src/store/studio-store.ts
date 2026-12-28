@@ -2694,6 +2694,12 @@ export function buildStudioRuntimeHost(
       }
       return ok
     },
+    sendConnectionMessage: async (connectionNameOrDatasetId, params) => {
+      const ids = resolveConnectionOrDatasetIds(get(), connectionNameOrDatasetId)
+      const targetId = ids[0] || connectionNameOrDatasetId.trim()
+      if (!targetId) throw new Error('未找到可发送消息的连接')
+      await datasetStreamManager.sendMessage(targetId, params)
+    },
     controlGatewayDataset: async (datasetIdOrName, actions) => {
       const ids = resolveConnectionOrDatasetIds(get(), datasetIdOrName)
       const targetId = ids[0] || datasetIdOrName.trim()
@@ -2704,6 +2710,11 @@ export function buildStudioRuntimeHost(
     },
     schedulePreviewTimeout: (fn, delayMs) => {
       previewSession.registerTimeout(fn, delayMs)
+    },
+    restartPreviewSession: () => {
+      if (get().studioMode === 'preview') {
+        previewSession.start(buildStudioRuntimeHost(get, set))
+      }
     },
   }
 }
@@ -4669,7 +4680,6 @@ export const useStudioStore = create<StudioState>()(
                 flowGap: 12,
                 flowLength: 24,
                 flowPrecision: 1,
-                noteEnabled: false,
                 noteText: '',
                 noteFontSize: 12,
                 noteColor: '#cbd5e1',
@@ -4870,6 +4880,9 @@ export const useStudioStore = create<StudioState>()(
               }
             : {}),
           ...(type === 'line' || type === 'dash-line' ? { stroke: '#38bdf8', strokeWidth: 2 } : {}),
+          ...(type === 'dash-line'
+            ? { dashEnabled: true, dashPattern: 'dashed' as const, dashWidth: 2, dashColor: '#38bdf8', dashOffset: 0 }
+            : {}),
           ...(type === 'bus-line'
             ? {
                 stroke: '#000000',
@@ -6299,7 +6312,11 @@ export const useStudioStore = create<StudioState>()(
             ? '母线'
             : type === 'cross-line'
               ? '跨越线'
-              : type === 'heatmap2d'
+              : type === 'line'
+                ? '连线'
+                : type === 'dash-line'
+                  ? '虚线'
+                  : type === 'heatmap2d'
                 ? '区域热力图'
                 : type === 'hotspot'
                   ? '交互热区'
@@ -6364,6 +6381,15 @@ export const useStudioStore = create<StudioState>()(
           checked: false,
           dashFlow: false,
           points: localPoints,
+          ...(type === 'dash-line'
+            ? {
+                dashEnabled: true,
+                dashPattern: 'dashed' as const,
+                dashWidth: 2,
+                dashColor: '#38bdf8',
+                dashOffset: 0,
+              }
+            : {}),
           ...(type === 'fixed-area'
             ? {
                 widgetConfig: {
@@ -6731,7 +6757,7 @@ export const useStudioStore = create<StudioState>()(
           }
         })
 
-        if (valueDiff && prevNode && prevNode.interactive !== false) {
+        if (valueDiff && prevNode) {
           suppressValueChangeEmit = true
           try {
             get().triggerNodeEvents(id, 'valueChange', {

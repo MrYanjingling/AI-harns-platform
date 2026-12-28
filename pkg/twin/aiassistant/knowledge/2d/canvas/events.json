@@ -1,49 +1,410 @@
 {
   "schemaVersion": "1.0",
   "kind": "2d-canvas-events",
-  "description": "2D 画布事件与联动事件结构。",
+  "description": "工业组态 / 数据大屏 2D 画布事件完整说明。2D 画布事件分为场景事件、全局节点事件、节点交互事件、订阅事件、定时器事件和多屏联动事件；所有动作使用 Canvas2DEventAction 统一结构。",
   "sceneEvents": {
-    "keys": [
-      "enter",
-      "leave",
-      "bgClick",
-      "bgDbClick",
-      "keyboard"
-    ],
+    "description": "场景（画布）级事件，存储于 canvas2d.sceneEvents（JS 脚本）与 canvas2d.sceneEventActions（动作数组）。脚本签名：(rt, view, dm, json, event)。",
     "storage": {
-      "scripts": "canvas2d.sceneEvents",
-      "actions": "canvas2d.sceneEventActions"
+      "scripts": "canvas2d.sceneEvents[eventKey]",
+      "actions": "canvas2d.sceneEventActions[eventKey]"
     },
-    "examples": [
+    "events": [
       {
-        "event": "bgClick",
-        "actions": [
-          {
-            "op": "setCanvasConfig",
-            "patch": {
-              "backgroundColor": "#0b1220"
+        "key": "enter",
+        "label": "进入页面",
+        "args": "(rt, view, dm, json, event)",
+        "storage": {
+          "script": "canvas2d.sceneEvents.enter",
+          "actions": "canvas2d.sceneEventActions.enter"
+        },
+        "trigger": "预览/运行态首次加载场景，或通过 switchPage/goBack 切换到当前场景重新进入时触发。",
+        "effect": "执行 enter 脚本与动作数组；场景级定时器/多屏监听随预览会话重建，并在 enter 后启动。",
+        "usage": "初始化变量、加载首屏数据、启动默认面板。切换场景时执行顺序为：旧场景 leave → 替换文档 → 重启预览会话（进入新场景并重建定时器/多屏监听）→ 执行 enter。",
+        "example": {
+          "canvas2d": {
+            "sceneEvents": {
+              "enter": "// 页面进入初始化\nrt.setVariable(\"pageReady\", true);"
+            },
+            "sceneEventActions": {
+              "enter": [
+                {
+                  "id": "act-enter-1",
+                  "type": "showMessage",
+                  "label": "欢迎",
+                  "message": "页面已加载",
+                  "params": {
+                    "title": "系统提示",
+                    "closeKind": "auto"
+                  }
+                }
+              ]
             }
           }
-        ]
+        }
+      },
+      {
+        "key": "leave",
+        "label": "离开页面",
+        "args": "(rt, view, dm, json, event)",
+        "storage": {
+          "script": "canvas2d.sceneEvents.leave",
+          "actions": "canvas2d.sceneEventActions.leave"
+        },
+        "trigger": "退出预览/运行态，或切换场景（switchPage/goBack）离开当前场景前触发。",
+        "effect": "执行 leave 脚本与动作数组；切页时旧场景定时器与多屏监听会随预览会话停止，避免泄漏。",
+        "usage": "用于停止本场景连接、取消订阅、清理外部句柄；与 enter 成对使用。",
+        "example": {
+          "canvas2d": {
+            "sceneEventActions": {
+              "leave": [
+                {
+                  "id": "act-leave-1",
+                  "type": "queryControl",
+                  "label": "停止连接",
+                  "params": {
+                    "type": "connection",
+                    "connectionId": "设备实时连接",
+                    "action": "stop"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "bgClick",
+        "label": "单击背景",
+        "args": "(rt, view, dm, json, event)",
+        "storage": {
+          "script": "canvas2d.sceneEvents.bgClick",
+          "actions": "canvas2d.sceneEventActions.bgClick"
+        },
+        "trigger": "预览/运行态鼠标单击画布空白背景（未命中节点）时触发；单击延迟 300ms，若 300ms 内发生双击则取消本次单击。",
+        "effect": "300ms 内无可取消双击时执行背景单击脚本/动作，常用于关闭悬浮面板、弹出信息、切换状态等。",
+        "usage": "仅空白背景触发；节点单击使用节点 interactiveActions.onClick 或 canvas2d 全局 nodeEvents.clickData；节点 interactive=true 时点击节点不会触发背景事件。",
+        "example": {
+          "canvas2d": {
+            "sceneEventActions": {
+              "bgClick": [
+                {
+                  "id": "act-bg-1",
+                  "type": "showPanel2d",
+                  "label": "隐藏面板",
+                  "params": {
+                    "actionType": "hide",
+                    "panel": "panel:res-panel-device"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "bgDbClick",
+        "label": "双击背景",
+        "args": "(rt, view, dm, json, event)",
+        "storage": {
+          "script": "canvas2d.sceneEvents.bgDbClick",
+          "actions": "canvas2d.sceneEventActions.bgDbClick"
+        },
+        "trigger": "预览/运行态双击画布空白背景（未命中节点）时触发；立即触发并取消挂起的 bgClick 单击事件。",
+        "effect": "取消待执行的 bgClick 后执行双击背景脚本/动作（300ms 内的单击被吞掉），常用于返回上级视图、打开弹窗或聚焦视图。",
+        "usage": "仅空白背景触发；双击不会先触发 bgClick（300ms 单击延迟）。",
+        "example": {
+          "canvas2d": {
+            "sceneEventActions": {
+              "bgDbClick": [
+                {
+                  "id": "act-bgdb-1",
+                  "type": "openDialog",
+                  "label": "背景详情",
+                  "targetSceneId": "scene-overview-id",
+                  "params": {
+                    "dialogTitle": "总览",
+                    "dialogWidth": 900,
+                    "dialogHeight": 600
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "keyboard",
+        "label": "键盘事件",
+        "args": "(rt, view, dm, json, event)",
+        "storage": {
+          "script": "canvas2d.sceneEvents.keyboard",
+          "actions": "canvas2d.sceneEventActions.keyboard"
+        },
+        "trigger": "预览/运行态按下键盘按键时触发；场景事件动作必须配置与当前组合键匹配的 keybinding 才会执行，未配置 keybinding 的动作不会执行。",
+        "effect": "执行匹配的键盘动作数组；canvas2d.sceneEvents.keyboard 脚本为兼容脚本，每次 keydown 都会执行，可用第 5 个参数 event（event.key/code 与修饰键）自行分支。",
+        "usage": "动作逐个配置 keybinding（如 Escape、Ctrl+K）；兼容脚本使用 event 参数判断具体按键；不要在多个动作重复同一快捷键。",
+        "example": {
+          "canvas2d": {
+            "sceneEventActions": {
+              "keyboard": [
+                {
+                  "id": "act-key-1",
+                  "type": "showMessage",
+                  "label": "切换告警",
+                  "keybinding": "Escape",
+                  "message": "已触发返回/关闭",
+                  "params": {
+                    "title": "快捷键",
+                    "closeKind": "auto"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "executionRule": "脚本与动作数组可同时配置；进入/离开/背景/键盘事件在运行时统一触发；具体动作按 type 分派。",
+    "scriptSignature": "(rt, view, dm, json, event)",
+    "scriptArgs": [
+      {
+        "name": "rt",
+        "type": "ScadaRuntime",
+        "description": "场景运行时对象，提供变量、事件、查询、动画等能力。"
+      },
+      {
+        "name": "view",
+        "type": "2D ViewProxy",
+        "description": "当前 2D 画布视图代理。"
+      },
+      {
+        "name": "dm",
+        "type": "DataModelProxy",
+        "description": "当前场景 2D 数据模型代理。"
+      },
+      {
+        "name": "json",
+        "type": "SceneDocument",
+        "description": "当前场景文档对象（场景 JSON）。"
+      },
+      {
+        "name": "event",
+        "type": "object",
+        "description": "当前事件负载：enter/leave 为 { kind }; bgClick/bgDbClick 含 clientX/clientY；keyboard 含 key/code/ctrlKey/altKey/shiftKey/metaKey。"
       }
     ]
   },
   "globalNodeEvents": {
+    "description": "作用于画布所有节点的全局事件，存储于 canvas2d.nodeEvents（脚本）与 canvas2d.nodeEventActions（动作数组）；脚本签名 (rt, view, data, event)。与节点自身 interactiveActions 区别是不绑定具体节点。",
     "storage": {
-      "scripts": "canvas2d.nodeEvents",
-      "actions": "canvas2d.nodeEventActions"
+      "scripts": "canvas2d.nodeEvents[eventKey]",
+      "actions": "canvas2d.nodeEventActions[eventKey]"
     },
     "keys": [
-      "clickData",
-      "doubleClickData",
-      "enterData",
-      "leaveData",
-      "dataSelect",
-      "dataRemoveSelect",
-      "dataPropertyChange"
+      {
+        "key": "clickData",
+        "label": "单击节点",
+        "trigger": "预览/运行态点击任意可交互节点（node.interactive !== false，含组件）时触发；单击延迟 300ms，300ms 内双击则取消单击。",
+        "effect": "延迟 300ms 后执行全局 canvas2d.nodeEventActions.clickData 动作/脚本；双击时取消挂起的 clickData。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "clickData": [
+                {
+                  "id": "act-click-1",
+                  "type": "showMessage",
+                  "label": "节点点击",
+                  "message": "点击了节点",
+                  "params": {
+                    "title": "提示"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "doubleClickData",
+        "label": "双击节点",
+        "trigger": "预览/运行态双击任意可交互节点（node.interactive !== false）时触发；立即触发并取消挂起的 clickData 单击事件。",
+        "effect": "取消待执行的 clickData，再执行全局双击节点动作，如打开详情弹窗。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "doubleClickData": [
+                {
+                  "id": "act-dbl-1",
+                  "type": "openDialog",
+                  "label": "打开详情",
+                  "targetSceneId": "scene-detail",
+                  "params": {
+                    "dialogTitle": "设备详情"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "enterData",
+        "label": "移入节点",
+        "trigger": "预览/运行态鼠标移入任意可交互节点（node.interactive !== false）时触发。",
+        "effect": "执行悬停进入动作，如显示悬浮面板。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "enterData": [
+                {
+                  "id": "act-enter-node",
+                  "type": "showPanel2d",
+                  "label": "悬浮信息",
+                  "params": {
+                    "actionType": "show",
+                    "panel": "res-panel-device",
+                    "location": "right"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "leaveData",
+        "label": "离开节点",
+        "trigger": "预览/运行态鼠标移出任意可交互节点（node.interactive !== false）时触发。",
+        "effect": "执行离开动作，如隐藏悬浮面板。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "leaveData": [
+                {
+                  "id": "act-leave-node",
+                  "type": "showPanel2d",
+                  "label": "隐藏信息",
+                  "params": {
+                    "actionType": "hide",
+                    "panel": "res-panel-device"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "dataSelect",
+        "label": "选中节点",
+        "trigger": "预览/运行态节点被选中时触发。",
+        "effect": "执行选中动作，如数据联动/高亮。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "dataSelect": [
+                {
+                  "id": "act-select-node",
+                  "type": "showMessage",
+                  "label": "选中提示",
+                  "message": "已选中设备",
+                  "params": {
+                    "title": "选中"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "dataRemoveSelect",
+        "label": "取消选中",
+        "trigger": "预览/运行态节点取消选中时触发。",
+        "effect": "执行取消选中动作，如恢复默认状态。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "dataRemoveSelect": [
+                {
+                  "id": "act-unselect-node",
+                  "type": "showMessage",
+                  "label": "取消选中",
+                  "message": "已取消选择",
+                  "params": {
+                    "title": "提示"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "key": "dataPropertyChange",
+        "label": "节点值变化",
+        "trigger": "节点值或属性发生变化时触发；不依赖节点 interactive 指针开关，可用事件动作 conditionType/conditionFunc 过滤具体属性值。",
+        "effect": "执行全局节点值变化动作，适合联动其他节点/变量；触发属性包括 value/text/checked/selectedOption 及其他节点字段、widgetConfig 字段和自定义属性。",
+        "args": "(rt, view, data, event)",
+        "example": {
+          "canvas2d": {
+            "nodeEventActions": {
+              "dataPropertyChange": [
+                {
+                  "id": "act-change-1",
+                  "type": "variableControl",
+                  "label": "同步变量",
+                  "propertyKey": "selectedValue",
+                  "propertyValue": "{{ data.value }}",
+                  "params": {
+                    "valueScript": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "note": "节点级交互事件（onClick/onDoubleClick/onValueChange 等）配置在 node.interactiveActions，详见 common/events.json。",
+    "scriptSignature": "(rt, view, data, event)",
+    "scriptArgs": [
+      {
+        "name": "rt",
+        "type": "ScadaRuntime",
+        "description": "场景运行时对象。"
+      },
+      {
+        "name": "view",
+        "type": "2D ViewProxy",
+        "description": "当前 2D 画布视图代理（带触发节点上下文）。"
+      },
+      {
+        "name": "data",
+        "type": "Node2D DataProxy",
+        "description": "触发事件的节点数据代理。"
+      },
+      {
+        "name": "event",
+        "type": "object",
+        "description": "触发事件负载：包含 trigger、kind、type、nodeId 及原始事件字段（如 clientX/clientY、newValue 等）。"
+      }
+    ],
+    "rules": [
+      "clickData 单击事件延迟 300ms；300ms 内发生 doubleClickData 时取消 clickData，只触发 doubleClickData（300ms 单击延迟）。",
+      "clickData/doubleClickData 指针事件仅在 node.interactive !== false 时触发；interactive=false 节点不响应这些节点事件。",
+      "dataPropertyChange 不要求 node.interactive !== false；节点值/属性变化均触发，动作可用 conditionType/conditionFunc 过滤。",
+      "事件规范适用于预览/运行态；当前版本在 studio 预览态触发，后续运行态沿用相同语义。"
     ]
   },
   "notifierEvents": {
+    "description": "自定义订阅事件：按 name/topic 注册，通过 notifierFire 动作或脚本 rt.fireEvent('notifierFire', view, { notifierName, notifierParams }) 派发；rt.sendMessage(connectionName, params) 用于向场景连接发送消息，不再作为 notifier 别名；多屏联动请使用 rt.fireMultiScreen、fireEvent('multiScreenEventFire', ...) 或 multiScreenEventFire 动作。",
     "schema": {
       "id": "string",
       "name": "string",
@@ -51,9 +412,79 @@
       "script": "string",
       "actions": "Canvas2DEventAction[]"
     },
-    "description": "订阅事件，通过 rt.sendMessage / rt.fireEvent / notifierFire 派发。"
+    "fieldDetails": [
+      {
+        "json": "id",
+        "type": "string",
+        "required": true,
+        "purpose": "事件唯一 ID。",
+        "usage": "如 notif-xxx，同一画布内唯一。"
+      },
+      {
+        "json": "name",
+        "type": "string",
+        "required": true,
+        "purpose": "事件名称。",
+        "usage": "事件名称；UI 中派发标识使用名称，修改名称会同步 topic；建议唯一。"
+      },
+      {
+        "json": "topic",
+        "type": "string",
+        "purpose": "订阅主题标识。",
+        "usage": "订阅主题标识；运行时按 topic===派发值 或 name===派发值 匹配。UI 中名称输入会同步写入 topic，JSON 可单独设置。"
+      },
+      {
+        "json": "script",
+        "type": "string",
+        "purpose": "收到事件时执行的 JS 脚本。",
+        "usage": "收到派发时执行的兼容脚本，签名固定为 (rt, params, view)：params 为派发 payload，view 为当前视图代理。弹窗未提供 script 编辑框，通常通过 JSON/AI 配置或使用 customEvent 动作。"
+      },
+      {
+        "json": "actions",
+        "type": "Canvas2DEventAction[]",
+        "purpose": "收到事件后执行的动作列表。",
+        "usage": "与 script 可同时存在。"
+      }
+    ],
+    "usage": "适合跨组件松耦合通信。notifierFire 的 eventName 应匹配订阅事件 name/topic；payload 写动作顶层 propertyValue（object 类型填 JSON 字符串）。",
+    "example": {
+      "canvas2d": {
+        "notifierEvents": [
+          {
+            "id": "notif-alarm",
+            "name": "告警提示",
+            "topic": "alarmFire",
+            "script": "",
+            "actions": [
+              {
+                "id": "act-healthy-1",
+                "type": "showMessage",
+                "label": "提示告警",
+                "message": "收到设备告警",
+                "params": {
+                  "title": "告警",
+                  "closeKind": "delay",
+                  "delay": 3000
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "triggerExample": {
+        "id": "act-notifier-fire-1",
+        "type": "notifierFire",
+        "label": "派发告警",
+        "eventName": "alarmFire",
+        "propertyValue": "{\"level\":\"high\"}",
+        "params": {
+          "notifierParamsType": "object"
+        }
+      }
+    }
   },
   "timerEvents": {
+    "description": "定时器事件：mode=interval 按固定间隔执行，mode=duration 每次执行后延迟 intervalMs 再执行下一次；均由 loop 控制循环，delayMs 为首次执行前延时。",
     "schema": {
       "id": "string",
       "name": "string",
@@ -66,38 +497,360 @@
       "loop": "boolean",
       "script": "string",
       "actions": "Canvas2DEventAction[]"
+    },
+    "fieldDetails": [
+      {
+        "json": "id",
+        "type": "string",
+        "required": true,
+        "purpose": "定时器唯一 ID。",
+        "usage": "如 timer-xxx。"
+      },
+      {
+        "json": "name",
+        "type": "string",
+        "required": true,
+        "purpose": "定时器名称。",
+        "usage": "界面显示与调试。"
+      },
+      {
+        "json": "mode",
+        "type": "enum",
+        "options": [
+          "interval",
+          "duration"
+        ],
+        "default": "interval",
+        "purpose": "触发模式。",
+        "usage": "interval：按 intervalMs 周期性执行；duration：每次执行完成后等待 intervalMs 再执行下一次。两者都受 loop 控制。"
+      },
+      {
+        "json": "delayMs",
+        "type": "number",
+        "default": 0,
+        "purpose": "首次延迟时间(ms)。",
+        "usage": "首次执行前延时（ms），默认 0 表示立即执行首次；interval 与 duration 模式均先等待此延时。"
+      },
+      {
+        "json": "intervalMs",
+        "type": "number",
+        "default": 3000,
+        "min": 100,
+        "purpose": "周期间隔(ms)。",
+        "usage": "interval 模式的周期间隔；也是 duration 模式每次执行后的间隔（ms，最小 100）。"
+      },
+      {
+        "json": "loop",
+        "type": "boolean",
+        "default": true,
+        "purpose": "是否循环。",
+        "usage": "为 false 时只执行一次（在 delayMs 后）；为 true 时 interval 模式按固定间隔循环，duration 模式每次执行后按 intervalMs 递归安排下一次。"
+      },
+      {
+        "json": "script",
+        "type": "string",
+        "purpose": "定时器 JS 脚本。",
+        "usage": "定时器兼容脚本，签名固定为 (rt, view)；仅 JSON/AI 配置或使用 customEvent 动作；动作事件负载为 { kind: \"timer\", timerId, timerName }。"
+      },
+      {
+        "json": "actions",
+        "type": "Canvas2DEventAction[]",
+        "purpose": "定时器执行动作列表。",
+        "usage": "周期刷新数据、轮播、模拟值等。"
+      }
+    ],
+    "example": {
+      "canvas2d": {
+        "timerEvents": [
+          {
+            "id": "timer-refresh",
+            "name": "定时刷新",
+            "mode": "interval",
+            "delayMs": 0,
+            "intervalMs": 5000,
+            "loop": true,
+            "script": "",
+            "actions": [
+              {
+                "id": "act-timer-1",
+                "type": "variableControl",
+                "label": "刷新计数",
+                "propertyKey": "tick",
+                "propertyValue": "1"
+              }
+            ]
+          }
+        ]
+      }
     }
   },
   "multiScreenEvents": {
+    "description": "多屏联动事件：按事件名称匹配对屏事件。派发时将 { value, ts, key, valueType } 写入 localStorage 同源共享消息通道，其他同源屏幕通过 storage 事件接收并匹配同名的 multiScreenEvents；不支持 targetScreen 字段，目标屏幕由事件名称 key 控制。",
     "schema": {
       "id": "string",
       "name": "string",
-      "channel": "string",
-      "targetScreen": "string",
       "script": "string",
       "actions": "Canvas2DEventAction[]"
     },
-    "description": "同浏览器多屏联动，前端通过 BroadcastChannel + localStorage 传递事件。"
+    "fieldDetails": [
+      {
+        "json": "id",
+        "type": "string",
+        "required": true,
+        "purpose": "事件唯一 ID。",
+        "usage": "如 ms-xxx，同一画布内唯一。"
+      },
+      {
+        "json": "name",
+        "type": "string",
+        "required": true,
+        "purpose": "多屏事件名称（对屏匹配 key）。",
+        "usage": "派发动作 multiScreenEventFire 的 eventName 必须与此 name 一致；UI 仅提供名称输入。"
+      },
+      {
+        "json": "script",
+        "type": "string",
+        "purpose": "收到多屏消息时执行的兼容脚本。",
+        "usage": "签名固定为 (rt, params, view)，params 为消息 value/payload；当前无独立 UI 编辑器，使用 JSON/AI 或 customEvent 动作。"
+      },
+      {
+        "json": "actions",
+        "type": "Canvas2DEventAction[]",
+        "purpose": "收到多屏消息时执行的动作列表。",
+        "usage": "与 script 可同时存在；动作脚本签名 (rt, params, view, event)。"
+      }
+    ],
+    "example": {
+      "canvas2d": {
+        "multiScreenEvents": [
+          {
+            "id": "ms-sync",
+            "name": "syncSelection",
+            "script": "",
+            "actions": [
+              {
+                "id": "act-ms-1",
+                "type": "variableControl",
+                "label": "写入选中ID",
+                "propertyKey": "activeDevice",
+                "propertyValue": "{{ params.deviceId }}",
+                "params": {
+                  "valueScript": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "triggerExample": {
+        "id": "act-multiscreen-fire-1",
+        "type": "multiScreenEventFire",
+        "label": "同步选中设备",
+        "eventName": "syncSelection",
+        "propertyValue": "{\"deviceId\":\"chiller-01\"}",
+        "params": {
+          "notifierParamsType": "object"
+        }
+      }
+    },
+    "note": "对屏通过 localStorage 同源共享消息通道 的 key（事件名）触发匹配事件的屏幕，不按 doc.id/doc.name/targetScreen 路由；已移除 targetScreen/channel 字段。发送方不会显式本地派发（storage 事件只在其他同源页面触发）。"
+  },
+  "nodeInteractiveActions": {
+    "description": "节点自身交互事件（不是画布全局事件）：配置在 node.interactiveActions[interactiveKey]，触发映射见 common/events.json。",
+    "triggerMapping": {
+      "click": "onClick",
+      "dblclick": "onDoubleClick",
+      "mouseenter": "onEnter",
+      "mouseleave": "onLeave",
+      "mousedown": "onDown",
+      "mouseup": "onUp",
+      "contextmenu": "onContextMenu",
+      "mousemove": "onMove",
+      "hover": "onHover",
+      "beginDrag": "onBeginDrag",
+      "endDrag": "onEndDrag",
+      "drag": "onDrag",
+      "scroll": "onScroll",
+      "addSelect": "onAddSelect",
+      "removeSelect": "onRemovedSelect",
+      "valueChange": "onValueChange"
+    },
+    "example": {
+      "node": {
+        "id": "pump-1",
+        "name": "1# 水泵",
+        "type": "symbol",
+        "symbolId": "pump",
+        "x": 200,
+        "y": 180,
+        "width": 120,
+        "height": 120,
+        "interactiveActions": {
+          "onClick": [
+            {
+              "id": "act-pump-click",
+              "type": "showPanel2d",
+              "label": "打开设备面板",
+              "params": {
+                "actionType": "show",
+                "panel": "res-panel-pump-cabinet",
+                "location": "right",
+                "autoClose": true,
+                "dataSource": "node"
+              }
+            }
+          ]
+        }
+      }
+    }
   },
   "actionFields": [
-    "id",
-    "type",
-    "label",
-    "conditionType",
-    "conditionFunc",
-    "keybinding",
-    "dbCheck",
-    "dbCheckTitle",
-    "dbCheckMessage",
-    "targetNodeId",
-    "targetSceneId",
-    "url",
-    "message",
-    "eventName",
-    "propertyKey",
-    "propertyValue",
-    "visibleAction",
-    "script",
-    "params"
-  ]
+    {
+      "json": "id",
+      "type": "string",
+      "required": true,
+      "purpose": "动作唯一 ID。",
+      "usage": "如 act-xxx，在事件动作数组中唯一。"
+    },
+    {
+      "json": "type",
+      "type": "enum",
+      "purpose": "动作类型，23 种 canonical + 3 个历史别名。",
+      "usage": "详见 common/action-types.json；历史别名 nodeControl/apiCall/fireEvent 自动归一化。",
+      "example": "dataControl"
+    },
+    {
+      "json": "label",
+      "type": "string",
+      "purpose": "动作显示名称。",
+      "usage": "用于事件动作列表展示，可自动取动作类型默认名称。",
+      "example": "节点控制"
+    },
+    {
+      "json": "conditionType",
+      "type": "enum",
+      "options": [
+        "none",
+        "custom"
+      ],
+      "purpose": "动作执行条件类型（twin 仅支持 none/custom）。",
+      "usage": "none 无条件；custom 配合 conditionFunc 返回 true 才执行；不实现 relationOperation。"
+    },
+    {
+      "json": "conditionFunc",
+      "type": "string",
+      "purpose": "自定义条件 JS 函数体。",
+      "usage": "自定义 JS 条件函数体，返回 boolean；上下文 rt/view/dm/data/event/params；UI 当前显示在节点/组件交互动作。"
+    },
+    {
+      "json": "keybinding",
+      "type": "string",
+      "purpose": "键盘事件快捷键。",
+      "usage": "如 Enter、Escape、Ctrl+K；与 canvas2d sceneEventActions.keyboard 配合。"
+    },
+    {
+      "json": "dbCheck",
+      "type": "boolean",
+      "purpose": "是否启用动作二次确认。",
+      "usage": "为 true 时执行前弹出确认对话框，需填写 dbCheckTitle/dbCheckMessage。"
+    },
+    {
+      "json": "dbCheckTitle",
+      "type": "string",
+      "purpose": "二次确认框标题。"
+    },
+    {
+      "json": "dbCheckMessage",
+      "type": "string",
+      "purpose": "二次确认框提示内容。"
+    },
+    {
+      "json": "targetNodeId",
+      "type": "string",
+      "purpose": "目标节点 ID 或节点名称/标签。",
+      "usage": "节点控制、流动控制、动画/视频/音频/面板动作常用。"
+    },
+    {
+      "json": "targetSceneId",
+      "type": "string",
+      "purpose": "目标场景 ID。",
+      "usage": "切换场景、打开弹窗、视图控制等动作使用。"
+    },
+    {
+      "json": "url",
+      "type": "string",
+      "purpose": "目标 URL/接口标识。",
+      "usage": "openLink 的链接或 queryControl 接口标识。"
+    },
+    {
+      "json": "message",
+      "type": "string",
+      "purpose": "提示消息内容。",
+      "usage": "showMessage 动作内容，可为脚本表达式。"
+    },
+    {
+      "json": "eventName",
+      "type": "string",
+      "purpose": "事件名称/主题/对屏事件名。",
+      "usage": "notifierFire 匹配 notifierEvents 的 name/topic；multiScreenEventFire 匹配 multiScreenEvents.name（写入同源共享消息通道的 key）。"
+    },
+    {
+      "json": "propertyKey",
+      "type": "string",
+      "purpose": "属性名/变量名。",
+      "usage": "nodeControl 自定义属性、variableControl 变量名。"
+    },
+    {
+      "json": "propertyValue",
+      "type": "string",
+      "purpose": "属性值/变量值。",
+      "usage": "常配合 valueScript 或节点值表达式使用。"
+    },
+    {
+      "json": "visibleAction",
+      "type": "enum",
+      "options": [
+        "show",
+        "hide",
+        "toggle"
+      ],
+      "purpose": "显示/隐藏/切换语义。",
+      "usage": "dataControl、layerControl、showPanel2d、flowControl 等用于可见性切换。"
+    },
+    {
+      "json": "script",
+      "type": "string",
+      "purpose": "动作脚本。",
+      "usage": "customEvent/execScript 等脚本类动作代码；由前端受控执行。"
+    },
+    {
+      "json": "params",
+      "type": "object",
+      "purpose": "动作类型专属扩展参数。",
+      "usage": "如 dialogWidth/dialogHeight/delay/targetRelation/animStatus/transport 等，以对应动作表单字段为准。"
+    }
+  ],
+  "batchExecutionNotes": [
+    "同一个事件可配置多个动作，按数组顺序执行；前一个动作不会自动阻塞下一个动作，除非动作脚本/条件控制。",
+    "dbCheck=true 的动作执行前要求确认；取消确认则不执行该动作。",
+    "事件动作中引用的目标节点 ID/名称必须来自当前场景上下文；目标场景 ID 来自场景列表摘要，不可编造。",
+    "2D 画布节点内如需图标资源内部属性绑定，请使用 resource-instance 节点 + a:<key>；场景内普通节点外部数据源绑定使用 dataset（普通数据集或 Harns IoT 物模型），见 common/binding.json。"
+  ],
+  "scriptConfig": {
+    "eventLevelScript": "事件级 script 字段（sceneEvents/nodeEvents/notifierEvents/timerEvents/multiScreenEvents）当前没有单独的表单输入框，通过 JSON/AI 配置；人工请在事件动作中添加 customEvent 或 execScript 动作。",
+    "actionEditor": "动作脚本用 InlineCodeEditor，只编辑函数体；参数签名由编辑器头部提示，外层函数括号不可编辑。",
+    "componentHandler": "组件事件处理使用 CodeEditorModal（function 模式），首行 function(args){ 与末行 } 由编辑器展示且不可编辑，用户只填函数体。"
+  },
+  "conditionModel": {
+    "supported": [
+      "none",
+      "custom"
+    ],
+    "fields": [
+      "conditionType",
+      "conditionFunc"
+    ],
+    "usage": "twin 仅支持 none/custom 自定义条件脚本；conditionFunc 用 evalInlineExpression 执行，可用上下文 rt/view/dm/data/event/params；不实现 relationOperation 结构化条件（保留当前条件模型）。",
+    "uiScope": "条件编辑器当前显示在节点/组件交互动作；运行时所有动作 scope 都会检查 custom 条件。"
+  }
 }

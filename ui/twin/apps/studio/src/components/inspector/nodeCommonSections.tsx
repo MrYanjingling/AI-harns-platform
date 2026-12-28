@@ -676,8 +676,8 @@ export function NodeCommonSections({
           {numField(T('阴影模糊', 'Shadow Blur'), 'selectShadowBlur', 6, { min: 0 })}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
-          {numField(T('阴影偏移 X', 'Shadow Offset X'), 'selectShadowOffsetX', 0)}
-          {numField(T('阴影偏移 Y', 'Shadow Offset Y'), 'selectShadowOffsetY', 0)}
+          {numField(T('阴影偏移 X', 'Shadow Offset X'), 'selectShadowOffsetX', 3)}
+          {numField(T('阴影偏移 Y', 'Shadow Offset Y'), 'selectShadowOffsetY', 3)}
         </div>
       </CollapsibleInspectorGroup>
     </>

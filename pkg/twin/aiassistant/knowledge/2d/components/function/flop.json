@@ -127,10 +127,22 @@
             "description": "数值字体、颜色、阴影"
           },
           {
-            "key": "digitStyle",
+            "key": "backStyle",
             "uiLabel": "牌面样式",
             "type": "object",
-            "description": "数字翻牌背景与边框"
+            "description": "数字翻牌背景、边框、圆角与阴影"
+          },
+          {
+            "key": "splitLineStyle",
+            "uiLabel": "分割线样式",
+            "type": "object",
+            "description": "翻牌分割线颜色与宽度"
+          },
+          {
+            "key": "separatorStyle",
+            "uiLabel": "分隔符样式",
+            "type": "object",
+            "description": "千分位分隔符显隐、字符、颜色、字体与宽度"
           },
           {
             "key": "disabledStyle",

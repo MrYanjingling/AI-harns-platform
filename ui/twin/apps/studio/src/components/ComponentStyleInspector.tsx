@@ -232,7 +232,7 @@ const BASIC_SHAPE_TYPES = new Set<Node2DType>([
   'n-star',
   'arc',
 ])
-const SPECIAL_LINE_TYPES = new Set<Node2DType>(['dash-line', 'edge2d'])
+const SPECIAL_LINE_TYPES = new Set<Node2DType>(['line', 'dash-line', 'edge2d'])
 const FLOW_FIELDS: FieldSpec[] = [
   { kind: 'boolean', key: 'flowEnabled', label: '流动' },
   { kind: 'boolean', key: 'flowGradient', label: '渐进色流动' },
@@ -1056,7 +1056,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
             { value: 'bevel', label: '斜角' },
           ],
         },
-        ...(t === 'dash-line'
+        ...(t === 'line' || t === 'dash-line' || t === 'edge2d'
           ? [{ kind: 'boolean' as const, key: 'dashFlow' as const, label: '启用虚线流动' }]
           : []),
       ],
@@ -1144,6 +1144,7 @@ export function getComponentStyleSections(node: Node2D, locale: string = 'zh-CN'
           { kind: 'boolean', key: 'dash3d', label: '立体' },
           { kind: 'color', key: 'dash3dColor', label: '立体颜色', fallback: '#ffffff' },
           { kind: 'number', key: 'dashOffset', label: '虚线偏移', min: -100, max: 100, step: 1 },
+          { kind: 'boolean', key: 'dashFlow', label: '启用虚线流动' },
           { kind: 'range', key: 'edgeWidth', label: '边缘宽度', min: 0, max: 30, step: 1, suffix: 'px' },
           { kind: 'color', key: 'edgeColor', label: '边缘颜色', fallback: '#0b1220' },
         ],
@@ -1885,6 +1886,11 @@ export function ComponentStyleInspector({
   const areaSelectStylePages = getAreaSelectStylePages(locale)
 
   const editingAssetId = useResourceStore((s) => s.editingAssetId)
+  const ensureSceneSummaries = useSceneListStore((s) => s.ensureSceneSummaries)
+  useEffect(() => {
+    if (node.type !== 'embed-view' && node.widgetConfig?.embedSceneId === undefined) return
+    void ensureSceneSummaries()
+  }, [node.type, node.widgetConfig?.embedSceneId, ensureSceneSummaries])
   const linkedResourceAsset = useResourceStore((s) =>
     node.type === 'resource-instance' && node.resourceAssetId
       ? s.assets.find((a) => a.id === node.resourceAssetId)

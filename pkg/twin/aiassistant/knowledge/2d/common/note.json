@@ -5,14 +5,122 @@
   "schema": "node2dSchema",
   "description": "Node2D 公共「标注」属性分组：组件外侧带底部指向三角的批注气泡（填写非空 noteText 即显示，清空即隐藏）。",
   "properties": [
-    { "key": "noteText", "uiLabel": "标注内容", "type": "string", "default": "", "description": "批注气泡文本（支持多行；为空时不显示气泡）" },
-    { "key": "noteFontFamily", "uiLabel": "字体", "type": "string", "optional": true, "description": "标注文本字体族" },
-    { "key": "noteFontSize", "uiLabel": "字号", "type": "number", "default": 12, "min": 6, "unit": "px", "description": "标注字号" },
-    { "key": "noteFontWeight", "uiLabel": "字重", "type": "enum", "options": ["normal", "bold"], "default": "normal", "description": "标注字重" },
-    { "key": "noteFontStyle", "uiLabel": "字形", "type": "enum", "options": ["normal", "italic"], "default": "normal", "description": "标注是否斜体" },
-    { "key": "noteColor", "uiLabel": "颜色", "type": "string", "default": "#000000", "description": "标注文字颜色" },
-    { "key": "noteBackground", "uiLabel": "背景色", "type": "string", "default": "#1ABC9C", "description": "批注气泡背景色" },
-    { "key": "noteScale", "uiLabel": "缩放", "type": "number", "default": 1, "description": "批注气泡整体缩放倍率" },
-    { "key": "notePosition", "uiLabel": "位置", "type": "enum", "options": ["topRight", "top", "topLeft", "right", "center", "left", "bottomRight", "bottom", "bottomLeft"], "default": "topRight", "description": "批注锚点相对组件的位置" }
-  ]
+    {
+      "key": "noteText",
+      "uiLabel": "标注内容",
+      "type": "string",
+      "default": "",
+      "description": "批注气泡文本（支持多行；为空时不显示气泡）",
+      "json": "node.noteText",
+      "purpose": "批注气泡文本（支持多行；为空时不显示气泡）",
+      "usage": "批注气泡文本（支持多行；为空时不显示气泡） 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "noteText": "检查频率"
+        }
+      }
+    },
+    {
+      "key": "noteFontFamily",
+      "uiLabel": "字体",
+      "type": "string",
+      "optional": true,
+      "description": "标注文本字体族",
+      "json": "node.noteFontFamily",
+      "purpose": "标注文本字体族",
+      "usage": "标注文本字体族 按节点公共属性配置；"
+    },
+    {
+      "key": "noteFontSize",
+      "uiLabel": "字号",
+      "type": "number",
+      "default": 12,
+      "min": 6,
+      "unit": "px",
+      "description": "标注字号",
+      "json": "node.noteFontSize",
+      "purpose": "标注字号",
+      "usage": "标注字号 按节点公共属性配置；"
+    },
+    {
+      "key": "noteFontWeight",
+      "uiLabel": "字重",
+      "type": "enum",
+      "options": [
+        "normal",
+        "bold"
+      ],
+      "default": "normal",
+      "description": "标注字重",
+      "json": "node.noteFontWeight",
+      "purpose": "标注字重",
+      "usage": "标注字重 按节点公共属性配置；"
+    },
+    {
+      "key": "noteFontStyle",
+      "uiLabel": "字形",
+      "type": "enum",
+      "options": [
+        "normal",
+        "italic"
+      ],
+      "default": "normal",
+      "description": "标注是否斜体",
+      "json": "node.noteFontStyle",
+      "purpose": "标注是否斜体",
+      "usage": "标注是否斜体 按节点公共属性配置；"
+    },
+    {
+      "key": "noteColor",
+      "uiLabel": "颜色",
+      "type": "string",
+      "default": "#000000",
+      "description": "标注文字颜色",
+      "json": "node.noteColor",
+      "purpose": "标注文字颜色",
+      "usage": "标注文字颜色 按节点公共属性配置；"
+    },
+    {
+      "key": "noteBackground",
+      "uiLabel": "背景色",
+      "type": "string",
+      "default": "#1ABC9C",
+      "description": "批注气泡背景色",
+      "json": "node.noteBackground",
+      "purpose": "批注气泡背景色",
+      "usage": "批注气泡背景色 按节点公共属性配置；"
+    },
+    {
+      "key": "noteScale",
+      "uiLabel": "缩放",
+      "type": "number",
+      "default": 1,
+      "description": "批注气泡整体缩放倍率",
+      "json": "node.noteScale",
+      "purpose": "批注气泡整体缩放倍率",
+      "usage": "批注气泡整体缩放倍率 按节点公共属性配置；"
+    },
+    {
+      "key": "notePosition",
+      "uiLabel": "位置",
+      "type": "enum",
+      "options": [
+        "topRight",
+        "top",
+        "topLeft",
+        "right",
+        "center",
+        "left",
+        "bottomRight",
+        "bottom",
+        "bottomLeft"
+      ],
+      "default": "topRight",
+      "description": "批注锚点相对组件的位置",
+      "json": "node.notePosition",
+      "purpose": "批注锚点相对组件的位置",
+      "usage": "批注锚点相对组件的位置 按节点公共属性配置；"
+    }
+  ],
+  "propertyDocRule": "每个属性均提供 json（节点字段路径）、type、default/options、purpose（作用）、usage（用法/效果）和 example（示例）。"
 }

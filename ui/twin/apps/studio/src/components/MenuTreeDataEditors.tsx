@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { DraftNumberInput } from '@/components/DraftNumberInput'
 import { BindingNodeTreeSelect } from '@/components/BindingNodeTreeSelect'
@@ -48,7 +48,11 @@ function asRecord(value: unknown): Record<string, any> {
 
 function useSceneOptions(): Array<{ id: string; name: string }> {
   const byCat = useSceneListStore((s) => s.scenesByCategory)
+  const ensureSceneSummaries = useSceneListStore((s) => s.ensureSceneSummaries)
   const currentDoc = useStudioStore((s) => s.document)
+  useEffect(() => {
+    void ensureSceneSummaries()
+  }, [ensureSceneSummaries])
   const list: Array<{ id: string; name: string }> = []
   const seen = new Set<string>()
   if (currentDoc?.id) {

@@ -77,7 +77,12 @@ describe('Shared 2D Node Animation Engine', () => {
       intervalMs: 400,
     }
     const midBlink = applyResolvedAnimationsToNode2D(base, [{ anim: blinkAnim, elapsedMs: 500 }])
-    assert.ok(midBlink.opacity < 0.2)
+    assert.equal(midBlink.opacity, 0)
+    const customBlink = applyResolvedAnimationsToNode2D(
+      base,
+      [{ anim: { ...blinkAnim, startValue: 0.8, endValue: 0.2 }, elapsedMs: 500 }],
+    )
+    assert.ok(Math.abs(customBlink.opacity - 0.2) < 1e-9)
     const intervalRest = applyResolvedAnimationsToNode2D(base, [{ anim: blinkAnim, elapsedMs: 1200 }])
     assert.equal(intervalRest.opacity, 1)
 
@@ -287,6 +292,290 @@ describe('Shared 2D Node Animation Engine', () => {
     assert.equal(customRotated.rotation, 45)
   })
 
+  it('writes resource animations to custom properties and drives only attr-bound child nodes', () => {
+    const boundChild = makeNode({
+      id: 'rotor',
+      name: '扇叶',
+      bindings: [
+        {
+          id: 'bind-angle',
+          property: 'rotation',
+          sourceType: 'attr',
+          sourceId: 'attr@bladeAngle',
+          expression: 'return Number(v1);',
+        },
+      ],
+    })
+    const freeChild = makeNode({ id: 'housing', name: '外壳' })
+    const spinAnim: NodeAnimation = {
+      id: 'spin',
+      name: '运行旋转',
+      type: 'rotation',
+      triggerMode: 'data',
+      condition: [[{ value1: 'attr:running', operator: '=', value2: 'true' }]],
+      rotationAttr: 'bladeAngle',
+      durationMs: 1000,
+      loop: 'infinite',
+      enabled: true,
+      retrace: false,
+      direction: 'clockwise',
+    }
+    const asset = {
+      id: 'fan-asset',
+      name: '风机',
+      kind: 'symbol',
+      canvasMode: '2d',
+      width: 64,
+      height: 64,
+      nodes2d: [boundChild, freeChild],
+      dataBindings: [
+        { key: 'running', label: '运行', type: 'boolean', value: true, bindable: true },
+        { key: 'bladeAngle', label: '扇叶角度', type: 'number', value: 0, bindable: true },
+      ],
+      animBindings: [spinAnim],
+      states: [],
+    } as unknown as ResourceAsset
+    const instance = makeNode({
+      id: 'fan-inst',
+      name: '风机实例',
+      type: 'resource-instance',
+      resourceAssetId: 'fan-asset',
+      customProperties: [
+        { key: 'running', label: '运行', type: 'boolean', value: true, bindable: true },
+        { key: 'bladeAngle', label: '扇叶角度', type: 'number', value: 0, bindable: true },
+      ],
+    })
+    const active = resolveActiveNode2DAnimations({
+      node: instance,
+      mode: 'preview',
+      nowMs: 250,
+      globalElapsedMs: 250,
+      resourceAssets: [asset],
+      datasetData: {},
+    })
+    assert.equal(active.length, 1)
+    const animatedInstance = applyResolvedAnimationsToNode2D(
+      instance,
+      [{ ...active[0]!, elapsedMs: 250 }],
+      [],
+      asset.dataBindings,
+      'props',
+    )
+    assert.equal(animatedInstance.rotation, 0)
+    assert.equal(
+      animatedInstance.customProperties?.find((prop) => prop.key === 'bladeAngle')?.value,
+      90,
+    )
+
+    assert.equal(
+      getResourceInstanceEffectiveProperties(animatedInstance, [asset]).find(
+        (prop) => prop.key === 'bladeAngle',
+      )?.value,
+      90,
+    )
+    const bound = applyResolvedAnimationsToNode2D(
+      boundChild,
+      [{ ...active[0]!, elapsedMs: 250 }],
+      [],
+      asset.dataBindings,
+      'bindings',
+    )
+    assert.equal(bound.rotation, 90)
+    const free = applyResolvedAnimationsToNode2D(
+      freeChild,
+      [{ ...active[0]!, elapsedMs: 250 }],
+      [],
+      asset.dataBindings,
+      'bindings',
+    )
+    assert.equal(free.rotation, 0)
+
+    const unbridgedTypes: NodeAnimation['type'][] = [
+      'rotation',
+      'blink',
+      'blend',
+      'heartbeat',
+      'scale',
+      'throb',
+      'position',
+      'custom',
+    ]
+    for (const type of unbridgedTypes) {
+      const unbridged: NodeAnimation = {
+        ...spinAnim,
+        id: `unbridged-${type}`,
+        type,
+        rotationAttr: undefined,
+        opacityAttr: undefined,
+        blendAttr: undefined,
+        scaleAttr: undefined,
+        yAttr: undefined,
+        frames: undefined,
+        customFrames: undefined,
+      }
+      const unbridgedAsset = { ...asset, animBindings: [unbridged] }
+      assert.equal(
+        resolveActiveNode2DAnimations({
+          node: instance,
+          mode: 'preview',
+          nowMs: 250,
+          globalElapsedMs: 250,
+          resourceAssets: [unbridgedAsset],
+        }).length,
+        0,
+        `${type} resource animation without an attribute bridge should not run`,
+      )
+      assert.equal(
+        resolveActiveNode2DAnimations({
+          node: boundChild,
+          mode: 'preview',
+          nowMs: 250,
+          globalElapsedMs: 250,
+          activeAnimations: [unbridged],
+        }).length,
+        0,
+        `${type} icon-canvas animation without an attribute bridge should not run`,
+      )
+    }
+    const flowAnim: NodeAnimation = {
+      id: 'flow-direct',
+      name: '虚线流动',
+      type: 'flow',
+      triggerMode: 'auto',
+      durationMs: 1000,
+      loop: 'infinite',
+      retrace: false,
+      flowSpeed: 80,
+      direction: 'forward',
+    }
+    assert.equal(
+      resolveActiveNode2DAnimations({
+        node: instance,
+        mode: 'preview',
+        nowMs: 500,
+        globalElapsedMs: 500,
+        resourceAssets: [{ ...asset, animBindings: [flowAnim] }],
+      }).length,
+      1,
+    )
+    assert.equal(
+      resolveActiveNode2DAnimations({
+        node: boundChild,
+        mode: 'preview',
+        nowMs: 500,
+        globalElapsedMs: 500,
+        activeAnimations: [flowAnim],
+      }).length,
+      1,
+    )
+    const flowed = applyResolvedAnimationsToNode2D(
+      boundChild,
+      [{ anim: flowAnim, elapsedMs: 500 }],
+      [],
+      asset.dataBindings,
+      'bindings',
+    )
+    assert.equal(flowed.dashEnabled, true)
+    assert.ok((flowed.dashOffset ?? 0) < 0)
+
+    const pathAnim: NodeAnimation = {
+      id: 'path-direct',
+      name: '沿路径移动',
+      type: 'path',
+      triggerMode: 'auto',
+      durationMs: 1000,
+      loop: 'infinite',
+      retrace: false,
+      pathNodeId: 'path-track',
+      lookAt: 'none',
+    }
+    const pathTrack = makeNode({ id: 'path-track', name: '路径', type: 'line', points: [[0, 0], [100, 0]] })
+    assert.equal(
+      resolveActiveNode2DAnimations({
+        node: boundChild,
+        mode: 'preview',
+        nowMs: 500,
+        globalElapsedMs: 500,
+        activeAnimations: [pathAnim],
+      }).length,
+      1,
+    )
+    const moved = applyResolvedAnimationsToNode2D(
+      boundChild,
+      [{ anim: pathAnim, elapsedMs: 500 }],
+      [boundChild, pathTrack],
+      asset.dataBindings,
+      'bindings',
+    )
+    assert.notEqual(moved.x, boundChild.x)
+    const pathTrackUnchanged = applyResolvedAnimationsToNode2D(
+      pathTrack,
+      [{ anim: pathAnim, elapsedMs: 500 }],
+      [boundChild, pathTrack],
+      asset.dataBindings,
+      'bindings',
+    )
+    assert.equal(pathTrackUnchanged.x, pathTrack.x)
+    assert.equal(
+      resolveActiveNode2DAnimations({
+        node: boundChild,
+        mode: 'preview',
+        nowMs: 500,
+        globalElapsedMs: 500,
+        activeAnimations: [{ ...pathAnim, pathNodeId: undefined }],
+      }).length,
+      0,
+    )
+
+    const unbridgedRotation = { ...spinAnim, rotationAttr: undefined }
+    const skippedUnbridgedRotation = applyResolvedAnimationsToNode2D(
+      instance,
+      [{ anim: unbridgedRotation, elapsedMs: 250 }],
+      [],
+      asset.dataBindings,
+      'props',
+    )
+    assert.equal(skippedUnbridgedRotation.rotation, instance.rotation)
+    assert.equal(
+      hasAnyRunningNode2DAnimations({
+        nodes: [instance],
+        mode: 'preview',
+        resourceAssets: [{ ...asset, animBindings: [{ ...spinAnim, rotationAttr: undefined }] }],
+      }),
+      false,
+    )
+
+    const customAnim: NodeAnimation = {
+      id: 'custom-angle',
+      name: '自定义角度',
+      type: 'custom',
+      triggerMode: 'auto',
+      durationMs: 1000,
+      loop: 'infinite',
+      retrace: false,
+      frames: [
+        {
+          id: 'frame-angle',
+          durationMs: 1000,
+          easing: 'linear',
+          attrs: {},
+          properties: [{ id: 'prop-angle', attr: 'bladeAngle', value: 180 }],
+        },
+      ],
+    }
+    const customInstance = applyResolvedAnimationsToNode2D(
+      instance,
+      [{ anim: customAnim, elapsedMs: 500 }],
+      [],
+      asset.dataBindings,
+      'props',
+    )
+    assert.equal(
+      customInstance.customProperties?.find((prop) => prop.key === 'bladeAngle')?.value,
+      90,
+    )
+  })
+
   it('resolves edit preview, auto/manual/datasource triggers, once completion, and runtime controls', () => {
     const node = makeNode({
       id: 'dev-1',
@@ -387,7 +676,7 @@ describe('Shared 2D Node Animation Engine', () => {
     assert.equal(previewAt700[0]?.elapsedMs, 500)
   })
 
-  it('uses current asset animations for 2D icon instances and evaluates data triggers for all six icon animation types', () => {
+  it('uses current asset animations for 2D icon instances and evaluates data triggers for bridged icon animation types', () => {
     const child = makeNode({ id: 'icon-child', name: '图标形状', x: 0, y: 0, width: 64, height: 64 })
     const makeIconAnim = (type: NodeAnimation['type'], extra: Partial<NodeAnimation> = {}): NodeAnimation => ({
       id: `asset-${type}`,
@@ -402,6 +691,11 @@ describe('Shared 2D Node Animation Engine', () => {
       direction: type === 'rotation' ? 'anticlockwise' : type === 'throb' ? 'v' : undefined,
       distance: type === 'throb' ? 20 : undefined,
       blendColor: type === 'blend' ? '#ff0000' : undefined,
+      rotationAttr: type === 'rotation' ? 'angle' : undefined,
+      opacityAttr: type === 'blink' ? 'fade' : undefined,
+      blendAttr: type === 'blend' ? 'alarmColor' : undefined,
+      scaleAttr: type === 'heartbeat' ? 'pulseScale' : undefined,
+      yAttr: type === 'throb' ? 'pistonY' : undefined,
       condition: [[{ value1: 'attr:running', operator: '=', value2: 'true' }]],
       ...extra,
     })
@@ -412,10 +706,14 @@ describe('Shared 2D Node Animation Engine', () => {
       makeIconAnim('throb'),
       makeIconAnim('heartbeat'),
       makeIconAnim('custom', {
-        totalFrames: 60,
-        customFrames: [
-          { frame: 0, attr: 'custom:angle', value: '0', easing: 'linear' },
-          { frame: 60, attr: 'custom:angle', value: '90', easing: 'linear' },
+        frames: [
+          {
+            id: 'custom-frame',
+            durationMs: 1000,
+            easing: 'linear',
+            attrs: {},
+            properties: [{ id: 'custom-angle', attr: 'angle', value: 90 }],
+          },
         ],
       }),
     ]
@@ -430,6 +728,10 @@ describe('Shared 2D Node Animation Engine', () => {
       dataBindings: [
         { key: 'running', label: '运行', type: 'boolean', value: true, bindable: true },
         { key: 'angle', label: '角度', type: 'number', value: 0, bindable: true },
+        { key: 'fade', label: '透明度', type: 'number', value: 1, bindable: true },
+        { key: 'alarmColor', label: '告警颜色', type: 'color', value: '#38bdf8', bindable: true },
+        { key: 'pistonY', label: '活塞位置', type: 'number', value: 120, bindable: true },
+        { key: 'pulseScale', label: '脉冲缩放', type: 'number', value: 1, bindable: true },
       ],
       animBindings: assetAnims,
       states: [],
@@ -449,7 +751,7 @@ describe('Shared 2D Node Animation Engine', () => {
         { key: 'angle', label: '角度', type: 'number', value: 0, bindable: true },
       ],
       // 旧版插入时复制的实例快照，不应覆盖资源库中已更新的数据触发动画
-      animations: assetAnims.map((a) => ({ ...a, triggerMode: 'auto' as const, condition: undefined })),
+      animations: assetAnims.map((a) => ({ ...a, triggerMode: 'auto' as const, condition: undefined })) as Node2D['animations'],
       bindings: [
         {
           id: 'bind-running',
@@ -469,6 +771,10 @@ describe('Shared 2D Node Animation Engine', () => {
       [
         ['running', true],
         ['angle', 0],
+        ['fade', 1],
+        ['alarmColor', '#38bdf8'],
+        ['pistonY', 120],
+        ['pulseScale', 1],
       ],
     )
     const collected = collectNode2DAnimations(inst, [asset], true)
@@ -539,7 +845,7 @@ describe('Shared 2D Node Animation Engine', () => {
     )
   })
 
-  it('applies dataPoint/device transform bindings and legacy whole JSON bindings to resource instances', () => {
+  it('applies whole JSON bindings to resource instances', () => {
     const makeInst = (bindings: Node2D['bindings'], extra: Partial<Node2D> = {}) =>
       makeNode({
         id: 'bind-inst',
@@ -553,20 +859,6 @@ describe('Shared 2D Node Animation Engine', () => {
         bindings,
         ...extra,
       })
-    const pointInst = makeInst([
-      { id: 'p', property: 'a:value', sourceType: 'dataPoint', sourceId: 'point1', expression: 'return v1 * 3;' },
-    ])
-    assert.equal(
-      resolveNodes2DBindings([pointInst], [], { point1: 7 })[0]?.customProperties?.find((p) => p.key === 'value')?.value,
-      21,
-    )
-    const deviceInst = makeInst([
-      { id: 'd', property: 'a:value', sourceType: 'device', sourceId: 'dev1.prop', expression: 'return v1 + 5;' },
-    ])
-    assert.equal(
-      resolveNodes2DBindings([deviceInst], [], { 'dev1.prop': 7 })[0]?.customProperties?.find((p) => p.key === 'value')?.value,
-      12,
-    )
     const wholeInst = makeInst(undefined, {
       chartData: {
         sourceMode: 'static',

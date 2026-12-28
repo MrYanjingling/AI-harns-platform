@@ -1,28 +1,441 @@
 {
   "schemaVersion": "1.0",
   "kind": "2d-scripting",
-  "description": "JS 配置函数（格式化、tooltip、组件事件、交互事件、动作函数、数据绑定、动画脚本等）的详细说明来自 docs/twin/知识库.md 的 js-config-functions 章节，后续可拆分到本文件。",
+  "description": "2D 画布低代码脚本环境说明。脚本可在画布事件、节点事件、动作（customEvent/execScript）、code 数据绑定、transformFunc 等位置执行；前端运行时按入口注入固定形参并执行函数体，不是安全沙箱；AI 只输出声明式配置，不擅自生成/执行任意脚本。",
   "functionCategories": [
-    "formatter-functions",
-    "tooltip-functions",
-    "component-event-functions",
-    "interaction-event-functions",
-    "event-action-functions",
-    "predicate-remote-search-functions",
-    "sort-merge-dynamic-size-visual-functions",
-    "custom-canvas-render-functions",
-    "data-binding-and-lowcode-script-functions"
+    {
+      "category": "state",
+      "functions": [
+        {
+          "name": "getVariable",
+          "signature": "rt.getVariable(name: string): any",
+          "purpose": "读取画布低代码变量（runtimeVariables）。用于脚本、条件表达式及依赖变量的数据绑定/设备变量解析。",
+          "example": "const v = rt.getVariable(\"selectedDevice\");"
+        },
+        {
+          "name": "setVariable",
+          "signature": "rt.setVariable(name: string, value: unknown): void",
+          "purpose": "写入当前运行时的画布低代码变量（runtimeVariables），并触发依赖该变量的绑定/预览数据刷新；变量不是场景持久化属性。",
+          "example": "rt.setVariable(\"selectedDevice\", \"chiller-01\");"
+        }
+      ]
+    },
+    {
+      "category": "events",
+      "functions": [
+        {
+          "name": "fireEvent",
+          "signature": "rt.fireEvent(eventType: string, view?: unknown, eventParams?: Record<string, unknown>, activeData?: unknown): Promise<void>",
+          "purpose": "按事件类型触发事件动作或运行时事件。eventParams 作为参数传入对应动作：notifierFire 使用 notifierName/notifierParams，switchPage 使用 sceneURL/sceneId，showMessage 使用 content/title，variableControl 使用 variableId/value；eventType 需为已支持的动作类型，未匹配类型不执行。customEvent/execScript 通过 script/scriptContent 传入字符串脚本。activeData 可传节点对象或节点数据类型代理，用于解析事件触发节点。",
+          "example": "await rt.fireEvent(\"notifierFire\", view, { notifierName: \"alarmFire\", notifierParams: { level: \"high\" } });"
+        },
+        {
+          "name": "sendMessage",
+          "signature": "rt.sendMessage(connectionName: string, params?: unknown): Promise<void>",
+          "purpose": "按连接名称或标识解析场景连接对应的数据集，通过数据集流 WebSocket 发送 { type: \"message\", data: params }。当前支持 WebSocket/MQTT 数据源转发，其他数据集类型会在流上返回错误；Promise 在消息帧发送后完成，不等待远端处理结果。sendMessage 不派发 notifier；订阅事件请使用 fireEvent('notifierFire', view, ...) 或 notifierFire 动作。",
+          "example": "await rt.sendMessage(\"device-stream\", { command: \"ping\" });"
+        },
+        {
+          "name": "fireMultiScreen",
+          "signature": "rt.fireMultiScreen(eventName: string, params?: any)",
+          "purpose": "向同源其他屏幕发送多屏联动事件，事件名作为 key，供其他屏幕同名 multiScreenEvents 接收。",
+          "example": "rt.fireMultiScreen(\"syncSelection\", { deviceId: \"chiller-01\" });"
+        }
+      ]
+    },
+    {
+      "category": "data",
+      "functions": [
+        {
+          "name": "triggerQuery",
+          "signature": "rt.triggerQuery(queryNameOrUrl: string, params?: Record<string, unknown>): Promise<unknown>",
+          "purpose": "触发低代码查询。queryNameOrUrl 以 / 或 http(s):// 开头时通过 GET 请求 URL，并将响应中的 data（若有）写入 runtimeQueries 缓存；其他字符串作为查询名称，仅写入 { ...params, _triggeredAt } 缓存记录，不发起后端查询。",
+          "example": "await rt.triggerQuery(\"/api/v1/device/status\", { siteId: \"A01\" });"
+        },
+        {
+          "name": "getQueryData",
+          "signature": "rt.getQueryData(queryName: string): unknown",
+          "purpose": "读取指定查询名称最近一次缓存结果（runtimeQueries）。",
+          "example": "const result = rt.getQueryData(\"deviceStatus\");"
+        }
+      ]
+    },
+    {
+      "category": "node",
+      "functions": [
+        {
+          "name": "getAttr",
+          "signature": "rt.getAttr(tagOrId: string, key: string): unknown",
+          "purpose": "按节点 tag 或 id 读取节点属性。取节点对象请用 view.dm().getDataByTag(tag) 或 view.dm().getDataById(id)。",
+          "example": "const value = rt.getAttr(\"pump-1\", \"value\");"
+        },
+        {
+          "name": "setAttr",
+          "signature": "rt.setAttr(tagOrId: string, key: string | Record<string, unknown>, value?: unknown): void",
+          "purpose": "按节点 tag 或 id 设置节点属性，支持 key/value 或对象批量写入。",
+          "example": "rt.setAttr(\"pump-1\", \"value\", 12);"
+        },
+        {
+          "name": "getStyle",
+          "signature": "rt.getStyle(tagOrId: string, key: string): unknown",
+          "purpose": "读取节点样式/显示属性。专门支持 2d.visible、body.color 两个别名；其他 key 直接按节点字段读取，写入别名（如 background、borderColor）不会自动映射回读。",
+          "example": "const visible = rt.getStyle(\"pump-1\", \"2d.visible\");"
+        },
+        {
+          "name": "setStyle",
+          "signature": "rt.setStyle(tagOrId: string, key: string | Record<string, unknown>, value?: unknown): void",
+          "purpose": "设置节点样式/显示属性，支持 key/value 或对象批量写入。支持 2d.visible/visible、opacity/shape.opacity、body.color/blendColor、background/shape.background/fill、borderColor/shape.border.color/stroke、flow/dashFlow、2d.gray/gray、state，其余 key 回退为节点属性写入。",
+          "example": "rt.setStyle(\"pump-1\", \"2d.visible\", false);"
+        }
+      ]
+    },
+    {
+      "category": "ui-navigation",
+      "functions": [
+        {
+          "name": "showMessage",
+          "signature": "rt.showMessage(msg: string): void",
+          "purpose": "显示画布 toast 提示。",
+          "example": "rt.showMessage(\"操作已触发\");"
+        },
+        {
+          "name": "openDialog",
+          "signature": "rt.openDialog(opts: { sceneId?: string; url?: string; title?: string; width?: number; height?: number }): void",
+          "purpose": "打开运行时弹窗，可指定场景、URL、标题与尺寸。",
+          "example": "rt.openDialog({ sceneId: \"scene-detail-id\", title: \"详情\", width: 800, height: 600 });"
+        },
+        {
+          "name": "closeDialog",
+          "signature": "rt.closeDialog(): void",
+          "purpose": "关闭当前运行时弹窗。",
+          "example": "rt.closeDialog();"
+        },
+        {
+          "name": "switchPage",
+          "signature": "rt.switchPage(sceneId: string, filterParams?: Record<string, unknown>): boolean",
+          "purpose": "切换到目标场景；目标场景需在当前场景列表中可解析。",
+          "example": "rt.switchPage(\"scene-detail-id\", { deviceId: \"chiller-01\" });"
+        },
+        {
+          "name": "goBack",
+          "signature": "rt.goBack(): boolean",
+          "purpose": "返回上一级场景历史。",
+          "example": "rt.goBack();"
+        },
+        {
+          "name": "showPanel",
+          "signature": "rt.showPanel(panelRef: string, opts?: { location?: 'top' | 'bottom' | 'left' | 'right' | 'follow-cursor'; autoClose?: boolean; dataSource?: 'node' | 'query'; queryId?: string; targetNodeId?: string }): void",
+          "purpose": "打开 2D 面板；可按节点或查询取数。",
+          "example": "rt.showPanel(\"panel-asset-id\", { location: \"right\", dataSource: \"node\", targetNodeId: \"pump-1\" });"
+        },
+        {
+          "name": "hidePanel",
+          "signature": "rt.hidePanel(panelRef?: string): void",
+          "purpose": "关闭指定名称/标识的 2D 面板。",
+          "example": "rt.hidePanel(\"panel-asset-id\");"
+        }
+      ]
+    },
+    {
+      "category": "connection",
+      "functions": [
+        {
+          "name": "connect",
+          "signature": "rt.connect(connectionNameOrId?: string): boolean",
+          "purpose": "打开场景数据集连接（按连接名称或数据集标识解析）。",
+          "example": "rt.connect(\"device-stream\");"
+        },
+        {
+          "name": "disconnect",
+          "signature": "rt.disconnect(connectionNameOrId?: string): boolean",
+          "purpose": "关闭场景数据集连接。",
+          "example": "rt.disconnect(\"device-stream\");"
+        },
+        {
+          "name": "subscribe",
+          "signature": "rt.subscribe(connectionNameOrId?: string): boolean",
+          "purpose": "订阅场景数据集连接（当前实现复用连接打开逻辑）。",
+          "example": "rt.subscribe(\"device-stream\");"
+        },
+        {
+          "name": "unSubscribe",
+          "signature": "rt.unSubscribe(connectionNameOrId?: string): boolean",
+          "purpose": "取消订阅场景数据集连接（当前实现复用连接关闭逻辑）。",
+          "example": "rt.unSubscribe(\"device-stream\");"
+        },
+        {
+          "name": "controlGateway",
+          "signature": "rt.controlGateway(datasetIdOrName: string, actionsInput: Record<string, unknown> | Array<{ name: string; value: unknown }>): Promise<{ accepted: number }>",
+          "purpose": "通过已连接的网关数据集通道下发反控指令。",
+          "example": "rt.controlGateway(\"gw-dataset-id\", [{ name: \"pumpStart\", value: true }]);"
+        }
+      ]
+    },
+    {
+      "category": "animation",
+      "functions": [
+        {
+          "name": "playAnimation",
+          "signature": "rt.playAnimation(tagOrId: string, animName?: string, seriesId?: string): void",
+          "purpose": "启动指定节点/图标的动画。省略 animName 时作用于该节点的全部动画，建议显式填写动画名称或 ID；节点或动画不存在时无操作。",
+          "example": "rt.playAnimation(\"pump-1\", \"运行旋转\");"
+        },
+        {
+          "name": "pauseAnimation",
+          "signature": "rt.pauseAnimation(tagOrId: string, animName?: string): void",
+          "purpose": "暂停指定节点的动画；省略 animName 时作用于该节点的全部动画。",
+          "example": "rt.pauseAnimation(\"pump-1\", \"运行旋转\");"
+        },
+        {
+          "name": "stopAnimation",
+          "signature": "rt.stopAnimation(tagOrId: string, animName?: string, seekToEnd?: boolean): void",
+          "purpose": "停止并复位指定节点动画，seekToEnd 可定位到结束帧；省略 animName 时作用于该节点的全部动画。",
+          "example": "rt.stopAnimation(\"pump-1\", \"运行旋转\");"
+        },
+        {
+          "name": "setAnimationSpeed",
+          "signature": "rt.setAnimationSpeed(tagOrId: string, animName: string, speed: number): void",
+          "purpose": "设置指定节点动画播放倍速。",
+          "example": "rt.setAnimationSpeed(\"pump-1\", \"运行旋转\", 2);"
+        }
+      ]
+    },
+    {
+      "category": "i18n",
+      "functions": [
+        {
+          "name": "getI18nType",
+          "signature": "rt.getI18nType(): string",
+          "purpose": "读取当前界面语言类型（zh-CN/en-US）。",
+          "example": "const lang = rt.getI18nType();"
+        },
+        {
+          "name": "getI18nValue",
+          "signature": "rt.getI18nValue(key: string): string",
+          "purpose": "读取国际化词条；当前实现直接返回 key（占位）。",
+          "example": "const text = rt.getI18nValue(\"pump.running\");"
+        }
+      ]
+    }
   ],
   "events": [
-    "onClick",
-    "onDoubleClick",
-    "onEnter",
-    "onLeave",
-    "onChange",
-    "onValueChange"
+    {
+      "location": "canvas2d.sceneEvents[enter|leave|bgClick|bgDbClick|keyboard]",
+      "context": "页面/画布事件脚本。",
+      "available": [
+        "rt",
+        "view",
+        "dm",
+        "json",
+        "event"
+      ],
+      "example": "rt.setVariable(\"pageReady\", true);",
+      "note": "脚本签名 (rt, view, dm, json, event)；event 为事件负载（enter/leave 为 { kind }，bgClick/bgDbClick 含 clientX/clientY，keyboard 含 key/code 与修饰键）。"
+    },
+    {
+      "location": "canvas2d.nodeEvents[clickData|doubleClickData|enterData|leaveData|dataSelect|dataRemoveSelect|dataPropertyChange]",
+      "context": "全局节点事件脚本；动作队列在 canvas2d.nodeEventActions 对应键配置。",
+      "available": [
+        "rt",
+        "view",
+        "data",
+        "event"
+      ],
+      "example": "rt.setVariable(\"lastNode\", data.name);",
+      "note": "脚本签名 (rt, view, data, event)；event 是运行时构造的事件负载（含 trigger/kind/type/nodeId 及原始事件字段），不是标准 DOM Event。"
+    },
+    {
+      "location": "canvas2d.notifierEvents[].script",
+      "context": "自定义订阅事件收到派发后执行。",
+      "available": [
+        "rt",
+        "params",
+        "view"
+      ],
+      "example": "rt.setVariable(\"lastAlarm\", params.level);",
+      "note": "脚本签名 (rt, params, view)；params 为派发 payload。通过 notifierFire 动作或 rt.fireEvent('notifierFire', view, { notifierName, notifierParams }) 派发；不通过 rt.sendMessage 派发 notifier。"
+    },
+    {
+      "location": "canvas2d.timerEvents[].script",
+      "context": "定时器每轮触发。",
+      "available": [
+        "rt",
+        "view"
+      ],
+      "example": "rt.setVariable(\"tick\", Date.now());",
+      "note": "脚本签名 (rt, view)；timerEvents 支持 delayMs、intervalMs、mode、loop、script、actions 字段。"
+    },
+    {
+      "location": "canvas2d.multiScreenEvents[].script",
+      "context": "收到多屏联动消息后执行。",
+      "available": [
+        "rt",
+        "params",
+        "view"
+      ],
+      "example": "rt.setVariable(\"remoteDevice\", params.deviceId);",
+      "note": "脚本签名 (rt, params, view)；params 为消息 value/payload。事件级 script 无独立 UI 编辑器，使用 JSON/AI 或 customEvent 动作。"
+    },
+    {
+      "location": "node.interactiveActions[key][].script (customEvent/execScript)",
+      "context": "节点交互动作脚本。",
+      "available": [
+        "rt",
+        "view",
+        "data",
+        "event",
+        "dm"
+      ],
+      "example": "return data.a(\"status\") === \"on\";",
+      "note": "脚本签名 (rt, view, data, event, dm)。customEvent/execScript 动作放在不同 scope 时形参不同：节点为 (rt, view, data, event, dm)，场景为 (rt, view, dm, json, event)，订阅/多屏为 (rt, params, view, event)，定时器为 (rt, view, dm)。"
+    },
+    {
+      "location": "node.bindings[].expression（非 dataset 绑定，含 sourceType='code'/'attr'/'property'）",
+      "context": "普通节点数据/属性绑定表达式，必须 return 值。",
+      "available": [
+        "data",
+        "view",
+        "v1",
+        "v2"
+      ],
+      "example": "const t = Number(data.a('temperature') || 0); return t > 80 ? '高温' : '正常';",
+      "note": "实际签名 (data, view, v1, ...)；data 是 { id, name, a(key), getAttr(key) } 简化代理，view 当前传入 {}；运行时执行 expression，codeConfig.script 仅作配置/兼容镜像。"
+    },
+    {
+      "location": "resource-instance.bindings[].sourceType='code' 的 codeConfig.script（资源实例绑定）",
+      "context": "资源实例外部数据/槽位绑定脚本，必须 return 值。",
+      "available": [
+        "rt",
+        "dm",
+        "data",
+        "datasets"
+      ],
+      "example": "return Number(data.value ?? 0) * 0.1;",
+      "note": "实际签名 (rt, dm, data, datasets)；当前 rt 传入 {} 占位对象，dm/datasets 为 datasetData，data 为节点对象；不要依赖 rt.foo。"
+    },
+    {
+      "location": "datasetConfig.transformFunc（数据转换脚本）",
+      "context": "多个设备/点位合并计算，必须 return 目标值。",
+      "available": [
+        "rt",
+        "dm",
+        "data",
+        "result",
+        "v1",
+        "v2"
+      ],
+      "example": "return (v2 - v1).toFixed(1);",
+      "note": "实际签名 (rt, dm, data, result, v1, v2, ...)；items[].variate 决定 v1... 参数名；当前 rt 传入 {}，dm 为 datasetData，data 为节点对象，result 为解析出的原始目标数据。"
+    },
+    {
+      "location": "chartData.transformExpr（图表数据转换脚本）",
+      "context": "图表属性/数据转换表达式，必须 return 目标值。",
+      "available": [
+        "data",
+        "view",
+        "v1",
+        "v2"
+      ],
+      "example": "return Number(v1) * 2;",
+      "note": "实际签名 (data, view, v1, ...)；data 是 { id, name, a(key), getAttr(key) } 简化代理，view 当前传入 {}；没有 rt/dm/result 参数。"
+    }
   ],
-  "signatures": {
-    "componentEvent": "function(event, data, view, rt)"
-  },
-  "notes": "AI 不应直接输出可执行 JS；需要脚本配置时只设置受控字段，由前端校验。"
+  "signatures": [
+    {
+      "name": "rt",
+      "description": "运行时对象：状态变量、节点属性/样式、查询缓存、事件派发、弹窗导航、连接、动画和国际化等接口。",
+      "usage": "按 functionCategories 调用实际存在的方法；脚本入口统一通过 rt 操作运行时状态，不要把 binding 脚本中的占位 rt（{}）当作完整运行时。"
+    },
+    {
+      "name": "view",
+      "description": "当前 2D 画布视图代理：提供 id/name/type、dm() 节点查询、getZoom()（当前固定返回 1）、redraw()（当前空实现）等有限能力。",
+      "usage": "适合读取画布与节点信息；当前未提供 view.setTransform/平移控制。"
+    },
+    {
+      "name": "dm",
+      "description": "当前画布 2D 节点数据模型代理，提供 size/getDatas/toDatas/each/getDataById/getDataByTag/contains/sm() 等节点查询和选择模型接口。",
+      "usage": "用于查找和遍历当前场景节点；数据集数据通过节点绑定、datasetData 或查询缓存提供，不是设备模型对象。"
+    },
+    {
+      "name": "data",
+      "description": "当前节点/组件数据上下文；节点事件代理支持 data.value 等字段、data.a(key) 和 data.s(key)；普通绑定脚本的 data 仅保证 id/name/a/getAttr。",
+      "usage": "按入口区分 data 的能力；绑定脚本不要依赖未保证的字段，节点事件代理不提供 getAttr 方法。"
+    },
+    {
+      "name": "event",
+      "description": "运行时按事件入口构造的事件负载对象；字段随入口变化（如 nodeId/trigger/kind、clientX/clientY、key/code 等），不保证是原生 DOM Event。",
+      "usage": "按下方 events 表对应入口读取事件字段。"
+    },
+    {
+      "name": "params",
+      "description": "订阅事件/多屏消息/部分动作的可选载荷；参数形态随入口不同。",
+      "usage": "notifierEvents/multiScreenEvents 中读取派发 payload；节点动作脚本完整形参为 (rt, view, data, event, dm)。"
+    },
+    {
+      "name": "json",
+      "description": "场景文档对象（SceneDocument）。",
+      "usage": "在 sceneEvents 脚本与 sceneEventActions 动作的 scene scope 中作为第 4 个参数传入；nodeEvents 与 node scope 动作没有 json 参数。"
+    }
+  ],
+  "notes": [
+    "脚本名称与签名以当前版本运行时实现为准；AI 生成场景配置时优先使用声明式事件动作，不虚构未提供的 API。",
+    "脚本通过固定形参上下文和动态函数执行，属于代码执行入口而非安全沙箱；事件动作脚本与数据绑定脚本需保持简短、幂等、避免直接操作 DOM 或发起未授权请求。",
+    "脚本变量作用域为当前事件/绑定执行上下文；跨事件共享状态请用画布变量（rt.getVariable/setVariable）或节点属性（rt.getAttr/setAttr）；这些变量不是场景持久化属性。",
+    "条件模型：仅 conditionType=none/custom + conditionFunc 表达式（可用上下文 rt/view/dm/data/event/params）。",
+    "事件级 script 无独立 UI 编辑器：事件弹窗只编排动作；可在动作中使用 customEvent/execScript，JS 编辑器外层 function(...) { } 不可编辑，用户只填函数体；动作脚本形参随所在 scope 变化。",
+    "rt.fireEvent 采用 (eventType, view, eventParams, activeData) 调用；订阅事件请用 fireEvent('notifierFire', view, { notifierName, notifierParams }) 或 notifierFire 动作；rt.sendMessage 用于向场景连接发送消息，不派发 notifier。"
+  ],
+  "examples": [
+    {
+      "title": "进入页面初始化 + 定时刷新",
+      "canvas2d": {
+        "sceneEvents": {
+          "enter": "rt.setVariable(\"loaded\", true);"
+        },
+        "timerEvents": [
+          {
+            "id": "timer-1",
+            "name": "定时刷新",
+            "mode": "interval",
+            "intervalMs": 5000,
+            "loop": true,
+            "actions": [
+              {
+                "id": "act-q",
+                "type": "queryControl",
+                "label": "刷新接口",
+                "url": "/api/v1/device/status",
+                "params": {
+                  "type": "query",
+                  "action": "trigger"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "节点点击后派发订阅事件",
+      "node": {
+        "interactiveActions": {
+          "onClick": [
+            {
+              "id": "act-1",
+              "type": "notifierFire",
+              "eventName": "deviceSelected",
+              "params": {
+                "notifierParamsType": "object"
+              },
+              "propertyValue": "{\"deviceId\":\"chiller-01\"}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "触发事件动作与发送连接消息",
+      "script": "await rt.fireEvent(\"notifierFire\", view, { notifierName: \"deviceSelected\", notifierParams: { deviceId: \"chiller-01\" } });\nawait rt.sendMessage(\"device-stream\", { command: \"ping\" });"
+    }
+  ]
 }

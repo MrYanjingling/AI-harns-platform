@@ -1,9 +1,7 @@
 import type {
   BindingSlot,
-  DataPointBindingItem,
   DatasetBindingItem,
   DatasetFilterCondition,
-  DeviceBindingItem,
 } from '@twin-studio/schema'
 import {
   Cpu,
@@ -22,7 +20,7 @@ import { createPortal } from 'react-dom'
 import { listDatasetDevices, listDatasets, type IoTDeviceItem } from '@/api/dataset-api'
 import { listDatasources, type DatasourceType } from '@/api/datasource-api'
 
-type SourceTab = 'dataset' | 'dataPoint' | 'device' | 'code' | 'i18n'
+type SourceTab = 'dataset' | 'code'
 
 const DATASOURCE_TYPE_FILTERS: Array<{ value: '' | DatasourceType; label: string }> = [
   { value: '', label: '全部数据源类型' },
@@ -50,14 +48,6 @@ interface MockDataset {
   datasourceId: string
   datasourceName: string
   fields: MockDatasetField[]
-}
-
-interface MockDeviceNode {
-  id: string
-  catalogId: string
-  name: string
-  points: Array<{ code: string; name: string; valueType: string; tag: string }>
-  properties: Array<{ code: string; name: string; valueType: string }>
 }
 
 const DEFAULT_DATASETS: MockDataset[] = [
@@ -109,68 +99,6 @@ const DEFAULT_DATASETS: MockDataset[] = [
   },
 ]
 
-const DEVICE_CATALOGS = [
-  { id: 'all', name: '全部设备目录' },
-  { id: 'hvac', name: '暖通制冷系统' },
-  { id: 'power', name: '供配电系统' },
-  { id: 'env', name: '环境监测系统' },
-]
-
-const DEFAULT_DEVICES: MockDeviceNode[] = [
-  {
-    id: 'dev-chiller-01',
-    catalogId: 'hvac',
-    name: '1#离心式冷水机组',
-    points: [
-      { code: 'CHW_SUPPLY_T', name: '冷冻水供水温度', valueType: 'number', tag: 'CHILLER_01.CHW_SUPPLY_T' },
-      { code: 'CHW_RETURN_T', name: '冷冻水回水温度', valueType: 'number', tag: 'CHILLER_01.CHW_RETURN_T' },
-      { code: 'LOAD_RATE', name: '负载率(%)', valueType: 'number', tag: 'CHILLER_01.LOAD_RATE' },
-      { code: 'RUN_STATE', name: '运行状态', valueType: 'boolean', tag: 'CHILLER_01.RUN_STATE' },
-    ],
-    properties: [
-      { code: 'ratedPower', name: '额定功率', valueType: 'number' },
-      { code: 'location', name: '安装位置', valueType: 'string' },
-      { code: 'manufacturer', name: '生产厂商', valueType: 'string' },
-    ],
-  },
-  {
-    id: 'dev-ups-01',
-    catalogId: 'power',
-    name: '1#高压配电柜 / UPS',
-    points: [
-      { code: 'LOAD_KW', name: '有功功率(kW)', valueType: 'number', tag: 'UPS_01.LOAD_KW' },
-      { code: 'VOLTAGE_A', name: 'A相电压(V)', valueType: 'number', tag: 'UPS_01.VOLTAGE_A' },
-      { code: 'SOC', name: '电池电量(%)', valueType: 'number', tag: 'UPS_01.SOC' },
-    ],
-    properties: [
-      { code: 'capacityKva', name: '额定容量(kVA)', valueType: 'number' },
-      { code: 'cabinetNo', name: '柜号', valueType: 'string' },
-    ],
-  },
-  {
-    id: 'dev-sensor-01',
-    catalogId: 'env',
-    name: '机房A区温湿度传感器',
-    points: [
-      { code: 'TEMP', name: '环境温度(℃)', valueType: 'number', tag: 'ENV_A01.TEMP' },
-      { code: 'HUMIDITY', name: '相对湿度(%)', valueType: 'number', tag: 'ENV_A01.HUMIDITY' },
-    ],
-    properties: [
-      { code: 'zone', name: '所属区域', valueType: 'string' },
-    ],
-  },
-]
-
-const DEFAULT_I18N_ENTRIES: Array<{ key: string; value: string }> = [
-  { key: 'common.running', value: '运行中' },
-  { key: 'common.stopped', value: '已停机' },
-  { key: 'common.alarm', value: '告警' },
-  { key: 'common.normal', value: '正常' },
-  { key: 'metric.temperature', value: '实时温度' },
-  { key: 'metric.power', value: '实时功率' },
-  { key: 'metric.cop', value: '综合能效 COP' },
-]
-
 /** 格式化绑定槽位的可读摘要，供右侧属性/数据面板展示 */
 export function formatBindingSlotSummary(slot?: BindingSlot): string {
   if (!slot) return ''
@@ -187,26 +115,8 @@ export function formatBindingSlotSummary(slot?: BindingSlot): string {
         : ''
     return `${dsPrefix}${first.datasetName || first.datasetId}${devPart}.${first.fieldKey}${extra}`
   }
-  if (t === 'dataPoint' && slot.dataPointConfig) {
-    if (slot.dataPointConfig.onlyPointTag && slot.dataPointConfig.pointTagText) {
-      return `点位: ${slot.dataPointConfig.pointTagText.split(/[\n,]/)[0]?.trim()}`
-    }
-    if (slot.dataPointConfig.items.length) {
-      const first = slot.dataPointConfig.items[0]!
-      const extra = slot.dataPointConfig.items.length > 1 ? ` +${slot.dataPointConfig.items.length - 1}` : ''
-      return `点位: ${first.pointTag}${extra}`
-    }
-  }
-  if (t === 'device' && slot.deviceConfig?.items.length) {
-    const first = slot.deviceConfig.items[0]!
-    const extra = slot.deviceConfig.items.length > 1 ? ` +${slot.deviceConfig.items.length - 1}` : ''
-    return `设备: ${first.deviceName || first.deviceId}.${first.propCode}${extra}`
-  }
   if (t === 'code' && slot.codeConfig?.script) {
     return '数据脚本'
-  }
-  if (t === 'i18n' && slot.i18nConfig?.key) {
-    return `国际化: ${slot.i18nConfig.key}`
   }
   if (slot.sourceId) {
     return slot.sourceType === 'property' ? `attr@${slot.sourceId}` : slot.sourceId
@@ -310,60 +220,9 @@ export function DataSourceBindingDialog({
   const [filterJudgeType, setFilterJudgeType] = useState<0 | 1>(0)
   const [filterRows, setFilterRows] = useState<DatasetFilterCondition[]>([])
 
-  // 点位页签状态
-  const [pointSubTab, setPointSubTab] = useState<'tag' | 'device' | 'category'>(
-    () => initialBinding?.dataPointConfig?.mode ?? 'tag',
-  )
-  const [pointTagText, setPointTagText] = useState<string>(
-    () => initialBinding?.dataPointConfig?.pointTagText ?? '',
-  )
-  const [pointDatasetId, setPointDatasetId] = useState<string>(
-    () => initialBinding?.dataPointConfig?.datasetId ?? DEFAULT_DATASETS[0]!.id,
-  )
-  const [pointSearchDevice, setPointSearchDevice] = useState('')
-  const [pointSearchName, setPointSearchName] = useState('')
-  const [pointSearchTag, setPointSearchTag] = useState('')
-  const [updateNodeInfo, setUpdateNodeInfo] = useState<boolean>(
-    () => initialBinding?.dataPointConfig?.updateNodeInfo ?? false,
-  )
-  const [pointItems, setPointItems] = useState<DataPointBindingItem[]>(
-    () => initialBinding?.dataPointConfig?.items ?? [],
-  )
-  const [pointTransformEnabled, setPointTransformEnabled] = useState<boolean>(
-    () => initialBinding?.dataPointConfig?.transformEnabled ?? false,
-  )
-  const [pointTransformFunc, setPointTransformFunc] = useState<string>(
-    () => initialBinding?.dataPointConfig?.transformFunc ?? 'return v1;',
-  )
-
-  // 设备页签状态
-  const [catalogSearch, setCatalogSearch] = useState('')
-  const [selectedCatalogId, setSelectedCatalogId] = useState('all')
-  const [deviceSearch, setDeviceSearch] = useState('')
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
-    () => initialBinding?.deviceConfig?.items[0]?.deviceId ?? DEFAULT_DEVICES[0]!.id,
-  )
-  const [devicePropTab, setDevicePropTab] = useState<'point' | 'property'>('point')
-  const [devicePropSearch, setDevicePropSearch] = useState('')
-  const [deviceItems, setDeviceItems] = useState<DeviceBindingItem[]>(
-    () => initialBinding?.deviceConfig?.items ?? [],
-  )
-  const [deviceTransformEnabled, setDeviceTransformEnabled] = useState<boolean>(
-    () => initialBinding?.deviceConfig?.transformEnabled ?? false,
-  )
-  const [deviceTransformFunc, setDeviceTransformFunc] = useState<string>(
-    () => initialBinding?.deviceConfig?.transformFunc ?? 'return v1;',
-  )
-
   // 数据脚本页签状态
   const [codeScript, setCodeScript] = useState<string>(
     () => initialBinding?.codeConfig?.script ?? 'return null;',
-  )
-
-  // 国际化页签状态
-  const [i18nKey, setI18nKey] = useState<string>(() => initialBinding?.i18nConfig?.key ?? '')
-  const [i18nDefaultValue, setI18nDefaultValue] = useState<string>(
-    () => initialBinding?.i18nConfig?.defaultValue ?? '',
   )
 
   const filteredDatasets = useMemo(() => {
@@ -436,46 +295,6 @@ export function DataSourceBindingDialog({
     )
   }, [currentDataset, fieldSearch])
 
-  const allPoints = useMemo(
-    () =>
-      DEFAULT_DEVICES.flatMap((d) =>
-        d.points.map((p) => ({
-          deviceName: d.name,
-          catalogId: d.catalogId,
-          pointName: p.name,
-          pointTag: p.tag,
-          valueType: p.valueType,
-        })),
-      ),
-    [],
-  )
-
-  const filteredPoints = useMemo(() => {
-    const qd = pointSearchDevice.trim().toLowerCase()
-    const qn = pointSearchName.trim().toLowerCase()
-    const qt = pointSearchTag.trim().toLowerCase()
-    return allPoints.filter(
-      (p) =>
-        (!qd || p.deviceName.toLowerCase().includes(qd)) &&
-        (!qn || p.pointName.toLowerCase().includes(qn)) &&
-        (!qt || p.pointTag.toLowerCase().includes(qt)),
-    )
-  }, [allPoints, pointSearchDevice, pointSearchName, pointSearchTag])
-
-  const filteredDevices = useMemo(() => {
-    const q = deviceSearch.trim().toLowerCase()
-    return DEFAULT_DEVICES.filter(
-      (d) =>
-        (selectedCatalogId === 'all' || d.catalogId === selectedCatalogId) &&
-        (!q || d.name.toLowerCase().includes(q)),
-    )
-  }, [selectedCatalogId, deviceSearch])
-
-  const currentDevice = useMemo(
-    () => DEFAULT_DEVICES.find((d) => d.id === selectedDeviceId) ?? filteredDevices[0],
-    [selectedDeviceId, filteredDevices],
-  )
-
   if (!open || typeof document === 'undefined') return null
 
   const reindex = <T extends { variate: string }>(arr: T[]): T[] =>
@@ -543,51 +362,6 @@ export function DataSourceBindingDialog({
     })
   }
 
-  const togglePointItem = (pt: { deviceName: string; pointName: string; pointTag: string; valueType: string }) => {
-    setPointItems((prev) => {
-      const exists = prev.some((it) => it.pointTag === pt.pointTag)
-      if (exists) return reindex(prev.filter((it) => it.pointTag !== pt.pointTag))
-      return reindex([
-        ...prev,
-        {
-          variate: `v${prev.length + 1}`,
-          datasetId: pointDatasetId,
-          deviceName: pt.deviceName,
-          pointName: pt.pointName,
-          pointTag: pt.pointTag,
-          valueType: pt.valueType,
-        },
-      ])
-    })
-  }
-
-  const toggleDeviceItem = (
-    dev: MockDeviceNode,
-    kind: 'point' | 'property',
-    code: string,
-    name: string,
-    vType: string,
-  ) => {
-    setDeviceItems((prev) => {
-      const exists = prev.some((it) => it.deviceId === dev.id && it.kind === kind && it.propCode === code)
-      if (exists) {
-        return reindex(prev.filter((it) => !(it.deviceId === dev.id && it.kind === kind && it.propCode === code)))
-      }
-      return reindex([
-        ...prev,
-        {
-          variate: `v${prev.length + 1}`,
-          deviceId: dev.id,
-          deviceName: dev.name,
-          kind,
-          propCode: code,
-          propName: name,
-          valueType: vType,
-        },
-      ])
-    })
-  }
-
   const handleConfirm = () => {
     const baseId = initialBinding?.id ?? `bind-${targetProperty}-${Date.now().toString(36)}`
     if (activeTab === 'dataset') {
@@ -620,78 +394,6 @@ export function DataSourceBindingDialog({
       })
       return
     }
-    if (activeTab === 'dataPoint') {
-      if (pointSubTab === 'tag') {
-        const cleaned = pointTagText.trim()
-        if (!cleaned) {
-          onConfirm(null)
-          return
-        }
-        onConfirm({
-          id: baseId,
-          property: targetProperty,
-          sourceType: 'dataPoint',
-          sourceId: cleaned,
-          expression: 'return v1;',
-          displayLabel: `点位: ${cleaned.split(/[\n,]/)[0]?.trim()}`,
-          dataPointConfig: {
-            mode: 'tag',
-            onlyPointTag: true,
-            pointTagText: cleaned,
-            items: [{ variate: 'v1', pointTag: cleaned, pointName: cleaned }],
-            transformEnabled: pointTransformEnabled,
-            transformFunc: pointTransformFunc,
-          },
-        })
-        return
-      }
-      if (pointItems.length === 0) {
-        onConfirm(null)
-        return
-      }
-      const first = pointItems[0]!
-      const extra = pointItems.length > 1 ? ` +${pointItems.length - 1}` : ''
-      onConfirm({
-        id: baseId,
-        property: targetProperty,
-        sourceType: 'dataPoint',
-        sourceId: first.pointTag,
-        expression: pointTransformEnabled ? pointTransformFunc.trim() || 'return v1;' : undefined,
-        displayLabel: `点位: ${first.pointTag}${extra}`,
-        dataPointConfig: {
-          mode: pointSubTab,
-          onlyPointTag: false,
-          datasetId: pointDatasetId,
-          updateNodeInfo,
-          items: pointItems,
-          transformEnabled: pointTransformEnabled,
-          transformFunc: pointTransformFunc,
-        },
-      })
-      return
-    }
-    if (activeTab === 'device') {
-      if (deviceItems.length === 0) {
-        onConfirm(null)
-        return
-      }
-      const first = deviceItems[0]!
-      const extra = deviceItems.length > 1 ? ` +${deviceItems.length - 1}` : ''
-      onConfirm({
-        id: baseId,
-        property: targetProperty,
-        sourceType: 'device',
-        sourceId: `${first.deviceId}.${first.propCode}`,
-        expression: deviceTransformEnabled ? deviceTransformFunc.trim() || 'return v1;' : undefined,
-        displayLabel: `设备: ${first.deviceName}.${first.propCode}${extra}`,
-        deviceConfig: {
-          items: deviceItems,
-          transformEnabled: deviceTransformEnabled,
-          transformFunc: deviceTransformFunc,
-        },
-      })
-      return
-    }
     if (activeTab === 'code') {
       const trimmed = codeScript.trim()
       if (!trimmed) {
@@ -708,29 +410,7 @@ export function DataSourceBindingDialog({
       })
       return
     }
-    if (activeTab === 'i18n') {
-      const trimmedKey = i18nKey.trim()
-      if (!trimmedKey) {
-        onConfirm(null)
-        return
-      }
-      const found = DEFAULT_I18N_ENTRIES.find((item) => item.key === trimmedKey)
-      onConfirm({
-        id: baseId,
-        property: targetProperty,
-        sourceType: 'i18n',
-        sourceId: trimmedKey,
-        displayLabel: `国际化: ${trimmedKey}`,
-        i18nConfig: {
-          key: trimmedKey,
-          defaultValue: i18nDefaultValue,
-          value: found?.value ?? '',
-        },
-      })
-    }
   }
-
-  const i18nSelectedEntry = DEFAULT_I18N_ENTRIES.find((e) => e.key === i18nKey)
 
   return createPortal(
     <div
@@ -824,9 +504,6 @@ export function DataSourceBindingDialog({
                               <span className="shrink-0 text-[10px] text-slate-500">{ds.fields.length}</span>
                             </div>
                             <div className="flex items-center gap-1 text-[9px] text-slate-500">
-                              <span className="rounded border border-slate-700 px-1 uppercase">
-                                {ds.datasourceType}
-                              </span>
                               <span className="truncate">{ds.datasourceName}</span>
                             </div>
                           </button>
@@ -1080,372 +757,7 @@ export function DataSourceBindingDialog({
                   </div>
                 </div>
               </>
-            ) : activeTab === 'dataPoint' ? (
-              <>
-                <div className="flex items-center gap-1 border-b border-slate-800 pb-2">
-                  {(
-                    [
-                      ['tag', '点位标签'],
-                      ['device', '设备'],
-                      ['category', '分类'],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setPointSubTab(k)}
-                      className={`rounded px-2.5 py-1 text-[11px] ${
-                        pointSubTab === k
-                          ? 'bg-sky-600 font-medium text-white'
-                          : 'border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {pointSubTab === 'tag' ? (
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] text-slate-400">直接输入点位标签（Point Tag），例如：CHILLER_01.TEMP</div>
-                    <textarea
-                      rows={6}
-                      value={pointTagText}
-                      onChange={(e) => setPointTagText(e.target.value)}
-                      placeholder="请输入点位标签，例如：CHILLER_01.CHW_SUPPLY_T"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-xs text-slate-100 outline-none focus:border-sky-500"
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <select
-                        value={pointDatasetId}
-                        onChange={(e) => setPointDatasetId(e.target.value)}
-                        className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
-                      >
-                        {datasets.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        value={pointSearchDevice}
-                        onChange={(e) => setPointSearchDevice(e.target.value)}
-                        placeholder="设备名称"
-                        className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
-                      />
-                      <input
-                        value={pointSearchName}
-                        onChange={(e) => setPointSearchName(e.target.value)}
-                        placeholder="点位名称"
-                        className="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
-                      />
-                      <input
-                        value={pointSearchTag}
-                        onChange={(e) => setPointSearchTag(e.target.value)}
-                        placeholder="标签"
-                        className="w-32 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200"
-                      />
-                      <label className="ml-auto flex items-center gap-1 text-[11px] text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={updateNodeInfo}
-                          onChange={(e) => setUpdateNodeInfo(e.target.checked)}
-                          className="accent-sky-500"
-                        />
-                        更新节点信息
-                      </label>
-                    </div>
-
-                    <div className="max-h-[190px] overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/40">
-                      <table className="w-full border-collapse text-[11px]">
-                        <thead className="sticky top-0 bg-slate-900 text-slate-400">
-                          <tr className="border-b border-slate-800">
-                            <th className="w-8 px-2 py-1 text-center">选</th>
-                            <th className="px-2 py-1 text-left">设备名称</th>
-                            <th className="px-2 py-1 text-left">点位名称</th>
-                            <th className="px-2 py-1 text-left">标签</th>
-                            <th className="px-2 py-1 text-left">值类型</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredPoints.map((pt) => {
-                            const checked = pointItems.some((it) => it.pointTag === pt.pointTag)
-                            return (
-                              <tr
-                                key={pt.pointTag}
-                                onClick={() => togglePointItem(pt)}
-                                className={`cursor-pointer border-b border-slate-800/60 hover:bg-slate-800/50 ${
-                                  checked ? 'bg-emerald-500/10' : ''
-                                }`}
-                              >
-                                <td className="px-2 py-1 text-center">
-                                  <input type="checkbox" checked={checked} readOnly className="accent-emerald-500" />
-                                </td>
-                                <td className="px-2 py-1 text-slate-300">{pt.deviceName}</td>
-                                <td className="px-2 py-1 text-slate-200">{pt.pointName}</td>
-                                <td className="px-2 py-1 font-mono text-sky-300">{pt.pointTag}</td>
-                                <td className="px-2 py-1 text-slate-400">{pt.valueType}</td>
-                              </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-slate-300">已关联点位 ({pointItems.length})</div>
-                      <div className="max-h-[110px] overflow-y-auto rounded border border-slate-800 bg-slate-950/40">
-                        <table className="w-full border-collapse text-[11px]">
-                          <tbody>
-                            {pointItems.map((it, idx) => (
-                              <tr key={it.pointTag} className="border-b border-slate-800/60">
-                                <td className="w-10 px-2 py-1 text-center font-mono text-emerald-400">{it.variate}</td>
-                                <td className="px-2 py-1 text-slate-200">{it.pointName}</td>
-                                <td className="px-2 py-1 font-mono text-sky-300">{it.pointTag}</td>
-                                <td className="w-10 px-2 py-1 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => setPointItems((prev) => reindex(prev.filter((_, i) => i !== idx)))}
-                                    className="text-slate-400 hover:text-rose-400"
-                                  >
-                                    <Trash2 className="size-3" />
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/40 p-2.5">
-                  <label className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={pointTransformEnabled}
-                      onChange={(e) => setPointTransformEnabled(e.target.checked)}
-                      className="accent-sky-500"
-                    />
-                    点位处理数据转换
-                  </label>
-                  {pointTransformEnabled ? (
-                    <textarea
-                      rows={3}
-                      value={pointTransformFunc}
-                      onChange={(e) => setPointTransformFunc(e.target.value)}
-                      className="w-full rounded border border-slate-300 bg-white p-2 font-mono text-[11px] text-black outline-none placeholder:text-slate-400 focus:border-sky-500"
-                    />
-                  ) : null}
-                </div>
-              </>
-            ) : activeTab === 'device' ? (
-              <>
-                <div className="grid h-[230px] shrink-0 grid-cols-[150px_180px_1fr] gap-2">
-                  {/* 设备目录 */}
-                  <div className="flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-950/50">
-                    <div className="border-b border-slate-800 p-1.5">
-                      <input
-                        value={catalogSearch}
-                        onChange={(e) => setCatalogSearch(e.target.value)}
-                        placeholder="目录搜索…"
-                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-100"
-                      />
-                    </div>
-                    <div className="flex-1 space-y-0.5 overflow-y-auto p-1">
-                      {DEVICE_CATALOGS.filter(
-                        (c) => !catalogSearch.trim() || c.name.includes(catalogSearch.trim()),
-                      ).map((cat) => (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setSelectedCatalogId(cat.id)}
-                          className={`w-full rounded px-2 py-1.5 text-left text-[11px] ${
-                            selectedCatalogId === cat.id
-                              ? 'bg-sky-600/20 font-medium text-sky-300'
-                              : 'text-slate-300 hover:bg-slate-800/70'
-                          }`}
-                        >
-                          {cat.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 设备列表 */}
-                  <div className="flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-950/50">
-                    <div className="border-b border-slate-800 p-1.5">
-                      <input
-                        value={deviceSearch}
-                        onChange={(e) => setDeviceSearch(e.target.value)}
-                        placeholder="设备搜索…"
-                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-100"
-                      />
-                    </div>
-                    <div className="flex-1 space-y-0.5 overflow-y-auto p-1">
-                      {filteredDevices.map((dev) => (
-                        <button
-                          key={dev.id}
-                          type="button"
-                          onClick={() => setSelectedDeviceId(dev.id)}
-                          className={`w-full rounded px-2 py-1.5 text-left text-[11px] ${
-                            currentDevice?.id === dev.id
-                              ? 'bg-sky-600/20 font-medium text-sky-300'
-                              : 'text-slate-300 hover:bg-slate-800/70'
-                          }`}
-                        >
-                          {dev.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 点位 / 属性 */}
-                  <div className="flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-950/50">
-                    <div className="flex items-center gap-1 border-b border-slate-800 p-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setDevicePropTab('point')}
-                        className={`rounded px-2 py-0.5 text-[11px] ${
-                          devicePropTab === 'point' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:bg-slate-800'
-                        }`}
-                      >
-                        点位
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDevicePropTab('property')}
-                        className={`rounded px-2 py-0.5 text-[11px] ${
-                          devicePropTab === 'property' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:bg-slate-800'
-                        }`}
-                      >
-                        产品属性
-                      </button>
-                      <input
-                        value={devicePropSearch}
-                        onChange={(e) => setDevicePropSearch(e.target.value)}
-                        placeholder="搜索…"
-                        className="ml-auto w-28 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-100"
-                      />
-                    </div>
-                    <div className="flex-1 overflow-y-auto">
-                      <table className="w-full border-collapse text-[11px]">
-                        <thead className="sticky top-0 bg-slate-900 text-slate-400">
-                          <tr className="border-b border-slate-800">
-                            <th className="w-8 px-2 py-1 text-center">选</th>
-                            <th className="px-2 py-1 text-left">名称</th>
-                            <th className="px-2 py-1 text-left">标识</th>
-                            <th className="px-2 py-1 text-left">值类型</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(devicePropTab === 'point'
-                            ? currentDevice?.points ?? []
-                            : currentDevice?.properties ?? []
-                          )
-                            .filter(
-                              (p) =>
-                                !devicePropSearch.trim() ||
-                                p.name.includes(devicePropSearch.trim()) ||
-                                p.code.toLowerCase().includes(devicePropSearch.trim().toLowerCase()),
-                            )
-                            .map((p) => {
-                              const checked = deviceItems.some(
-                                (it) =>
-                                  it.deviceId === currentDevice?.id &&
-                                  it.kind === devicePropTab &&
-                                  it.propCode === p.code,
-                              )
-                              return (
-                                <tr
-                                  key={p.code}
-                                  onClick={() =>
-                                    currentDevice &&
-                                    toggleDeviceItem(currentDevice, devicePropTab, p.code, p.name, p.valueType)
-                                  }
-                                  className={`cursor-pointer border-b border-slate-800/60 hover:bg-slate-800/50 ${
-                                    checked ? 'bg-emerald-500/10' : ''
-                                  }`}
-                                >
-                                  <td className="px-2 py-1 text-center">
-                                    <input type="checkbox" checked={checked} readOnly className="accent-emerald-500" />
-                                  </td>
-                                  <td className="px-2 py-1 text-slate-200">{p.name}</td>
-                                  <td className="px-2 py-1 font-mono text-sky-300">{p.code}</td>
-                                  <td className="px-2 py-1 text-slate-400">{p.valueType}</td>
-                                </tr>
-                              )
-                            })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 已关联设备属性 */}
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-medium text-slate-300">已关联属性 ({deviceItems.length})</div>
-                  <div className="max-h-[130px] overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/40">
-                    <table className="w-full border-collapse text-[11px]">
-                      <thead className="sticky top-0 bg-slate-900 text-slate-400">
-                        <tr className="border-b border-slate-800">
-                          <th className="px-2 py-1 text-center">数据编号</th>
-                          <th className="px-2 py-1 text-left">所属设备</th>
-                          <th className="px-2 py-1 text-left">类型</th>
-                          <th className="px-2 py-1 text-left">名称</th>
-                          <th className="px-2 py-1 text-left">标识</th>
-                          <th className="px-2 py-1 text-center">操作</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {deviceItems.map((it, idx) => (
-                          <tr key={`${it.deviceId}-${it.kind}-${it.propCode}`} className="border-b border-slate-800/60">
-                            <td className="px-2 py-1 text-center font-mono text-emerald-400">{it.variate}</td>
-                            <td className="px-2 py-1 text-slate-300">{it.deviceName}</td>
-                            <td className="px-2 py-1 text-slate-400">{it.kind === 'point' ? '点位' : '属性'}</td>
-                            <td className="px-2 py-1 text-slate-200">{it.propName}</td>
-                            <td className="px-2 py-1 font-mono text-sky-300">{it.propCode}</td>
-                            <td className="px-2 py-1 text-center">
-                              <button
-                                type="button"
-                                onClick={() => setDeviceItems((prev) => reindex(prev.filter((_, i) => i !== idx)))}
-                                className="text-slate-400 hover:text-rose-400"
-                              >
-                                <Trash2 className="size-3" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/40 p-2.5">
-                  <label className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={deviceTransformEnabled}
-                      onChange={(e) => setDeviceTransformEnabled(e.target.checked)}
-                      className="accent-sky-500"
-                    />
-                    启用数据转换函数
-                  </label>
-                  {deviceTransformEnabled ? (
-                    <textarea
-                      rows={3}
-                      value={deviceTransformFunc}
-                      onChange={(e) => setDeviceTransformFunc(e.target.value)}
-                      className="w-full rounded border border-slate-300 bg-white p-2 font-mono text-[11px] text-black outline-none placeholder:text-slate-400 focus:border-sky-500"
-                    />
-                  ) : null}
-                </div>
-              </>
-            ) : activeTab === 'code' ? (
+            ) : (
               <div className="flex flex-1 flex-col space-y-2">
                 <div className="font-mono text-[11px] text-slate-400">function(data, view) {'{'}</div>
                 <textarea
@@ -1456,49 +768,6 @@ export function DataSourceBindingDialog({
                 />
                 <div className="font-mono text-[11px] text-slate-400">{'}'}</div>
               </div>
-            ) : (
-              <div className="max-w-md space-y-3 pt-2">
-                <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-                  <span className="text-right text-[11px] text-slate-400">国际化文本</span>
-                  <select
-                    value={i18nKey}
-                    onChange={(e) => setI18nKey(e.target.value)}
-                    className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100"
-                  >
-                    <option value="">请选择国际化词条…</option>
-                    {DEFAULT_I18N_ENTRIES.map((e) => (
-                      <option key={e.key} value={e.key}>
-                        {e.value} ({e.key})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-                  <span className="text-right text-[11px] text-slate-400">默认值</span>
-                  <input
-                    value={i18nDefaultValue}
-                    onChange={(e) => setI18nDefaultValue(e.target.value)}
-                    placeholder="未命中时使用的默认文本"
-                    className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100"
-                  />
-                </div>
-                <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-                  <span className="text-right text-[11px] text-slate-400">Key</span>
-                  <input
-                    value={i18nKey}
-                    readOnly
-                    className="rounded border border-slate-800 bg-slate-950/60 px-2 py-1.5 font-mono text-xs text-slate-400"
-                  />
-                </div>
-                <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-                  <span className="text-right text-[11px] text-slate-400">文本值</span>
-                  <input
-                    value={i18nSelectedEntry?.value ?? ''}
-                    readOnly
-                    className="rounded border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-xs text-slate-400"
-                  />
-                </div>
-              </div>
             )}
           </div>
         </div>
@@ -1508,7 +777,7 @@ export function DataSourceBindingDialog({
           <button
             type="button"
             onClick={() => onConfirm(null)}
-            className="rounded border border-rose-500/40 bg-rose-950/30 px-3 py-1 text-[11px] text-rose-300 hover:bg-rose-900/40"
+            className="rounded border border-slate-300 bg-white px-3 py-1 text-[11px] text-black hover:bg-slate-100"
           >
             清空绑定
           </button>

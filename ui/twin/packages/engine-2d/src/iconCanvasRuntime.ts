@@ -174,6 +174,117 @@ export function applyBlendTintToNode2D(
   return transformed === node ? node : (transformed as Node2D)
 }
 
+function colorStringToGray(color: string): string {
+  if (/^(transparent|none)$/i.test(color.trim())) return color
+  const rgba = parseColorRgba(color)
+  if (!rgba) return color
+  const lum = 0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b
+  return formatRgba({ r: lum, g: lum, b: lum, a: rgba.a })
+}
+
+function transformPaintString(value: string, transform: (color: string) => string): string {
+  const raw = value
+  let changed = false
+  const next = raw.replace(/#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)/g, (token) => {
+    const transformed = transform(token)
+    if (transformed !== token) changed = true
+    return transformed
+  })
+  if (changed) return next
+  if (/#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)/.test(raw)) return raw
+  return transform(raw)
+}
+
+function transformGlobalColorTree(
+  value: unknown,
+  key: string,
+  transform: (color: string) => string,
+  skipRootBlendColor: boolean,
+  atRoot = true,
+  skipRootFillTint = false,
+): unknown {
+  if (typeof value === 'string') {
+    if (!COLOR_KEY_PATTERN.test(key) || NON_COLOR_KEY_PATTERN.test(key)) return value
+    return transformPaintString(value, transform)
+  }
+  if (Array.isArray(value)) {
+    let changed = false
+    const next = value.map((item) => {
+      const transformed = transformGlobalColorTree(item, key, transform, skipRootBlendColor, false, false)
+      if (transformed !== item) changed = true
+      return transformed
+    })
+    return changed ? next : value
+  }
+  if (isPlainObject(value)) {
+    let changed = false
+    const next: Record<string, unknown> = {}
+    for (const [entryKey, entryValue] of Object.entries(value)) {
+      if (atRoot && skipRootBlendColor && entryKey === 'blendColor') {
+        next[entryKey] = entryValue
+        continue
+      }
+      if (atRoot && skipRootFillTint && entryKey === 'fill') {
+        next[entryKey] = entryValue
+        continue
+      }
+      const transformed = transformGlobalColorTree(
+        entryValue,
+        key ? `${key}.${entryKey}` : entryKey,
+        transform,
+        skipRootBlendColor,
+        false,
+        false,
+      )
+      if (transformed !== entryValue) changed = true
+      next[entryKey] = transformed
+    }
+    return changed ? next : value
+  }
+  return value
+}
+
+export interface Node2DColorEffectOptions {
+  gray?: boolean
+  blendColor?: string
+  blendMode?: IconBlendMode
+}
+
+/**
+ * CDP 公共着色：
+ * - body.color（blendColor）对所有颜色做 RGB/Alpha 相乘；
+ * - 2d.gray（gray）对所有颜色做亮度去色。
+ * CDP 优先级：gray 为 true 时只灰化、不叠加染色；顶层 blendColor 自身不参与相乘，避免自乘。
+ */
+export function applyNode2DColorEffects(
+  node: Node2D,
+  options: Node2DColorEffectOptions = {},
+): Node2D {
+  const tint = (options.blendColor ?? node.blendColor ?? '').trim()
+  const gray = options.gray ?? Boolean(node.gray)
+  let next: Node2D = node
+  if (gray) {
+    // CDP getColor：2d.gray 命中时先返回灰度，body.color 不再叠加
+    const transformed = transformGlobalColorTree(next, '', colorStringToGray, false)
+    if (transformed !== next) next = transformed as Node2D
+    return next
+  }
+  if (tint && !/^(transparent|none)$/i.test(tint)) {
+    const skipRootFillTint =
+      typeof next.fill === 'string' && typeof next.blendColor === 'string' && next.fill === next.blendColor
+    const transformed = transformGlobalColorTree(
+      next,
+      '',
+      (color) => blendTintColor(color, tint, options.blendMode ?? 'multiply') ?? color,
+      true,
+      true,
+      skipRootFillTint,
+    )
+    if (transformed !== next) next = transformed as Node2D
+  }
+  return next
+}
+
 export interface IconCanvasFitTransform {
   scaleX: number
   scaleY: number

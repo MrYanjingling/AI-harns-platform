@@ -4,66 +4,1114 @@
   "schema": "node2dSchema",
   "description": "Node2D 核心基础与高频几何/管线/样式字段（2D 场景与图标/面板编辑器共用）。更细的变换、阴影、标注、文本标签、选中样式见同目录 transform.json / shadow.json / note.json / label.json / selected.json。",
   "properties": [
-    { "key": "id", "type": "string", "description": "节点唯一 ID（修改已有节点必填真实 ID；同批新建交叉引用时可填本地唯一 ID）" },
-    { "key": "name", "type": "string", "description": "节点名称" },
-    { "key": "type", "type": "enum", "description": "组件类型（如 rect、round-rect、circle、ellipse、polygon、triangle、star、arc、line、dash-line、pipe2d、text、image、symbol、resource-instance、group2d 等）" },
-    { "key": "parentId", "type": "string|null", "default": null, "description": "父节点 ID（group2d 组合容器或层级父节点）" },
-    { "key": "layerId", "type": "string", "optional": true, "description": "2D 场景所属业务图层 ID" },
-    { "key": "state", "type": "string", "default": "", "description": "图标内部节点归属状态 value（留空表示所有状态共用的公共底图）；resource-instance 节点表示当前激活状态" },
-    { "key": "visible", "type": "boolean", "default": true },
-    { "key": "locked", "type": "boolean", "default": false },
-    { "key": "x", "type": "number", "default": 0, "unit": "px" },
-    { "key": "y", "type": "number", "default": 0, "unit": "px" },
-    { "key": "width", "type": "number", "default": 140, "unit": "px" },
-    { "key": "height", "type": "number", "default": 84, "unit": "px" },
-    { "key": "anchorX", "type": "number", "default": 0, "min": 0, "max": 1, "description": "横向旋转/缩放中心（居中自转零件设 0.5，此时 x 为中心横坐标）" },
-    { "key": "anchorY", "type": "number", "default": 0, "min": 0, "max": 1, "description": "纵向旋转/缩放中心（居中自转零件设 0.5，此时 y 为中心纵坐标）" },
-    { "key": "scaleX", "type": "number", "default": 1 },
-    { "key": "scaleY", "type": "number", "default": 1 },
-    { "key": "rotation", "type": "number", "default": 0, "unit": "deg" },
-    { "key": "fill", "type": "string", "default": "#1e293b", "description": "填充色（纯描边/透明背景填 'transparent'）" },
-    { "key": "stroke", "type": "string", "default": "#ffffff", "description": "描边色或 pipe2d/line 管线主体底色" },
-    { "key": "strokeWidth", "type": "number", "default": 0, "description": "描边线宽或 pipe2d/line 管线粗细(px)" },
-    { "key": "opacity", "type": "number", "default": 1, "min": 0, "max": 1 },
-    { "key": "cornerRadius", "type": "number", "default": 0, "description": "rect / round-rect 圆角半径(px)" },
-    { "key": "sides", "type": "number", "default": 6, "min": 3, "max": 24, "description": "polygon 正多边形边数或 star 星形顶点数" },
-    { "key": "starRatio", "type": "number", "min": 0.05, "max": 0.95, "optional": true, "description": "star 星形内径比例" },
-    { "key": "startAngle", "type": "number", "optional": true, "unit": "deg", "description": "arc 圆弧起始角度" },
-    { "key": "endAngle", "type": "number", "optional": true, "unit": "deg", "description": "arc 圆弧结束角度" },
-    { "key": "arcClose", "type": "boolean", "optional": true, "description": "arc 圆弧是否闭合为扇形" },
-    { "key": "points", "type": "[number, number][]", "optional": true, "description": "line / pipe2d / irregular 折线顶点列表 [[x1, y1], [x2, y2], ...]，使用 pipe2d 时一般设 x=0, y=0 并直接填画布/画板坐标" },
-    { "key": "closePath", "type": "boolean", "optional": true, "description": "折线/多边形路径是否首尾闭合" },
-    { "key": "capStyle", "type": "enum", "options": ["butt", "round", "square"], "optional": true, "description": "线条端点样式" },
-    { "key": "joinStyle", "type": "enum", "options": ["miter", "round", "bevel"], "optional": true, "description": "折线拐角连接样式" },
-    { "key": "pipelinePreset", "type": "number", "min": 1, "max": 27, "optional": true, "description": "pipe2d 管线样式预设编号（1~21 静态/3D 立体管，22~27 自带流动管线）" },
-    { "key": "border3d", "type": "boolean", "optional": true, "description": "管线/线条是否开启立体高光管壁效果" },
-    { "key": "border3dColor", "type": "string", "optional": true, "description": "立体管壁中心高光色" },
-    { "key": "dashEnabled", "type": "boolean", "optional": true, "description": "pipe2d/line 是否叠加虚线层" },
-    { "key": "dashPattern", "type": "enum", "options": ["solid", "dashed", "dotted"], "optional": true },
-    { "key": "dashCustomPattern", "type": "number[]", "optional": true, "description": "自定义虚线分段数组，如 [12, 8]" },
-    { "key": "dashWidth", "type": "number", "optional": true, "description": "虚线层线宽" },
-    { "key": "dashColor", "type": "string", "optional": true, "description": "虚线层颜色" },
-    { "key": "dashOffset", "type": "number", "optional": true, "description": "虚线相位偏移" },
-    { "key": "flowEnabled", "type": "boolean", "optional": true, "description": "pipe2d 管线水流/电流动态流动开关（可通过 bindings 绑定布尔属性控制启停）" },
-    { "key": "flowGradient", "type": "boolean", "optional": true, "description": "流动块是否使用渐变尾迹（流体效果推荐设为 true）" },
-    { "key": "flowGradientColor", "type": "string", "optional": true, "description": "流动主体颜色（如冷水 '#38bdf8'、温水 '#ef4444'）" },
-    { "key": "flowGradientEdgeColor", "type": "string", "optional": true, "description": "流动渐变边缘颜色" },
-    { "key": "flowLength", "type": "number", "min": 1, "optional": true, "default": 24, "description": "单个流动水波段长度(px)" },
-    { "key": "flowGap", "type": "number", "min": 0, "optional": true, "default": 12, "description": "相邻流动水波段间距(px)" },
-    { "key": "flowSpeed", "type": "number", "optional": true, "default": 1, "description": "流动速度倍率" },
-    { "key": "flowStep", "type": "number", "optional": true, "default": 5, "description": "单步推进步长" },
-    { "key": "flowBeginPercent", "type": "number", "min": 0, "max": 1, "optional": true, "description": "流动起始位置比例" },
-    { "key": "text", "type": "string", "optional": true, "description": "文本/按钮/标题显示内容" },
-    { "key": "fontSize", "type": "number", "default": 14 },
-    { "key": "textColor", "type": "string", "optional": true },
-    { "key": "imageUrl", "type": "string", "optional": true, "description": "image 节点图片/SVG URL" },
-    { "key": "symbolId", "type": "enum", "options": ["pump", "valve", "fan", "motor", "tank", "transformer", "sensor", "cooler", "hvac", "cabinet", "ups", "pv", "charger", "camera", "gate", "hydrant"], "optional": true, "description": "type='symbol' 内置工业符号类型" },
-    { "key": "resourceAssetId", "type": "string", "optional": true, "description": "type='resource-instance' 引用的图标/面板资产 ID" },
-    { "key": "checked", "type": "boolean", "optional": true, "description": "开关/勾选类组件布尔状态" },
-    { "key": "value", "type": "number", "optional": true, "description": "数值/仪表/进度类组件当前值" },
-    { "key": "customProperties", "type": "CustomProperty[]", "optional": true, "description": "resource-instance 实例属性覆盖值或节点自定义属性" },
-    { "key": "bindings", "type": "BindingSlot[]", "optional": true, "description": "节点属性数据绑定，见 binding.json 与 ../icon/data-bindings.json" },
-    { "key": "interactiveActions", "type": "Record<string, Canvas2DEventAction[]>", "optional": true, "description": "交互事件动作，见 events.json" },
-    { "key": "animations", "type": "NodeAnimation[]", "optional": true, "description": "2D 场景节点级动画（图标资产级动画请配置在 asset.animBindings）" }
-  ]
+    {
+      "key": "id",
+      "type": "string",
+      "description": "节点唯一 ID（修改已有节点必填真实 ID；同批新建交叉引用时可填本地唯一 ID）",
+      "json": "node.id",
+      "purpose": "节点唯一 ID（修改已有节点必填真实 ID；同批新建交叉引用时可填本地唯一 ID）",
+      "usage": "节点唯一 ID（修改已有节点必填真实 ID；同批新建交叉引用时可填本地唯一 ID） 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "id": "node-1"
+        }
+      }
+    },
+    {
+      "key": "name",
+      "type": "string",
+      "description": "节点名称",
+      "json": "node.name",
+      "purpose": "节点名称",
+      "usage": "节点名称 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "name": "1# 水泵"
+        }
+      }
+    },
+    {
+      "key": "type",
+      "type": "enum",
+      "description": "组件类型（如 rect、round-rect、circle、ellipse、polygon、triangle、star、arc、line、dash-line、pipe2d、text、image、symbol、resource-instance、group2d 等）",
+      "json": "node.type",
+      "purpose": "组件类型（如 rect、round-rect、circle、ellipse、polygon、triangle、star、arc、line、dash-line、pipe2d、text、image、symbol、resource-instance、group2d 等）",
+      "usage": "组件类型（如 rect、round-rect、circle、ellipse、polygon、triangle、star、arc、line、dash-line、pipe2d、text、image、symbol、resource-instance、group2d 等） 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "type": "rect"
+        }
+      }
+    },
+    {
+      "key": "parentId",
+      "type": "string|null",
+      "default": null,
+      "description": "父节点 ID（group2d 组合容器或层级父节点）",
+      "json": "node.parentId",
+      "purpose": "父节点 ID（group2d 组合容器或层级父节点）",
+      "usage": "group2d 或层级父节点 ID；不能指向自身或子孙，避免循环引用。",
+      "example": {
+        "node": {
+          "parentId": null
+        }
+      }
+    },
+    {
+      "key": "layerId",
+      "type": "string",
+      "optional": true,
+      "description": "2D 场景所属业务图层 ID",
+      "json": "node.layerId",
+      "purpose": "2D 场景所属业务图层 ID",
+      "usage": "2D 场景中对应 document.layers[].id；图层控制动作可显隐整个图层。",
+      "example": {
+        "node": {
+          "layerId": "layer-main"
+        }
+      }
+    },
+    {
+      "key": "state",
+      "type": "string",
+      "default": "",
+      "description": "图标内部节点归属状态 value（留空表示所有状态共用的公共底图）；resource-instance 节点表示当前激活状态",
+      "json": "node.state",
+      "purpose": "图标内部节点归属状态 value（留空表示所有状态共用的公共底图）；resource-instance 节点表示当前激活状态",
+      "usage": "图标内部节点填所属状态 value，公共底图留空；resource-instance 节点填当前激活状态 value（须来自资产 states）。",
+      "example": {
+        "node": {
+          "state": ""
+        }
+      }
+    },
+    {
+      "key": "visible",
+      "type": "boolean",
+      "default": true,
+      "json": "node.visible",
+      "purpose": "",
+      "usage": "为 false 时节点不渲染；动画/控制动作可切换。",
+      "example": {
+        "node": {
+          "visible": true
+        }
+      }
+    },
+    {
+      "key": "locked",
+      "type": "boolean",
+      "default": false,
+      "json": "node.locked",
+      "purpose": "",
+      "usage": "编辑态锁定节点，禁止选中/移动/编辑。",
+      "example": {
+        "node": {
+          "locked": false
+        }
+      }
+    },
+    {
+      "key": "x",
+      "type": "number",
+      "default": 0,
+      "unit": "px",
+      "json": "node.x",
+      "purpose": "",
+      "usage": "逻辑坐标，单位 px；视觉边界受 anchorX/anchorY 影响，调整时要与 width/height 一起计算。",
+      "example": {
+        "node": {
+          "x": 120
+        }
+      }
+    },
+    {
+      "key": "y",
+      "type": "number",
+      "default": 0,
+      "unit": "px",
+      "json": "node.y",
+      "purpose": "",
+      "usage": "逻辑坐标，单位 px；视觉边界受 anchorX/anchorY 影响，调整时要与 width/height 一起计算。",
+      "example": {
+        "node": {
+          "y": 80
+        }
+      }
+    },
+    {
+      "key": "width",
+      "type": "number",
+      "default": 140,
+      "unit": "px",
+      "json": "node.width",
+      "purpose": "节点逻辑尺寸（px）。",
+      "usage": "schema 未设置最小值；建议填 ≥1，渲染阶段兜底最小 20；配合 x/y、anchorX/Y 确定视觉边界。",
+      "example": {
+        "node": {
+          "width": 140
+        }
+      }
+    },
+    {
+      "key": "height",
+      "type": "number",
+      "default": 84,
+      "unit": "px",
+      "json": "node.height",
+      "purpose": "节点逻辑尺寸（px）。",
+      "usage": "schema 未设置最小值；建议填 ≥1，渲染阶段兜底最小 20；配合 x/y、anchorX/Y 确定视觉边界。",
+      "example": {
+        "node": {
+          "height": 84
+        }
+      }
+    },
+    {
+      "key": "anchorX",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "横向旋转/缩放中心（居中自转零件设 0.5，此时 x 为中心横坐标）",
+      "json": "node.anchorX",
+      "purpose": "横向旋转/缩放中心（居中自转零件设 0.5，此时 x 为中心横坐标）",
+      "usage": "0=左，0.5=水平居中，1=右；用于旋转/缩放中心，自转零件建议 0.5。",
+      "example": {
+        "node": {
+          "anchorX": 0.5
+        }
+      }
+    },
+    {
+      "key": "anchorY",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "纵向旋转/缩放中心（居中自转零件设 0.5，此时 y 为中心纵坐标）",
+      "json": "node.anchorY",
+      "purpose": "纵向旋转/缩放中心（居中自转零件设 0.5，此时 y 为中心纵坐标）",
+      "usage": "0=上，0.5=垂直居中，1=下；用于旋转/缩放中心，自转零件建议 0.5。",
+      "example": {
+        "node": {
+          "anchorY": 0.5
+        }
+      }
+    },
+    {
+      "key": "scaleX",
+      "type": "number",
+      "default": 1,
+      "json": "node.scaleX",
+      "purpose": "",
+      "usage": "水平缩放倍率，默认 1；动画/绑定可驱动。",
+      "example": {
+        "node": {
+          "scaleX": 1
+        }
+      }
+    },
+    {
+      "key": "scaleY",
+      "type": "number",
+      "default": 1,
+      "json": "node.scaleY",
+      "purpose": "",
+      "usage": "垂直缩放倍率，默认 1；动画/绑定可驱动。",
+      "example": {
+        "node": {
+          "scaleY": 1
+        }
+      }
+    },
+    {
+      "key": "rotation",
+      "type": "number",
+      "default": 0,
+      "unit": "deg",
+      "json": "node.rotation",
+      "purpose": "",
+      "usage": "绕锚点顺时针角度，单位 deg，默认 0；旋转动画会修改此值。",
+      "example": {
+        "node": {
+          "rotation": 0
+        }
+      }
+    },
+    {
+      "key": "fill",
+      "type": "string",
+      "default": "#1e293b",
+      "description": "填充色（纯描边/透明背景填 'transparent'）",
+      "json": "node.fill",
+      "purpose": "填充色（纯描边/透明背景填 'transparent'）",
+      "usage": "填充色，支持 CSS 颜色/渐变；纯描边或透明背景填 \"transparent\"。",
+      "example": {
+        "node": {
+          "fill": "#1e293b"
+        }
+      }
+    },
+    {
+      "key": "stroke",
+      "type": "string",
+      "default": "#ffffff",
+      "description": "描边色或 pipe2d/line 管线主体底色",
+      "json": "node.stroke",
+      "purpose": "描边色或 pipe2d/line 管线主体底色",
+      "usage": "描边色，也是 line/pipe2d 管线底色；无描边可设 transparent 或 strokeWidth=0。",
+      "example": {
+        "node": {
+          "stroke": "#38bdf8"
+        }
+      }
+    },
+    {
+      "key": "strokeWidth",
+      "type": "number",
+      "default": 0,
+      "description": "描边线宽或 pipe2d/line 管线粗细(px)",
+      "json": "node.strokeWidth",
+      "purpose": "描边线宽或 pipe2d/line 管线粗细(px)",
+      "usage": "描边/管线线宽，单位 px；默认 0 表示无描边。",
+      "example": {
+        "node": {
+          "strokeWidth": 1
+        }
+      }
+    },
+    {
+      "key": "opacity",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "json": "node.opacity",
+      "purpose": "",
+      "usage": "整体不透明度，仅接受 0~1（schema min=0 max=1），默认 1；闪烁动画/控制动作会修改。",
+      "example": {
+        "node": {
+          "opacity": 1
+        }
+      }
+    },
+    {
+      "key": "cornerRadius",
+      "type": "number",
+      "default": 0,
+      "description": "rect / round-rect 圆角半径(px)",
+      "json": "node.cornerRadius",
+      "purpose": "rect / round-rect 圆角半径(px)",
+      "usage": "rect/round-rect 圆角半径，单位 px；0 为直角。",
+      "example": {
+        "node": {
+          "cornerRadius": 8
+        }
+      }
+    },
+    {
+      "key": "sides",
+      "type": "number",
+      "default": 6,
+      "min": 3,
+      "max": 24,
+      "description": "polygon 正多边形边数或 star 星形顶点数",
+      "json": "node.sides",
+      "purpose": "polygon 正多边形边数或 star 星形顶点数",
+      "usage": "polygon 边数或 star 顶点数；整数且 ≥3。",
+      "example": {
+        "node": {
+          "sides": 6
+        }
+      }
+    },
+    {
+      "key": "starRatio",
+      "type": "number",
+      "min": 0.05,
+      "max": 0.95,
+      "optional": true,
+      "description": "star 星形内径比例",
+      "json": "node.starRatio",
+      "purpose": "star 星形内径比例",
+      "usage": "star 内径/外径比例，0~1；控制星形胖瘦。",
+      "example": {
+        "node": {
+          "starRatio": 0.5
+        }
+      }
+    },
+    {
+      "key": "startAngle",
+      "type": "number",
+      "optional": true,
+      "unit": "deg",
+      "description": "arc 圆弧起始角度",
+      "json": "node.startAngle",
+      "purpose": "arc 圆弧起始角度",
+      "usage": "arc 起始角度，单位 deg；按 SVG 画布角度约定。",
+      "example": {
+        "node": {
+          "startAngle": 0
+        }
+      }
+    },
+    {
+      "key": "endAngle",
+      "type": "number",
+      "optional": true,
+      "unit": "deg",
+      "description": "arc 圆弧结束角度",
+      "json": "node.endAngle",
+      "purpose": "arc 圆弧结束角度",
+      "usage": "arc 结束角度，单位 deg；与 startAngle 共同决定弧段。",
+      "example": {
+        "node": {
+          "endAngle": 180
+        }
+      }
+    },
+    {
+      "key": "arcClose",
+      "type": "boolean",
+      "optional": true,
+      "description": "arc 圆弧是否闭合为扇形",
+      "json": "node.arcClose",
+      "purpose": "arc 圆弧是否闭合为扇形",
+      "usage": "arc 是否闭合为扇形/弓形；true 时连接首尾。",
+      "example": {
+        "node": {
+          "arcClose": false
+        }
+      }
+    },
+    {
+      "key": "points",
+      "type": "[number, number][]",
+      "optional": true,
+      "description": "line / pipe2d / irregular 折线顶点列表 [[x1, y1], [x2, y2], ...]，使用 pipe2d 时一般设 x=0, y=0 并直接填画布/画板坐标",
+      "json": "node.points",
+      "purpose": "line / pipe2d / irregular 折线顶点列表 [[x1, y1], [x2, y2], ...]，使用 pipe2d 时一般设 x=0, y=0 并直接填画布/画板坐标",
+      "usage": "折线顶点数组 [[x,y],...]，坐标使用画布/画板坐标系；pipe2d 常设 x=0,y=0。",
+      "example": {
+        "node": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              100,
+              0
+            ],
+            [
+              100,
+              60
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "key": "closePath",
+      "type": "boolean",
+      "optional": true,
+      "description": "折线/多边形路径是否首尾闭合",
+      "json": "node.closePath",
+      "purpose": "折线/多边形路径是否首尾闭合",
+      "usage": "路径是否首尾闭合；折线通常 false，多边形 true。",
+      "example": {
+        "node": {
+          "closePath": false
+        }
+      }
+    },
+    {
+      "key": "capStyle",
+      "type": "enum",
+      "options": [
+        "butt",
+        "round",
+        "square"
+      ],
+      "optional": true,
+      "description": "线条端点样式",
+      "json": "node.capStyle",
+      "purpose": "线条端点样式",
+      "usage": "线条端点样式（butt/round/square，按实际 schema 选项）。",
+      "example": {
+        "node": {
+          "capStyle": "round"
+        }
+      }
+    },
+    {
+      "key": "joinStyle",
+      "type": "enum",
+      "options": [
+        "miter",
+        "round",
+        "bevel"
+      ],
+      "optional": true,
+      "description": "折线拐角连接样式",
+      "json": "node.joinStyle",
+      "purpose": "折线拐角连接样式",
+      "usage": "拐角连接样式（miter/round/bevel，按实际 schema 选项）。",
+      "example": {
+        "node": {
+          "joinStyle": "round"
+        }
+      }
+    },
+    {
+      "key": "pipelinePreset",
+      "type": "number",
+      "min": 1,
+      "max": 27,
+      "optional": true,
+      "description": "pipe2d 管线样式预设编号（1~21 静态/3D 立体管，22~27 自带流动管线）",
+      "json": "node.pipelinePreset",
+      "purpose": "pipe2d 管线样式预设编号（1~27）。",
+      "usage": "选择预设会把对应描边/虚线/流动字段写入节点；渲染时 preset=22 使用箭头流动块，preset>=23 流动线宽使用基础线宽，其余按节点写入的样式字段渲染。",
+      "example": {
+        "node": {
+          "pipelinePreset": 22
+        }
+      }
+    },
+    {
+      "key": "border3d",
+      "type": "boolean",
+      "optional": true,
+      "description": "管线/线条是否开启立体高光管壁效果",
+      "json": "node.border3d",
+      "purpose": "管线/线条是否开启立体高光管壁效果",
+      "usage": "是否启用立体高光管壁；流水/电流管线常用 true。",
+      "example": {
+        "node": {
+          "border3d": true
+        }
+      }
+    },
+    {
+      "key": "border3dColor",
+      "type": "string",
+      "optional": true,
+      "description": "立体管壁中心高光色",
+      "json": "node.border3dColor",
+      "purpose": "立体管壁中心高光色",
+      "usage": "立体管壁高光色，如 \"#e2e8f0\"。",
+      "example": {
+        "node": {
+          "border3dColor": "#e2e8f0"
+        }
+      }
+    },
+    {
+      "key": "dashEnabled",
+      "type": "boolean",
+      "optional": true,
+      "description": "pipe2d/line 是否叠加虚线层",
+      "json": "node.dashEnabled",
+      "purpose": "pipe2d/line 是否叠加虚线层",
+      "usage": "是否叠加虚线层；管线/线条流动效果常配合 dashEnabled=true 与 type=flow 动画或 flowEnabled。",
+      "example": {
+        "node": {
+          "dashEnabled": true
+        }
+      }
+    },
+    {
+      "key": "dashPattern",
+      "type": "enum",
+      "options": [
+        "solid",
+        "dashed",
+        "dotted"
+      ],
+      "optional": true,
+      "json": "node.dashPattern",
+      "purpose": "",
+      "usage": "虚线分段枚举（solid/dashed/dotted），仅部分管线/连线组件消费；基础图形请用 borderPattern（主描边）或 dashEnabled + dashCustomPattern（叠加虚线层）。",
+      "example": {
+        "node": {
+          "dashPattern": "dashed"
+        }
+      }
+    },
+    {
+      "key": "dashCustomPattern",
+      "type": "number[]",
+      "optional": true,
+      "description": "自定义虚线分段数组，如 [12, 8]",
+      "json": "node.dashCustomPattern",
+      "purpose": "自定义虚线分段数组，如 [12, 8]",
+      "usage": "自定义虚线数组，如 [12, 8] 表示实线段 12px、间隔 8px。",
+      "example": {
+        "node": {
+          "dashCustomPattern": [
+            12,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "key": "dashWidth",
+      "type": "number",
+      "optional": true,
+      "description": "虚线层线宽",
+      "json": "node.dashWidth",
+      "purpose": "虚线层线宽",
+      "usage": "虚线层线宽，单位 px；覆盖基础线宽。",
+      "example": {
+        "node": {
+          "dashWidth": 4
+        }
+      }
+    },
+    {
+      "key": "dashColor",
+      "type": "string",
+      "optional": true,
+      "description": "虚线层颜色",
+      "json": "node.dashColor",
+      "purpose": "虚线层颜色",
+      "usage": "虚线层颜色，如 \"#fbbf24\"。",
+      "example": {
+        "node": {
+          "dashColor": "#fbbf24"
+        }
+      }
+    },
+    {
+      "key": "dashOffset",
+      "type": "number",
+      "optional": true,
+      "description": "虚线相位偏移",
+      "json": "node.dashOffset",
+      "purpose": "虚线相位偏移",
+      "usage": "虚线相位偏移，单位 px；flow 动画通过推进它产生流动。",
+      "example": {
+        "node": {
+          "dashOffset": 0
+        }
+      }
+    },
+    {
+      "key": "flowEnabled",
+      "type": "boolean",
+      "optional": true,
+      "description": "pipe2d 管线水流/电流动态流动开关（可通过 bindings 绑定布尔属性控制启停）",
+      "json": "node.flowEnabled",
+      "purpose": "pipe2d 管线水流/电流动态流动开关（可通过 bindings 绑定布尔属性控制启停）",
+      "usage": "pipe2d 原生水流/电流开关，可被 bindings 绑定；不同时需保留 flowEnabled 与属性。",
+      "example": {
+        "node": {
+          "flowEnabled": true
+        }
+      }
+    },
+    {
+      "key": "flowGradient",
+      "type": "boolean",
+      "optional": true,
+      "description": "流动块是否使用渐变尾迹（流体效果推荐设为 true）",
+      "json": "node.flowGradient",
+      "purpose": "流动块是否使用渐变尾迹（流体效果推荐设为 true）",
+      "usage": "是否使用渐变尾迹块，流体推荐 true。",
+      "example": {
+        "node": {
+          "flowGradient": true
+        }
+      }
+    },
+    {
+      "key": "flowGradientColor",
+      "type": "string",
+      "optional": true,
+      "description": "流动主体颜色（如冷水 '#38bdf8'、温水 '#ef4444'）",
+      "json": "node.flowGradientColor",
+      "purpose": "流动主体颜色（如冷水 '#38bdf8'、温水 '#ef4444'）",
+      "usage": "流动主体色，如冷水 #38bdf8、温水 #ef4444。",
+      "example": {
+        "node": {
+          "flowGradientColor": "#38bdf8"
+        }
+      }
+    },
+    {
+      "key": "flowGradientEdgeColor",
+      "type": "string",
+      "optional": true,
+      "description": "流动渐变边缘颜色",
+      "json": "node.flowGradientEdgeColor",
+      "purpose": "流动渐变边缘颜色",
+      "usage": "流动渐变边缘色，如 \"#ffffff\"。",
+      "example": {
+        "node": {
+          "flowGradientEdgeColor": "#ffffff"
+        }
+      }
+    },
+    {
+      "key": "flowLength",
+      "type": "number",
+      "min": 1,
+      "optional": true,
+      "default": 24,
+      "description": "单个流动水波段长度(px)",
+      "json": "node.flowLength",
+      "purpose": "单个流动水波段长度(px)",
+      "usage": "单个流动水波段长度，单位 px。",
+      "example": {
+        "node": {
+          "flowLength": 24
+        }
+      }
+    },
+    {
+      "key": "flowGap",
+      "type": "number",
+      "min": 0,
+      "optional": true,
+      "default": 12,
+      "description": "相邻流动水波段间距(px)",
+      "json": "node.flowGap",
+      "purpose": "相邻流动水波段间距(px)",
+      "usage": "相邻水波段间距，单位 px。",
+      "example": {
+        "node": {
+          "flowGap": 12
+        }
+      }
+    },
+    {
+      "key": "flowSpeed",
+      "type": "number",
+      "optional": true,
+      "default": 1,
+      "description": "流动速度倍率",
+      "json": "node.flowSpeed",
+      "purpose": "流动速度倍率",
+      "usage": "流动速度倍率，默认 1；越大越快。",
+      "example": {
+        "node": {
+          "flowSpeed": 1
+        }
+      }
+    },
+    {
+      "key": "flowStep",
+      "type": "number",
+      "optional": true,
+      "default": 5,
+      "description": "单步推进步长",
+      "json": "node.flowStep",
+      "purpose": "单步推进步长",
+      "usage": "单步推进步长，单位 px/帧或按引擎定义。",
+      "example": {
+        "node": {
+          "flowStep": 5
+        }
+      }
+    },
+    {
+      "key": "flowBeginPercent",
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "optional": true,
+      "description": "流动起始位置比例",
+      "json": "node.flowBeginPercent",
+      "purpose": "流动起始位置比例",
+      "usage": "流动起始位置比例 0~1；用于多段管线衔接。",
+      "example": {
+        "node": {
+          "flowBeginPercent": 0
+        }
+      }
+    },
+    {
+      "key": "text",
+      "type": "string",
+      "optional": true,
+      "description": "文本/按钮/标题显示内容",
+      "json": "node.text",
+      "purpose": "文本/按钮/标题显示内容",
+      "usage": "文本/按钮/标题显示内容；可绑定 text 属性动态更新。",
+      "example": {
+        "node": {
+          "text": "1# 水泵"
+        }
+      }
+    },
+    {
+      "key": "fontSize",
+      "type": "number",
+      "default": 14,
+      "json": "node.fontSize",
+      "purpose": "",
+      "usage": "字号单位 px，默认 14；影响文本渲染。",
+      "example": {
+        "node": {
+          "fontSize": 14
+        }
+      }
+    },
+    {
+      "key": "textColor",
+      "type": "string",
+      "optional": true,
+      "json": "node.textColor",
+      "purpose": "",
+      "usage": "文本颜色，CSS 颜色字符串。",
+      "example": {
+        "node": {
+          "textColor": "#e2e8f0"
+        }
+      }
+    },
+    {
+      "key": "imageUrl",
+      "type": "string",
+      "optional": true,
+      "description": "image 节点图片/SVG URL",
+      "json": "node.imageUrl",
+      "purpose": "image 节点图片/SVG URL",
+      "usage": "image 节点图片/SVG URL；可使用平台资源地址或 http(s) 链接。",
+      "example": {
+        "node": {
+          "imageUrl": "/assets/pump.svg"
+        }
+      }
+    },
+    {
+      "key": "symbolId",
+      "type": "enum",
+      "options": [
+        "pump",
+        "valve",
+        "fan",
+        "motor",
+        "tank",
+        "transformer",
+        "sensor",
+        "cooler",
+        "hvac",
+        "cabinet",
+        "ups",
+        "pv",
+        "charger",
+        "camera",
+        "gate",
+        "hydrant"
+      ],
+      "optional": true,
+      "description": "type='symbol' 内置工业符号类型",
+      "json": "node.symbolId",
+      "purpose": "type='symbol' 内置工业符号类型",
+      "usage": "type=symbol 时指定内置工业符号类型；来自符号组件列表。",
+      "example": {
+        "node": {
+          "symbolId": "pump"
+        }
+      }
+    },
+    {
+      "key": "resourceAssetId",
+      "type": "string",
+      "optional": true,
+      "description": "type='resource-instance' 引用的图标/面板资产 ID",
+      "json": "node.resourceAssetId",
+      "purpose": "type='resource-instance' 引用的图标/面板资产 ID",
+      "usage": "type=resource-instance 时引用图标/面板资产 ID；需真实存在。",
+      "example": {
+        "node": {
+          "resourceAssetId": "asset-pump"
+        }
+      }
+    },
+    {
+      "key": "checked",
+      "type": "boolean",
+      "optional": true,
+      "description": "开关/勾选类组件布尔状态",
+      "json": "node.checked",
+      "purpose": "开关/勾选类组件布尔状态",
+      "usage": "开关/勾选类组件布尔值；可绑定设备状态或变量。",
+      "example": {
+        "node": {
+          "checked": true
+        }
+      }
+    },
+    {
+      "key": "value",
+      "type": "number",
+      "optional": true,
+      "description": "数值/仪表/进度类组件当前值",
+      "json": "node.value",
+      "purpose": "数值/仪表/进度类组件当前值",
+      "usage": "数值/仪表/进度组件当前值；可绑定数据点/数据集字段。",
+      "example": {
+        "node": {
+          "value": 50
+        }
+      }
+    },
+    {
+      "key": "customProperties",
+      "type": "CustomProperty[]",
+      "optional": true,
+      "description": "resource-instance 实例属性覆盖值或节点自定义属性",
+      "json": "node.customProperties",
+      "purpose": "resource-instance 实例属性覆盖值或节点自定义属性",
+      "usage": "节点自定义属性列表，每项支持 {key,label,type,value,bindable,accessType,group,description,enumOptions}；type 支持 string/number/int/boolean/color/percentage/opacity/angle/enum/stringArray/object；动画/绑定可用 attr:<key> 读取。",
+      "example": {
+        "node": {
+          "customProperties": [
+            {
+              "key": "running",
+              "label": "运行开关",
+              "type": "boolean",
+              "value": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "bindings",
+      "type": "BindingSlot[]",
+      "optional": true,
+      "description": "节点属性数据绑定，见 binding.json 与 ../icon/data-bindings.json",
+      "json": "node.bindings",
+      "purpose": "节点属性数据绑定，见 binding.json 与 ../icon/data-bindings.json",
+      "usage": "绑定数组，详见 binding.json；每个元素将 property 绑定到数据源。",
+      "example": {
+        "node": {
+          "bindings": [
+            {
+              "id": "bind-1",
+              "property": "text",
+              "sourceType": "dataset",
+              "sourceId": "ds-chiller-01.supplyTemp",
+              "datasetConfig": {
+                "items": [
+                  {
+                    "variate": "v1",
+                    "datasourceType": "http",
+                    "datasetId": "ds-chiller-01",
+                    "fieldKey": "supplyTemp",
+                    "valueType": "number"
+                  }
+                ],
+                "transformEnabled": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "interactiveActions",
+      "type": "Record<string, Canvas2DEventAction[]>",
+      "optional": true,
+      "description": "交互事件动作，见 events.json",
+      "json": "node.interactiveActions",
+      "purpose": "交互事件动作，见 events.json",
+      "usage": "交互事件到动作数组映射，详见 events.json 与 action-types.json。",
+      "example": {
+        "node": {
+          "interactiveActions": {
+            "onClick": [
+              {
+                "id": "act-1",
+                "type": "showPanel2d",
+                "label": "打开面板",
+                "params": {
+                  "actionType": "show",
+                  "panel": "panel:res-panel-device",
+                  "location": "right"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "key": "animations",
+      "type": "NodeAnimation[]",
+      "optional": true,
+      "description": "2D 场景节点级动画（图标资产级动画请配置在 asset.animBindings）",
+      "json": "node.animations",
+      "purpose": "2D 场景节点级动画（图标资产级动画请配置在 asset.animBindings）",
+      "usage": "2D 场景节点动画数组，详见 animation.json；图标/面板资产动画配置在 asset.animBindings。",
+      "example": {
+        "node": {
+          "animations": [
+            {
+              "id": "anim-1",
+              "name": "旋转",
+              "type": "rotation",
+              "triggerMode": "data",
+              "condition": [
+                [
+                  {
+                    "value1": "attr:running",
+                    "operator": "=",
+                    "value2": "true"
+                  }
+                ]
+              ],
+              "durationMs": 1400
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "dashFlow",
+      "type": "boolean",
+      "optional": true,
+      "purpose": "虚线流动开关。",
+      "usage": "line / dash-line / pipe2d / edge / cross-line / edge2d 的虚线层消费；运行时每 50ms 推进 dash.offset 3（反向样式可反转）。可通过 flowControl 动作写入。",
+      "json": "node.dashFlow",
+      "example": {
+        "node": {
+          "dashFlow": true
+        }
+      }
+    },
+    {
+      "key": "imageStretch",
+      "type": "enum",
+      "options": [
+        "fill",
+        "uniform",
+        "center"
+      ],
+      "optional": true,
+      "purpose": "图片节点 stretch 的兼容回退字段。",
+      "usage": "图片节点优先使用 stretch，未设置时回退 imageStretch；image-card 也使用同名回退。",
+      "json": "node.imageStretch",
+      "example": {
+        "node": {
+          "imageStretch": "uniform"
+        }
+      }
+    },
+    {
+      "key": "borderPattern",
+      "type": "enum",
+      "options": [
+        "solid",
+        "dashed",
+        "dotted"
+      ],
+      "optional": true,
+      "purpose": "基础图形主描边虚线样式。",
+      "usage": "基础图形的主描边虚线使用 borderPattern；与 dashEnabled/dashCustomPattern 的叠加虚线层不同。",
+      "json": "node.borderPattern",
+      "example": {
+        "node": {
+          "borderPattern": "dashed"
+        }
+      }
+    },
+    {
+      "key": "borderDashPattern",
+      "type": "number[]",
+      "optional": true,
+      "purpose": "自定义主描边虚线分段。",
+      "usage": "与 borderPattern 配合，数组表示实线/间隔像素分段。",
+      "json": "node.borderDashPattern",
+      "example": {
+        "node": {
+          "borderDashPattern": [
+            8,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "key": "dash3d",
+      "type": "boolean",
+      "optional": true,
+      "purpose": "虚线层立体高光效果。",
+      "usage": "管线/线条叠加虚线层的立体效果开关。",
+      "json": "node.dash3d",
+      "example": {
+        "node": {
+          "dash3d": true
+        }
+      }
+    },
+    {
+      "key": "dash3dColor",
+      "type": "string",
+      "optional": true,
+      "purpose": "虚线层立体高光色。",
+      "usage": "默认 #ffffff；支持 CSS 颜色。",
+      "json": "node.dash3dColor",
+      "example": {
+        "node": {
+          "dash3dColor": "#ffffff"
+        }
+      }
+    },
+    {
+      "key": "flowPrecision",
+      "type": "number",
+      "optional": true,
+      "min": 0,
+      "purpose": "管线流动块精度/密度参数。",
+      "usage": "pipe2d/irregular/edge 流动渲染使用，按组件实际实现生效。",
+      "json": "node.flowPrecision",
+      "example": {
+        "node": {
+          "flowPrecision": 1
+        }
+      }
+    },
+    {
+      "key": "shapeCircle",
+      "type": "boolean",
+      "optional": true,
+      "purpose": "形状圆角/圆形模式扩展字段。",
+      "usage": "按具体形状组件实现使用；非全部组件消费。",
+      "json": "node.shapeCircle"
+    },
+    {
+      "key": "arcCircle",
+      "type": "boolean",
+      "optional": true,
+      "purpose": "弧/圆形扩展字段。",
+      "usage": "按具体形状组件实现使用。",
+      "json": "node.arcCircle"
+    },
+    {
+      "key": "arrowStyle",
+      "type": "string",
+      "optional": true,
+      "purpose": "箭头样式。",
+      "usage": "箭头/双向箭头等组件消费。",
+      "json": "node.arrowStyle"
+    },
+    {
+      "key": "bodyColor",
+      "type": "string",
+      "optional": true,
+      "purpose": "组件主体染色颜色。",
+      "usage": "部分内置符号/形状组件消费；与 blendColor 类似但不完全等价。",
+      "json": "node.bodyColor"
+    }
+  ],
+  "propertyDocRule": "每个属性均提供 json（节点字段路径）、type、default/options、purpose（作用）、usage（用法/效果）和 example（示例）。",
+  "runtimeDefaultNote": "schema 中很多公共字段为 optional 无默认值，文档写的 default 是运行时兜底值而非 schema 强制默认。"
 }

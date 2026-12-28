@@ -11,6 +11,7 @@ import (
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/oklog/ulid/v2"
 
+	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/logging"
 )
 
@@ -367,6 +368,28 @@ func (c *MultiplexedMQTTClient) CachedLatest(topicFilter string) *MQTTMessage {
 		}
 	}
 	return newest
+}
+
+// Publish sends a payload to an MQTT topic using the shared multiplexed connection.
+func (c *MultiplexedMQTTClient) Publish(ctx context.Context, topic string, payload []byte, qos int) error {
+	cleanTopic := strings.TrimSpace(topic)
+	if cleanTopic == "" {
+		return response.ErrBadRequestI18n("datasource.mqtt_topic_required")
+	}
+	cl, err := c.ensureConnected(ctx)
+	if err != nil {
+		return response.ErrInternalI18n("datasource.mqtt_publish_failed", cleanTopic, err.Error())
+	}
+	tok := cl.Publish(cleanTopic, clampMQTTQoS(qos), false, payload)
+	select {
+	case <-tok.Done():
+		if err := tok.Error(); err != nil {
+			return response.ErrInternalI18n("datasource.mqtt_publish_failed", cleanTopic, err.Error())
+		}
+		return nil
+	case <-ctx.Done():
+		return response.ErrInternalI18n("datasource.mqtt_publish_timeout", cleanTopic, ctx.Err().Error())
+	}
 }
 
 // Subscribe attaches a reference-counted stream subscriber for topicFilter on the shared MQTT connection.

@@ -30,14 +30,12 @@ func NewMySQLStore(db *sql.DB) *MySQLStore {
 }
 
 func sceneColumns() string {
-	return "`id`, `category`, `name`, IFNULL(`description`, ''), `content`, `node_count`, `created_by`, `updated_by`, `created_at`, `updated_at`"
+	return "`id`, `category`, `name`, IFNULL(`description`, ''), `mode`, `content`, `node_count`, `version`, IFNULL(`thumbnail_url`, ''), `created_by`, `updated_by`, `created_at`, `updated_at`"
 }
 
 func sceneSummaryColumns() string {
 	return "`id`, `category`, `name`, IFNULL(`description`, ''), " +
-		"IFNULL(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.thumbnailUrl')), 'null'), ''), " +
-		"IFNULL(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.version')), 'null'), '1.0.0'), " +
-		"IFNULL(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.mode')), 'null'), IF(`category` = 'scene3d', '3d', '2d')), " +
+		"`mode`, IFNULL(`version`, '1.0.0'), IFNULL(`thumbnail_url`, ''), " +
 		"`created_by`, `updated_by`, `created_at`, `updated_at`"
 }
 
@@ -48,9 +46,9 @@ func scanSceneSummary(scanner interface{ Scan(...any) error }) (*Scene, error) {
 		&item.Category,
 		&item.Name,
 		&item.Description,
-		&item.ThumbnailURL,
-		&item.Version,
 		&item.Mode,
+		&item.Version,
+		&item.ThumbnailURL,
 		&item.CreatedBy,
 		&item.UpdatedBy,
 		&item.CreatedAt,
@@ -68,8 +66,11 @@ func scanScene(scanner interface{ Scan(...any) error }) (*Scene, error) {
 		&item.Category,
 		&item.Name,
 		&item.Description,
+		&item.Mode,
 		&item.Content,
 		&item.NodeCount,
+		&item.Version,
+		&item.ThumbnailURL,
 		&item.CreatedBy,
 		&item.UpdatedBy,
 		&item.CreatedAt,
@@ -136,9 +137,9 @@ func (s *MySQLStore) Create(ctx context.Context, item *Scene) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO scene (
-			id, category, name, description, mode, content, node_count,
+			id, category, name, description, mode, content, node_count, version, thumbnail_url,
 			created_by, updated_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.ID,
 		item.Category,
 		item.Name,
@@ -146,6 +147,8 @@ func (s *MySQLStore) Create(ctx context.Context, item *Scene) error {
 		item.Mode,
 		item.Content,
 		item.NodeCount,
+		item.Version,
+		nullString(item.ThumbnailURL),
 		item.CreatedBy,
 		item.UpdatedBy,
 		item.CreatedAt,
@@ -158,7 +161,7 @@ func (s *MySQLStore) Update(ctx context.Context, item *Scene) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE scene SET
-			category = ?, name = ?, description = ?, mode = ?, content = ?, node_count = ?,
+			category = ?, name = ?, description = ?, mode = ?, content = ?, node_count = ?, version = ?, thumbnail_url = ?,
 			updated_by = ?, updated_at = ?
 		WHERE id = ?`,
 		item.Category,
@@ -167,6 +170,8 @@ func (s *MySQLStore) Update(ctx context.Context, item *Scene) error {
 		item.Mode,
 		item.Content,
 		item.NodeCount,
+		item.Version,
+		nullString(item.ThumbnailURL),
 		item.UpdatedBy,
 		item.UpdatedAt,
 		item.ID,

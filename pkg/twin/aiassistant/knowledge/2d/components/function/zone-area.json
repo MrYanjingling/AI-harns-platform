@@ -83,15 +83,6 @@
             "uiLabel": "边框样式",
             "type": "object",
             "description": "区域边框颜色、宽度与线型"
-          },
-          {
-            "key": "opacity",
-            "uiLabel": "透明度",
-            "type": "number",
-            "default": 1,
-            "description": "区域整体透明度",
-            "min": 0,
-            "max": 1
           }
         ]
       },

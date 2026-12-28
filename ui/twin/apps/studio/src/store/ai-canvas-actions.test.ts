@@ -69,15 +69,20 @@ describe('AI icon canvas actions', () => {
           {
             name: '冷水水流流动',
             type: 'custom',
-            targetNodeId: 'water-flow-cold',
             triggerMode: 'data',
             condition: [{ value1: 'valveOpen', operator: '==', value2: true }],
-            frames: [{ durationMs: 800, easing: 'linear', attrs: { flowBeginPercent: 1 } }],
+            frames: [
+              {
+                durationMs: 800,
+                easing: 'linear',
+                properties: [{ attr: 'flowBeginPercent', value: 1 }],
+              },
+            ],
           },
           {
             name: '温水水流流动',
             type: 'flow',
-            targetNodeId: '温水水流',
+            blendAttr: 'warmBlend',
             condition: [[{ value1: 'a:valveOpen', operator: '===', value2: 'true' }]],
           },
         ],
@@ -208,12 +213,13 @@ describe('AI icon canvas actions', () => {
     assert.equal(coldFlow.bindings?.[0]?.sourceId, 'attr@valveOpen')
 
     assert.equal(updatedAsset.animBindings.length, 2)
-    assert.equal(updatedAsset.animBindings[0]?.targetNodeId, 'water-flow-cold')
     assert.deepEqual(updatedAsset.animBindings[0]?.condition, [
       [{ value1: 'attr:valveOpen', operator: '=', value2: 'true' }],
     ])
+    assert.equal(updatedAsset.animBindings[0]?.frames?.[0]?.properties?.[0]?.attr, 'flowBeginPercent')
+    assert.equal(updatedAsset.animBindings[0]?.frames?.[0]?.properties?.[0]?.value, 1)
     assert.equal(updatedAsset.animBindings[1]?.type, 'custom')
-    assert.equal(updatedAsset.animBindings[1]?.targetNodeId, 'water-flow-warm')
+    assert.equal(updatedAsset.animBindings[1]?.blendAttr, 'warmBlend')
     assert.equal(updatedAsset.animBindings[1]?.triggerMode, 'data')
 
     const previewJSON = formatAIActionsPreviewJSON(actions, 'icon') as Record<string, unknown>

@@ -17,7 +17,7 @@ import { getAISettings } from '@/api/ai-api'
 import { getDataset, testDatasetById } from '@/api/dataset-api'
 import { datasetStreamManager, isStreamingDatasetType } from '@/api/dataset-stream'
 import { AnimationTimeline } from '@/components/AnimationTimeline'
-import { AIAssistantDrawer } from '@/components/AIAssistantDrawer'
+import { AIAssistantDrawer, clearAssistantSessions } from '@/components/AIAssistantDrawer'
 import { ConvertToIconDialog } from '@/components/ConvertToIconDialog'
 import { AIModelsPage } from '@/components/AIModelsPage'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -50,7 +50,7 @@ import {
 } from '@/store/asset-design-session'
 import { useResourceStore } from '@/store/resource-store'
 import { runConnectionHandlers } from '@/store/connection-handlers'
-import { resolveSceneCategory, useSceneListStore } from '@/store/scene-list-store'
+import { collectSceneReferenceIds, resolveSceneCategory, useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
 
 type FloatingPanelKey = 'asset' | 'outliner' | 'inspector'
@@ -165,8 +165,10 @@ export function App() {
   const { theme } = useTheme()
   const [signedIn, setSignedIn] = useState<boolean>(() => Boolean(getAuthToken()))
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(() => getStoredAuthUser())
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [workspaceView, setWorkspaceViewState] = useState<WorkspaceView>(loadInitialWorkspaceView)
   const setWorkspaceView = useCallback((view: WorkspaceView) => {
+    setAssistantOpen(false)
     persistWorkspaceView(view)
     setWorkspaceViewState(view)
   }, [])
@@ -209,7 +211,6 @@ export function App() {
     nodeId: string | null
     canvasPos?: { x: number; y: number }
   } | null>(null)
-  const [assistantOpen, setAssistantOpen] = useState(false)
   const [convertToIconOpen, setConvertToIconOpen] = useState(false)
   const [aiAssistantEnabled, setAiAssistantEnabled] = useState(false)
   const [panels, setPanels] = useState({ asset: true, outliner: true, inspector: true })
@@ -718,12 +719,28 @@ export function App() {
   const resourceAssets = useResourceStore((s) => s.assets)
   const loadAssetForDesign = useResourceStore((s) => s.loadAssetForDesign)
   const editingAsset = useResourceStore((s) => s.assets.find((a) => a.id === s.editingAssetId))
+  const assistantSessionScope =
+    editingAsset?.kind === 'panel'
+      ? `panel:${editingAsset.id}`
+      : editingAsset?.kind === 'symbol'
+        ? `icon:${editingAsset.id}`
+        : `${doc.mode === '3d' ? 'scene3d' : 'scene'}:${doc.id}`
+  const assistantCanvasIdentity = `${workspaceView}:${assistantSessionScope}`
+  const assistantCanvasIdentityRef = useRef(assistantCanvasIdentity)
+  if (assistantCanvasIdentityRef.current !== assistantCanvasIdentity) {
+    assistantCanvasIdentityRef.current = assistantCanvasIdentity
+    clearAssistantSessions()
+  }
+  useEffect(() => {
+    setAssistantOpen(false)
+  }, [assistantSessionScope, workspaceView])
   const activeLibrary = useResourceStore((s) => s.activeLibrary)
   const activeIconState = useResourceStore((s) => s.activeIconState)
   const playingAnimId = useResourceStore((s) => s.playingAnimId)
   const saveSceneToCatalog = useSceneListStore((s) => s.saveScene)
-  const syncScenesFromBackend = useSceneListStore((s) => s.syncFromBackend)
   const sceneDetails = useSceneListStore((s) => s.sceneDetails)
+  const sceneDetailErrors = useSceneListStore((s) => s.sceneDetailErrors)
+  const loadSceneDetail = useSceneListStore((s) => s.loadSceneDetail)
   const loadSceneDetails = useSceneListStore((s) => s.loadSceneDetails)
   const embeddedScenes = useMemo(() => {
     const map: Record<string, SceneDocument> = {}
@@ -820,44 +837,44 @@ export function App() {
   const activeIconAnimations =
     isIconDesign && editingAsset
       ? (() => {
-          const validTarget = (a: (typeof editingAsset.animBindings)[number]) => {
-            if (!a.targetNodeId) return a
-            const target = doc.nodes2d.find((node) => node.id === a.targetNodeId)
-            if (!target || target.type === 'group2d') return { ...a, targetNodeId: undefined }
-            return a
-          }
           if (playingAnimId) {
-            return editingAsset.animBindings
-              .filter((a) => a.id === playingAnimId)
-              .map(validTarget)
+            return editingAsset.animBindings.filter((a) => a.id === playingAnimId)
           }
           if (studioMode === 'preview') {
-            return editingAsset.animBindings
-              .filter(
-                (a) =>
-                  a.enabled !== false &&
-                  (a.triggerMode === 'auto' || isDataDrivenNodeAnimation(a)),
-              )
-              .map(validTarget)
+            return editingAsset.animBindings.filter(
+              (a) =>
+                a.enabled !== false &&
+                (a.triggerMode === 'auto' || isDataDrivenNodeAnimation(a)),
+            )
           }
           return []
         })()
       : undefined
 
+  const referencedSceneIds = useMemo(() => {
+    const ids = new Set<string>()
+    collectSceneReferenceIds(doc.nodes2d, ids)
+    collectSceneReferenceIds(doc.nodes3d, ids)
+    collectSceneReferenceIds(doc.canvas2d, ids)
+    collectSceneReferenceIds(doc.connections, ids)
+    collectSceneReferenceIds(doc.customSymbols, ids)
+    for (const detail of Object.values(sceneDetails)) {
+      collectSceneReferenceIds(detail, ids)
+    }
+    return [...ids]
+  }, [doc.nodes2d, doc.nodes3d, doc.canvas2d, doc.connections, doc.customSymbols, sceneDetails])
+
   useEffect(() => {
-    if (!signedIn || workspaceView !== 'designer') return
-    void (async () => {
-      try {
-        await syncScenesFromBackend()
-        const ids = Object.values(useSceneListStore.getState().scenesByCategory)
-          .flat()
-          .map((scene) => scene.id)
-        await loadSceneDetails(ids)
-      } catch (err) {
-        toast.warning(err instanceof Error ? err.message : '加载场景列表失败')
-      }
-    })()
-  }, [signedIn, workspaceView, syncScenesFromBackend, loadSceneDetails])
+    if (!signedIn) return
+    if (workspaceView !== 'designer' && !editingAsset) return
+    if (referencedSceneIds.length === 0) return
+    void loadSceneDetails(referencedSceneIds)
+  }, [signedIn, workspaceView, editingAsset, referencedSceneIds, loadSceneDetails])
+
+  useEffect(() => {
+    if (!runtimeDialog?.open || !runtimeDialog.sceneId) return
+    void loadSceneDetail(runtimeDialog.sceneId).catch(() => undefined)
+  }, [runtimeDialog?.open, runtimeDialog?.sceneId, loadSceneDetail])
 
   const hydratedResourceIdsRef = useRef<Set<string>>(new Set())
 
@@ -1154,6 +1171,15 @@ export function App() {
                   toast.info(`进入「${asset.name}」设计模式`)
                 }
               }}
+              onPreviewAsset={(asset) => {
+                assetOriginRef.current = 'platform'
+                const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
+                if (designDoc) {
+                  replaceDocument(designDoc)
+                  setWorkspaceView('designer')
+                  useStudioStore.getState().setStudioMode('preview')
+                }
+              }}
             />
           ) : activeMenu === 'datasources' ? (
             <DatasourceManager
@@ -1201,6 +1227,7 @@ export function App() {
           onOpenAssistant={aiAssistantEnabled ? () => setAssistantOpen(true) : undefined}
           onCloseAssistant={() => setAssistantOpen(false)}
           onExit={() => {
+            setAssistantOpen(false)
             const restored = finishAssetDesign(false, doc)
             if (restored) replaceDocument(restored)
             if (assetOriginRef.current === 'platform') {
@@ -1220,11 +1247,17 @@ export function App() {
     <div className="designer-shell flex h-dvh w-screen flex-col overflow-hidden bg-bg text-fg">
       <AppToaster />
       <RuntimeConfirmDialog />
-      <AIAssistantDrawer open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+      <AIAssistantDrawer
+        key={assistantSessionScope}
+        sessionScope={assistantSessionScope}
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+      />
       <TopToolbar
         onSnapshot={handleSnapshot}
         onOpenAssistant={aiAssistantEnabled ? () => setAssistantOpen(true) : undefined}
         onBackToPlatform={() => {
+          setAssistantOpen(false)
           if (editingAsset) {
             const restored = finishAssetDesign(false, doc)
             if (restored) {
@@ -1298,12 +1331,23 @@ export function App() {
       />
       <ResourceHub
         onDesignAsset={(asset) => {
+          setAssistantOpen(false)
           assetOriginRef.current = 'designer'
           const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
           if (designDoc) {
             replaceDocument(designDoc)
             toast.info(`进入「${asset.name}」设计模式`)
           }
+        }}
+        onPreviewAsset={(asset) => {
+          setAssistantOpen(false)
+          assetOriginRef.current = 'designer'
+          const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
+          if (designDoc) {
+            replaceDocument(designDoc)
+            useStudioStore.getState().setStudioMode('preview')
+          }
+          useResourceStore.getState().setHubOpen(false)
         }}
         onInsertAsset={(asset) => {
           instantiateResourceAsset(asset)
@@ -1387,6 +1431,7 @@ export function App() {
                           alignmentGuideColor: doc.canvas2d.alignmentGuideColor,
                           xAlignmentGuides: doc.canvas2d.xAlignmentGuides,
                           yAlignmentGuides: doc.canvas2d.yAlignmentGuides,
+                          pixelPerfect: doc.canvas2d.pixelPerfect,
                         }
                       : undefined
                 }
@@ -1570,6 +1615,12 @@ export function App() {
                           onSelect={() => undefined}
                           embeddedScenes={embeddedScenes}
                         />
+                      ) : runtimeDialog.sceneId ? (
+                        <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
+                          {sceneDetailErrors[runtimeDialog.sceneId]
+                            ? `场景加载失败：${sceneDetailErrors[runtimeDialog.sceneId]}`
+                            : '场景加载中…'}
+                        </div>
                       ) : (
                         <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
                           {runtimeDialog.title || '弹窗内容已打开'}

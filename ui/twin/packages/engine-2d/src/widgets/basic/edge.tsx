@@ -134,6 +134,7 @@ export const edgeWidget: WidgetDefinition = {
     commonProps,
     selected,
     dashOffset,
+    dashFlowOffset = 0,
     perfectDraw,
     shapeShadowProps,
     isGray,
@@ -234,6 +235,7 @@ export const edgeWidget: WidgetDefinition = {
     const flowColor = grayColor(node.flowGradientColor || baseColor, Boolean(isGray)) ?? baseColor
     const flowEdgeColor = grayColor(node.flowGradientEdgeColor || flowColor, Boolean(isGray)) ?? flowColor
     const flowGradient = node.flowGradient ?? true
+    const dashFlow = node.dashFlow ? (node.dashOffset ?? 0) - dashFlowOffset : (node.dashOffset ?? 0)
 
     const edgeWidth = Math.max(0, node.edgeWidth ?? 0)
     const edgeColor = grayColor(node.edgeColor || '#0b1220', Boolean(isGray)) ?? '#0b1220'
@@ -323,7 +325,7 @@ export const edgeWidget: WidgetDefinition = {
               {...paintToKonvaProps(dashColor, '#ffffff', w, h, 'stroke')}
               strokeWidth={dashWidth}
               dash={dashPattern}
-              dashOffset={node.dashOffset ?? 0}
+              dashOffset={dashFlow}
               lineCap={cap}
               lineJoin={join}
               listening={false}
@@ -336,7 +338,7 @@ export const edgeWidget: WidgetDefinition = {
                   paintFallbackColor(dash3dColor, '#070A1C'),
                   dashWidth,
                   dashPattern,
-                  node.dashOffset ?? 0,
+                  dashFlow,
                   cap,
                   join,
                 )

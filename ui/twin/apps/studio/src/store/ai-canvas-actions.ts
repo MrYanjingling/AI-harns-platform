@@ -570,7 +570,6 @@ function normalizeIconAnimationRecord(
   raw: Record<string, unknown>,
   usedIds: Set<string>,
   knownPropKeys: Set<string>,
-  nodeAliasMap: Map<string, string>,
 ): Record<string, unknown> {
   let id = typeof raw.id === 'string' ? raw.id.trim() : ''
   if (!id || usedIds.has(id)) id = nextId('anim-ai')
@@ -592,16 +591,6 @@ function normalizeIconAnimationRecord(
     }
   } else if (!VALID_ANIM_TYPES.has(type)) {
     type = 'custom'
-  }
-
-  let targetNodeId = typeof raw.targetNodeId === 'string' ? raw.targetNodeId.trim() : undefined
-  if (targetNodeId) {
-    if (nodeAliasMap.has(targetNodeId)) {
-      targetNodeId = nodeAliasMap.get(targetNodeId)
-    } else {
-      const matched = findNode(targetNodeId)
-      if (matched) targetNodeId = matched.id
-    }
   }
 
   let condition: Array<Array<Record<string, unknown>>> | undefined
@@ -686,7 +675,6 @@ function normalizeIconAnimationRecord(
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'AI 动画',
     type,
     enabled: raw.enabled === false ? false : true,
-    ...(targetNodeId ? { targetNodeId } : { targetNodeId: undefined }),
     triggerMode,
     durationMs,
     loop: raw.loop === 'once' ? 'once' : 'infinite',
@@ -728,7 +716,7 @@ function buildIconNode(
     const animIds = new Set<string>()
     raw.animations = raw.animations
       .filter(isRecord)
-      .map((a) => normalizeIconAnimationRecord(a, animIds, new Set(), nodeAliasMap))
+      .map((a) => normalizeIconAnimationRecord(a, animIds, new Set()))
   }
 
   const parsed = node2dSchema.safeParse({ ...raw, id, name, type })
@@ -937,11 +925,7 @@ function applyIconDataBindingsAction(action: CanvasAIAction, asset: ResourceAsse
   useResourceStore.getState().updateAsset(asset.id, { dataBindings })
 }
 
-function applyIconAnimationsAction(
-  action: CanvasAIAction,
-  asset: ResourceAsset,
-  nodeAliasMap: Map<string, string>,
-) {
+function applyIconAnimationsAction(action: CanvasAIAction, asset: ResourceAsset) {
   const rawAnimations = Array.isArray(action.animBindings)
     ? action.animBindings
     : Array.isArray(action.animations)
@@ -954,7 +938,7 @@ function applyIconAnimationsAction(
 
   const incoming = rawAnimations.map((raw) => {
     if (!isRecord(raw)) throw new Error('动画配置必须是对象')
-    const normalized = normalizeIconAnimationRecord(raw, usedIds, knownPropKeys, nodeAliasMap)
+    const normalized = normalizeIconAnimationRecord(raw, usedIds, knownPropKeys)
     const parsed = nodeAnimationSchema.safeParse(normalized)
     if (!parsed.success) {
       throw new Error(
@@ -1181,7 +1165,7 @@ export async function applyCanvasAIActions(
           break
         }
         case 'setIconAnimations': {
-          applyIconAnimationsAction(action, requireIconAsset(), nodeAliasMap)
+          applyIconAnimationsAction(action, requireIconAsset())
           applied += 1
           break
         }

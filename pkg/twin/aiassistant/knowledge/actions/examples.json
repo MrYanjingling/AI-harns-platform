@@ -38,7 +38,10 @@
         {
           "op": "updateNode",
           "nodeId": "n2d-xxx",
-          "patch": { "fill": "#ef4444", "textColor": "#ffffff" }
+          "patch": {
+            "fill": "#ef4444",
+            "textColor": "#ffffff"
+          }
         },
         {
           "op": "setEventAction",
@@ -71,8 +74,14 @@
             "backgroundColor": "transparent",
             "clip": true,
             "attachPoints": [
-              { "x": 0, "y": 0.5 },
-              { "x": 1, "y": 0.5 }
+              {
+                "x": 0,
+                "y": 0.5
+              },
+              {
+                "x": 1,
+                "y": 0.5
+              }
             ]
           }
         },
@@ -82,8 +91,18 @@
           "defaultStateId": "st-cold",
           "activeState": "cold",
           "states": [
-            { "id": "st-cold", "name": "冷水", "value": "cold", "description": "低温冷水状态，蓝色水影与蓝色水流" },
-            { "id": "st-warm", "name": "温水", "value": "warm", "description": "高温温水状态，红色水影与红色水流" }
+            {
+              "id": "st-cold",
+              "name": "冷水",
+              "value": "cold",
+              "description": "低温冷水状态，蓝色水影与蓝色水流"
+            },
+            {
+              "id": "st-warm",
+              "name": "温水",
+              "value": "warm",
+              "description": "高温温水状态，红色水影与红色水流"
+            }
           ]
         },
         {
@@ -98,6 +117,13 @@
               "bindable": true,
               "accessType": "inout",
               "description": "为 true 时管内水开始流动，为 false 时停止流动"
+            },
+            {
+              "key": "flowBeginPercent",
+              "label": "流动起始比例",
+              "type": "number",
+              "value": 0,
+              "bindable": true
             }
           ]
         },
@@ -167,7 +193,16 @@
               "state": "cold",
               "x": 0,
               "y": 0,
-              "points": [[14, 32], [166, 32]],
+              "points": [
+                [
+                  14,
+                  32
+                ],
+                [
+                  166,
+                  32
+                ]
+              ],
               "stroke": "rgba(14, 165, 233, 0.28)",
               "strokeWidth": 16,
               "capStyle": "butt",
@@ -186,6 +221,13 @@
                   "sourceType": "attr",
                   "sourceId": "attr@valveOpen",
                   "expression": "return Boolean(v1);"
+                },
+                {
+                  "id": "pbind-water-flow-cold-progress",
+                  "property": "flowBeginPercent",
+                  "sourceType": "attr",
+                  "sourceId": "attr@flowBeginPercent",
+                  "expression": "return Number(v1);"
                 }
               ]
             },
@@ -209,7 +251,16 @@
               "state": "warm",
               "x": 0,
               "y": 0,
-              "points": [[14, 32], [166, 32]],
+              "points": [
+                [
+                  14,
+                  32
+                ],
+                [
+                  166,
+                  32
+                ]
+              ],
               "stroke": "rgba(220, 38, 38, 0.28)",
               "strokeWidth": 16,
               "capStyle": "butt",
@@ -228,6 +279,13 @@
                   "sourceType": "attr",
                   "sourceId": "attr@valveOpen",
                   "expression": "return Boolean(v1);"
+                },
+                {
+                  "id": "pbind-water-flow-warm-progress",
+                  "property": "flowBeginPercent",
+                  "sourceType": "attr",
+                  "sourceId": "attr@flowBeginPercent",
+                  "expression": "return Number(v1);"
                 }
               ]
             },
@@ -253,28 +311,58 @@
               "id": "anim-cold-flow",
               "name": "冷水水流流动",
               "type": "custom",
-              "targetNodeId": "water-flow-cold",
               "triggerMode": "data",
               "condition": [
-                [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+                [
+                  {
+                    "value1": "attr:valveOpen",
+                    "operator": "=",
+                    "value2": "true"
+                  }
+                ]
               ],
               "loop": "infinite",
               "frames": [
-                { "id": "fr-cold-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+                {
+                  "id": "fr-cold-1",
+                  "durationMs": 800,
+                  "easing": "linear",
+                  "properties": [
+                    {
+                      "attr": "flowBeginPercent",
+                      "value": 1
+                    }
+                  ]
+                }
               ]
             },
             {
               "id": "anim-warm-flow",
               "name": "温水水流流动",
               "type": "custom",
-              "targetNodeId": "water-flow-warm",
               "triggerMode": "data",
               "condition": [
-                [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+                [
+                  {
+                    "value1": "attr:valveOpen",
+                    "operator": "=",
+                    "value2": "true"
+                  }
+                ]
               ],
               "loop": "infinite",
               "frames": [
-                { "id": "fr-warm-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+                {
+                  "id": "fr-warm-1",
+                  "durationMs": 800,
+                  "easing": "linear",
+                  "properties": [
+                    {
+                      "attr": "flowBeginPercent",
+                      "value": 1
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -295,7 +383,20 @@
           "op": "setIconDataBindings",
           "mode": "replace",
           "dataBindings": [
-            { "key": "running", "label": "运行开关", "type": "boolean", "value": true, "bindable": true }
+            {
+              "key": "running",
+              "label": "运行开关",
+              "type": "boolean",
+              "value": true,
+              "bindable": true
+            },
+            {
+              "key": "bladeAngle",
+              "label": "扇叶转角",
+              "type": "number",
+              "value": 0,
+              "bindable": true
+            }
           ]
         },
         {
@@ -327,7 +428,16 @@
               "height": 76,
               "anchorX": 0.5,
               "anchorY": 0.5,
-              "fill": "#38bdf8"
+              "fill": "#38bdf8",
+              "bindings": [
+                {
+                  "id": "pbind-fan-rot",
+                  "property": "rotation",
+                  "sourceType": "attr",
+                  "sourceId": "attr@bladeAngle",
+                  "expression": "return Number(v1);"
+                }
+              ]
             }
           ]
         },
@@ -339,14 +449,20 @@
               "id": "anim-fan-spin",
               "name": "扇叶旋转",
               "type": "rotation",
-              "targetNodeId": "fan-rotor",
               "triggerMode": "data",
               "condition": [
-                [{ "value1": "attr:running", "operator": "=", "value2": "true" }]
+                [
+                  {
+                    "value1": "attr:running",
+                    "operator": "=",
+                    "value2": "true"
+                  }
+                ]
               ],
               "direction": "clockwise",
               "durationMs": 1200,
-              "loop": "infinite"
+              "loop": "infinite",
+              "rotationAttr": "bladeAngle"
             }
           ]
         }

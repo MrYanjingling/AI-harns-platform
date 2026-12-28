@@ -405,9 +405,6 @@ function evaluateResourceBindingSlot(
       return undefined
     }
   }
-  if (slot.sourceType === 'i18n') {
-    return slot.i18nConfig?.value || slot.i18nConfig?.defaultValue || slot.sourceId
-  }
   const keys = parseAttrKeys(slot.sourceId)
   const attrExprMap: Record<string, unknown> = { ...attrMap }
   let directValue: unknown

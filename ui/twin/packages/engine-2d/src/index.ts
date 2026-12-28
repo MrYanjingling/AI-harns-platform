@@ -55,6 +55,7 @@ export {
 } from './component-event'
 export {
   applyBlendTintToNode2D,
+  applyNode2DColorEffects,
   blendTintColor,
   buildResourceCacheKey,
   evaluateIconCacheRule,
@@ -65,6 +66,7 @@ export {
   type AttachPointCandidate,
   type IconBlendMode,
   type IconCanvasFitTransform,
+  type Node2DColorEffectOptions,
   type ResourceCacheKeyParams,
 } from './iconCanvasRuntime'
 export { computeBoolean2D, type BooleanOp2D } from './boolean2d'

@@ -154,34 +154,11 @@ export const datasetBindingItemSchema = z.object({
 })
 export type DatasetBindingItem = z.infer<typeof datasetBindingItemSchema>
 
-/** 点位绑定单条映射 */
-export const dataPointBindingItemSchema = z.object({
-  variate: z.string(),
-  datasetId: z.string().optional(),
-  deviceName: z.string().optional(),
-  pointName: z.string().default(''),
-  pointTag: z.string(),
-  valueType: z.string().optional(),
-})
-export type DataPointBindingItem = z.infer<typeof dataPointBindingItemSchema>
-
-/** 设备属性/点位绑定单条映射 */
-export const deviceBindingItemSchema = z.object({
-  variate: z.string(),
-  deviceId: z.string(),
-  deviceName: z.string().default(''),
-  kind: z.enum(['point', 'property']).default('point'),
-  propCode: z.string(),
-  propName: z.string().default(''),
-  valueType: z.string().optional(),
-})
-export type DeviceBindingItem = z.infer<typeof deviceBindingItemSchema>
-
-/** 数据绑定槽位（支持资源设计态内部属性绑定 attr@xxx 与 场景态数据源绑定 dataset/dataPoint/device/code/i18n） */
+/** 数据绑定槽位（支持资源设计态内部属性绑定 attr@xxx 与 场景态数据源绑定 dataset/code 等） */
 export const bindingSlotSchema = z.object({
   id: z.string(),
   property: z.string(),
-  /** 'property'（资源设计态内部属性）| 'dataset' | 'dataPoint' | 'device' | 'code' | 'i18n' | 旧兼容值 */
+  /** 'property'（资源设计态内部属性）| 'attr' | 'dataset' | 'code' | 旧兼容值 */
   sourceType: z.string().optional(),
   sourceId: z.string().optional(),
   expression: z.string().optional(),
@@ -196,41 +173,10 @@ export const bindingSlotSchema = z.object({
       processorId: z.string().optional(),
     })
     .optional(),
-  /** 点位绑定配置 */
-  dataPointConfig: z
-    .object({
-      mode: z.enum(['tag', 'device', 'category']).default('tag'),
-      onlyPointTag: z.boolean().optional(),
-      pointTagText: z.string().optional(),
-      datasetId: z.string().optional(),
-      updateNodeInfo: z.boolean().optional(),
-      items: z.array(dataPointBindingItemSchema).default([]),
-      transformEnabled: z.boolean().optional(),
-      transformFunc: z.string().optional(),
-      processorId: z.string().optional(),
-    })
-    .optional(),
-  /** 设备绑定配置 */
-  deviceConfig: z
-    .object({
-      items: z.array(deviceBindingItemSchema).default([]),
-      transformEnabled: z.boolean().optional(),
-      transformFunc: z.string().optional(),
-      processorId: z.string().optional(),
-    })
-    .optional(),
   /** 数据脚本绑定配置 */
   codeConfig: z
     .object({
       script: z.string().default(''),
-    })
-    .optional(),
-  /** 国际化绑定配置 */
-  i18nConfig: z
-    .object({
-      key: z.string().default(''),
-      defaultValue: z.string().optional(),
-      value: z.string().optional(),
     })
     .optional(),
 })
@@ -286,6 +232,7 @@ export const nodeEventTriggerSchema = z.enum([
   'addSelect',
   'removeSelect',
   'valueChange',
+  'change',
   'init',
   'clickData',
   'doubleClickData',
@@ -436,7 +383,6 @@ export const nodeAnimationSchema = z.object({
   name: z.string().default('未命名动画'),
   type: nodeAnimationTypeSchema.default('rotation'),
   enabled: z.boolean().optional(),
-  targetNodeId: z.string().optional(),
   triggerMode: z.enum(['none', 'auto', 'data', 'manual', 'expression', 'datasource']).default('auto'),
   condition: z.array(z.array(nodeAnimationConditionRowSchema)).optional(),
   rotationAttr: z.string().optional(),
@@ -482,6 +428,28 @@ export const nodeAnimationSchema = z.object({
 })
 
 export type NodeAnimation = z.infer<typeof nodeAnimationSchema>
+
+/** 2D 节点动画仅支持 10 类；uv/explode 为 3D/模型侧类型，不属于 Node2D */
+export const node2dAnimationTypeSchema = z.enum([
+  'blink',
+  'blend',
+  'throb',
+  'heartbeat',
+  'rotation',
+  'scale',
+  'position',
+  'flow',
+  'path',
+  'custom',
+])
+
+export type Node2dAnimationType = z.infer<typeof node2dAnimationTypeSchema>
+
+export const node2dAnimationSchema = nodeAnimationSchema
+  .extend({ type: node2dAnimationTypeSchema.default('rotation') })
+  .omit({ explodeScope: true, explodeState: true })
+
+export type Node2dAnimation = z.infer<typeof node2dAnimationSchema>
 
 /** 业务图层（对标 HT layer / businessLayer） */
 export const layerSchema = z.object({
@@ -1574,12 +1542,10 @@ export const node2dSchema = z.object({
   flowPrecision: z.number().min(0).optional(),
   stretch: z.enum(['fill', 'uniform', 'centerUniform']).optional(),
   hostNodeId: z.string().optional(),
-  attachNodeId: z.string().optional(),
   layoutH: z.enum(['left', 'right', 'leftright', 'center', 'scale']).optional(),
   layoutV: z.enum(['top', 'bottom', 'topbottom', 'center', 'scale']).optional(),
   blendColor: z.string().optional(),
   isClickDisabled: z.boolean().optional(),
-  noteEnabled: z.boolean().optional(),
   noteText: z.string().optional(),
   noteFontSize: z.number().min(6).optional(),
   noteColor: z.string().optional(),
@@ -2011,7 +1977,7 @@ export const node2dSchema = z.object({
       boundAttr: z.string().optional(),
       /** 外部数据源槽位键（预留，暂不对接真实 IoT 协议） */
       dataSourceKey: z.string().optional(),
-      /** 场景态完整数据源绑定配置（dataset / dataPoint / device / code / i18n） */
+      /** 场景态完整数据源绑定配置（dataset / Harns IoT 物模型 / code 等） */
       bindingSlot: bindingSlotSchema.optional(),
       /** 自动刷新周期（毫秒，0 表示不自动刷新） */
       refreshIntervalMs: z.number().min(0).optional(),
@@ -3906,6 +3872,11 @@ export const node2dSchema = z.object({
       radarConfig: z.record(z.string(), z.unknown()).optional(),
       tidyTreeConfig: z.record(z.string(), z.unknown()).optional(),
       lineChartConfig: z.record(z.string(), z.unknown()).optional(),
+      barChartConfig: z.record(z.string(), z.unknown()).optional(),
+      boxplotChartConfig: z.record(z.string(), z.unknown()).optional(),
+      candlestickChartConfig: z.record(z.string(), z.unknown()).optional(),
+      hbarChartConfig: z.record(z.string(), z.unknown()).optional(),
+      liquidConfig: z.record(z.string(), z.unknown()).optional(),
       areaChartConfig: z.record(z.string(), z.unknown()).optional(),
       // CDP ht.drawing.wordCloud configuration (exclusive word-cloud model)
       wordCloudConfig: z.record(z.string(), z.unknown()).optional(),
@@ -3918,6 +3889,10 @@ export const node2dSchema = z.object({
       iconGroupConfig: z.record(z.string(), z.unknown()).optional(),
       paginationConfig: z.record(z.string(), z.unknown()).optional(),
       handleEvent: z.string().optional(),
+      collapseEventHandler: z.string().optional(),
+      flowBoxEventHandler: z.string().optional(),
+      hBoxEventHandler: z.string().optional(),
+      vBoxEventHandler: z.string().optional(),
       current: z.number().optional(),
       selectedRowIndex: z.number().optional(),
       sortColumnIndex: z.number().optional(),
@@ -4007,7 +3982,7 @@ export const node2dSchema = z.object({
   eventHandlers: z.record(z.string(), z.string()).optional(),
   /** 2D 组件 16 项交互行为配置（按事件名映射到 26 种动作列表） */
   interactiveActions: z.record(z.string(), z.array(canvas2dEventActionSchema)).optional(),
-  animations: z.array(nodeAnimationSchema).optional(),
+  animations: z.array(node2dAnimationSchema).optional(),
   bindings: z.array(bindingSlotSchema).optional(),
 })
 
@@ -4273,8 +4248,6 @@ export type Canvas2DTimerEvent = z.infer<typeof canvas2dTimerEventSchema>
 export const canvas2dMultiScreenEventSchema = z.object({
   id: z.string(),
   name: z.string(),
-  channel: z.string().default(''),
-  targetScreen: z.string().default(''),
   script: z.string().default(''),
   actions: z.array(canvas2dEventActionSchema).default([]),
 })
@@ -4317,8 +4290,6 @@ export const canvas2dConfigSchema = z.object({
   alignmentGuideColor: z.string().default('#ef4444'),
   xAlignmentGuides: z.array(z.number()).default([]),
   yAlignmentGuides: z.array(z.number()).default([]),
-  // 过滤
-  flowableFunc: z.string().default(''),
   // 事件（场景事件 / 节点事件 / 订阅事件 / 定时器事件 / 多屏联动事件）
   sceneEvents: z.record(z.string(), z.string()).default({}),
   nodeEvents: z.record(z.string(), z.string()).default({}),

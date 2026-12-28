@@ -2,17 +2,34 @@
   "schemaVersion": "1.0",
   "kind": "icon-animation-properties",
   "schema": "nodeAnimationSchema",
-  "description": "图标/面板内置动画 animBindings 字段说明。",
+  "description": "图标/面板内置动画 animBindings 字段说明：rotation/blink/blend/heartbeat/scale/throb/position/custom 通过 dataBindings 属性桥写值，并由内部子图元 bindings(sourceId='attr@<key>') 响应；flow 直接驱动虚线/管线子图元；path 沿 pathNodeId 指定的内部路径节点移动子图元。",
   "properties": [
     {
       "json": "animBindings",
       "type": "NodeAnimation[]",
       "default": [],
       "purpose": "资源内置动画列表。",
-      "usage": "定义图标/面板整体或内部子图元的动画；每条动画可配置类型、触发条件、时长、循环方式和关联属性。",
+      "usage": "定义图标/面板内部子图元动画；rotation/blink/blend/heartbeat/scale/throb/position 需配置属性桥 key，并由至少一个子图元的 attr@ 绑定响应；flow 直接作用于虚线/管线子图元；path 通过 pathNodeId 指定内部路径节点并直接移动子图元；同时可配置触发条件、时长与循环方式。",
       "example": {
         "animBindings": [
-          { "id": "anim-pump-rot", "name": "运行旋转", "type": "rotation", "triggerMode": "data", "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]], "durationMs": 1000, "loop": "infinite" }
+          {
+            "id": "anim-pump-rot",
+            "name": "运行旋转",
+            "type": "rotation",
+            "triggerMode": "data",
+            "condition": [
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ],
+            "durationMs": 1000,
+            "loop": "infinite",
+            "rotationAttr": "bladeAngle"
+          }
         ]
       }
     },
@@ -22,7 +39,16 @@
       "required": true,
       "purpose": "动画唯一 ID。",
       "usage": "前端生成（如 anim-xxxx），用于动画预览、编辑、删除和去重。",
-      "example": { "animBindings": [{ "id": "anim-pump-rot", "name": "运行旋转", "type": "rotation" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-pump-rot",
+            "name": "运行旋转",
+            "type": "rotation",
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].name",
@@ -31,16 +57,47 @@
       "required": true,
       "purpose": "动画名称。",
       "usage": "用于列表显示和按名称控制动画，建议在资源内唯一；保存时去除首尾空白且不能为空。",
-      "example": { "animBindings": [{ "id": "anim-pump-rot", "name": "运行旋转", "type": "rotation" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-pump-rot",
+            "name": "运行旋转",
+            "type": "rotation",
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].type",
       "type": "enum",
-      "options": ["blink", "blend", "throb", "heartbeat", "rotation", "custom"],
+      "options": [
+        "blink",
+        "blend",
+        "throb",
+        "heartbeat",
+        "rotation",
+        "scale",
+        "position",
+        "flow",
+        "path",
+        "custom"
+      ],
       "default": "rotation",
       "purpose": "动画类型。",
-      "usage": "rotation 360°整圈旋转；blink 透明度闪烁；blend 双色往返染色；heartbeat 脉冲缩放；throb 位移跳动（默认纵向向上）；custom 按帧对指定属性插值。仅限以上 6 种选项（严禁编造 flow 类型；管道水流请使用 pipe2d 节点的 flowEnabled + attr@ 绑定）。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "告警闪烁", "type": "blink", "targetNodeId": "lamp-1", "durationMs": 1000, "loop": "infinite" }] }
+      "usage": "共 10 种：rotation 360°整圈旋转；blink 透明度闪烁；blend 双色往返染色；heartbeat 脉冲缩放；scale 单向缩放；throb 位移跳动（默认纵向向上）；position 按 offsetX/offsetY 位移；flow 虚线/管线流动；path 沿 pathNodeId 指定的内部路径节点运动；custom 按帧对指定属性插值。rotation/blink/blend/heartbeat/scale/throb/position 需配合 *Attr 字段写入资产属性，并由子图元 bindings 的 attr@<key> 绑定响应；flow 直接作用于支持虚线渲染的子图元；path 直接移动子图元，路径节点本身保持不动；custom 使用 frames[].properties[].attr 写入资产属性并由子图元 attr@<key> 响应。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "告警闪烁",
+            "type": "blink",
+            "opacityAttr": "lampOpacity",
+            "durationMs": 1000,
+            "loop": "infinite"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].enabled",
@@ -48,25 +105,45 @@
       "default": true,
       "purpose": "是否启用动画。",
       "usage": "为 false 时预览态不自动播放该动画；未设置时按启用处理（enabled !== false）。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "运行旋转", "type": "rotation", "enabled": false }] }
-    },
-    {
-      "json": "animBindings[].targetNodeId",
-      "type": "string",
-      "optional": true,
-      "purpose": "动画作用的目标子节点 ID。",
-      "usage": "指向 nodes2d 中非 group2d 子节点时仅作用于该局部子图元（外壳与底座保持静止，局部零件动画优先推荐填写此字段）；省略或目标为 group2d 时作用于整个图标资源。",
-      "example": { "animBindings": [{ "id": "anim-fan", "name": "扇叶旋转", "type": "rotation", "targetNodeId": "img2d-fan-1", "durationMs": 1000, "loop": "infinite" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "运行旋转",
+            "type": "rotation",
+            "enabled": false,
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].triggerMode",
       "type": "enum",
-      "options": ["none", "auto", "data"],
-      "legacyOptions": ["manual", "expression", "datasource"],
+      "options": [
+        "none",
+        "auto",
+        "data"
+      ],
+      "legacyOptions": [
+        "manual",
+        "expression",
+        "datasource"
+      ],
       "default": "auto",
       "purpose": "动画触发方式。",
       "usage": "AI 生成标准值仅限 3 种：auto 预览态自动播放；data 数据驱动（配合 condition 二维条件组与 attr:<key> 自动启停，所有按开关/阈值触发的动画统一使用 data）；none 默认静止待事件/脚本触发。legacyOptions 仅供兼容读取历史资产，AI 新生成时禁止输出。",
-      "example": { "animBindings": [{ "id": "anim-pump-rot", "name": "运行旋转", "type": "rotation", "targetNodeId": "pump-impeller", "triggerMode": "data" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-pump-rot",
+            "name": "运行旋转",
+            "type": "rotation",
+            "rotationAttr": "bladeAngle",
+            "triggerMode": "data"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].condition",
@@ -80,9 +157,17 @@
             "id": "anim-pump-rot",
             "name": "运行旋转",
             "type": "rotation",
-            "targetNodeId": "pump-impeller",
             "triggerMode": "data",
-            "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]]
+            "condition": [
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ],
+            "rotationAttr": "bladeAngle"
           }
         ]
       }
@@ -93,16 +178,43 @@
       "optional": true,
       "purpose": "条件左侧操作数。",
       "usage": "写 attr:<key> 时按 节点 customProperties → datasetData → 资产 dataBindings 顺序解析该属性值；否则作为字面量字符串；界面输入框提供 attr:<key> 属性建议。",
-      "example": { "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]] }
+      "example": {
+        "condition": [
+          [
+            {
+              "value1": "attr:running",
+              "operator": "=",
+              "value2": "true"
+            }
+          ]
+        ]
+      }
     },
     {
       "json": "animBindings[].condition[][].operator",
       "type": "enum",
-      "options": ["=", "!=", "<", "<=", ">", ">="],
+      "options": [
+        "=",
+        "!=",
+        "<",
+        "<=",
+        ">",
+        ">="
+      ],
       "default": "=",
       "purpose": "条件比较运算符。",
       "usage": "= 和 != 按字符串比较（如 true 与 'true' 等价）；< <= > >= 在两侧都可转数字时按数值比较，否则按字符串比较。",
-      "example": { "condition": [[{ "value1": "attr:freq", "operator": ">", "value2": "45" }]] }
+      "example": {
+        "condition": [
+          [
+            {
+              "value1": "attr:freq",
+              "operator": ">",
+              "value2": "45"
+            }
+          ]
+        ]
+      }
     },
     {
       "json": "animBindings[].condition[][].value2",
@@ -110,7 +222,17 @@
       "optional": true,
       "purpose": "条件右侧操作数。",
       "usage": "支持字面量字符串或 attr:<key> 属性引用；常用于比较 true/false、状态码或阈值。",
-      "example": { "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]] }
+      "example": {
+        "condition": [
+          [
+            {
+              "value1": "attr:running",
+              "operator": "=",
+              "value2": "true"
+            }
+          ]
+        ]
+      }
     },
     {
       "json": "animBindings[].expression",
@@ -119,7 +241,26 @@
       "legacyReadOnly": true,
       "purpose": "历史兼容表达式触发条件（AI 新生成禁止使用，请改用 triggerMode='data' + condition）。",
       "usage": "仅读取旧资产 triggerMode='expression' 时生效；新生成图标动画请使用 condition 二维数组以保证编辑器 UI 可回显。",
-      "example": { "animBindings": [{ "id": "anim-pump-rot", "name": "运行旋转", "type": "rotation", "triggerMode": "data", "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]] }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-pump-rot",
+            "name": "运行旋转",
+            "type": "rotation",
+            "triggerMode": "data",
+            "condition": [
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ],
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].dataSourceId",
@@ -128,17 +269,53 @@
       "legacyReadOnly": true,
       "purpose": "历史兼容数据源触发字段名（AI 新生成禁止使用，请改用 triggerMode='data' + condition）。",
       "usage": "仅读取旧资产 triggerMode='datasource' 且无 condition 时兼容求值。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "超温闪烁", "type": "blink", "triggerMode": "data", "condition": [[{ "value1": "attr:temp", "operator": ">", "value2": "80" }]] }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "超温闪烁",
+            "type": "blink",
+            "triggerMode": "data",
+            "condition": [
+              [
+                {
+                  "value1": "attr:temp",
+                  "operator": ">",
+                  "value2": "80"
+                }
+              ]
+            ],
+            "opacityAttr": "lampOpacity"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].operator",
       "type": "enum",
-      "options": ["==", "!=", ">", ">=", "<", "<="],
+      "options": [
+        "==",
+        "!=",
+        ">",
+        ">=",
+        "<",
+        "<="
+      ],
       "optional": true,
       "legacyReadOnly": true,
       "purpose": "历史兼容数据源条件比较符（AI 新生成请使用 condition[][].operator）。",
       "usage": "仅旧资产 triggerMode='datasource' 且无 condition 时兼容使用。",
-      "example": { "condition": [[{ "value1": "attr:temp", "operator": ">", "value2": "80" }]] }
+      "example": {
+        "condition": [
+          [
+            {
+              "value1": "attr:temp",
+              "operator": ">",
+              "value2": "80"
+            }
+          ]
+        ]
+      }
     },
     {
       "json": "animBindings[].compareValue",
@@ -147,7 +324,17 @@
       "legacyReadOnly": true,
       "purpose": "历史兼容数据源条件比较值（AI 新生成请使用 condition[][].value2）。",
       "usage": "仅旧资产 triggerMode='datasource' 且无 condition 时兼容使用。",
-      "example": { "condition": [[{ "value1": "attr:temp", "operator": ">", "value2": "80" }]] }
+      "example": {
+        "condition": [
+          [
+            {
+              "value1": "attr:temp",
+              "operator": ">",
+              "value2": "80"
+            }
+          ]
+        ]
+      }
     },
     {
       "json": "animBindings[].durationMs",
@@ -157,7 +344,17 @@
       "unit": "ms",
       "purpose": "单周期动画时长。",
       "usage": "控制一次完整动画（旋转 360°、闪烁往返、跳动一轮等）的持续时间；运行时下限为 50ms。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "运行旋转", "type": "rotation", "durationMs": 1600 }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "运行旋转",
+            "type": "rotation",
+            "durationMs": 1600,
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].intervalMs",
@@ -166,25 +363,67 @@
       "optional": true,
       "purpose": "周期间隔停顿时间。",
       "usage": "blink、blend、throb、heartbeat 每轮结束后的停顿时间；间隔段保持动画开始前外观。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "告警闪烁", "type": "blink", "durationMs": 1000, "intervalMs": 200 }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "告警闪烁",
+            "type": "blink",
+            "durationMs": 1000,
+            "intervalMs": 200,
+            "opacityAttr": "lampOpacity"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].easing",
       "type": "enum",
-      "options": ["linear", "easeIn", "easeOut", "easeInOut", "Quart.easeIn", "Quart.easeOut"],
+      "options": [
+        "linear",
+        "easeIn",
+        "easeOut",
+        "easeInOut",
+        "Quart.easeIn",
+        "Quart.easeOut"
+      ],
       "optional": true,
       "purpose": "动画缓动方式。",
       "usage": "控制插值曲线；图标动画面板对自定义帧提供 linear/Quart.easeIn/Quart.easeOut，顶层 easing 默认 linear。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "跳动", "type": "throb", "durationMs": 600, "easing": "Quart.easeOut" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "跳动",
+            "type": "throb",
+            "durationMs": 600,
+            "easing": "Quart.easeOut",
+            "yAttr": "pistonY"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].loop",
       "type": "enum",
-      "options": ["once", "infinite"],
+      "options": [
+        "once",
+        "infinite"
+      ],
       "default": "infinite",
       "purpose": "播放次数。",
       "usage": "once 播放一次后结束；infinite 循环播放直到停止或条件不满足时复位。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "运行旋转", "type": "rotation", "loop": "infinite" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "运行旋转",
+            "type": "rotation",
+            "loop": "infinite",
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].retrace",
@@ -192,7 +431,18 @@
       "default": false,
       "purpose": "是否往返播放。",
       "usage": "为 true 时在单周期内按往返曲线插值，结束后回到初始状态。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "摆动", "type": "rotation", "retrace": true, "durationMs": 1000 }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "摆动",
+            "type": "rotation",
+            "retrace": true,
+            "durationMs": 1000,
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].startValue",
@@ -200,7 +450,18 @@
       "optional": true,
       "purpose": "动画起始数值。",
       "usage": "旋转起始角度、闪烁起始透明度、缩放起始倍数等；未设置时按动画类型默认值处理。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "心跳", "type": "heartbeat", "startValue": 1, "endValue": 1.2 }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "心跳",
+            "type": "heartbeat",
+            "startValue": 1,
+            "endValue": 1.2,
+            "scaleAttr": "pulseScale"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].endValue",
@@ -208,7 +469,18 @@
       "optional": true,
       "purpose": "动画结束数值。",
       "usage": "旋转结束角度（默认顺时针 360/逆时针 -360）、闪烁结束透明度、缩放结束倍数等。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "心跳", "type": "heartbeat", "startValue": 1, "endValue": 1.2 }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "心跳",
+            "type": "heartbeat",
+            "startValue": 1,
+            "endValue": 1.2,
+            "scaleAttr": "pulseScale"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].startColor",
@@ -216,7 +488,18 @@
       "optional": true,
       "purpose": "染色动画起始颜色。",
       "usage": "blend 动画从该颜色插值到 blendColor/endColor；未设置时使用节点 fill 或默认色。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "告警染色", "type": "blend", "startColor": "#38bdf8", "endColor": "#ef4444" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "告警染色",
+            "type": "blend",
+            "startColor": "#38bdf8",
+            "endColor": "#ef4444",
+            "blendAttr": "alarmColor"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].endColor",
@@ -224,7 +507,18 @@
       "optional": true,
       "purpose": "染色动画结束颜色。",
       "usage": "blend 动画目标颜色；若未设置 blendColor 则使用 endColor。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "告警染色", "type": "blend", "startColor": "#38bdf8", "endColor": "#ef4444" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "告警染色",
+            "type": "blend",
+            "startColor": "#38bdf8",
+            "endColor": "#ef4444",
+            "blendAttr": "alarmColor"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].blendColor",
@@ -232,49 +526,178 @@
       "optional": true,
       "purpose": "染色动画目标颜色。",
       "usage": "blend 动画在基础颜色与 blendColor 之间往返插值（默认 #ff0000）。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "告警染色", "type": "blend", "blendColor": "#ff0000", "durationMs": 1000, "loop": "infinite" }] }
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "告警染色",
+            "type": "blend",
+            "blendColor": "#ff0000",
+            "durationMs": 1000,
+            "loop": "infinite",
+            "blendAttr": "alarmColor"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].direction",
       "type": "string",
       "optional": true,
       "purpose": "动画方向。",
-      "usage": "rotation 使用 clockwise/anticlockwise；throb 使用 v（纵向，默认）或 h（横向）；其它类型可按对应字段语义使用。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "反转", "type": "rotation", "direction": "anticlockwise", "durationMs": 1000 }] }
+      "usage": "rotation 使用 clockwise/anticlockwise；throb/position 使用 v（纵向，默认）或 h（横向）；flow/path 使用 forward（正向，默认）或 reverse（反向）；其它类型可按对应字段语义使用。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "反转",
+            "type": "rotation",
+            "direction": "anticlockwise",
+            "durationMs": 1000,
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].distance",
       "type": "number",
       "optional": true,
       "purpose": "跳动位移距离。",
-      "usage": "throb 动画的位移幅度，默认 20；direction='v' 时向上跳动，direction='h' 时横向跳动。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "跳动", "type": "throb", "distance": 12, "durationMs": 600 }] }
+      "usage": "throb 动画的位移幅度，默认 20；position/throb 设置 yAttr 时也按该幅度写入属性。direction='v' 时纵向（throb 默认向上），direction='h' 时横向。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "跳动",
+            "type": "throb",
+            "distance": 12,
+            "durationMs": 600,
+            "yAttr": "pistonY"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].offsetX",
       "type": "number",
       "optional": true,
       "purpose": "位移动画 X 偏移。",
-      "usage": "throb/position 动画的 X 方向偏移量，未设置时按方向取默认值。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "横向跳动", "type": "throb", "offsetX": 10, "direction": "h" }] }
+      "usage": "position 动画直接位移时的 X 方向偏移量；设置 yAttr 时由 distance/direction 写入属性，此字段不参与计算。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "横向跳动",
+            "type": "throb",
+            "offsetX": 10,
+            "direction": "h",
+            "yAttr": "pistonY"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].offsetY",
       "type": "number",
       "optional": true,
       "purpose": "位移动画 Y 偏移。",
-      "usage": "throb/position 动画的 Y 方向偏移量，未设置时纵向默认 -distance。",
-      "example": { "animBindings": [{ "id": "anim-1", "name": "纵向跳动", "type": "throb", "offsetY": -20 }] }
+      "usage": "position 动画直接位移时的 Y 方向偏移量，默认 -20；设置 yAttr 时由 distance/direction 写入属性，此字段不参与计算。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-1",
+            "name": "纵向跳动",
+            "type": "throb",
+            "offsetY": -20,
+            "yAttr": "pistonY"
+          }
+        ]
+      }
+    },
+    {
+      "json": "animBindings[].flowSpeed",
+      "type": "number",
+      "optional": true,
+      "default": 100,
+      "min": 1,
+      "purpose": "流动动画速度。",
+      "usage": "type='flow' 时生效，控制虚线偏移的流动速度，单位约为像素/秒；未设置时默认 100，运行时下限为 1。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-flow-1",
+            "name": "管道流动",
+            "type": "flow",
+            "flowSpeed": 120,
+            "direction": "forward"
+          }
+        ]
+      }
+    },
+    {
+      "json": "animBindings[].pathNodeId",
+      "type": "string",
+      "optional": true,
+      "purpose": "路径动画引用的路径节点 ID。",
+      "usage": "type='path' 时必填；填写图标/面板内部 nodes2d 中的路径节点 id（如 line、polyline、pipe2d、edge、cross-line 或带 points 的节点）；动画沿该路径采样移动，路径节点本身不移动。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-path-1",
+            "name": "沿轨道移动",
+            "type": "path",
+            "pathNodeId": "track-1",
+            "lookAt": "top",
+            "direction": "forward"
+          }
+        ]
+      }
+    },
+    {
+      "json": "animBindings[].lookAt",
+      "type": "enum",
+      "options": ["none", "top", "bottom", "right", "left"],
+      "default": "top",
+      "purpose": "路径动画运动朝向。",
+      "usage": "type='path' 时生效；沿路径运动时让子图元朝向路径切线方向，默认 top（朝上）；none 表示保持原有旋转角度。",
+      "example": {
+        "animBindings": [
+          {
+            "id": "anim-path-1",
+            "name": "沿轨道移动",
+            "type": "path",
+            "pathNodeId": "track-1",
+            "lookAt": "right"
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].rotationAttr",
       "type": "string",
       "optional": true,
       "purpose": "旋转动画关联的资产属性 key。",
-      "usage": "选择资产 dataBindings 的 key；若节点存在引用该属性的绑定，动画写入该属性值并驱动绑定子图元，否则直接旋转目标节点/整个资源。",
+      "usage": "必填裸 key（无 attr:/attr@ 前缀），对应 asset.dataBindings 中的属性 key。内部子图元需通过 bindings 绑定 sourceType='attr' + sourceId='attr@<key>'（如 property='rotation'）响应动画；缺少属性桥或子图元绑定时动画不生效。",
       "example": {
-        "dataBindings": [{ "key": "bladeAngle", "label": "旋转角度", "type": "number", "value": 0 }],
-        "animBindings": [{ "id": "anim-rot", "name": "运行旋转", "type": "rotation", "rotationAttr": "bladeAngle", "durationMs": 1000, "loop": "infinite" }]
+        "dataBindings": [
+          {
+            "key": "bladeAngle",
+            "label": "旋转角度",
+            "type": "number",
+            "value": 0
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-rot",
+            "name": "运行旋转",
+            "type": "rotation",
+            "rotationAttr": "bladeAngle",
+            "durationMs": 1000,
+            "loop": "infinite"
+          }
+        ]
       }
     },
     {
@@ -282,10 +705,25 @@
       "type": "string",
       "optional": true,
       "purpose": "闪烁动画关联的资产属性 key。",
-      "usage": "选择资产 dataBindings 的 key；节点有绑定引用该属性时动画驱动该属性值，否则直接改写目标节点/资源 opacity。",
+      "usage": "必填裸 key，对应 asset.dataBindings 中的属性 key。内部子图元通过 bindings 绑定 attr@<key>（如 property='opacity'）响应动画；缺少属性桥或子图元绑定时动画不生效。",
       "example": {
-        "dataBindings": [{ "key": "lampOpacity", "label": "灯透明度", "type": "opacity", "value": 1 }],
-        "animBindings": [{ "id": "anim-blink", "name": "告警闪烁", "type": "blink", "opacityAttr": "lampOpacity", "durationMs": 1000 }]
+        "dataBindings": [
+          {
+            "key": "lampOpacity",
+            "label": "灯透明度",
+            "type": "opacity",
+            "value": 1
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-blink",
+            "name": "告警闪烁",
+            "type": "blink",
+            "opacityAttr": "lampOpacity",
+            "durationMs": 1000
+          }
+        ]
       }
     },
     {
@@ -293,10 +731,25 @@
       "type": "string",
       "optional": true,
       "purpose": "心跳/缩放动画关联的资产属性 key。",
-      "usage": "选择资产 dataBindings 的 key；节点有绑定引用该属性时驱动属性值，否则直接缩放目标节点/资源。",
+      "usage": "必填裸 key，对应 asset.dataBindings 中的属性 key。内部子图元通过 bindings 绑定 attr@<key>（如 property='scaleX'/'scaleY' 或自定义缩放属性）响应动画；缺少属性桥或子图元绑定时动画不生效。",
       "example": {
-        "dataBindings": [{ "key": "pulseScale", "label": "脉冲缩放", "type": "number", "value": 1 }],
-        "animBindings": [{ "id": "anim-heart", "name": "心跳", "type": "heartbeat", "scaleAttr": "pulseScale", "durationMs": 600 }]
+        "dataBindings": [
+          {
+            "key": "pulseScale",
+            "label": "脉冲缩放",
+            "type": "number",
+            "value": 1
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-heart",
+            "name": "心跳",
+            "type": "heartbeat",
+            "scaleAttr": "pulseScale",
+            "durationMs": 600
+          }
+        ]
       }
     },
     {
@@ -304,10 +757,25 @@
       "type": "string",
       "optional": true,
       "purpose": "跳动画关联的坐标属性 key。",
-      "usage": "选择资产 dataBindings 的 key；节点有绑定引用该属性时驱动属性值，否则直接改写目标节点/资源 x/y 偏移。",
+      "usage": "必填裸 key，对应 asset.dataBindings 中的属性 key。内部子图元通过 bindings 绑定 attr@<key>（如 property='y'）响应动画；缺少属性桥或子图元绑定时动画不生效。",
       "example": {
-        "dataBindings": [{ "key": "pistonY", "label": "活塞Y", "type": "number", "value": 0 }],
-        "animBindings": [{ "id": "anim-throb", "name": "跳动", "type": "throb", "yAttr": "pistonY", "distance": 20 }]
+        "dataBindings": [
+          {
+            "key": "pistonY",
+            "label": "活塞Y",
+            "type": "number",
+            "value": 0
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-throb",
+            "name": "跳动",
+            "type": "throb",
+            "yAttr": "pistonY",
+            "distance": 20
+          }
+        ]
       }
     },
     {
@@ -315,10 +783,25 @@
       "type": "string",
       "optional": true,
       "purpose": "染色动画关联的颜色属性 key。",
-      "usage": "选择资产 dataBindings 的 key；节点有绑定引用该属性时驱动颜色属性值，否则直接改写目标节点/资源 fill/blendColor。",
+      "usage": "必填裸 key，对应 asset.dataBindings 中的属性 key。内部子图元通过 bindings 绑定 attr@<key>（如 property='fill' 或 'blendColor'）响应颜色动画；缺少属性桥或子图元绑定时动画不生效。",
       "example": {
-        "dataBindings": [{ "key": "alarmColor", "label": "告警颜色", "type": "color", "value": "#38bdf8" }],
-        "animBindings": [{ "id": "anim-blend", "name": "告警染色", "type": "blend", "blendAttr": "alarmColor", "blendColor": "#ff0000" }]
+        "dataBindings": [
+          {
+            "key": "alarmColor",
+            "label": "告警颜色",
+            "type": "color",
+            "value": "#38bdf8"
+          }
+        ],
+        "animBindings": [
+          {
+            "id": "anim-blend",
+            "name": "告警染色",
+            "type": "blend",
+            "blendAttr": "alarmColor",
+            "blendColor": "#ff0000"
+          }
+        ]
       }
     },
     {
@@ -336,8 +819,36 @@
             "triggerMode": "auto",
             "loop": "once",
             "frames": [
-              { "id": "fr-1", "durationMs": 500, "easing": "linear", "properties": [{ "id": "fr-prop-1", "attr": "openRatio", "value": 0 }], "attrs": { "openRatio": 0 } },
-              { "id": "fr-2", "durationMs": 500, "easing": "Quart.easeOut", "properties": [{ "id": "fr-prop-2", "attr": "openRatio", "value": 1 }], "attrs": { "openRatio": 1 } }
+              {
+                "id": "fr-1",
+                "durationMs": 500,
+                "easing": "linear",
+                "properties": [
+                  {
+                    "id": "fr-prop-1",
+                    "attr": "openRatio",
+                    "value": 0
+                  }
+                ],
+                "attrs": {
+                  "openRatio": 0
+                }
+              },
+              {
+                "id": "fr-2",
+                "durationMs": 500,
+                "easing": "Quart.easeOut",
+                "properties": [
+                  {
+                    "id": "fr-prop-2",
+                    "attr": "openRatio",
+                    "value": 1
+                  }
+                ],
+                "attrs": {
+                  "openRatio": 1
+                }
+              }
             ]
           }
         ]
@@ -349,7 +860,16 @@
       "required": true,
       "purpose": "动画帧 ID。",
       "usage": "前端生成（如 fr-xxxx），用于帧列表渲染、更新和删除。",
-      "example": { "frames": [{ "id": "fr-1", "durationMs": 500, "easing": "linear", "properties": [] }] }
+      "example": {
+        "frames": [
+          {
+            "id": "fr-1",
+            "durationMs": 500,
+            "easing": "linear",
+            "properties": []
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].durationMs",
@@ -359,16 +879,38 @@
       "unit": "ms",
       "purpose": "该帧持续时间。",
       "usage": "控制该帧属性从上一帧值插值到本帧值所用的时间。",
-      "example": { "frames": [{ "id": "fr-1", "durationMs": 800, "easing": "linear", "properties": [] }] }
+      "example": {
+        "frames": [
+          {
+            "id": "fr-1",
+            "durationMs": 800,
+            "easing": "linear",
+            "properties": []
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].easing",
       "type": "enum",
-      "options": ["linear", "Quart.easeIn", "Quart.easeOut"],
+      "options": [
+        "linear",
+        "Quart.easeIn",
+        "Quart.easeOut"
+      ],
       "default": "linear",
       "purpose": "该帧缓动方式。",
       "usage": "界面选项：匀速运动（linear）、加速运动（Quart.easeIn）、减速运动（Quart.easeOut）；schema 也支持 easeIn/easeOut/easeInOut。",
-      "example": { "frames": [{ "id": "fr-1", "durationMs": 500, "easing": "Quart.easeOut", "properties": [] }] }
+      "example": {
+        "frames": [
+          {
+            "id": "fr-1",
+            "durationMs": 500,
+            "easing": "Quart.easeOut",
+            "properties": []
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].properties",
@@ -376,7 +918,25 @@
       "default": [],
       "purpose": "该帧要插值的属性键值列表。",
       "usage": "每一项指定 attr（资产 dataBindings 的 key 或节点字段）和目标 value；保存时根据 properties 同步生成 attrs 映射，并过滤 attr 为空的项。",
-      "example": { "frames": [{ "id": "fr-1", "durationMs": 500, "easing": "linear", "properties": [{ "id": "fr-prop-1", "attr": "openRatio", "value": 1 }], "attrs": { "openRatio": 1 } }] }
+      "example": {
+        "frames": [
+          {
+            "id": "fr-1",
+            "durationMs": 500,
+            "easing": "linear",
+            "properties": [
+              {
+                "id": "fr-prop-1",
+                "attr": "openRatio",
+                "value": 1
+              }
+            ],
+            "attrs": {
+              "openRatio": 1
+            }
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].properties[].id",
@@ -384,7 +944,15 @@
       "optional": true,
       "purpose": "帧属性项 ID。",
       "usage": "前端生成，用于属性项列表的 key 和更新。",
-      "example": { "properties": [{ "id": "fr-prop-1", "attr": "openRatio", "value": 1 }] }
+      "example": {
+        "properties": [
+          {
+            "id": "fr-prop-1",
+            "attr": "openRatio",
+            "value": 1
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].properties[].attr",
@@ -392,14 +960,30 @@
       "required": true,
       "purpose": "帧属性名。",
       "usage": "从资产 dataBindings 的 key 选择，或填写节点字段名；为空时该属性项会在保存时被过滤。",
-      "example": { "properties": [{ "id": "fr-prop-1", "attr": "openRatio", "value": 1 }] }
+      "example": {
+        "properties": [
+          {
+            "id": "fr-prop-1",
+            "attr": "openRatio",
+            "value": 1
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].properties[].value",
       "type": "number|string|boolean",
       "purpose": "帧属性目标值。",
       "usage": "该帧结束时属性应达到的值；界面 custom 帧属性数值输入使用 number。",
-      "example": { "properties": [{ "id": "fr-prop-1", "attr": "openRatio", "value": 1 }] }
+      "example": {
+        "properties": [
+          {
+            "id": "fr-prop-1",
+            "attr": "openRatio",
+            "value": 1
+          }
+        ]
+      }
     },
     {
       "json": "animBindings[].frames[].attrs",
@@ -407,7 +991,25 @@
       "default": {},
       "purpose": "帧属性映射。",
       "usage": "由 properties 同步生成（attr→value），保留用于消费动画帧数据的兼容字段。",
-      "example": { "frames": [{ "id": "fr-1", "durationMs": 500, "easing": "linear", "properties": [{ "id": "fr-prop-1", "attr": "openRatio", "value": 1 }], "attrs": { "openRatio": 1 } }] }
+      "example": {
+        "frames": [
+          {
+            "id": "fr-1",
+            "durationMs": 500,
+            "easing": "linear",
+            "properties": [
+              {
+                "id": "fr-prop-1",
+                "attr": "openRatio",
+                "value": 1
+              }
+            ],
+            "attrs": {
+              "openRatio": 1
+            }
+          }
+        ]
+      }
     }
   ]
 }

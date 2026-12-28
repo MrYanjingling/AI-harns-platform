@@ -135,7 +135,7 @@
     }
   ],
   "widgetConfig": {
-    "rootKey": "widgetConfig",
+    "rootKey": "widgetConfig.sliderConfig",
     "description": "多滑块 的轨道、滑块、刻度与提示配置。",
     "groups": [
       {

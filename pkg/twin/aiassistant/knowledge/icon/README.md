@@ -8,7 +8,7 @@
 
 **跨章节复用关系**：
 - 资源内部的图元存储在 `asset.nodes2d`（`Node2D[]`），节点通用属性与组件专属属性复用 `../2d/common/*.json` 与 `../2d/components/{basic,data,function,chart}/<type>.json`（图标设计最常用 `../2d/components/basic/*.json`）。
-- 资源拖入 2D 组态/大屏画布后，表现为一个 `type: "resource-instance"` 的单节点实例，通过 `state` 切换状态、通过 `a:<key>` 接收外部测点/数据集数据。
+- 资源拖入 2D 组态/大屏画布后，表现为一个 `type: "resource-instance"` 的单节点实例，通过 `state` 切换状态、通过绑定 `property: "a:<key>"` 将外部测点/数据集数据写入实例 `customProperties`。
 
 ---
 
@@ -22,7 +22,7 @@ AI 应按任务类型按需读取以下文件，**严禁将“界面交互说明
 | `canvas.json` | 生成 / 问答 | 设置画板尺寸、背景、裁切、锚点、吸附点 | `iconCanvas` 配置（`backgroundColor`、`clip`、`clipNodeId`、`clipFunc`、`anchorX/Y`、`attachPoints`、`blendMode`） |
 | `states.json` | 生成 / 问答 | 设计多状态外观（如开/关/故障、冷水/温水） | `asset.states`、`defaultStateId`、内部子节点 `node.state` 过滤规则、场景实例 `state` 绑定切换 |
 | `data-bindings.json` | 生成 / 问答 | 定义对外数据属性或配置内部子图元动态绑定 | `asset.dataBindings`（`CustomProperty[]`）、内部子节点 `bindings`（`attr@<key>`）、外部实例绑定（`a:<key>`） |
-| `animations.json` | 生成 / 问答 | 为局部零件或整体配置内置动画与数据触发条件 | `asset.animBindings` 6 种内置动画（`rotation`、`blink`、`blend`、`throb`、`heartbeat`、`custom`）及 `condition` 数据驱动规则 |
+| `animations.json` | 生成 / 问答 | 为内部子图元配置属性桥动画与数据触发条件 | `asset.animBindings` 10 种内置动画（`rotation`、`blink`、`blend`、`heartbeat`、`scale`、`throb`、`position`、`flow`、`path`、`custom`）及 `condition` 数据驱动规则 |
 | `examples.json` | 生成参考 | 生成完整多状态、带数据与动画的图标/面板前 | 端到端标准资产结构与节点绑定 JSON 范例 |
 | `materials.json` | **仅问答** | 用户询问左侧「素材」面板如何拖拽组件/图标/图片 | 编辑器拖拽载荷 `AssetDragPayload` 说明（**AI 生成节点时禁止输出 `AssetDragPayload`，应使用 `actions`**） |
 | `scene-list.json` | **仅问答** | 用户询问左侧「场景 → 列表」层级、显隐、锁定操作 | `parentId` 树形组合、`visible`、`locked`、`state` 在列表面板的展示逻辑 |
@@ -58,14 +58,14 @@ AI 应按任务类型按需读取以下文件，**严禁将“界面交互说明
 
 ## 5. 视觉与动态效果选型决策表
 
-图标编辑器中的动态效果有 **4 种正交机制**，AI 必须按需求选择正确机制，**严禁在 `animBindings[].type` 中编造不存在的类型（如 `"flow"`、`"move"`）**：
+图标编辑器中的动态效果有 **4 种正交机制**，AI 必须按需求选择正确机制，**严禁在 `animBindings[].type` 中编造不存在的类型（如 `"move"`、`"explode"`）**：
 
 | 用户需求场景 | 正确实现机制 | 关键配置方式 |
 |---|---|---|
 | **离散多外观互斥切换**<br>（如：冷水蓝/温水红、开/关/故障、在线/离线） | **多状态（`states` + `node.state`）** | 1. `asset.states` 定义状态列表（如 `cold`、`warm`）与 `defaultStateId`；<br>2. 不变的管壁/外壳设 `node.state: ""`（公共层）；<br>3. 不同颜色/形态的子图元分别设 `node.state: "cold"` 与 `node.state: "warm"`。 |
 | **管道水流 / 电流 / 气体流动，且由开关属性控制启停**<br>（如：水管内带水影，阀门为 `true` 时水流动） | **`pipe2d` 原生管线流动 + 内部 `attr@` 绑定** | 1. 用底层 `round-rect`/`rect` 画管壁与半透明水影；<br>2. 叠加 `type: "pipe2d"` 节点，配置 `points`、`strokeWidth`、`flowGradient: true`、`flowGradientColor`（水色）、`flowLength`、`flowGap`、`flowSpeed`；<br>3. 在 `dataBindings` 定义布尔属性 `valveOpen`；<br>4. 给 `pipe2d` 添加 `bindings`：`property: "flowEnabled"`, `sourceType: "attr"`, `sourceId: "attr@valveOpen"`, `expression: "return Boolean(v1);"`。<br>*(若还需冷/温双状态变色：分别放一条 `state: "cold"` 蓝色水流 `pipe2d` 和一条 `state: "warm"` 红色水流 `pipe2d`，两者都绑定 `attr@valveOpen` 控制 `flowEnabled`)* |
 | **连续数值/文本/颜色随属性实时变化**<br>（如：转速文字、液位比例、随温度连续变色） | **数据属性 + 子节点 `bindings` 表达式** | 在 `dataBindings` 定义数值/字符串属性（如 `temp`），在目标子图元 `bindings` 中绑定 `text`、`fill`、`flowGradientColor`、`clipPercentage` 等属性，用 `expression` 计算返回值（如 `return v1 >= 40 ? '#ef4444' : '#38bdf8';`）。 |
-| **局部零件周期性动画**<br>（扇叶整圈旋转、指示灯闪烁、腔体呼吸染色、光环心跳缩放、浮子跳动、定角度开合） | **内置动画（`animBindings` 6 种类型）** | 仅限 6 种 `type`：`rotation`（360° 连续旋转）、`blink`（透明度闪烁）、`blend`（双色往返染色）、`heartbeat`（弹性缩放）、`throb`（往返跳动位移）、`custom`（多关键帧多属性插值）。 |
+| **局部零件周期性动画**<br>（扇叶整圈旋转、指示灯闪烁、腔体呼吸染色、光环心跳缩放、浮子跳动、定角度开合、模型沿路径移动） | **内置动画（`animBindings` 10 种类型）** | `type` 可选 `rotation`（360° 连续旋转）、`blink`（透明度闪烁）、`blend`（双色往返染色）、`heartbeat`（脉冲缩放）、`scale`（单向缩放）、`throb`（往返跳动位移）、`position`（位移）、`flow`（虚线/管线流动）、`path`（沿路径节点运动）、`custom`（多关键帧多属性插值）。其中 `rotation`/`blink`/`blend`/`heartbeat`/`scale`/`throb`/`position`/`custom` 使用属性桥；`flow`/`path` 直接作用于子图元。 |
 
 ---
 
@@ -95,9 +95,15 @@ AI 应按任务类型按需读取以下文件，**严禁将“界面交互说明
        ```
      - `"none"`：默认静止，仅由外部事件动作或脚本手动触发。
    - `manual`、`expression`、`datasource` 属于底层历史兼容值，**AI 新生成图标动画时禁止输出**，以免编辑器动画面板无法回显条件行。
-2. **局部作用目标的两种合法写法**：
-   - **写法 A（`targetNodeId` 直驱单个子图元，优先推荐）**：将 `targetNodeId` 设为目标子图元（如扇叶、灯珠，不可为 `group2d`）的 `id`；**切勿省略 `targetNodeId` 否则会导致整个图标连同外壳一起旋转/闪烁**。
-   - **写法 B（插值属性桥接，适合多图元同步/反向联动或 `custom` 多帧动画）**：在 `dataBindings` 新建插值属性（如 `bladeAngle`），子图元 `bindings` 绑 `attr@bladeAngle`，动画中指定 `rotationAttr: "bladeAngle"`（或 `opacityAttr` / `blendAttr` / `scaleAttr` / `yAttr` / `frames[].properties`）。
+2. **局部子图元动画**：
+   - **属性桥动画（`rotation`/`blink`/`blend`/`heartbeat`/`scale`/`throb`/`position`/`custom`）**：
+     - 在 `asset.dataBindings` 定义插值属性（如 `bladeAngle`，`type: "number"`，`value: 0`；颜色用 `color`，透明度/缩放用对应数值属性）。
+     - 在目标内部子图元 `bindings` 中绑定该属性：`sourceType: "attr"`、`sourceId: "attr@bladeAngle"`、`property` 填要驱动的字段（如 `rotation`、`opacity`、`fill`、`y`、`scaleX`），`expression: "return v1;"`。
+     - 在 `animBindings` 中填写对应的裸 key 字段（不加任何前缀）：`rotationAttr: "bladeAngle"`、`opacityAttr`、`blendAttr`、`scaleAttr`、`yAttr`；`custom` 多帧动画用 `frames[].properties: [{ "attr": "bladeAngle", "value": 90 }]`。
+     - 这 8 种动画必须配置属性桥字段，且对应子图元必须有匹配的 `attr@<key>` 绑定；缺少任一环节时动画不产生效果。
+   - **直接驱动动画（`flow`/`path`）**：
+     - `flow` 不需要属性桥，直接驱动支持虚线渲染的内部子图元，用 `flowSpeed` 设置速度（默认 100）、`direction` 设置 `forward` 或 `reverse`；管道内水流仍优先使用 `pipe2d` 的 `flowEnabled` + `attr@` 绑定。
+     - `path` 不需要属性桥，必须用 `pathNodeId` 指定内部 `nodes2d` 中的路径节点 id，用 `lookAt` 设置 `top`/`bottom`/`left`/`right`/`none`，用 `direction` 设置 `forward`/`reverse`；路径节点本身不移动。
 3. **反自锁铁律**：
    - **严禁让 `condition` 中的触发属性与动画每帧改写的插值属性使用同一个 `key`**（例如触发条件判断 `attr:angle = 1` 的同时又把 `rotationAttr` 设为 `angle`，第一帧插值写回就会破坏条件导致动画立即停止）。触发属性（如 `running`）与插值属性（如 `bladeAngle`）必须分离。
 
@@ -105,7 +111,7 @@ AI 应按任务类型按需读取以下文件，**严禁将“界面交互说明
 
 ## 8. AI 生成与修改图标自检清单
 
-1. **ID 规范**：资产 `id` 由系统维护，不可篡改；新增内部节点、状态（`st-*`）、绑定（`pbind-*`）、动画（`anim-*`）确保同资产内标识唯一且引用一致（如 `defaultStateId` 必须命中 `states[].id`，`targetNodeId` 必须命中 `nodes2d[].id`）。
+1. **ID 规范**：资产 `id` 由系统维护，不可篡改；新增内部节点、状态（`st-*`）、绑定（`pbind-*`）、动画（`anim-*`）确保同资产内标识唯一且引用一致（如 `defaultStateId` 必须命中 `states[].id`，`animBindings[].rotationAttr` 等属性 key 必须命中 `dataBindings[].key`，且对应子图元 `bindings` 使用 `attr@<key>`；`path` 动画的 `pathNodeId` 必须命中 `nodes2d[].id`）。
 2. **坐标不越界**：检查所有 `nodes2d` 的 `x, y, width, height` 与 `points` 是否均位于 `0..width` 和 `0..height` 画板内。
 3. **状态有实效**：若配置了 `states`（`length >= 2`），确认 `nodes2d` 中既有 `state: ""` 的公共底图，也有分别归属各状态 `value` 的差异化子图元。
 4. **前缀无误**：内部子图元绑定用 `attr@<key>`，动画 `condition` 用 `attr:<key>`，外部实例属性目标用 `a:<key>`。

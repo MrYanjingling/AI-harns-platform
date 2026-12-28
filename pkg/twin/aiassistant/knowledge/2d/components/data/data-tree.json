@@ -131,7 +131,7 @@
     }
   ],
   "widgetConfig": {
-    "rootKey": "widgetConfig",
+    "rootKey": "widgetConfig.treeConfig",
     "description": "树形列表 的列表/表格样式、控制、提示与函数配置。",
     "groups": [
       {

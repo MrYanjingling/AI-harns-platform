@@ -41,8 +41,10 @@ import {
 import { useResourceStore } from '@/store/resource-store'
 import { useStudioStore } from '@/store/studio-store'
 
-const SESSION_KEY = 'twin-studio:ai:assistant:session'
-const ATTACHMENTS_KEY = 'twin-studio:ai:assistant:attachments'
+const SESSION_KEY_PREFIX = 'twin-studio:ai:assistant:session:'
+const ATTACHMENTS_KEY_PREFIX = 'twin-studio:ai:assistant:attachments:'
+const LEGACY_SESSION_KEY = 'twin-studio:ai:assistant:session'
+const LEGACY_ATTACHMENTS_KEY = 'twin-studio:ai:assistant:attachments'
 const MAX_FILES = 5
 const MAX_FILE_BYTES = 10 << 20
 const MAX_TOTAL_BYTES = 50 << 20
@@ -98,9 +100,34 @@ function formatBytes(value: number): string {
   return `${(value / 1024 / 1024).toFixed(1)} MB`
 }
 
-function loadMessages(): UIMessage[] {
+export function clearAssistantSessions(): void {
+  if (typeof window === 'undefined') return
   try {
-    const raw = window.sessionStorage.getItem(SESSION_KEY)
+    const keys: string[] = []
+    for (let index = 0; index < window.sessionStorage.length; index += 1) {
+      const key = window.sessionStorage.key(index)
+      if (
+        !key ||
+        !(
+          key.startsWith(SESSION_KEY_PREFIX) ||
+          key.startsWith(ATTACHMENTS_KEY_PREFIX) ||
+          key === LEGACY_SESSION_KEY ||
+          key === LEGACY_ATTACHMENTS_KEY
+        )
+      ) {
+        continue
+      }
+      keys.push(key)
+    }
+    keys.forEach((key) => window.sessionStorage.removeItem(key))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadMessages(storageKey: string): UIMessage[] {
+  try {
+    const raw = window.sessionStorage.getItem(storageKey)
     if (!raw) return []
     const parsed = JSON.parse(raw) as UIMessage[]
     if (!Array.isArray(parsed)) return []
@@ -162,9 +189,9 @@ function loadMessages(): UIMessage[] {
   }
 }
 
-function loadAttachments(): AIChatAttachment[] {
+function loadAttachments(storageKey: string): AIChatAttachment[] {
   try {
-    const raw = window.sessionStorage.getItem(ATTACHMENTS_KEY)
+    const raw = window.sessionStorage.getItem(storageKey)
     if (!raw) return []
     const parsed = JSON.parse(raw) as AIChatAttachment[]
     if (!Array.isArray(parsed)) return []
@@ -349,14 +376,18 @@ export function AIAssistantDrawer({
   open,
   onClose,
   inline = false,
+  sessionScope,
 }: {
   open: boolean
   onClose: () => void
   inline?: boolean
+  sessionScope: string
 }) {
-  const [messages, setMessages] = useState<UIMessage[]>(loadMessages)
+  const sessionKey = `${SESSION_KEY_PREFIX}${sessionScope}`
+  const attachmentsKey = `${ATTACHMENTS_KEY_PREFIX}${sessionScope}`
+  const [messages, setMessages] = useState<UIMessage[]>(() => loadMessages(sessionKey))
   const [input, setInput] = useState('')
-  const [attachments, setAttachments] = useState<AIChatAttachment[]>(loadAttachments)
+  const [attachments, setAttachments] = useState<AIChatAttachment[]>(() => loadAttachments(attachmentsKey))
   const [images, setImages] = useState<AIAsset[]>([])
   const [pending, setPending] = useState<{ id: string; tools: AIPendingTool[] } | null>(null)
   const [sending, setSending] = useState(false)
@@ -415,7 +446,6 @@ export function AIAssistantDrawer({
             id: a.id,
             name: a.name,
             type: a.type,
-            targetNodeId: a.targetNodeId,
             triggerMode: a.triggerMode,
             condition: a.condition,
           })),
@@ -450,19 +480,19 @@ export function AIAssistantDrawer({
 
   useEffect(() => {
     try {
-      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(messages))
+      window.sessionStorage.setItem(sessionKey, JSON.stringify(messages))
     } catch {
       // ignore quota errors
     }
-  }, [messages])
+  }, [messages, sessionKey])
 
   useEffect(() => {
     try {
-      window.sessionStorage.setItem(ATTACHMENTS_KEY, JSON.stringify(attachments))
+      window.sessionStorage.setItem(attachmentsKey, JSON.stringify(attachments))
     } catch {
       // ignore quota errors
     }
-  }, [attachments])
+  }, [attachments, attachmentsKey])
 
   useEffect(() => {
     if (!open) return
@@ -718,8 +748,8 @@ export function AIAssistantDrawer({
     setImages([])
     setPending(null)
     try {
-      window.sessionStorage.removeItem(SESSION_KEY)
-      window.sessionStorage.removeItem(ATTACHMENTS_KEY)
+      window.sessionStorage.removeItem(sessionKey)
+      window.sessionStorage.removeItem(attachmentsKey)
     } catch {
       // ignore
     }

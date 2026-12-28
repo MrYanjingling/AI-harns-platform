@@ -93,6 +93,13 @@ interface PendingControlEntry {
   sent: boolean
 }
 
+interface PendingMessageEntry {
+  frameJson: string
+  resolve: () => void
+  reject: (err: Error) => void
+  timer: ReturnType<typeof setTimeout>
+}
+
 interface ManagedStreamEntry {
   datasetId: string
   socket: WebSocketLike | null
@@ -100,6 +107,7 @@ interface ManagedStreamEntry {
   disposed: boolean
   retryTimer?: ReturnType<typeof setTimeout>
   pendingControls: Map<string, PendingControlEntry>
+  pendingMessages: PendingMessageEntry[]
   deviceKeys: string[]
 }
 
@@ -172,6 +180,7 @@ class DatasetStreamManager {
         manuallyClosed: false,
         disposed: false,
         pendingControls: new Map(),
+        pendingMessages: [],
         deviceKeys: nextKeys ?? [],
       }
       this.entries.set(id, entry)
@@ -191,6 +200,7 @@ class DatasetStreamManager {
       entry.retryTimer = undefined
     }
     this.rejectPendingControls(entry, new Error('连接已手动关闭'))
+    this.rejectPendingMessages(entry, new Error('连接已手动关闭'))
     if (entry.socket) {
       const sock = entry.socket
       entry.socket = null
@@ -258,6 +268,37 @@ class DatasetStreamManager {
     })
   }
 
+  async sendMessage(datasetId: string, payload: unknown, timeoutMs = 10000): Promise<void> {
+    const id = datasetId.trim()
+    if (!id) throw new Error('未选择目标连接数据集')
+    if (!customWsFactory && typeof WebSocket === 'undefined') {
+      throw new Error('当前环境不支持 WebSocket 连接消息发送')
+    }
+
+    this.connect(id)
+    const entry = this.entries.get(id)
+    if (!entry) throw new Error('无法创建数据集 WebSocket 连接')
+
+    const frameJson = JSON.stringify({ type: 'message', data: payload })
+    if (entry.socket && entry.socket.readyState === WS_OPEN) {
+      try {
+        entry.socket.send(frameJson)
+        return
+      } catch (err) {
+        throw err instanceof Error ? err : new Error(String(err))
+      }
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const idx = entry.pendingMessages.findIndex((item) => item.timer === timer)
+        if (idx >= 0) entry.pendingMessages.splice(idx, 1)
+        reject(new Error('发送连接消息超时，请检查连接与网络'))
+      }, Math.max(500, timeoutMs))
+      entry.pendingMessages.push({ frameJson, resolve, reject, timer })
+    })
+  }
+
   private dial(entry: ManagedStreamEntry): void {
     if (entry.disposed || entry.manuallyClosed) return
     const url = buildDatasetStreamUrl(entry.datasetId, entry.deviceKeys)
@@ -288,6 +329,18 @@ class DatasetStreamManager {
           } catch (err) {
             clearTimeout(pending.timer)
             entry.pendingControls.delete(reqId)
+            pending.reject(err instanceof Error ? err : new Error(String(err)))
+          }
+        }
+      }
+      if (entry.pendingMessages.length > 0) {
+        const queued = entry.pendingMessages.splice(0)
+        for (const pending of queued) {
+          clearTimeout(pending.timer)
+          try {
+            sock!.send(pending.frameJson)
+            pending.resolve()
+          } catch (err) {
             pending.reject(err instanceof Error ? err : new Error(String(err)))
           }
         }
@@ -332,6 +385,7 @@ class DatasetStreamManager {
         entry.socket = null
       }
       this.rejectPendingControls(entry, new Error('WebSocket 连接已关闭'))
+      this.rejectPendingMessages(entry, new Error('WebSocket 连接已关闭'))
       if (!entry.disposed && !closeNotified) {
         closeNotified = true
         this.callbacks.onClose?.(entry.datasetId)
@@ -367,6 +421,14 @@ class DatasetStreamManager {
     }
   }
 
+  private rejectPendingMessages(entry: ManagedStreamEntry, err: Error): void {
+    const pending = entry.pendingMessages.splice(0)
+    for (const item of pending) {
+      clearTimeout(item.timer)
+      item.reject(err)
+    }
+  }
+
   private disposeEntry(entry: ManagedStreamEntry, notifyClose: boolean): void {
     entry.disposed = true
     if (entry.retryTimer !== undefined) {
@@ -374,6 +436,7 @@ class DatasetStreamManager {
       entry.retryTimer = undefined
     }
     this.rejectPendingControls(entry, new Error('预览会话已结束'))
+    this.rejectPendingMessages(entry, new Error('预览会话已结束'))
     if (entry.socket) {
       const sock = entry.socket
       entry.socket = null

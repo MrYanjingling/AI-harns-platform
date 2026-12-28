@@ -96,24 +96,13 @@ export function collectNode2DAnimations(
   }
   const asset = resourceAssets.find((a) => a.id === node.resourceAssetId)
   const assetBindings = asset?.animBindings ?? []
-  const childNodes = asset?.nodes2d ?? []
-  const childIds = new Set(childNodes.map((c) => c.id))
-  const groupIds = new Set(childNodes.filter((c) => c.type === 'group2d').map((c) => c.id))
+  void includeChildScopedBindings
   const assetIds = new Set(assetBindings.map((a) => a.id))
   const assetNames = new Set(assetBindings.map((a) => a.name.trim()).filter(Boolean))
   const ownSpecific = own.filter(
     (a) => !assetIds.has(a.id) && !(a.name && assetNames.has(a.name.trim())),
   )
-  const merged: NodeAnimation[] = [...assetBindings, ...ownSpecific]
-  const normalized = merged.map((anim) => {
-    const target = anim.targetNodeId
-    if (!target || target === node.id) return anim
-    if (childIds.has(target) && !groupIds.has(target)) return anim
-    // 目标节点已删除或为组合容器时按整个图标/面板执行，避免动画不生效
-    return { ...anim, targetNodeId: undefined }
-  })
-  if (includeChildScopedBindings) return normalized
-  return normalized.filter((anim) => !anim.targetNodeId || anim.targetNodeId === node.id)
+  return [...assetBindings, ...ownSpecific]
 }
 
 /**
@@ -605,8 +594,6 @@ export function resolveActiveNode2DAnimations(options: {
   resourceAssets?: ResourceAsset[]
   sceneProperties?: CustomProperty[]
   datasetData?: Record<string, unknown>
-  /** 为 true 时仅匹配 targetNodeId === node.id 的子图元级动画（用于图标内部子图元） */
-  strictTargetMatch?: boolean
 }): ResolvedNodeAnimEntry[] {
   const {
     node,
@@ -619,7 +606,6 @@ export function resolveActiveNode2DAnimations(options: {
     resourceAssets = [],
     sceneProperties = [],
     datasetData = {},
-    strictTargetMatch = false,
   } = options
 
   const result: ResolvedNodeAnimEntry[] = []
@@ -630,11 +616,7 @@ export function resolveActiveNode2DAnimations(options: {
 
   // 1. 图标设计器画布级传入的 activeAnimations 兼容
   for (const anim of activeAnimations) {
-    if (strictTargetMatch) {
-      if (anim.targetNodeId !== node.id) continue
-    } else if (anim.targetNodeId && anim.targetNodeId !== node.id) {
-      continue
-    }
+    if (!hasSymbolAnimationBridge(anim)) continue
     if (
       isDataDrivenNodeAnimation(anim) &&
       !evaluateNodeAnimationCondition(conditionNode, anim, sceneProperties, datasetData)
@@ -644,7 +626,9 @@ export function resolveActiveNode2DAnimations(options: {
     result.push({ anim, elapsedMs: globalElapsedMs })
   }
 
-  const candidates = strictTargetMatch ? [] : collectNode2DAnimations(node, resourceAssets)
+  const candidates = collectNode2DAnimations(node, resourceAssets).filter(
+    (anim) => node.type !== 'resource-instance' || hasSymbolAnimationBridge(anim),
+  )
   if (candidates.length === 0) return result
 
   // 2. 编辑态：仅当用户在右侧「动画」面板点击了该节点某条动画的「预览」时播放
@@ -670,7 +654,6 @@ export function resolveActiveNode2DAnimations(options: {
 
   // 3. 预览运行态：结合 runtimeAnimStates（动画控制/脚本启停）与动画自身 triggerMode 判定
   for (const anim of candidates) {
-    if (anim.targetNodeId && anim.targetNodeId !== node.id) continue
     const byIdKey = makeRuntimeAnimKey(node.id, anim.id)
     const runtimeState =
       runtimeAnimStates?.[byIdKey] ??
@@ -755,6 +738,36 @@ function nodeHasAnimationBindingForAttr(node: Node2D, attr: string | undefined):
       !binding.datasetConfig &&
       parseNodeBindingAttrKeys(binding).includes(cleanAttr),
   )
+}
+
+const SYMBOL_FRAME_BUILTIN_ATTRS = new Set([
+  'rotation',
+  'opacity',
+  'scale',
+  'x_p',
+  'y_p',
+  'y_r',
+  'x_size',
+  'y_size',
+])
+
+function hasSymbolAnimationBridge(anim: NodeAnimation): boolean {
+  if (anim.type === 'rotation') return Boolean(anim.rotationAttr?.trim())
+  if (anim.type === 'blink') return Boolean(anim.opacityAttr?.trim())
+  if (anim.type === 'blend') return Boolean(anim.blendAttr?.trim())
+  if (anim.type === 'heartbeat' || anim.type === 'scale') return Boolean(anim.scaleAttr?.trim())
+  if (anim.type === 'throb' || anim.type === 'position') return Boolean(anim.yAttr?.trim())
+  if (anim.type === 'flow') return true
+  if (anim.type === 'path') return Boolean(anim.pathNodeId?.trim())
+  if (anim.type !== 'custom' || !anim.frames?.length) return false
+
+  return anim.frames.some((frame) => {
+    if (frame.properties?.some((prop) => prop.attr.trim() !== '')) return true
+    return Object.keys(frame.attrs ?? {}).some((rawKey) => {
+      const key = rawKey.trim().replace(/^(?:attr:|a:|attr@)/, '')
+      return key !== '' && !SYMBOL_FRAME_BUILTIN_ATTRS.has(key)
+    })
+  })
 }
 
 function evaluateNodeBindingValue(
@@ -889,6 +902,54 @@ function applyAnimatedAttrsToBoundFields(
   return next
 }
 
+function coerceSymbolPropertyValue(type: CustomProperty['type'], raw: unknown): string | number | boolean {
+  if (type === 'boolean') return Boolean(raw)
+  if (
+    type === 'number' ||
+    type === 'int' ||
+    type === 'percentage' ||
+    type === 'opacity' ||
+    type === 'angle'
+  ) {
+    const n = Number(raw)
+    return Number.isFinite(n) ? (type === 'int' ? Math.trunc(n) : n) : 0
+  }
+  if (type === 'stringArray' || type === 'object') {
+    return typeof raw === 'string' ? raw : JSON.stringify(raw)
+  }
+  return raw === undefined || raw === null ? '' : String(raw)
+}
+
+function applyAnimatedAttrsToSymbolProperties(
+  out: Node2D,
+  animatedAttrs: Record<string, unknown>,
+  sceneProperties: CustomProperty[],
+): Node2D {
+  const propDefs = new Map(sceneProperties.map((p) => [p.key, p]))
+  const nextProps = out.customProperties ? [...out.customProperties] : []
+  for (const [key, value] of Object.entries(animatedAttrs)) {
+    const idx = nextProps.findIndex((p) => p.key === key)
+    const def = idx >= 0 ? nextProps[idx] : propDefs.get(key)
+    const type: CustomProperty['type'] =
+      def?.type ?? (typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string')
+    const coerced = coerceSymbolPropertyValue(type, value)
+    if (idx >= 0) {
+      nextProps[idx] = { ...nextProps[idx]!, value: coerced }
+    } else {
+      nextProps.push({
+        key,
+        label: def?.label ?? key,
+        type,
+        value: coerced,
+        bindable: def?.bindable ?? true,
+        ...(def?.accessType ? { accessType: def.accessType } : {}),
+        ...(def?.group ? { group: def.group } : {}),
+      })
+    }
+  }
+  return { ...out, customProperties: nextProps }
+}
+
 /**
  * 将解析后的动画条目应用到单个 2D 组件节点，返回当前帧用于渲染的派生节点对象
  */
@@ -897,6 +958,7 @@ export function applyResolvedAnimationsToNode2D(
   entries: ResolvedNodeAnimEntry[],
   allNodes: Node2D[] = [],
   sceneProperties: CustomProperty[] = [],
+  symbolMode?: 'props' | 'bindings',
 ): Node2D {
   if (entries.length === 0) return node
   let out: Node2D = { ...node, pixelPerfect: false }
@@ -905,7 +967,7 @@ export function applyResolvedAnimationsToNode2D(
 
   for (const entry of entries) {
     const { anim, elapsedMs, backward = false, forceEndFrame = false } = entry
-    if (anim.targetNodeId && anim.targetNodeId !== node.id) continue
+    if (symbolMode && !hasSymbolAnimationBridge(anim)) continue
 
     // 1. 自定义关键帧动画（同时兼容画布 customFrames 与图标设计器 frames）
     if (anim.type === 'custom') {
@@ -980,23 +1042,33 @@ export function applyResolvedAnimationsToNode2D(
         for (const frame of anim.frames) {
           const dur = Math.max(50, frame.durationMs)
           const entries = collectFrameAttrs(frame)
-          const attrDrivenFrame = Boolean(
-            frame.properties?.some((prop) => prop.attr.trim() !== ''),
-          )
+          const propertyAttrKeys = (frame.properties ?? [])
+            .map((prop) => prop.attr.trim().replace(/^(?:attr:|a:|attr@)/, ''))
+            .filter(Boolean)
+          const frameAttrKeys =
+            propertyAttrKeys.length > 0
+              ? propertyAttrKeys
+              : Object.keys(frame.attrs ?? {})
+                  .map((key) => key.trim().replace(/^(?:attr:|a:|attr@)/, ''))
+                  .filter((key) => key !== '' && !SYMBOL_FRAME_BUILTIN_ATTRS.has(key))
+          const attrDrivenFrame = frameAttrKeys.length > 0
           const attrDrivenForNode =
             attrDrivenFrame &&
-            Boolean(
-              frame.properties?.some((prop) => {
-                const key = prop.attr.trim()
-                return key !== '' && nodeHasAnimationBindingForAttr(node, key)
-              }),
-            )
+            (symbolMode === 'props' ||
+              frameAttrKeys.some((key) => nodeHasAnimationBindingForAttr(node, key)))
           const targetRot = entries.has('rotation') ? entries.get('rotation')! : prevRot
           const targetOpacity = entries.has('opacity') ? entries.get('opacity')! : prevOpacity
           const targetScale = entries.has('scale') ? entries.get('scale')! : prevScale
           const baseCustom = new Map<string, number>()
           for (const key of entries.keys()) {
             baseCustom.set(key, readInitialAttr(key))
+          }
+          if (symbolMode === 'bindings' && (!attrDrivenForNode || !attrDrivenFrame)) {
+            acc += dur
+            prevRot = targetRot
+            prevOpacity = targetOpacity
+            prevScale = targetScale
+            continue
           }
           if (cycle <= acc + dur) {
             const p = applyAnimEasing((cycle - acc) / dur, frame.easing)
@@ -1026,7 +1098,7 @@ export function applyResolvedAnimationsToNode2D(
                       ? prevScale
                       : baseCustom.get(key) ?? 0
               const value = prev + (target - prev) * p
-              if (attrDrivenFrame) animatedAttrs[key] = value
+              if (attrDrivenForNode) animatedAttrs[key] = value
               if (attrDrivenForNode) continue
               if (key === 'rotation' || key === 'opacity' || key === 'scale') continue
               const mapped =
@@ -1116,33 +1188,44 @@ export function applyResolvedAnimationsToNode2D(
       const start = anim.startValue ?? 0
       const end = anim.endValue ?? (isCounter ? -360 : 360)
       const t = applyAnimEasing(anim.retrace ? (rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2) : rawT, anim.easing)
-      if (anim.rotationAttr && nodeHasAnimationBindingForAttr(node, anim.rotationAttr)) {
-        const baseRotationRaw = Number(baseAttrs[anim.rotationAttr])
+      const rotationBridge =
+        Boolean(anim.rotationAttr) &&
+        (symbolMode === 'props' || nodeHasAnimationBindingForAttr(node, anim.rotationAttr!))
+      if (rotationBridge) {
+        const baseRotationRaw = Number(baseAttrs[anim.rotationAttr!])
         const baseRotation =
-          baseAttrs[anim.rotationAttr] !== undefined && Number.isFinite(baseRotationRaw)
+          baseAttrs[anim.rotationAttr!] !== undefined && Number.isFinite(baseRotationRaw)
             ? baseRotationRaw
             : 0
-        animatedAttrs[anim.rotationAttr] = baseRotation + (end - start) * t
+        animatedAttrs[anim.rotationAttr!] = baseRotation + (end - start) * t
+      } else if (symbolMode === 'bindings') {
+        continue
       } else {
         if (!canNode2DRotate(out)) continue
         out = ensureVisualCenterAnchor(out)
         out = { ...out, rotation: out.rotation + start + (end - start) * t }
       }
     } else if (anim.type === 'blink') {
-      // 闪烁：往返平滑插值透明度（1 -> 0.15 -> 1）
+      // 闪烁：透明度往返插值（默认当前透明度 -> 0 -> 当前透明度；可由 startValue/endValue 覆盖）
       const pingPong = rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2
       const t = applyAnimEasing(pingPong, anim.easing)
       const baseOpacity = out.opacity ?? 1
       const start = anim.startValue ?? baseOpacity
-      const end = anim.endValue ?? Math.max(0.08, baseOpacity * 0.15)
-      if (anim.opacityAttr && nodeHasAnimationBindingForAttr(node, anim.opacityAttr)) {
-        const baseAttrRaw = Number(baseAttrs[anim.opacityAttr])
+      const end = anim.endValue ?? 0
+      const blinkBridge =
+        Boolean(anim.opacityAttr) &&
+        (symbolMode === 'props' || nodeHasAnimationBindingForAttr(node, anim.opacityAttr!))
+      if (blinkBridge) {
+        const baseAttrRaw = Number(baseAttrs[anim.opacityAttr!])
         const attrStart =
-          baseAttrs[anim.opacityAttr] !== undefined && Number.isFinite(baseAttrRaw)
+          anim.startValue ??
+          (baseAttrs[anim.opacityAttr!] !== undefined && Number.isFinite(baseAttrRaw)
             ? baseAttrRaw
-            : start
-        const attrEnd = anim.endValue ?? Math.max(0.08, attrStart * 0.15)
-        animatedAttrs[anim.opacityAttr] = Math.max(0, Math.min(1, attrStart + (attrEnd - attrStart) * t))
+            : start)
+        const attrEnd = anim.endValue ?? 0
+        animatedAttrs[anim.opacityAttr!] = Math.max(0, Math.min(1, attrStart + (attrEnd - attrStart) * t))
+      } else if (symbolMode === 'bindings') {
+        continue
       } else {
         const opacity = Math.max(0, Math.min(1, start + (end - start) * t))
         out = { ...out, opacity }
@@ -1157,12 +1240,17 @@ export function applyResolvedAnimationsToNode2D(
         (node.type === 'resource-instance' ? 'transparent' : out.fill) ??
         '#38bdf8'
       const targetColor = anim.blendColor ?? anim.endColor ?? '#ff0000'
-      if (anim.blendAttr && nodeHasAnimationBindingForAttr(node, anim.blendAttr)) {
+      const blendBridge =
+        Boolean(anim.blendAttr) &&
+        (symbolMode === 'props' || nodeHasAnimationBindingForAttr(node, anim.blendAttr!))
+      if (blendBridge) {
         const attrBaseRaw =
-          typeof baseAttrs[anim.blendAttr] === 'string'
-            ? String(baseAttrs[anim.blendAttr])
+          typeof baseAttrs[anim.blendAttr!] === 'string'
+            ? String(baseAttrs[anim.blendAttr!])
             : anim.startColor ?? '#ffffff'
-        animatedAttrs[anim.blendAttr] = lerpCssColor(attrBaseRaw, targetColor, t)
+        animatedAttrs[anim.blendAttr!] = lerpCssColor(attrBaseRaw, targetColor, t)
+      } else if (symbolMode === 'bindings') {
+        continue
       } else {
         const blended = lerpCssColor(baseColor, targetColor, t)
         out = {
@@ -1178,11 +1266,16 @@ export function applyResolvedAnimationsToNode2D(
         anim.type === 'heartbeat'
           ? Math.sin(rawT * Math.PI)
           : applyAnimEasing(anim.retrace ? (rawT < 0.5 ? rawT * 2 : (1 - rawT) * 2) : rawT, anim.easing)
-      if (anim.scaleAttr && nodeHasAnimationBindingForAttr(node, anim.scaleAttr)) {
-        const baseScaleRaw = Number(baseAttrs[anim.scaleAttr])
+      const scaleBridge =
+        Boolean(anim.scaleAttr) &&
+        (symbolMode === 'props' || nodeHasAnimationBindingForAttr(node, anim.scaleAttr!))
+      if (scaleBridge) {
+        const baseScaleRaw = Number(baseAttrs[anim.scaleAttr!])
         const baseScale =
-          baseAttrs[anim.scaleAttr] !== undefined && Number.isFinite(baseScaleRaw) ? baseScaleRaw : 1
-        animatedAttrs[anim.scaleAttr] = baseScale + (end - start) * pulse
+          baseAttrs[anim.scaleAttr!] !== undefined && Number.isFinite(baseScaleRaw) ? baseScaleRaw : 1
+        animatedAttrs[anim.scaleAttr!] = baseScale + (end - start) * pulse
+      } else if (symbolMode === 'bindings') {
+        continue
       } else {
         out = ensureVisualCenterAnchor(out)
         const factor = start + (end - start) * pulse
@@ -1197,11 +1290,16 @@ export function applyResolvedAnimationsToNode2D(
       const wave = anim.type === 'throb' ? Math.sin(rawT * Math.PI) : applyAnimEasing(rawT, anim.easing)
       const dist = anim.distance ?? 20
       const isHorizontal = anim.direction === 'h' || anim.direction === 'horizontal'
-      if (anim.yAttr && nodeHasAnimationBindingForAttr(node, anim.yAttr)) {
-        const baseYRaw = Number(baseAttrs[anim.yAttr])
+      const yBridge =
+        Boolean(anim.yAttr) &&
+        (symbolMode === 'props' || nodeHasAnimationBindingForAttr(node, anim.yAttr!))
+      if (yBridge) {
+        const baseYRaw = Number(baseAttrs[anim.yAttr!])
         const baseY =
-          baseAttrs[anim.yAttr] !== undefined && Number.isFinite(baseYRaw) ? baseYRaw : 0
-        animatedAttrs[anim.yAttr] = baseY + (isHorizontal ? dist : -dist) * wave
+          baseAttrs[anim.yAttr!] !== undefined && Number.isFinite(baseYRaw) ? baseYRaw : 0
+        animatedAttrs[anim.yAttr!] = baseY + (isHorizontal ? dist : -dist) * wave
+      } else if (symbolMode === 'bindings') {
+        continue
       } else {
         const ox = anim.offsetX !== undefined ? anim.offsetX : anim.type === 'throb' ? (isHorizontal ? dist : 0) : 0
         const oy = anim.offsetY !== undefined ? anim.offsetY : anim.type === 'throb' ? (isHorizontal ? 0 : -dist) : 0
@@ -1223,7 +1321,7 @@ export function applyResolvedAnimationsToNode2D(
       }
     } else if (anim.type === 'path') {
       const pathNode = anim.pathNodeId ? allNodes.find((n) => n.id === anim.pathNodeId) : undefined
-      if (!pathNode) continue
+      if (!pathNode || pathNode.id === node.id) continue
       const pts = extractPathWorldPoints(pathNode, allNodes)
       let pathProgress = anim.direction === 'reverse' ? 1 - rawT : rawT
       if (anim.retrace) {
@@ -1263,7 +1361,10 @@ export function applyResolvedAnimationsToNode2D(
   }
 
   if (Object.keys(animatedAttrs).length > 0) {
-    out = applyAnimatedAttrsToBoundFields(node, out, animatedAttrs, sceneProperties)
+    out =
+      symbolMode === 'props'
+        ? applyAnimatedAttrsToSymbolProperties(out, animatedAttrs, sceneProperties)
+        : applyAnimatedAttrsToBoundFields(node, out, animatedAttrs, sceneProperties)
   }
   return out
 }
@@ -1292,7 +1393,7 @@ export function hasAnyRunningNode2DAnimations(options: {
     datasetData = {},
   } = options
 
-  if (activeAnimations.length > 0) return true
+  if (activeAnimations.some(hasSymbolAnimationBridge)) return true
 
   if (mode === 'edit') {
     if (!previewingAnim) return false
@@ -1304,6 +1405,7 @@ export function hasAnyRunningNode2DAnimations(options: {
         : hitNode
     return collectNode2DAnimations(hitNode, resourceAssets, true).some(
       (a) =>
+        (hitNode.type !== 'resource-instance' || hasSymbolAnimationBridge(a)) &&
         a.id === previewingAnim.animId &&
         (!isDataDrivenNodeAnimation(a) ||
           evaluateNodeAnimationCondition(conditionNode, a, sceneProperties, datasetData)),
@@ -1312,9 +1414,16 @@ export function hasAnyRunningNode2DAnimations(options: {
 
   if (runtimeAnimStates) {
     for (const st of Object.values(runtimeAnimStates)) {
-      if (st.status === 'playing' || st.status === 'paused' || (st.status === 'stopped' && st.seekToEnd)) {
-        return true
+      if (st.status !== 'playing' && st.status !== 'paused' && !(st.status === 'stopped' && st.seekToEnd)) {
+        continue
       }
+      const node = nodes.find((item) => item.visible && item.id === st.nodeId)
+      if (!node) continue
+      const anim = collectNode2DAnimations(node, resourceAssets).find(
+        (item) => item.id === st.animId || (st.animName && item.name === st.animName),
+      )
+      if (!anim || (node.type === 'resource-instance' && !hasSymbolAnimationBridge(anim))) continue
+      return true
     }
   }
 
@@ -1326,6 +1435,7 @@ export function hasAnyRunningNode2DAnimations(options: {
         : node
     const anims = collectNode2DAnimations(node, resourceAssets, true)
     for (const anim of anims) {
+      if (node.type === 'resource-instance' && !hasSymbolAnimationBridge(anim)) continue
       if (anim.enabled === false) continue
       if (anim.triggerMode === 'auto') return true
       if (

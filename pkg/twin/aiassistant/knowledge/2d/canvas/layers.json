@@ -1,46 +1,179 @@
 {
   "schemaVersion": "1.0",
-  "kind": "2d-layers",
+  "kind": "2d-canvas-layers",
   "schema": "layerSchema",
+  "description": "2D 画布业务图层（layerSchema）。通过 node.layerId 关联节点，用于分组显示、锁定与动态显隐控制。",
   "properties": [
     {
-      "key": "id",
-      "type": "string"
-    },
-    {
-      "key": "name",
-      "type": "string"
-    },
-    {
-      "key": "visible",
-      "type": "boolean",
-      "default": true
-    },
-    {
-      "key": "locked",
-      "type": "boolean",
-      "default": false
-    },
-    {
-      "key": "selectable",
-      "type": "boolean",
-      "default": true
-    },
-    {
-      "key": "movable",
-      "type": "boolean",
-      "default": true
-    },
-    {
-      "key": "editable",
-      "type": "boolean",
-      "default": true
-    },
-    {
-      "key": "color",
+      "json": "layers[].id",
+      "uiLabel": "图层 ID",
+      "group": "业务图层",
       "type": "string",
-      "default": "#38bdf8"
+      "required": true,
+      "purpose": "图层唯一标识。",
+      "usage": "系统/前端生成或创建时指定；节点通过 layerId 关联；同文档内唯一。",
+      "example": {
+        "layers": [
+          {
+            "id": "layer-main"
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].name",
+      "uiLabel": "图层名称",
+      "group": "业务图层",
+      "type": "string",
+      "required": true,
+      "purpose": "图层显示名称。",
+      "usage": "用于图层面板显示与图层控制动作 layerName 匹配；建议唯一。",
+      "example": {
+        "layers": [
+          {
+            "name": "默认业务层"
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].visible",
+      "uiLabel": "可见",
+      "group": "业务图层",
+      "type": "boolean",
+      "default": true,
+      "purpose": "图层是否渲染可见。",
+      "usage": "为 false 时该图层下所有节点不渲染，但仍保留在文档中；可通过图层控制动作切换。",
+      "example": {
+        "layers": [
+          {
+            "visible": true
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].locked",
+      "uiLabel": "锁定",
+      "group": "业务图层",
+      "type": "boolean",
+      "default": false,
+      "purpose": "图层锁定状态。",
+      "usage": "为 true 时图层内节点不可选择/移动/编辑（取决于图层开关）。",
+      "example": {
+        "layers": [
+          {
+            "locked": false
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].selectable",
+      "uiLabel": "可选择",
+      "group": "业务图层",
+      "type": "boolean",
+      "default": true,
+      "purpose": "图层节点是否允许在编辑态被选中。",
+      "usage": "为 false 时节点仍可显示但不可点击选中。",
+      "example": {
+        "layers": [
+          {
+            "selectable": true
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].movable",
+      "uiLabel": "可移动",
+      "group": "业务图层",
+      "type": "boolean",
+      "default": true,
+      "purpose": "图层节点是否允许拖拽移动。",
+      "usage": "为 false 时编辑态拖动不生效。",
+      "example": {
+        "layers": [
+          {
+            "movable": true
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].editable",
+      "uiLabel": "可编辑",
+      "group": "业务图层",
+      "type": "boolean",
+      "default": true,
+      "purpose": "图层节点是否允许控制框缩放/旋转等编辑。",
+      "usage": "为 false 时控制框编辑被禁用。",
+      "example": {
+        "layers": [
+          {
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "json": "layers[].color",
+      "uiLabel": "标识颜色",
+      "group": "业务图层",
+      "type": "string",
+      "default": "#38bdf8",
+      "purpose": "图层在图层面板中的标识色。",
+      "usage": "CSS 颜色；仅用于视觉区分。",
+      "example": {
+        "layers": [
+          {
+            "color": "#38bdf8"
+          }
+        ]
+      }
     }
   ],
-  "notes": "节点通过 layerId 关联图层；图层不可见时其节点不渲染。"
+  "examples": [
+    {
+      "title": "主图层 + 告警图层",
+      "layers": [
+        {
+          "id": "layer-main",
+          "name": "主设备层",
+          "visible": true,
+          "locked": false,
+          "selectable": true,
+          "movable": true,
+          "editable": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "layer-alarm",
+          "name": "告警提示层",
+          "visible": false,
+          "locked": false,
+          "selectable": true,
+          "movable": true,
+          "editable": true,
+          "color": "#f59e0b"
+        }
+      ],
+      "nodeExample": {
+        "id": "alarm-light",
+        "name": "告警灯",
+        "type": "circle",
+        "layerId": "layer-alarm",
+        "x": 200,
+        "y": 120,
+        "width": 24,
+        "height": 24,
+        "fill": "#ef4444"
+      }
+    }
+  ],
+  "usageRules": [
+    "每个节点的 layerId 应指向当前 document.layers 中存在的图层；不存在时可放到默认图层或回退显示。",
+    "layerControl 动作可通过图层名称或 ID 控制 visible；图层隐藏后其节点不可见。",
+    "图层删除前应处理引用节点或重新归属到默认图层。"
+  ]
 }

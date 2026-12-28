@@ -131,7 +131,7 @@
     }
   ],
   "widgetConfig": {
-    "rootKey": "widgetConfig",
+    "rootKey": "widgetConfig.listConfig",
     "description": "数据列表 的列表/表格样式、控制、提示与函数配置。",
     "groups": [
       {

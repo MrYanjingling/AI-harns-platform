@@ -10,6 +10,7 @@ import {
   Copy,
   Database,
   Download,
+  Eye,
   Film,
   Image as ImageIcon,
   Layers,
@@ -61,10 +62,12 @@ function formatUpdatedAt(value?: string | number | Date | null): string {
 export function ResourceHub({
   mode = 'modal',
   onDesignAsset,
+  onPreviewAsset,
   onInsertAsset,
 }: {
   mode?: 'modal' | 'page'
   onDesignAsset: (asset: ResourceAsset) => void
+  onPreviewAsset?: (asset: ResourceAsset) => void
   onInsertAsset?: (asset: ResourceAsset) => void
 }) {
   const { t } = useI18n()
@@ -274,6 +277,16 @@ export function ResourceHub({
     }
     const loaded = await loadAssetForDesign(asset.id)
     onDesignAsset(loaded ?? asset)
+  }
+
+  const handlePreviewAsset = async (asset: ResourceAsset) => {
+    if (asset.kind === 'image' || asset.kind === 'plugin' || asset.kind === 'theme') {
+      await handleOpenDesign(asset)
+      return
+    }
+    if (!onPreviewAsset) return
+    const loaded = await loadAssetForDesign(asset.id)
+    onPreviewAsset(loaded ?? asset)
   }
 
   const handleImportFile = async (file: File) => {
@@ -630,6 +643,19 @@ export function ResourceHub({
                         </button>
                         {openMenuId === asset.id ? (
                           <div className="absolute right-0 bottom-full z-20 mb-1.5 w-28 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl">
+                            {asset.kind === 'image' || asset.kind === 'plugin' || asset.kind === 'theme' || onPreviewAsset ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  void handlePreviewAsset(asset)
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                              >
+                                <Eye className="size-3 text-sky-500" />
+                                <span>预览</span>
+                              </button>
+                            ) : null}
                             {asset.kind !== 'image' ? (
                               <button
                                 type="button"

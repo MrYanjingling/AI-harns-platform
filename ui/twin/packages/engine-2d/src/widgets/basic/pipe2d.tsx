@@ -177,6 +177,7 @@ export const pipe2dWidget: WidgetDefinition = {
     commonProps,
     selected,
     dashOffset,
+    dashFlowOffset = 0,
     effectiveStrokeWidth,
     perfectDraw,
     shapeShadowProps,
@@ -233,6 +234,7 @@ export const pipe2dWidget: WidgetDefinition = {
     const flowColor = grayColor(node.flowGradientColor || baseColor, Boolean(isGray)) ?? baseColor
     const flowEdgeColor = grayColor(node.flowGradientEdgeColor || flowColor, Boolean(isGray)) ?? flowColor
     const flowGradient = node.flowGradient ?? true
+    const dashFlow = node.dashFlow ? (node.dashOffset ?? 0) - dashFlowOffset : (node.dashOffset ?? 0)
     const xs: number[] = []
     const ys: number[] = []
     for (let i = 0; i < points.length; i += 2) {
@@ -301,7 +303,7 @@ export const pipe2dWidget: WidgetDefinition = {
               {...paintToKonvaProps(dashColor, '#ffffff', w, h, 'stroke')}
               strokeWidth={dashWidth}
               dash={dashPattern}
-              dashOffset={node.dashOffset ?? 0}
+              dashOffset={dashFlow}
               lineCap={cap}
               lineJoin={join}
               listening={false}
@@ -314,7 +316,7 @@ export const pipe2dWidget: WidgetDefinition = {
                   paintFallbackColor(dash3dColor, '#070A1C'),
                   dashWidth,
                   dashPattern,
-                  node.dashOffset ?? 0,
+                  dashFlow,
                   cap,
                   join,
                 )

@@ -397,7 +397,7 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
                     fx
                   </button>
                 </div>
-                <ToggleRow label="3D 缓存" checked={canvas.textureCache} onChange={(textureCache) => updateCanvas({ textureCache })} />
+                <ToggleRow label="纹理缓存" checked={canvas.textureCache} onChange={(textureCache) => updateCanvas({ textureCache })} />
               </div>
             </CollapsibleSection>
 

@@ -19,13 +19,29 @@
           "anchorX": 0.5,
           "anchorY": 0.5,
           "attachPoints": [
-            { "x": 0, "y": 0.5 },
-            { "x": 1, "y": 0.5 }
+            {
+              "x": 0,
+              "y": 0.5
+            },
+            {
+              "x": 1,
+              "y": 0.5
+            }
           ]
         },
         "states": [
-          { "id": "st-cold", "name": "冷水", "value": "cold", "description": "低温冷水态（蓝色水影与水流）" },
-          { "id": "st-warm", "name": "温水", "value": "warm", "description": "高温温水态（红色水影与水流）" }
+          {
+            "id": "st-cold",
+            "name": "冷水",
+            "value": "cold",
+            "description": "低温冷水态（蓝色水影与水流）"
+          },
+          {
+            "id": "st-warm",
+            "name": "温水",
+            "value": "warm",
+            "description": "高温温水态（红色水影与水流）"
+          }
         ],
         "defaultStateId": "st-cold",
         "dataBindings": [
@@ -37,6 +53,13 @@
             "bindable": true,
             "accessType": "inout",
             "description": "控制管内水流动画启停（true=流动，false=静止）"
+          },
+          {
+            "key": "flowBeginPercent",
+            "label": "流动起始比例",
+            "type": "number",
+            "value": 0,
+            "bindable": true
           }
         ],
         "nodes2d": [
@@ -102,7 +125,16 @@
             "state": "cold",
             "x": 0,
             "y": 0,
-            "points": [[14, 32], [166, 32]],
+            "points": [
+              [
+                14,
+                32
+              ],
+              [
+                166,
+                32
+              ]
+            ],
             "stroke": "rgba(14, 165, 233, 0.28)",
             "strokeWidth": 16,
             "capStyle": "butt",
@@ -121,6 +153,13 @@
                 "sourceType": "attr",
                 "sourceId": "attr@valveOpen",
                 "expression": "return Boolean(v1);"
+              },
+              {
+                "id": "pbind-water-flow-cold-progress",
+                "property": "flowBeginPercent",
+                "sourceType": "attr",
+                "sourceId": "attr@flowBeginPercent",
+                "expression": "return Number(v1);"
               }
             ]
           },
@@ -144,7 +183,16 @@
             "state": "warm",
             "x": 0,
             "y": 0,
-            "points": [[14, 32], [166, 32]],
+            "points": [
+              [
+                14,
+                32
+              ],
+              [
+                166,
+                32
+              ]
+            ],
             "stroke": "rgba(220, 38, 38, 0.28)",
             "strokeWidth": 16,
             "capStyle": "butt",
@@ -163,6 +211,13 @@
                 "sourceType": "attr",
                 "sourceId": "attr@valveOpen",
                 "expression": "return Boolean(v1);"
+              },
+              {
+                "id": "pbind-water-flow-warm-progress",
+                "property": "flowBeginPercent",
+                "sourceType": "attr",
+                "sourceId": "attr@flowBeginPercent",
+                "expression": "return Number(v1);"
               }
             ]
           },
@@ -184,28 +239,58 @@
             "id": "anim-cold-flow",
             "name": "冷水水流流动",
             "type": "custom",
-            "targetNodeId": "water-flow-cold",
             "triggerMode": "data",
             "condition": [
-              [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+              [
+                {
+                  "value1": "attr:valveOpen",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
             ],
             "loop": "infinite",
             "frames": [
-              { "id": "fr-cold-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+              {
+                "id": "fr-cold-1",
+                "durationMs": 800,
+                "easing": "linear",
+                "properties": [
+                  {
+                    "attr": "flowBeginPercent",
+                    "value": 1
+                  }
+                ]
+              }
             ]
           },
           {
             "id": "anim-warm-flow",
             "name": "温水水流流动",
             "type": "custom",
-            "targetNodeId": "water-flow-warm",
             "triggerMode": "data",
             "condition": [
-              [{ "value1": "attr:valveOpen", "operator": "=", "value2": "true" }]
+              [
+                {
+                  "value1": "attr:valveOpen",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
             ],
             "loop": "infinite",
             "frames": [
-              { "id": "fr-warm-1", "durationMs": 800, "easing": "linear", "attrs": { "flowBeginPercent": 1 } }
+              {
+                "id": "fr-warm-1",
+                "durationMs": 800,
+                "easing": "linear",
+                "properties": [
+                  {
+                    "attr": "flowBeginPercent",
+                    "value": 1
+                  }
+                ]
+              }
             ]
           }
         ]
@@ -223,7 +308,14 @@
               "property": "a:valveOpen",
               "sourceType": "dataset",
               "datasetConfig": {
-                "items": [{ "variate": "v1", "datasetId": "<数据集ID>", "fieldKey": "valveOpen", "valueType": "boolean" }]
+                "items": [
+                  {
+                    "variate": "v1",
+                    "datasetId": "<数据集ID>",
+                    "fieldKey": "valveOpen",
+                    "valueType": "boolean"
+                  }
+                ]
               }
             },
             {
@@ -234,7 +326,14 @@
               "datasetConfig": {
                 "transformEnabled": true,
                 "transformFunc": "return Number(v1) >= 40 ? 'warm' : 'cold';",
-                "items": [{ "variate": "v1", "datasetId": "<数据集ID>", "fieldKey": "waterTemp", "valueType": "number" }]
+                "items": [
+                  {
+                    "variate": "v1",
+                    "datasetId": "<数据集ID>",
+                    "fieldKey": "waterTemp",
+                    "valueType": "number"
+                  }
+                ]
               }
             }
           ]
@@ -251,15 +350,62 @@
         "width": 140,
         "height": 140,
         "states": [
-          { "id": "st-run", "name": "运行中", "value": "running", "description": "绿色状态灯，叶轮随 running=true 旋转" },
-          { "id": "st-alarm", "name": "故障告警", "value": "alarm", "description": "红色告警灯高频闪烁" },
-          { "id": "st-stop", "name": "停机", "value": "stop", "description": "灰色停机状态灯" }
+          {
+            "id": "st-run",
+            "name": "运行中",
+            "value": "running",
+            "description": "绿色状态灯，叶轮随 running=true 旋转"
+          },
+          {
+            "id": "st-alarm",
+            "name": "故障告警",
+            "value": "alarm",
+            "description": "红色告警灯高频闪烁"
+          },
+          {
+            "id": "st-stop",
+            "name": "停机",
+            "value": "stop",
+            "description": "灰色停机状态灯"
+          }
         ],
         "defaultStateId": "st-run",
         "dataBindings": [
-          { "key": "running", "label": "运行状态", "type": "boolean", "value": true, "bindable": true },
-          { "key": "fault", "label": "故障告警", "type": "boolean", "value": false, "bindable": true },
-          { "key": "freq", "label": "运行频率(Hz)", "type": "number", "value": 48.5, "bindable": true }
+          {
+            "key": "running",
+            "label": "运行状态",
+            "type": "boolean",
+            "value": true,
+            "bindable": true
+          },
+          {
+            "key": "fault",
+            "label": "故障告警",
+            "type": "boolean",
+            "value": false,
+            "bindable": true
+          },
+          {
+            "key": "freq",
+            "label": "运行频率(Hz)",
+            "type": "number",
+            "value": 48.5,
+            "bindable": true
+          },
+          {
+            "key": "bladeAngle",
+            "label": "叶轮转角",
+            "type": "number",
+            "value": 0,
+            "bindable": true
+          },
+          {
+            "key": "lampOpacity",
+            "label": "告警灯透明度",
+            "type": "number",
+            "value": 1,
+            "bindable": true
+          }
         ],
         "nodes2d": [
           {
@@ -287,7 +433,16 @@
             "height": 68,
             "anchorX": 0.5,
             "anchorY": 0.5,
-            "fill": "#38bdf8"
+            "fill": "#38bdf8",
+            "bindings": [
+              {
+                "id": "pbind-impeller-rot",
+                "property": "rotation",
+                "sourceType": "attr",
+                "sourceId": "attr@bladeAngle",
+                "expression": "return Number(v1);"
+              }
+            ]
           },
           {
             "id": "lamp-run",
@@ -320,7 +475,16 @@
             "y": 16,
             "width": 16,
             "height": 16,
-            "fill": "#ef4444"
+            "fill": "#ef4444",
+            "bindings": [
+              {
+                "id": "pbind-lamp-opacity",
+                "property": "opacity",
+                "sourceType": "attr",
+                "sourceId": "attr@lampOpacity",
+                "expression": "return Number(v1);"
+              }
+            ]
           },
           {
             "id": "freq-label",
@@ -351,26 +515,38 @@
             "id": "anim-impeller-rot",
             "name": "叶轮运行旋转",
             "type": "rotation",
-            "targetNodeId": "pump-impeller",
             "triggerMode": "data",
             "condition": [
-              [{ "value1": "attr:running", "operator": "=", "value2": "true" }]
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
             ],
             "direction": "clockwise",
             "durationMs": 1400,
-            "loop": "infinite"
+            "loop": "infinite",
+            "rotationAttr": "bladeAngle"
           },
           {
             "id": "anim-alarm-blink",
             "name": "故障红灯闪烁",
             "type": "blink",
-            "targetNodeId": "lamp-alarm",
             "triggerMode": "data",
             "condition": [
-              [{ "value1": "attr:fault", "operator": "=", "value2": "true" }]
+              [
+                {
+                  "value1": "attr:fault",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
             ],
             "durationMs": 600,
-            "loop": "infinite"
+            "loop": "infinite",
+            "opacityAttr": "lampOpacity"
           }
         ]
       }
@@ -385,13 +561,33 @@
         "width": 360,
         "height": 220,
         "states": [
-          { "id": "st-normal", "name": "正常态", "value": "normal" },
-          { "id": "st-warn", "name": "告警态", "value": "warn" }
+          {
+            "id": "st-normal",
+            "name": "正常态",
+            "value": "normal"
+          },
+          {
+            "id": "st-warn",
+            "name": "告警态",
+            "value": "warn"
+          }
         ],
         "defaultStateId": "st-normal",
         "dataBindings": [
-          { "key": "title", "label": "设备名称", "type": "string", "value": "精密冷机 #01", "bindable": true },
-          { "key": "load", "label": "负载率(%)", "type": "number", "value": 74, "bindable": true }
+          {
+            "key": "title",
+            "label": "设备名称",
+            "type": "string",
+            "value": "精密冷机 #01",
+            "bindable": true
+          },
+          {
+            "key": "load",
+            "label": "负载率(%)",
+            "type": "number",
+            "value": 74,
+            "bindable": true
+          }
         ],
         "nodes2d": [
           {

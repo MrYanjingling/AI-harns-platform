@@ -58,7 +58,7 @@
     }
   ],
   "widgetConfig": {
-    "rootKey": "widgetConfig",
+    "rootKey": "widgetConfig.sideMenuConfig",
     "description": "侧边导航 的导航项、布局、样式与事件配置。",
     "groups": [
       {

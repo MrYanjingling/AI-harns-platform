@@ -28,7 +28,7 @@ import { TopToolbar } from '@/components/TopToolbar'
 import { useI18n } from '@/providers/I18nProvider'
 import { useTheme } from '@/providers/ThemeProvider'
 import { useResourceStore } from '@/store/resource-store'
-import { useSceneListStore } from '@/store/scene-list-store'
+import { collectSceneReferenceIds, useSceneListStore } from '@/store/scene-list-store'
 import { useStudioStore } from '@/store/studio-store'
 
 type EditorPanel = 'asset' | 'outliner' | 'inspector'
@@ -102,6 +102,9 @@ export function IconPanelEditor({
   const updateAsset = useResourceStore((s) => s.updateAsset)
   const resourceAssets = useResourceStore((s) => s.assets)
   const sceneDetails = useSceneListStore((s) => s.sceneDetails)
+  const sceneDetailErrors = useSceneListStore((s) => s.sceneDetailErrors)
+  const loadSceneDetail = useSceneListStore((s) => s.loadSceneDetail)
+  const loadSceneDetails = useSceneListStore((s) => s.loadSceneDetails)
   const { locale } = useI18n()
   const { theme } = useTheme()
 
@@ -198,6 +201,25 @@ export function IconPanelEditor({
     return map
   }, [sceneDetails])
 
+  const referencedSceneIds = useMemo(() => {
+    const ids = new Set<string>()
+    collectSceneReferenceIds(doc.nodes2d, ids)
+    collectSceneReferenceIds(doc.canvas2d, ids)
+    collectSceneReferenceIds(doc.connections, ids)
+    for (const detail of Object.values(sceneDetails)) collectSceneReferenceIds(detail, ids)
+    return [...ids]
+  }, [doc.nodes2d, doc.canvas2d, doc.connections, sceneDetails])
+
+  useEffect(() => {
+    if (referencedSceneIds.length === 0) return
+    void loadSceneDetails(referencedSceneIds)
+  }, [referencedSceneIds, loadSceneDetails])
+
+  useEffect(() => {
+    if (!runtimeDialog?.open || !runtimeDialog.sceneId) return
+    void loadSceneDetail(runtimeDialog.sceneId).catch(() => undefined)
+  }, [runtimeDialog?.open, runtimeDialog?.sceneId, loadSceneDetail])
+
   useEffect(() => {
     const el = workspaceRef.current
     if (!el) return
@@ -213,28 +235,18 @@ export function IconPanelEditor({
 
   if (!asset) return null
 
+  const assistantSessionScope = `${asset.kind === 'panel' ? 'panel' : 'icon'}:${asset.id}`
   const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(asset.iconCanvas ?? {}) }
   const activeAnimations = (() => {
-    const normalizeTarget = (a: (typeof asset.animBindings)[number]) => {
-      if (!a.targetNodeId) return a
-      const target = doc.nodes2d.find((node) => node.id === a.targetNodeId)
-      // 目标节点被删除或目标是组合容器时，按整个图标/面板执行，避免内容不跟随旋转
-      if (!target || target.type === 'group2d') return { ...a, targetNodeId: undefined }
-      return a
-    }
     if (studioMode === 'preview') {
-      return asset.animBindings
-        .filter(
-          (a) =>
-            a.enabled !== false &&
-            (a.triggerMode === 'auto' || isDataDrivenNodeAnimation(a)),
-        )
-        .map(normalizeTarget)
+      return asset.animBindings.filter(
+        (a) =>
+          a.enabled !== false &&
+          (a.triggerMode === 'auto' || isDataDrivenNodeAnimation(a)),
+      )
     }
     if (playingAnimId) {
-      return asset.animBindings
-        .filter((a) => a.id === playingAnimId)
-        .map(normalizeTarget)
+      return asset.animBindings.filter((a) => a.id === playingAnimId)
     }
     return []
   })()
@@ -679,6 +691,12 @@ export function IconPanelEditor({
                         onSelect={() => undefined}
                         embeddedScenes={embeddedScenes}
                       />
+                    ) : runtimeDialog.sceneId ? (
+                      <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
+                        {sceneDetailErrors[runtimeDialog.sceneId]
+                          ? `场景加载失败：${sceneDetailErrors[runtimeDialog.sceneId]}`
+                          : '场景加载中…'}
+                      </div>
                     ) : (
                       <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
                         {runtimeDialog.title || '弹窗内容已打开'}
@@ -747,6 +765,8 @@ export function IconPanelEditor({
         </div>
         {!isPreview && onOpenAssistant ? (
           <AIAssistantDrawer
+            key={assistantSessionScope}
+            sessionScope={assistantSessionScope}
             inline
             open={assistantOpen}
             onClose={() => onCloseAssistant?.()}

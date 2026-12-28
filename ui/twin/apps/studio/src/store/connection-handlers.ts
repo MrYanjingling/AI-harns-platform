@@ -1,7 +1,7 @@
 import { resolveNodes2DBindings } from '@twin-studio/engine-2d'
 import type { Node2D, SceneConnectionAction } from '@twin-studio/schema'
 
-import { createScadaRuntime } from './canvas2d-event-runtime'
+import { createScadaRuntime, fireCanvas2DNotifier } from './canvas2d-event-runtime'
 import { buildStudioRuntimeHost, useStudioStore } from './studio-store'
 
 type ConnectionHandlerPhase = 'open' | 'message' | 'close'
@@ -47,7 +47,7 @@ function executeAction(
       const name = action.notifierName.trim()
       if (!name) return
       const payload = action.dataFrom === 'data' ? event : action.notifierParams
-      rt.fireEvent(name, payload)
+      fireCanvas2DNotifier(host, name, payload)
       return
     }
     case 'updateProperty': {

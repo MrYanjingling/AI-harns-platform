@@ -35,7 +35,7 @@ function useImageCardMedia(src: string | undefined, tint: string | undefined, gr
     image.crossOrigin = 'anonymous'
     image.onload = () => {
       if (!alive) return
-      const tintRgb = parseTintColor(tint)
+      const tintRgb = gray ? null : parseTintColor(tint)
       if (!gray && !tintRgb) {
         setMedia(image)
         return

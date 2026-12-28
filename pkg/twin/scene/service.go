@@ -23,6 +23,8 @@ type sceneMeta struct {
 	Name          string `json:"name"`
 	Description   string `json:"description"`
 	SceneCategory string `json:"sceneCategory"`
+	Version       string `json:"version"`
+	ThumbnailURL  string `json:"thumbnailUrl"`
 }
 
 func parseSceneMeta(raw []byte) (sceneMeta, error) {
@@ -36,6 +38,11 @@ func parseSceneMeta(raw []byte) (sceneMeta, error) {
 	meta.Name = strings.TrimSpace(meta.Name)
 	meta.Description = strings.TrimSpace(meta.Description)
 	meta.SceneCategory = strings.TrimSpace(meta.SceneCategory)
+	meta.Version = strings.TrimSpace(meta.Version)
+	meta.ThumbnailURL = strings.TrimSpace(meta.ThumbnailURL)
+	if meta.Version == "" {
+		meta.Version = "1.0.0"
+	}
 	if meta.SceneCategory == "" {
 		meta.SceneCategory = "scada"
 	}
@@ -144,6 +151,9 @@ func toSceneSummary(item *Scene) *SceneSummary {
 	if version == "" {
 		version = "1.0.0"
 	}
+	if strings.TrimSpace(item.Mode) == "" {
+		item.Mode = sceneModeForCategory(item.Category)
+	}
 	mode := strings.TrimSpace(item.Mode)
 	if mode == "" {
 		mode = sceneModeForCategory(item.Category)
@@ -183,17 +193,19 @@ func (s *Service) Create(ctx context.Context, raw []byte, operator string) (json
 		return nil, err
 	}
 	item := &Scene{
-		ID:          id,
-		Category:    meta.SceneCategory,
-		Name:        meta.Name,
-		Description: meta.Description,
-		Mode:        sceneModeForCategory(meta.SceneCategory),
-		Content:     content,
-		NodeCount:   countSceneNodes(content),
-		CreatedBy:   operator,
-		UpdatedBy:   operator,
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:           id,
+		Category:     meta.SceneCategory,
+		Name:         meta.Name,
+		Description:  meta.Description,
+		Mode:         sceneModeForCategory(meta.SceneCategory),
+		Version:      meta.Version,
+		ThumbnailURL: meta.ThumbnailURL,
+		Content:      content,
+		NodeCount:    countSceneNodes(content),
+		CreatedBy:    operator,
+		UpdatedBy:    operator,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
 	if err := s.store.Create(ctx, item); err != nil {
 		return nil, err
@@ -219,6 +231,8 @@ func (s *Service) Update(ctx context.Context, id string, raw []byte, operator st
 	existing.Name = meta.Name
 	existing.Description = meta.Description
 	existing.Mode = sceneModeForCategory(meta.SceneCategory)
+	existing.Version = meta.Version
+	existing.ThumbnailURL = meta.ThumbnailURL
 	existing.Content = content
 	existing.NodeCount = countSceneNodes(content)
 	existing.UpdatedBy = operator
@@ -252,18 +266,24 @@ func (s *Service) Duplicate(ctx context.Context, id string, name string, operato
 	if err != nil {
 		return nil, err
 	}
+	version := strings.TrimSpace(source.Version)
+	if version == "" {
+		version = "1.0.0"
+	}
 	item := &Scene{
-		ID:          newID,
-		Category:    source.Category,
-		Name:        nextName,
-		Description: source.Description,
-		Mode:        sceneModeForCategory(source.Category),
-		Content:     raw,
-		NodeCount:   countSceneNodes(raw),
-		CreatedBy:   operator,
-		UpdatedBy:   operator,
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:           newID,
+		Category:     source.Category,
+		Name:         nextName,
+		Description:  source.Description,
+		Mode:         sceneModeForCategory(source.Category),
+		Version:      version,
+		ThumbnailURL: source.ThumbnailURL,
+		Content:      raw,
+		NodeCount:    countSceneNodes(raw),
+		CreatedBy:    operator,
+		UpdatedBy:    operator,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
 	if err := s.store.Create(ctx, item); err != nil {
 		return nil, err

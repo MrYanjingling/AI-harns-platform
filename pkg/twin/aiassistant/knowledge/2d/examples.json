@@ -1,0 +1,568 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "2d-examples",
+  "description": "2D 场景完整示例与常用配置片段。示例中的场景/资产/数据集/设备 ID 为示例占位，实际生成时必须替换为当前上下文真实 ID。",
+  "examples": [
+    {
+      "name": "工业组态：泵站监控场景",
+      "description": "包含画布属性、图层、设备资源实例、管线流动、文本绑定、事件动作、定时刷新与告警动画。",
+      "scene": {
+        "id": "scene-pump-station",
+        "name": "泵站监控",
+        "sceneCategory": "2d",
+        "mode": "2d",
+        "canvas2d": {
+          "width": 1920,
+          "height": 1080,
+          "backgroundColor": "#0b1220",
+          "backgroundMode": "screen",
+          "fullscreenable": true,
+          "fullscreenMode": "uniform",
+          "fullscreenLock": "none",
+          "zoomable": true,
+          "pannable": true,
+          "rectSelectable": true,
+          "flow": true,
+          "showGrid": false,
+          "gridSize": 28,
+          "alignmentGuideEnabled": true,
+          "sceneEvents": {
+            "enter": "rt.setVariable(\"pageReady\", true);"
+          },
+          "sceneEventActions": {
+            "bgClick": [
+              {
+                "id": "act-bg-hide",
+                "type": "showPanel2d",
+                "label": "点击背景隐藏面板",
+                "params": {
+                  "actionType": "hide",
+                  "panel": "panel:res-panel-device"
+                }
+              }
+            ]
+          },
+          "timerEvents": [
+            {
+              "id": "timer-refresh",
+              "name": "5秒刷新",
+              "mode": "interval",
+              "intervalMs": 5000,
+              "loop": true,
+              "actions": [
+                {
+                  "id": "act-refresh",
+                  "type": "queryControl",
+                  "label": "刷新泵站接口",
+                  "url": "pumpStationStatus",
+                  "params": {
+                    "type": "query",
+                    "action": "trigger",
+                    "sync": false
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "document": {
+          "layers": [
+            {
+              "id": "layer-main",
+              "name": "主设备层",
+              "visible": true,
+              "locked": false,
+              "selectable": true,
+              "movable": true,
+              "editable": true,
+              "color": "#38bdf8"
+            },
+            {
+              "id": "layer-alarm",
+              "name": "告警提示层",
+              "visible": true,
+              "locked": false,
+              "selectable": true,
+              "movable": true,
+              "editable": true,
+              "color": "#f59e0b"
+            }
+          ],
+          "nodes": [
+            {
+              "id": "title-1",
+              "name": "场景标题",
+              "type": "text",
+              "layerId": "layer-main",
+              "x": 60,
+              "y": 40,
+              "width": 420,
+              "height": 48,
+              "fill": "transparent",
+              "text": "泵站监控总览",
+              "fontSize": 32,
+              "textColor": "#e2e8f0",
+              "bindings": []
+            },
+            {
+              "id": "pipe-water-1",
+              "name": "出水管线",
+              "type": "pipe2d",
+              "layerId": "layer-main",
+              "x": 0,
+              "y": 0,
+              "width": 100,
+              "height": 100,
+              "stroke": "#334155",
+              "strokeWidth": 12,
+              "pipelinePreset": 22,
+              "border3d": true,
+              "border3dColor": "#e2e8f0",
+              "flowEnabled": true,
+              "flowGradient": true,
+              "flowGradientColor": "#38bdf8",
+              "flowGradientEdgeColor": "#ffffff",
+              "flowLength": 24,
+              "flowGap": 12,
+              "flowSpeed": 1.2,
+              "flowStep": 5,
+              "points": [
+                [
+                  520,
+                  360
+                ],
+                [
+                  860,
+                  360
+                ],
+                [
+                  860,
+                  640
+                ],
+                [
+                  1260,
+                  640
+                ]
+              ]
+            },
+            {
+              "id": "pump-1",
+              "name": "1# 水泵",
+              "type": "resource-instance",
+              "layerId": "layer-main",
+              "x": 360,
+              "y": 300,
+              "width": 160,
+              "height": 140,
+              "anchorX": 0.5,
+              "anchorY": 0.5,
+              "resourceAssetId": "asset-pump",
+              "state": "running",
+              "customProperties": [
+                {
+                  "key": "running",
+                  "label": "运行开关",
+                  "type": "boolean",
+                  "value": true
+                },
+                {
+                  "key": "fault",
+                  "label": "故障",
+                  "type": "boolean",
+                  "value": false
+                },
+                {
+                  "key": "deviceName",
+                  "label": "设备名称",
+                  "type": "string",
+                  "value": "1# 水泵"
+                }
+              ],
+              "bindings": [
+                {
+                  "id": "bind-pump-temp",
+                  "property": "a:temperature",
+                  "sourceType": "dataset",
+                  "sourceId": "ds-pump-01.temperature",
+                  "datasetConfig": {
+                    "items": [
+                      {
+                        "variate": "temperature",
+                        "datasetId": "ds-pump-01",
+                        "fieldKey": "temperature",
+                        "valueType": "number"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "interactiveActions": {
+                "onClick": [
+                  {
+                    "id": "act-pump-panel",
+                    "type": "showPanel2d",
+                    "label": "打开泵详情",
+                    "params": {
+                      "actionType": "show",
+                      "panel": "panel:res-panel-device",
+                      "location": "right",
+                      "dataSource": "node",
+                      "autoClose": true
+                    }
+                  }
+                ],
+                "onDoubleClick": [
+                  {
+                    "id": "act-pump-detail",
+                    "type": "openDialog",
+                    "label": "打开泵详情弹窗",
+                    "targetSceneId": "scene-pump-detail",
+                    "params": {
+                      "dialogTitle": "1# 水泵详情",
+                      "dialogWidth": 900,
+                      "dialogHeight": 600,
+                      "dialogModal": true
+                    }
+                  }
+                ]
+              },
+              "animations": [
+                {
+                  "id": "anim-pump-run",
+                  "name": "运行旋转",
+                  "type": "rotation",
+                  "targetNodeId": "pump-1",
+                  "triggerMode": "data",
+                  "direction": "clockwise",
+                  "durationMs": 1200,
+                  "loop": "infinite",
+                  "condition": [
+                    [
+                      {
+                        "value1": "attr:running",
+                        "operator": "=",
+                        "value2": "true"
+                      }
+                    ]
+                  ]
+                },
+                {
+                  "id": "anim-pump-fault",
+                  "name": "故障闪烁",
+                  "type": "blink",
+                  "targetNodeId": "pump-1",
+                  "triggerMode": "data",
+                  "durationMs": 600,
+                  "condition": [
+                    [
+                      {
+                        "value1": "attr:fault",
+                        "operator": "=",
+                        "value2": "true"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "pump-status-text",
+              "name": "水泵状态文本",
+              "type": "text",
+              "layerId": "layer-main",
+              "x": 320,
+              "y": 460,
+              "width": 240,
+              "height": 32,
+              "fill": "transparent",
+              "text": "运行",
+              "fontSize": 16,
+              "textColor": "#22c55e",
+              "bindings": [
+                {
+                  "id": "bind-status-code",
+                  "property": "text",
+                  "sourceType": "code",
+                  "codeConfig": {
+                    "script": "return data.a(\"running\") ? \"运行\" : \"停止\";"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "alarm-light",
+              "name": "告警灯",
+              "type": "circle",
+              "layerId": "layer-alarm",
+              "x": 1320,
+              "y": 120,
+              "width": 28,
+              "height": 28,
+              "anchorX": 0.5,
+              "anchorY": 0.5,
+              "fill": "#ef4444",
+              "interactive": true,
+              "interactiveActions": {
+                "onClick": [
+                  {
+                    "id": "act-alarm-ack",
+                    "type": "issuingControl",
+                    "label": "告警确认",
+                    "dbCheck": true,
+                    "dbCheckTitle": "确认告警",
+                    "dbCheckMessage": "确认处理该告警吗？",
+                    "params": {
+                      "transport": "harnsGateway",
+                      "datasetId": "ds-alarm-01",
+                      "variableName": "ack",
+                      "valueType": "boolean",
+                      "valueMode": "fixed",
+                      "value": true
+                    }
+                  }
+                ]
+              },
+              "animations": [
+                {
+                  "id": "anim-alarm-blink",
+                  "name": "告警闪烁",
+                  "type": "blink",
+                  "targetNodeId": "alarm-light",
+                  "triggerMode": "data",
+                  "durationMs": 500,
+                  "condition": [
+                    [
+                      {
+                        "value1": "attr:fault",
+                        "operator": "=",
+                        "value2": "true"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "数据大屏：能耗总览",
+      "description": "大屏常用属性、订阅事件、资源实例与数据绑定、图表/按钮交互。",
+      "fragments": {
+        "canvas2d": {
+          "width": 1920,
+          "height": 1080,
+          "backgroundColor": "#050b18",
+          "backgroundMode": "display",
+          "sizeAspectRatioEnabled": true,
+          "fullscreenable": true,
+          "fullscreenMode": "uniform",
+          "zoomable": false,
+          "pannable": false,
+          "flow": true,
+          "showGrid": false,
+          "componentStyle": "深蓝",
+          "themeId": "theme-cyber",
+          "notifierEvents": [
+            {
+              "id": "notif-alarm",
+              "name": "告警提示",
+              "topic": "alarmFire",
+              "actions": [
+                {
+                  "id": "act-notify-msg",
+                  "type": "showMessage",
+                  "label": "显示告警消息",
+                  "message": "{{ params.message }}",
+                  "params": {
+                    "title": "告警",
+                    "icon": "warning",
+                    "closeKind": "delay",
+                    "delay": 4000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "button": {
+          "id": "btn-switch-scene",
+          "name": "进入设备详情",
+          "type": "button",
+          "x": 1680,
+          "y": 980,
+          "width": 160,
+          "height": 44,
+          "text": "设备详情",
+          "interactiveActions": {
+            "onClick": [
+              {
+                "id": "act-switch",
+                "type": "switchPage",
+                "label": "切换设备详情",
+                "targetSceneId": "scene-device-detail",
+                "params": {
+                  "biFilterEnabled": true,
+                  "biFilterField": "deviceId",
+                  "biFilterSource": "event",
+                  "biSourceField": "deviceId"
+                }
+              }
+            ]
+          }
+        },
+        "card": {
+          "id": "kpi-card-1",
+          "name": "总能耗卡片",
+          "type": "resource-instance",
+          "x": 100,
+          "y": 160,
+          "width": 320,
+          "height": 160,
+          "resourceAssetId": "asset-kpi-card",
+          "customProperties": [
+            {
+              "key": "title",
+              "label": "标题",
+              "type": "string",
+              "value": "今日总能耗"
+            },
+            {
+              "key": "unit",
+              "label": "单位",
+              "type": "string",
+              "value": "kWh"
+            }
+          ],
+          "bindings": [
+            {
+              "id": "bind-kpi-value",
+              "property": "a:value",
+              "sourceType": "dataset",
+              "sourceId": "ds-energy-01.totalKwh",
+              "datasetConfig": {
+                "items": [
+                  {
+                    "variate": "value",
+                    "datasetId": "ds-energy-01",
+                    "fieldKey": "totalKwh",
+                    "valueType": "number"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "chart": {
+          "id": "chart-energy",
+          "name": "能耗趋势",
+          "type": "chart-line",
+          "x": 480,
+          "y": 160,
+          "width": 760,
+          "height": 360,
+          "bindings": [
+            {
+              "id": "bind-chart-data",
+              "property": "chartData",
+              "sourceType": "dataset",
+              "sourceId": "ds-energy-series.rows",
+              "datasetConfig": {
+                "items": [
+                  {
+                    "variate": "series",
+                    "datasetId": "ds-energy-series",
+                    "fieldKey": "rows",
+                    "valueType": "object"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "常用交互片段",
+      "fragments": {
+        "keyboardShortcut": {
+          "type": "showMessage",
+          "keybinding": "Escape",
+          "message": "按 Escape 关闭提示",
+          "params": {
+            "title": "快捷键",
+            "closeKind": "auto"
+          }
+        },
+        "layerToggle": {
+          "type": "layerControl",
+          "label": "显示告警层",
+          "visibleAction": "show",
+          "params": {
+            "layerName": "告警提示层",
+            "propertyValue": true
+          }
+        },
+        "flowToggle": {
+          "type": "flowControl",
+          "label": "开启水流",
+          "targetNodeId": "pipe-water-1",
+          "params": {
+            "targetRelation": [
+              "self"
+            ],
+            "flowState": true,
+            "delay": 0
+          }
+        },
+        "animationControl": {
+          "type": "animControl",
+          "label": "播放旋转",
+          "targetNodeId": "pump-1",
+          "params": {
+            "animType": "data2d",
+            "animName": "运行旋转",
+            "animStatus": "play"
+          }
+        },
+        "variableControl": {
+          "type": "variableControl",
+          "label": "设置选中设备",
+          "propertyKey": "selectedDevice",
+          "propertyValue": "chiller-01"
+        },
+        "openPanel": {
+          "type": "showPanel2d",
+          "label": "显示设备面板",
+          "params": {
+            "actionType": "show",
+            "panel": "panel:res-panel-device",
+            "location": "right",
+            "dataSource": "node",
+            "autoClose": true
+          }
+        },
+        "issuingWithConfirm": {
+          "type": "issuingControl",
+          "label": "反控开启水泵",
+          "dbCheck": true,
+          "dbCheckTitle": "反控确认",
+          "dbCheckMessage": "确认开启设备吗？",
+          "params": {
+            "transport": "harnsGateway",
+            "datasetId": "ds-pump-control",
+            "variableName": "run",
+            "valueType": "boolean",
+            "valueMode": "fixed",
+            "value": true
+          }
+        }
+      }
+    }
+  ],
+  "notes": [
+    "示例中 assetId/panel 资产 ID、datasetId、sceneId 为占位值，生成时必须替换为当前上下文真实 ID。",
+    "action 示例必须位于事件动作数组上下文（sceneEventActions/nodeEventActions/interactiveActions）；不要将单个 action 直接作为 scene 字段输出。"
+  ]
+}

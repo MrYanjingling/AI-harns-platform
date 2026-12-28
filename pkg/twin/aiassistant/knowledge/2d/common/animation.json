@@ -2,19 +2,40 @@
   "schemaVersion": "1.0",
   "kind": "2d-animation",
   "schema": "nodeAnimationSchema",
+  "description": "2D 画布节点动画（node.animations）与图标/面板内置动画（resourceAsset.animBindings）共用 NodeAnimation 结构，但运行/配置规则不同：2D 场景节点动画直接挂在 node.animations；图标资源动画挂在 asset.animBindings，通过内部子图元 attr@ 属性桥和条件触发；2D 资源实例会合并展示资源内置动画。",
   "properties": [
     {
-      "key": "id",
-      "type": "string"
-    },
-    {
-      "key": "name",
+      "json": "animations[].id",
       "type": "string",
-      "default": "未命名动画"
+      "purpose": "动画唯一 ID。",
+      "usage": "前端生成如 anim-xxx；节点/资产内唯一。",
+      "example": {
+        "animations": [
+          {
+            "id": "anim-1"
+          }
+        ]
+      }
     },
     {
-      "key": "type",
+      "json": "animations[].name",
+      "type": "string",
+      "purpose": "动画显示名称。",
+      "usage": "用于动画列表、animControl 的 animName 匹配；建议同节点唯一。",
+      "default": "未命名动画",
+      "example": {
+        "animations": [
+          {
+            "name": "扇叶旋转"
+          }
+        ]
+      }
+    },
+    {
+      "json": "animations[].type",
       "type": "enum",
+      "purpose": "动画类型，决定插值行为。",
+      "usage": "2D 支持 10 类：闪烁(blink)、染色(blend)、跳动(throb)、心跳(heartbeat)、旋转(rotation)、缩放(scale)、位移(position)、流动(flow)、路径(path)、自定义(custom)；管线水流推荐优先使用 pipe2d 原生 flowEnabled 或 type=flow 虚线流动。",
       "options": [
         "blink",
         "blend",
@@ -25,23 +46,50 @@
         "position",
         "flow",
         "path",
-        "uv",
-        "explode",
         "custom"
       ],
-      "default": "rotation"
+      "example": {
+        "animations": [
+          {
+            "type": "rotation"
+          }
+        ]
+      }
     },
     {
-      "key": "enabled",
-      "type": "boolean"
+      "json": "animations[].enabled",
+      "type": "boolean",
+      "purpose": "是否启用该动画。",
+      "usage": "false 时编辑态/预览自动播放跳过；节点运行时 animControl 也可控制启停。",
+      "default": true,
+      "example": {
+        "animations": [
+          {
+            "enabled": true
+          }
+        ]
+      }
     },
     {
-      "key": "targetNodeId",
-      "type": "string"
+      "json": "animations[].seriesId",
+      "type": "string",
+      "purpose": "系列群控标识。",
+      "usage": "供 seriesAnimControl 动作按系列 ID 批量控制相同系列动画。",
+      "optional": true,
+      "example": {
+        "animations": [
+          {
+            "seriesId": "pump-group"
+          }
+        ]
+      }
     },
     {
-      "key": "triggerMode",
+      "json": "animations[].triggerMode",
       "type": "enum",
+      "purpose": "动画触发方式。",
+      "usage": "none 静止待手动/事件脚本；auto 自动播放；data 按 condition 数据条件自动启停；manual/expression/datasource 为历史兼容字段。",
+      "default": "auto",
       "options": [
         "none",
         "auto",
@@ -50,68 +98,122 @@
         "expression",
         "datasource"
       ],
-      "default": "auto"
+      "example": {
+        "animations": [
+          {
+            "triggerMode": "data"
+          }
+        ]
+      }
     },
     {
-      "key": "condition",
-      "type": "Array<Array<{value1,operator,value2}>>"
+      "json": "animations[].condition",
+      "type": "Array<Array<{value1,operator,value2}>>",
+      "purpose": "数据驱动条件组。",
+      "usage": "外层 OR、内层 AND；value1 可写 attr:<key> 或 a:<key>/attr@<key> 引用节点 customProperties/sceneProperties/datasetData；运算符 = != < <= > >=（=、!= 按字符串比较，大小比较优先数字、否则字符串）；data 模式需要至少一个有效条件，空条件不会播放。",
+      "example": {
+        "animations": [
+          {
+            "condition": [
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ]
+          }
+        ]
+      }
     },
     {
-      "key": "rotationAttr",
-      "type": "string"
+      "json": "animations[].rotationAttr",
+      "type": "string",
+      "purpose": "旋转输出属性名（自定义插值桥）。",
+      "usage": "填写节点/资产自定义属性 key（裸 key，不加前缀）。当节点存在对应 bindings 且 binding.sourceId 包含该 key 时，旋转动画写入该属性并通过绑定驱动目标（用于多图元同步/反向旋转）；没有对应绑定时直接旋转当前节点。",
+      "example": {
+        "animations": [
+          {
+            "rotationAttr": "bladeAngle"
+          }
+        ]
+      }
     },
     {
-      "key": "opacityAttr",
-      "type": "string"
+      "json": "animations[].opacityAttr",
+      "type": "string",
+      "purpose": "透明度输出属性名。",
+      "usage": "裸 key；当节点存在对应 bindings 且 binding.sourceId 包含该 key 时，blink 动画写入该属性并通过绑定驱动目标；否则直接改变当前节点 opacity。"
     },
     {
-      "key": "scaleAttr",
-      "type": "string"
+      "json": "animations[].scaleAttr",
+      "type": "string",
+      "purpose": "缩放输出属性名。",
+      "usage": "裸 key；当节点存在对应 bindings 且 binding.sourceId 包含该 key 时，heartbeat/scale 动画写入该属性并通过绑定驱动目标；否则直接改变当前节点缩放。"
     },
     {
-      "key": "yAttr",
-      "type": "string"
+      "json": "animations[].yAttr",
+      "type": "string",
+      "purpose": "纵向位移输出属性名。",
+      "usage": "裸 key；当节点存在对应 bindings 且 binding.sourceId 包含该 key 时，throb/position 动画写入该属性并通过绑定驱动目标；否则直接改变当前节点位移。"
     },
     {
-      "key": "blendAttr",
-      "type": "string"
+      "json": "animations[].blendAttr",
+      "type": "string",
+      "purpose": "染色输出属性名。",
+      "usage": "裸 key；当节点存在对应 bindings 且 binding.sourceId 包含该 key 时，blend 动画写入该属性并通过绑定驱动目标；否则直接改变当前节点颜色。"
     },
     {
-      "key": "expression",
-      "type": "string"
+      "json": "animations[].expression",
+      "type": "string",
+      "purpose": "历史表达式触发条件。",
+      "usage": "旧版 triggerMode=expression 时使用；新配置优先 triggerMode=data + condition。"
     },
     {
-      "key": "dataSourceId",
-      "type": "string"
+      "json": "animations[].dataSourceId",
+      "type": "string",
+      "purpose": "历史数据源触发字段。",
+      "usage": "旧版 triggerMode=datasource 时使用；新配置优先 condition。"
     },
     {
-      "key": "operator",
+      "json": "animations[].operator",
       "type": "enum",
-      "options": [
-        "==",
-        "!=",
-        ">",
-        ">=",
-        "<",
-        "<="
-      ]
+      "purpose": "历史兼容条件比较符。",
+      "usage": "仅旧版 datasource 无 condition 时使用。"
     },
     {
-      "key": "compareValue",
-      "type": "string"
+      "json": "animations[].compareValue",
+      "type": "string",
+      "purpose": "历史兼容比较值。",
+      "usage": "仅旧版 datasource 无 condition 时使用。"
     },
     {
-      "key": "durationMs",
+      "json": "animations[].durationMs",
       "type": "number",
-      "default": 1200
+      "purpose": "单周期动画时长(ms)。",
+      "usage": "默认 1200；rotation/scale/blink/blend/throb/heartbeat/flow/path 等使用；运行态最小按 50ms 处理（schema 为正数）。",
+      "default": 1200,
+      "example": {
+        "animations": [
+          {
+            "durationMs": 1200
+          }
+        ]
+      }
     },
     {
-      "key": "intervalMs",
-      "type": "number"
+      "json": "animations[].intervalMs",
+      "type": "number",
+      "purpose": "周期间隔停顿(ms)。",
+      "usage": "blink/blend/throb/heartbeat 每轮结束后的停顿，保持动画起始外观；默认 0。",
+      "default": 0
     },
     {
-      "key": "easing",
+      "json": "animations[].easing",
       "type": "enum",
+      "purpose": "缓动曲线。",
+      "usage": "线性或缓入缓出；custom 帧可单独指定或顶层 easing。",
       "options": [
         "linear",
         "easeIn",
@@ -122,66 +224,116 @@
       ]
     },
     {
-      "key": "loop",
+      "json": "animations[].loop",
       "type": "enum",
+      "purpose": "循环方式。",
+      "usage": "once 执行一次后停在结束；infinite 循环播放。",
+      "default": "infinite",
       "options": [
         "once",
         "infinite"
-      ],
-      "default": "infinite"
+      ]
     },
     {
-      "key": "retrace",
+      "json": "animations[].retrace",
       "type": "boolean",
+      "purpose": "是否启用往返插值（仅部分动画类型生效）。",
+      "usage": "对旋转(rotation)、缩放(scale)、路径(path)、自定义关键帧中的 customFrames 生效；闪烁(blink)、染色(blend)、跳动(throb)本身固定往返，不读取 retrace；自定义关键帧 frames 不读取 retrace。",
       "default": false
     },
     {
-      "key": "startValue",
-      "type": "number"
+      "json": "animations[].startValue",
+      "type": "number",
+      "purpose": "数值插值起始值（仅部分动画类型生效）。",
+      "usage": "用于旋转(rotation)、闪烁(blink)、缩放(scale)、心跳(heartbeat)；闪烁未填时默认当前透明度，染色(blend)使用 startColor/blendColor/endColor，不使用 startValue。"
     },
     {
-      "key": "endValue",
-      "type": "number"
+      "json": "animations[].endValue",
+      "type": "number",
+      "purpose": "数值插值结束值（仅部分动画类型生效）。",
+      "usage": "与 startValue 配对，用于旋转(rotation)、闪烁(blink)、缩放(scale)、心跳(heartbeat)；闪烁默认结束透明度为 0，染色(blend)使用颜色字段，不使用 endValue。"
     },
     {
-      "key": "startColor",
-      "type": "string"
+      "json": "animations[].startColor",
+      "type": "string",
+      "purpose": "颜色插值起始色。",
+      "usage": "染色(blend)类型的起始色，可用 CSS 颜色；未填时使用节点当前 blendColor/fill。"
     },
     {
-      "key": "endColor",
-      "type": "string"
+      "json": "animations[].endColor",
+      "type": "string",
+      "purpose": "颜色插值结束色。",
+      "usage": "染色(blend)类型的目标色兜底：blendColor 未填时使用 endColor，仍未填时默认 #ff0000。"
     },
     {
-      "key": "blendColor",
-      "type": "string"
+      "json": "animations[].blendColor",
+      "type": "string",
+      "purpose": "目标染色颜色。",
+      "usage": "blend 类型常用；如告警红色 #ef4444。",
+      "example": {
+        "animations": [
+          {
+            "blendColor": "#ef4444"
+          }
+        ]
+      }
     },
     {
-      "key": "direction",
-      "type": "string"
+      "json": "animations[].direction",
+      "type": "string",
+      "purpose": "方向/轴向。",
+      "usage": "rotation: clockwise|anticlockwise；throb: v|h；flow/path: forward|reverse；position 不使用 direction 控制位移方向，使用 offsetX/offsetY；lookAt 另见下方。",
+      "example": {
+        "animations": [
+          {
+            "direction": "clockwise"
+          }
+        ]
+      }
     },
     {
-      "key": "distance",
-      "type": "number"
+      "json": "animations[].distance",
+      "type": "number",
+      "purpose": "跳动距离(px)。",
+      "usage": "仅 throb 使用；默认 20。position 不使用 distance。"
     },
     {
-      "key": "offsetX",
-      "type": "number"
+      "json": "animations[].offsetX",
+      "type": "number",
+      "purpose": "X 方向位移偏移(px)。",
+      "usage": "throb/position 用于自定义位移向量；position 通过 offsetX/offsetY 指定位移，默认 0。"
     },
     {
-      "key": "offsetY",
-      "type": "number"
+      "json": "animations[].offsetY",
+      "type": "number",
+      "purpose": "Y 方向位移偏移(px)。",
+      "usage": "throb/position 用于自定义位移向量；position 通过 offsetX/offsetY 指定位移，默认 0。"
     },
     {
-      "key": "flowSpeed",
-      "type": "number"
+      "json": "animations[].flowSpeed",
+      "type": "number",
+      "purpose": "流动速度。",
+      "usage": "flow 动画沿虚线 dashOffset 推进速度（像素/秒量级）；管线原生流动优先 pipe2d.flowSpeed。",
+      "default": 100
     },
     {
-      "key": "pathNodeId",
-      "type": "string"
+      "json": "animations[].pathNodeId",
+      "type": "string",
+      "purpose": "路径动画的路径节点 ID。",
+      "usage": "path 类型必填；指向当前画布中 line/pipe2d/polyline/irregular 等作为路径的节点。",
+      "example": {
+        "animations": [
+          {
+            "pathNodeId": "path-track-1"
+          }
+        ]
+      }
     },
     {
-      "key": "lookAt",
+      "json": "animations[].lookAt",
       "type": "enum",
+      "purpose": "路径运动朝向。",
+      "usage": "path 类型可选 none/top/bottom/right/left；设置节点旋转朝向切线方向（none 不旋转）。",
       "options": [
         "none",
         "top",
@@ -191,35 +343,255 @@
       ]
     },
     {
-      "key": "totalFrames",
-      "type": "number"
+      "json": "animations[].totalFrames",
+      "type": "number",
+      "purpose": "custom 帧动画总帧数。",
+      "usage": "仅 customFrames 使用；未设置默认 200。cycle 计算：有 frames 时忽略 totalFrames，按各帧 durationMs 之和；customFrames 时若 durationMs 非 1000/1200 则优先按 durationMs，否则按 totalFrames/60 秒计算（最小 200ms）。"
     },
     {
-      "key": "frames",
-      "type": "NodeAnimationFrame[]"
+      "json": "animations[].frames",
+      "type": "NodeAnimationFrame[]",
+      "purpose": "自定义关键帧数组。",
+      "usage": "custom 类型使用；每帧包含 id、durationMs、easing、attrs/properties；attrs/properties 只有可转成有限数字的值参与插值，字符串/布尔/颜色会被忽略。"
     },
     {
-      "key": "customFrames",
-      "type": "Array<{frame,attr,value,easing}>"
-    },
-    {
-      "key": "explodeScope",
-      "type": "number"
-    },
-    {
-      "key": "explodeState",
-      "type": "enum",
-      "options": [
-        "expand",
-        "collapse"
-      ]
+      "json": "animations[].customFrames",
+      "type": "Array<{frame,attr,value,easing}>",
+      "purpose": "简写自定义关键帧。",
+      "usage": "custom 类型简化帧列表；attr 支持 x_p、y_p、y_r、x_size、y_size、custom:<key>。"
     }
   ],
-  "frameSchema": {
-    "id": "string",
-    "durationMs": "number default 1000",
-    "easing": "enum linear/easeIn/easeOut/easeInOut",
-    "attrs": "Record<string, string|number|boolean>",
-    "properties": "Array<{id,attr,value}>"
-  }
+  "types": [
+    {
+      "type": "rotation",
+      "effect": "绕锚点持续旋转 360°（direction=clockwise/anticlockwise）。",
+      "usage": "扇叶/叶轮/齿轮旋转；自动以视觉中心为锚点（必要时修正 anchorX/Y 与 x/y），连线/embed-view 不会旋转。",
+      "example": {
+        "id": "anim-rot",
+        "name": "扇叶旋转",
+        "type": "rotation",
+        "direction": "clockwise",
+        "durationMs": 1400,
+        "loop": "infinite",
+        "triggerMode": "data",
+        "condition": [
+          [
+            {
+              "value1": "attr:running",
+              "operator": "=",
+              "value2": "true"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "blink",
+      "effect": "透明度往返闪烁（默认当前透明度 → 0 → 当前透明度；可用 startValue/endValue 自定义起止透明度）。",
+      "usage": "告警指示灯闪烁；可配 startValue/endValue/intervalMs/opacityAttr；默认最低透明度为 0。",
+      "example": {
+        "id": "anim-blink",
+        "name": "告警闪烁",
+        "type": "blink",
+        "durationMs": 600,
+        "intervalMs": 200,
+        "triggerMode": "data",
+        "condition": [
+          [
+            {
+              "value1": "attr:fault",
+              "operator": "=",
+              "value2": "true"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "blend",
+      "effect": "在原色与目标 blendColor 之间往返染色。",
+      "usage": "告警时节点变色；可配 startColor/blendColor/endColor/blendAttr。",
+      "example": {
+        "id": "anim-blend",
+        "name": "告警染色",
+        "type": "blend",
+        "durationMs": 800,
+        "blendColor": "#ef4444"
+      }
+    },
+    {
+      "type": "throb",
+      "effect": "正弦往返位移跳动（默认纵向向上）。",
+      "usage": "按钮/图标提示跳动；direction=v|h，distance；可用 offsetX/offsetY 覆盖默认位移向量。",
+      "example": {
+        "id": "anim-throb",
+        "name": "向上跳动",
+        "type": "throb",
+        "durationMs": 600,
+        "direction": "v",
+        "distance": 16
+      }
+    },
+    {
+      "type": "heartbeat",
+      "effect": "以视觉中心弹性缩放脉冲。",
+      "usage": "心跳/呼吸提示；startValue/endValue 控制缩放区间。",
+      "example": {
+        "id": "anim-heart",
+        "name": "心跳",
+        "type": "heartbeat",
+        "durationMs": 700,
+        "startValue": 1,
+        "endValue": 1.16
+      }
+    },
+    {
+      "type": "scale",
+      "effect": "按缓动连续缩放；retrace 可往返。",
+      "usage": "强调出现/收缩；普通缓动缩放，与心跳(heartbeat)的脉冲曲线不同；支持 startValue/endValue。",
+      "example": {
+        "id": "anim-scale",
+        "name": "缩放",
+        "type": "scale",
+        "durationMs": 800,
+        "startValue": 1,
+        "endValue": 1.15,
+        "loop": "once"
+      }
+    },
+    {
+      "type": "position",
+      "effect": "按 offsetX/offsetY 做缓动位移，每周期从起点到偏移量后重置；不做自动往返。",
+      "usage": "滑入/移动；必须通过 offsetX/offsetY 指定位移（默认 0 不移动）；不使用 distance/direction/retrace。",
+      "example": {
+        "id": "anim-pos",
+        "name": "向上移动",
+        "type": "position",
+        "durationMs": 800,
+        "offsetY": -20
+      }
+    },
+    {
+      "type": "flow",
+      "effect": "将节点虚线设为动态流动并推进 dashOffset。",
+      "usage": "线条/管线虚线流动；运行时自动开启 dashEnabled 并补齐虚线样式；管线原生流动优先 pipe2d flowEnabled。",
+      "example": {
+        "id": "anim-flow",
+        "name": "虚线流动",
+        "type": "flow",
+        "durationMs": 1000,
+        "flowSpeed": 80,
+        "direction": "forward"
+      }
+    },
+    {
+      "type": "path",
+      "effect": "让节点沿 pathNodeId 指向的路径节点移动，并按 lookAt 朝切线旋转。",
+      "usage": "巡检/车辆/流光沿管线移动；需真实存在 pathNodeId；lookAt=none 可只移动不旋转。",
+      "example": {
+        "id": "anim-path",
+        "name": "沿管巡检",
+        "type": "path",
+        "pathNodeId": "pipe-track",
+        "durationMs": 3000,
+        "loop": "infinite",
+        "lookAt": "right"
+      }
+    },
+    {
+      "type": "custom",
+      "effect": "按 frames/customFrames 多关键帧对多个数值属性插值。",
+      "usage": "复杂精确动画；frames 的 attrs/properties 只对数值属性插值；customFrames 支持 x_p/y_p/y_r/x_size/y_size/custom:<key>；可结合绑定属性实现多图元联动。",
+      "example": {
+        "id": "anim-custom",
+        "name": "多属性关键帧",
+        "type": "custom",
+        "frames": [
+          {
+            "id": "f1",
+            "durationMs": 1000,
+            "easing": "linear",
+            "attrs": {
+              "rotation": 90,
+              "opacity": 0.5
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "triggerRules": {
+    "auto": "预览态自动播放。",
+    "none": "默认静止，等待 animControl/系列群控/脚本控制或交互事件。",
+    "data": "按 condition 二维条件组（外层 OR 内层 AND）实时判断启停；条件左值支持 attr:<key>/a:<key>/attr@<key> 引用 customProperties/sceneProperties/datasetData。",
+    "legacy": [
+      "manual",
+      "expression",
+      "datasource"
+    ]
+  },
+  "examples": [
+    {
+      "title": "阀门联动的水泵旋转与告警闪烁",
+      "node": {
+        "id": "pump-1",
+        "name": "1# 水泵",
+        "type": "symbol",
+        "symbolId": "pump",
+        "x": 240,
+        "y": 180,
+        "width": 120,
+        "height": 120,
+        "customProperties": [
+          {
+            "key": "running",
+            "label": "运行开关",
+            "type": "boolean",
+            "value": true
+          }
+        ],
+        "animations": [
+          {
+            "id": "anim-run",
+            "name": "运行旋转",
+            "type": "rotation",
+            "triggerMode": "data",
+            "direction": "clockwise",
+            "durationMs": 1400,
+            "condition": [
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ],
+            "loop": "infinite"
+          },
+          {
+            "id": "anim-fault",
+            "name": "故障闪烁",
+            "type": "blink",
+            "triggerMode": "data",
+            "durationMs": 600,
+            "condition": [
+              [
+                {
+                  "value1": "attr:fault",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "notes": [
+    "condition 中的触发属性与旋转/闪烁等插值输出属性不要使用同一 key，避免自锁。",
+    "图标内部子图元若需要独立动画，使用 asset.animBindings 的 rotationAttr/opacityAttr/blendAttr/scaleAttr/yAttr 或 frames[].properties[].attr 写入资产属性，并在子图元 bindings 中用 attr@<key> 绑定该属性；不要跨节点指定目标。2D 场景节点动画直接作用于当前节点。",
+    "管线水流/电流优先使用 pipe2d 原生 flowEnabled+flowGradient 属性，而不是虚构 flow 之外的动画类型。"
+  ]
 }

@@ -5,6 +5,7 @@ import { pipe2dWidget } from './pipe2d'
 import { edgeWidget } from './edge'
 import { busLineWidget } from './bus-line'
 import { crossLineWidget } from './cross-line'
+import { lineWidget, dashLineWidget } from './line'
 import { arrowWidget } from './arrow'
 import { doubleArrowWidget } from './double-arrow'
 import { irregularWidget } from './irregular'
@@ -27,6 +28,8 @@ import { arcWidget } from './arc'
 
 export const BASIC_WIDGETS: WidgetDefinition[] = [
   textWidget,
+  lineWidget,
+  dashLineWidget,
   pipe2dWidget,
   edgeWidget,
   busLineWidget,

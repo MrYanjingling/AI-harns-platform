@@ -9,6 +9,7 @@ import {
   NODE_EVENT_TRIGGER_TO_DISPLAY_NODE_KEY,
   NODE_EVENT_TRIGGER_TO_INTERACTIVE_KEY,
   type Canvas2DEventAction,
+  type Canvas2DEventActionType,
   type Canvas2DSceneEventKey,
   type Node2D,
   type NodeAnimation,
@@ -42,6 +43,8 @@ export interface StudioRuntimeHost {
   updateCanvas2D: (patch: Record<string, unknown>) => void
   updateLayer: (id: string, patch: Partial<SceneLayer>) => void
   replaceDocumentInCurrentMode: (doc: SceneDocument) => void
+  /** 预览态切页/返回后重启预览会话（重新注册定时器与多屏监听） */
+  restartPreviewSession?: () => void
   setAnimationPlaying: (playing: boolean) => void
   getAnimationPlaying: () => boolean
   showToast: (msg: string) => void
@@ -76,6 +79,7 @@ export interface StudioRuntimeHost {
   }) => void
   connectDatasetStream?: (connectionNameOrDatasetId: string) => boolean
   disconnectDatasetStream?: (connectionNameOrDatasetId: string) => boolean
+  sendConnectionMessage?: (connectionNameOrDatasetId: string, params: unknown) => Promise<void>
   controlGatewayDataset?: (
     datasetIdOrName: string,
     actions: Array<{ name: string; value: unknown }>,
@@ -400,6 +404,158 @@ export function createView2DProxy(host: StudioRuntimeHost, node?: Node2D) {
   }
 }
 
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function resolveActiveEventNode(host: StudioRuntimeHost, activeData: unknown): Node2D | undefined {
+  if (!isJsonRecord(activeData)) return undefined
+  const nodes = host.getDocument().nodes2d
+  for (const key of ['id', 'nodeId', 'tag', 'name']) {
+    const raw = activeData[key]
+    if (typeof raw !== 'string' || !raw.trim()) continue
+    const hit = nodes.find((node) => matchNodeByKey(node, raw))
+    if (hit) return hit
+  }
+  return undefined
+}
+
+function buildHarnsEventAction(
+  eventType: string,
+  eventParams: unknown,
+  sourceNode: Node2D | undefined,
+): Canvas2DEventAction | null {
+  const raw = isJsonRecord(eventParams) ? eventParams : {}
+  const normalizedType = normalizeActionType(eventType as Canvas2DEventActionType)
+  const params: Record<string, unknown> = isJsonRecord(raw.params) ? { ...raw.params } : {}
+  const action: Record<string, unknown> = {
+    id: `rt-event-${Date.now().toString(36)}`,
+    label: typeof raw.label === 'string' ? raw.label : '',
+    ...raw,
+    type: normalizedType,
+    params,
+  }
+  const pickString = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = raw[key]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+    return ''
+  }
+
+  if (normalizedType === 'customEvent' || normalizedType === 'execScript') {
+    const script = raw.script ?? raw.scriptContent ?? (typeof raw.action === 'string' ? raw.action : undefined)
+    if (typeof script === 'string') action.script = script
+  } else if (normalizedType === 'switchPage') {
+    const target = pickString('targetSceneId', 'sceneURL', 'sceneId')
+    if (target) action.targetSceneId = target
+    for (const key of ['biFilterEnabled', 'biFilterField', 'biFilterSource', 'biFilterValue', 'biSourceField']) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  } else if (normalizedType === 'openDialog' || normalizedType === 'openLink') {
+    const target = pickString('targetSceneId', 'sceneURL', 'sceneId')
+    if (target) action.targetSceneId = target
+    if (typeof raw.url === 'string') action.url = raw.url
+    for (const key of [
+      'linkType',
+      'linkOpen',
+      'dialogTitle',
+      'dialogWidth',
+      'dialogHeight',
+      'dialogModal',
+      'background',
+      'titleBackground',
+    ]) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  } else if (normalizedType === 'notifierFire' || normalizedType === 'multiScreenEventFire') {
+    const name = pickString('eventName', 'notifierName', 'eventKey', 'topic')
+    if (name) action.eventName = name
+    if (raw.propertyValue !== undefined) {
+      action.propertyValue = raw.propertyValue
+    } else if (raw.notifierParams !== undefined) {
+      const payload = raw.notifierParams
+      action.propertyValue = typeof payload === 'string' ? payload : JSON.stringify(payload)
+      if (params.notifierParamsType === undefined) {
+        params.notifierParamsType =
+          raw.notifierParamsType ?? (typeof payload === 'object' && payload !== null ? 'object' : typeof payload)
+      }
+    } else if (raw.notifierParamsType !== undefined && params.notifierParamsType === undefined) {
+      params.notifierParamsType = raw.notifierParamsType
+    }
+  } else if (normalizedType === 'showMessage') {
+    const message = raw.message ?? raw.content
+    if (typeof message === 'string') action.message = message
+    for (const key of ['contentOriginScript', 'title', 'icon', 'closeKind', 'delay']) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  } else if (normalizedType === 'queryControl') {
+    const target = pickString('url', 'queryId', 'apiUrl', 'queryName')
+    if (target) action.url = target
+    for (const key of ['type', 'action', 'extraParams', 'connectionId', 'sync']) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  } else if (normalizedType === 'variableControl') {
+    const variableName = pickString('propertyKey', 'variableId', 'variableName')
+    if (variableName) action.propertyKey = variableName
+    if (raw.propertyValue !== undefined) action.propertyValue = raw.propertyValue
+    else if (raw.value !== undefined) action.propertyValue = raw.value
+    if (raw.valueScript !== undefined) params.valueScript = raw.valueScript
+    else if (raw.valueFunc !== undefined) params.valueScript = true
+    if (raw.condition !== undefined) params.condition = raw.condition
+  } else if (normalizedType === 'dataControl') {
+    const target = pickString('targetNodeId', 'dataName', 'nodeId') || sourceNode?.id || ''
+    if (target) action.targetNodeId = target
+    for (const key of ['dataProperty', 'dataFrom', 'targetRelation', 'filterFunc', 'paramsFilterAction']) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  } else if (normalizedType === 'animControl' || normalizedType === 'seriesAnimControl') {
+    const target = pickString('targetNodeId', 'dataName', 'nodeId')
+    if (target) action.targetNodeId = target
+    for (const key of [
+      'animType',
+      'animStatus',
+      'animName',
+      'speed',
+      'seekToEnd',
+      'seriesId',
+      'dataName',
+      'animLoop',
+      'animSpeed',
+    ]) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  } else if (normalizedType === 'showPanel2d') {
+    for (const key of ['actionType', 'panel', 'location', 'autoClose', 'dataSource', 'queryId']) {
+      if (raw[key] !== undefined) params[key] = raw[key]
+    }
+  }
+
+  return action as unknown as Canvas2DEventAction
+}
+
+async function dispatchCanvas2DEvent(
+  host: StudioRuntimeHost,
+  eventType: string,
+  view: unknown,
+  eventParams: unknown,
+  activeData: unknown,
+): Promise<void> {
+  void view
+  const normalizedType = String(eventType ?? '').trim()
+  if (!normalizedType) return
+  const sourceNode = resolveActiveEventNode(host, activeData)
+  const action = buildHarnsEventAction(normalizedType, eventParams, sourceNode)
+  if (!action) return
+  const payload = isJsonRecord(eventParams) ? eventParams : {}
+  await executeCanvas2DActions([action], host, {
+    scope: sourceNode ? 'node' : 'scene',
+    sourceNode,
+    eventPayload: { ...payload, eventType: normalizedType },
+    notifierParams: payload,
+  })
+}
+
 export function createScadaRuntime(host: StudioRuntimeHost) {
   const view = createView2DProxy(host)
   const findTargetNode = (tagOrId: string): Node2D | undefined =>
@@ -466,14 +622,22 @@ export function createScadaRuntime(host: StudioRuntimeHost) {
       host.setQueryCacheValue(key, record)
       return record
     },
-    sendMessage: (topic: string, params?: unknown) => {
-      fireCanvas2DNotifier(host, topic, params)
+    sendMessage: (connectionName: string, params?: unknown) => {
+      const key = String(connectionName ?? '').trim()
+      if (!key) return Promise.reject(new Error('sendMessage 需要连接名称或标识'))
+      if (!host.sendConnectionMessage) {
+        return Promise.reject(new Error('当前运行时未启用连接消息发送'))
+      }
+      return host.sendConnectionMessage(key, params)
     },
-    fireEvent: (eventName: string, params?: unknown) => {
-      fireCanvas2DNotifier(host, eventName, params)
-    },
-    fireMultiScreen: (channelName: string, params?: unknown, targetScreen = '') => {
-      fireCanvas2DMultiScreen(host, channelName, targetScreen, params)
+    fireEvent: (
+      eventType: string,
+      eventView?: unknown,
+      eventParams?: unknown,
+      activeData?: unknown,
+    ) => dispatchCanvas2DEvent(host, eventType, eventView, eventParams, activeData),
+    fireMultiScreen: (eventName: string, params?: unknown) => {
+      fireCanvas2DMultiScreen(host, eventName, params)
     },
     showPanel: (
       panelRef: string,
@@ -538,7 +702,10 @@ export function createScadaRuntime(host: StudioRuntimeHost) {
     goBack: () => {
       const prev = host.popSceneHistory()
       if (prev) {
+        executeCanvas2DSceneEvent(host, 'leave')
         host.replaceDocumentInCurrentMode(prev)
+        if (host.restartPreviewSession) host.restartPreviewSession()
+        else executeCanvas2DSceneEvent(host, 'enter')
         return true
       }
       return false
@@ -633,7 +800,8 @@ function switchToTargetScene(
   executeCanvas2DSceneEvent(host, 'leave')
   host.pushSceneHistory(host.getDocument())
   host.replaceDocumentInCurrentMode(structuredClone(target))
-  executeCanvas2DSceneEvent(host, 'enter')
+  if (host.restartPreviewSession) host.restartPreviewSession()
+  else executeCanvas2DSceneEvent(host, 'enter')
   return true
 }
 
@@ -692,7 +860,7 @@ function expandNodesByRelation(allNodes: Node2D[], seeds: Node2D[], relations: s
         }
       }
     }
-    if (relSet.has('descendants') || relSet.has('allChildren')) {
+    if (relSet.has('descendant') || relSet.has('descendants') || relSet.has('allChildren')) {
       const queue = [seed.id]
       while (queue.length > 0) {
         const cur = queue.shift()!
@@ -701,6 +869,17 @@ function expandNodesByRelation(allNodes: Node2D[], seeds: Node2D[], relations: s
             out.set(n.id, n)
             queue.push(n.id)
           }
+        }
+      }
+    }
+    if (relSet.has('host') && seed.hostNodeId) {
+      const host = byId.get(seed.hostNodeId)
+      if (host) out.set(host.id, host)
+    }
+    if (relSet.has('attaches')) {
+      for (const n of allNodes) {
+        if (n.id !== seed.id && n.hostNodeId === seed.id) {
+          out.set(n.id, n)
         }
       }
     }
@@ -791,21 +970,21 @@ function resolveNotifierPayload(
 ): unknown {
   const params = action.params ?? {}
   const pType = typeof params.notifierParamsType === 'string' ? params.notifierParamsType : 'string'
-  const raw =
-    action.propertyValue ??
-    (typeof params.notifierParams === 'string' ? params.notifierParams : '')
+  const raw = action.propertyValue ?? params.notifierParams ?? ''
   if (pType === 'number') return Number(raw) || 0
-  if (pType === 'boolean') return raw === 'true'
+  if (pType === 'boolean') return raw === true || raw === 'true'
   if (pType === 'object') {
-    if (!raw.trim()) return {}
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw
+    const text = typeof raw === 'string' ? raw.trim() : ''
+    if (!text) return {}
     try {
-      return JSON.parse(raw)
+      return JSON.parse(text)
     } catch {
-      return { value: raw }
+      return { value: text }
     }
   }
   if (pType === 'event') {
-    const key = raw.trim()
+    const key = typeof raw === 'string' ? raw.trim() : ''
     if (!key) return eventPayload
     const cat = typeof params.paramsType === 'string' ? params.paramsType : 'property'
     if (sourceNode) {
@@ -839,10 +1018,11 @@ export async function executeCanvas2DActions(
   const eventObj = options.eventPayload ?? {}
 
   for (const action of actions) {
-    // 1. 键盘快捷键匹配
-    if (options.isKeyboard && action.keybinding?.trim()) {
+    // 1. 键盘快捷键匹配（动作必须配置 keybinding 且与当前组合键一致）
+    if (options.isKeyboard) {
       const actualCombo = normalizeKeyCombo(eventObj)
-      if (actualCombo.toLowerCase() !== action.keybinding.trim().toLowerCase()) {
+      const binding = action.keybinding?.trim()
+      if (!binding || actualCombo.toLowerCase() !== binding.toLowerCase()) {
         continue
       }
     }
@@ -1165,11 +1345,9 @@ export async function executeCanvas2DActions(
         }
 
         case 'notifierFire': {
-          const topic = String(
-            action.eventName ??
-              (typeof params.eventKey === 'string' ? params.eventKey : '') ??
-              (typeof params.topic === 'string' ? params.topic : ''),
-          ).trim()
+          const topic = [action.eventName, params.eventKey, params.topic]
+            .find((v): v is string => typeof v === 'string' && v.trim().length > 0)
+            ?.trim() ?? ''
           if (!topic) break
           const payload = resolveNotifierPayload(action, options.sourceNode, eventObj)
           fireCanvas2DNotifier(host, topic, payload)
@@ -1177,14 +1355,15 @@ export async function executeCanvas2DActions(
         }
 
         case 'multiScreenEventFire': {
-          const channelName = String(
-            action.eventName ??
-              (typeof params.channel === 'string' ? params.channel : ''),
-          ).trim()
-          if (!channelName) break
-          const targetScreen = typeof params.targetScreen === 'string' ? params.targetScreen.trim() : ''
+          const eventName = String(action.eventName ?? '').trim()
+          if (!eventName) break
           const payload = resolveNotifierPayload(action, options.sourceNode, eventObj)
-          fireCanvas2DMultiScreen(host, channelName, targetScreen, payload)
+          const valueType = typeof params.notifierParamsType === 'string'
+            ? params.notifierParamsType
+            : typeof payload === 'object' && payload !== null
+              ? 'object'
+              : typeof payload
+          fireCanvas2DMultiScreen(host, eventName, payload, valueType)
           break
         }
 
@@ -1859,8 +2038,7 @@ function executeShowPanel2dAction(
   }
 }
 
-const MULTISCREEN_CHANNEL = 'twin-studio:multiscreen:v1'
-const MULTISCREEN_STORAGE_KEY = 'twin-studio:multiscreen:storage:v1'
+const MULTISCREEN_STORAGE_KEY = 'harns.mse'
 const seenMultiScreenMsgIds = new Set<string>()
 
 function recordMultiScreenMsgId(msgId?: string): boolean {
@@ -1875,22 +2053,13 @@ function recordMultiScreenMsgId(msgId?: string): boolean {
 }
 
 export function fireCanvas2DMultiScreen(
-  host: StudioRuntimeHost,
-  channelName: string,
-  targetScreen: string,
+  _host: StudioRuntimeHost,
+  eventName: string,
   payload?: unknown,
+  valueType: string = typeof payload === 'object' && payload !== null ? 'object' : typeof payload,
 ): void {
-  const msgId = `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  const envelope = { msgId, channel: channelName, targetScreen, payload, ts: Date.now() }
-  if (typeof BroadcastChannel !== 'undefined') {
-    try {
-      const bc = new BroadcastChannel(MULTISCREEN_CHANNEL)
-      bc.postMessage(envelope)
-      bc.close()
-    } catch {
-      // ignore sandbox errors
-    }
-  }
+  if (!eventName.trim()) return
+  const envelope = { value: payload, ts: Date.now(), key: eventName.trim(), valueType }
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.setItem(MULTISCREEN_STORAGE_KEY, JSON.stringify(envelope))
@@ -1898,31 +2067,22 @@ export function fireCanvas2DMultiScreen(
       // ignore quota / sandbox errors
     }
   }
-  handleIncomingMultiScreenMessage(host, envelope)
 }
 
 export function handleIncomingMultiScreenMessage(
   host: StudioRuntimeHost,
-  msg: { msgId?: string; channel: string; targetScreen?: string; payload?: unknown },
+  msg: { msgId?: string; key?: string; channel?: string; payload?: unknown; value?: unknown; ts?: number },
 ): void {
   const doc = host.getDocument()
   const c2d = doc.canvas2d
   if (!c2d) return
-  const target = (msg.targetScreen ?? '').trim()
-  const matched = (c2d.multiScreenEvents ?? []).filter((m) => {
-    const chMatch = m.channel === msg.channel || m.name === msg.channel
-    if (!chMatch) return false
-    if (target) {
-      const receiverMatches =
-        doc.id === target ||
-        doc.name === target ||
-        Boolean(m.targetScreen && m.targetScreen.trim() === target)
-      if (!receiverMatches) return false
-    }
-    return true
-  })
+  const key = (msg.key ?? msg.channel ?? '').trim()
+  if (!key) return
+  const matched = (c2d.multiScreenEvents ?? []).filter((m) => m.name === key)
   if (matched.length === 0) return
-  if (!recordMultiScreenMsgId(msg.msgId ? `${doc.id}:${msg.msgId}` : undefined)) return
+  const msgId = msg.msgId ?? `${key}:${msg.ts ?? ''}`
+  if (!recordMultiScreenMsgId(msgId ? `${doc.id}:${msgId}` : undefined)) return
+  const payload = msg.value !== undefined ? msg.value : msg.payload
 
   const rt = createScadaRuntime(host)
   const view = createView2DProxy(host)
@@ -1930,7 +2090,7 @@ export function handleIncomingMultiScreenMessage(
     if (item.script?.trim()) {
       try {
         const fn = new Function('rt', 'params', 'view', item.script)
-        fn(rt, msg.payload, view)
+        fn(rt, payload, view)
       } catch (err) {
         host.showToast(`多屏联动脚本异常 (${item.name})：${err instanceof Error ? err.message : String(err)}`)
       }
@@ -1938,12 +2098,12 @@ export function handleIncomingMultiScreenMessage(
     if (item.actions?.length) {
       executeCanvas2DActions(item.actions, host, {
         scope: 'multiscreen',
-        notifierParams: msg.payload,
+        notifierParams: payload,
         eventPayload: {
           kind: 'multiscreen',
-          channel: msg.channel,
-          params: msg.payload,
-          value: msg.payload,
+          channel: key,
+          params: payload,
+          value: payload,
         },
       })
     }
@@ -2129,6 +2289,19 @@ export function detectNode2DValueChange(
         }
       }
     }
+    for (const key of Object.keys(nextWc)) {
+      if (VALUE_WATCH_WC_KEYS.includes(key)) continue
+      const prevVal = prevWc[key]
+      const nextVal = nextWc[key]
+      if (Object.is(prevVal, nextVal)) continue
+      const sameJson =
+        typeof prevVal === 'object' &&
+        prevVal !== null &&
+        typeof nextVal === 'object' &&
+        nextVal !== null &&
+        JSON.stringify(prevVal) === JSON.stringify(nextVal)
+      if (!sameJson) return { property: `a:${key}`, oldValue: prevVal, newValue: nextVal }
+    }
   }
   if (patch.customProperties) {
     const prevProps = prev.customProperties ?? []
@@ -2141,6 +2314,13 @@ export function detectNode2DValueChange(
           newValue: nextProp.value,
         }
       }
+    }
+  }
+  for (const key of Object.keys(patch) as Array<keyof Node2D>) {
+    if (key === 'widgetConfig' || key === 'customProperties') continue
+    if (VALUE_WATCH_TOP_KEYS.includes(key)) continue
+    if (!Object.is(prev[key], patch[key])) {
+      return { property: `a:${String(key)}`, oldValue: prev[key], newValue: patch[key] }
     }
   }
   return null
@@ -2205,7 +2385,6 @@ function resolveLiveWidgetControlValue(
 export class Canvas2DPreviewSession {
   private timers: Array<ReturnType<typeof setTimeout>> = []
   private intervals: Array<ReturnType<typeof setInterval>> = []
-  private channel: BroadcastChannel | null = null
   private storageListener: ((e: StorageEvent) => void) | null = null
   private active = false
 
@@ -2227,7 +2406,7 @@ export class Canvas2DPreviewSession {
 
     const timerDefs = doc.canvas2d?.timerEvents ?? []
     for (const t of timerDefs) {
-      const runOnce = () => {
+      const runOnce = async () => {
         if (!this.active || host.getStudioMode() !== 'preview') return
         if (t.script?.trim()) {
           try {
@@ -2240,7 +2419,7 @@ export class Canvas2DPreviewSession {
           }
         }
         if (t.actions?.length) {
-          executeCanvas2DActions(t.actions, host, {
+          await executeCanvas2DActions(t.actions, host, {
             scope: 'timer',
             eventPayload: { kind: 'timer', timerId: t.id, timerName: t.name },
           })
@@ -2249,34 +2428,32 @@ export class Canvas2DPreviewSession {
 
       const interval = Math.max(100, t.intervalMs || 3000)
       const delay = Math.max(0, t.delayMs || 0)
-      if (t.mode === 'duration' || !t.loop) {
-        this.timers.push(setTimeout(runOnce, delay > 0 ? delay : interval))
-      } else {
-        const startLoop = () => {
-          runOnce()
-          this.intervals.push(setInterval(runOnce, interval))
-        }
-        if (delay > 0) {
-          this.timers.push(setTimeout(startLoop, delay))
-        } else {
-          this.intervals.push(setInterval(runOnce, interval))
-        }
-      }
-    }
-
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        this.channel = new BroadcastChannel(MULTISCREEN_CHANNEL)
-        this.channel.onmessage = (e) => {
-          if (e.data && typeof e.data === 'object' && 'channel' in e.data) {
-            handleIncomingMultiScreenMessage(
-              host,
-              e.data as { msgId?: string; channel: string; targetScreen?: string; payload?: unknown },
-            )
+      const startCycle = () => {
+        if (!this.active || host.getStudioMode() !== 'preview') return
+        if (!t.loop || t.mode === 'duration') {
+          if (!t.loop) {
+            void runOnce()
+            return
           }
+          const step = () => {
+            if (!this.active || host.getStudioMode() !== 'preview') return
+            void runOnce().finally(() => {
+              if (!this.active || host.getStudioMode() !== 'preview') return
+              const id = setTimeout(step, interval)
+              this.timers.push(id)
+            })
+          }
+          step()
+          return
         }
-      } catch {
-        this.channel = null
+        void runOnce()
+        const id = setInterval(() => void runOnce(), interval)
+        this.intervals.push(id)
+      }
+      if (delay > 0) {
+        this.timers.push(setTimeout(startCycle, delay))
+      } else {
+        startCycle()
       }
     }
 
@@ -2285,17 +2462,16 @@ export class Canvas2DPreviewSession {
         if (e.key !== MULTISCREEN_STORAGE_KEY || !e.newValue) return
         try {
           const parsed = JSON.parse(e.newValue) as {
-            msgId?: string
-            channel?: string
-            targetScreen?: string
-            payload?: unknown
+            value?: unknown
+            ts?: number
+            key?: string
+            valueType?: string
           }
-          if (parsed && typeof parsed.channel === 'string' && parsed.channel) {
+          if (parsed && typeof parsed.key === 'string' && parsed.key.trim()) {
             handleIncomingMultiScreenMessage(host, {
-              msgId: parsed.msgId,
-              channel: parsed.channel,
-              targetScreen: parsed.targetScreen,
-              payload: parsed.payload,
+              key: parsed.key,
+              value: parsed.value,
+              ts: parsed.ts,
             })
           }
         } catch {
@@ -2319,10 +2495,6 @@ export class Canvas2DPreviewSession {
     }
     this.timers = []
     this.intervals = []
-    if (this.channel) {
-      this.channel.close()
-      this.channel = null
-    }
     if (this.storageListener && typeof window !== 'undefined') {
       window.removeEventListener('storage', this.storageListener)
       this.storageListener = null

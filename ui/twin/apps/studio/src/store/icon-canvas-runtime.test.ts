@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 
 import {
   applyBlendTintToNode2D,
+  applyNode2DColorEffects,
   blendTintColor,
   buildResourceCacheKey,
   evaluateIconCacheRule,
@@ -84,6 +85,32 @@ describe('iconCanvas runtime helpers', () => {
     assert.equal(tinted.textColor, '#ff0000')
     assert.equal(tinted.text, '#ffffff')
     assert.equal(tinted.imageUrl, '#336699')
+  })
+
+  it('applies CDP global body.color multiply and 2d.gray priority', () => {
+    const node = makeNode({
+      id: 'effect',
+      name: 'effect',
+      fill: '#ffffff',
+      stroke: '#336699',
+      text: '#ffffff',
+      textColor: '#00ff00',
+      blendColor: '#ff0000',
+      widgetConfig: { iconColor: '#00ff00' },
+    })
+    const tinted = applyNode2DColorEffects(node)
+    assert.equal(tinted.fill, 'rgba(255, 0, 0, 1)')
+    assert.equal(tinted.stroke, 'rgba(51, 0, 0, 1)')
+    assert.equal(tinted.textColor, 'rgba(0, 0, 0, 1)')
+    assert.equal((tinted.widgetConfig as Record<string, unknown>).iconColor, 'rgba(0, 0, 0, 1)')
+    assert.equal(tinted.blendColor, '#ff0000')
+    assert.equal(tinted.text, '#ffffff')
+
+    const grayed = applyNode2DColorEffects({ ...node, gray: true })
+    assert.equal(grayed.fill, 'rgba(255, 255, 255, 1)')
+    assert.equal(grayed.stroke, 'rgba(93, 93, 93, 1)')
+    assert.equal(grayed.textColor, 'rgba(150, 150, 150, 1)')
+    assert.equal(grayed.blendColor, 'rgba(76, 76, 76, 1)')
   })
 
   it('fits icon content by aspect ratio when fitSize is enabled and stretches otherwise', () => {

@@ -121,6 +121,8 @@ export interface WidgetCanvasContext {
   w: number
   h: number
   dashOffset: number
+  /** CDP dash.flow 公共 tick（每 50ms 步进 3） */
+  dashFlowOffset?: number
   isGray: boolean
   mode: 'edit' | 'preview'
   effectiveFill: string

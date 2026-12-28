@@ -10,7 +10,9 @@
       "required": true,
       "purpose": "资源资产 ID。",
       "usage": "由后端/前端生成，用于资源引用、保存与实例关联；只读，不可编造。",
-      "example": { "id": "01MAMCWV52NGA5BG2M1NTB2W2X" }
+      "example": {
+        "id": "01MAMCWV52NGA5BG2M1NTB2W2X"
+      }
     },
     {
       "json": "name",
@@ -18,16 +20,23 @@
       "required": true,
       "purpose": "资源资产名称。",
       "usage": "显示在资源库、图标/面板编辑器标题和拖入场景后的实例名称上。",
-      "example": { "name": "变频循环泵图标" }
+      "example": {
+        "name": "变频循环泵图标"
+      }
     },
     {
       "json": "kind",
       "type": "enum",
-      "options": ["symbol", "panel"],
+      "options": [
+        "symbol",
+        "panel"
+      ],
       "required": true,
       "purpose": "资源库类型。",
       "usage": "symbol 表示图标库（图标编辑器）；panel 表示面板库（面板编辑器）；两者共用 2D 资源编辑器与节点结构。",
-      "example": { "kind": "symbol" }
+      "example": {
+        "kind": "symbol"
+      }
     },
     {
       "json": "category",
@@ -35,7 +44,9 @@
       "default": "默认分类",
       "purpose": "资源分类。",
       "usage": "用于资源库分类展示和搜索。",
-      "example": { "category": "暖通设备" }
+      "example": {
+        "category": "暖通设备"
+      }
     },
     {
       "json": "tags",
@@ -43,16 +54,26 @@
       "default": [],
       "purpose": "资源标签列表。",
       "usage": "保存额外标签信息，用于资源检索与展示。",
-      "example": { "tags": ["冷站", "水泵"] }
+      "example": {
+        "tags": [
+          "冷站",
+          "水泵"
+        ]
+      }
     },
     {
       "json": "canvasMode",
       "type": "enum",
-      "options": ["2d", "3d"],
+      "options": [
+        "2d",
+        "3d"
+      ],
       "default": "2d",
       "purpose": "画布模式。",
       "usage": "图标库/面板库资源使用 2d 模式，节点保存在 nodes2d 中。",
-      "example": { "canvasMode": "2d" }
+      "example": {
+        "canvasMode": "2d"
+      }
     },
     {
       "json": "width",
@@ -62,7 +83,9 @@
       "unit": "px",
       "purpose": "资源画板宽度。",
       "usage": "与 iconCanvas 画板、裁切和实例尺寸配合；详细说明见 canvas.json 的 width。",
-      "example": { "width": 140 }
+      "example": {
+        "width": 140
+      }
     },
     {
       "json": "height",
@@ -72,7 +95,9 @@
       "unit": "px",
       "purpose": "资源画板高度。",
       "usage": "与 iconCanvas 画板、裁切和实例尺寸配合；详细说明见 canvas.json 的 height。",
-      "example": { "height": 140 }
+      "example": {
+        "height": 140
+      }
     },
     {
       "json": "description",
@@ -80,7 +105,9 @@
       "default": "",
       "purpose": "资源描述。",
       "usage": "显示在资源卡片悬停提示等位置，说明资源用途。",
-      "example": { "description": "带运行状态与转速数据槽位的 2D 工业循环泵图标" }
+      "example": {
+        "description": "带运行状态与转速数据槽位的 2D 工业循环泵图标"
+      }
     },
     {
       "json": "thumbnailUrl",
@@ -88,7 +115,9 @@
       "optional": true,
       "purpose": "资源缩略图地址。",
       "usage": "保存资产时生成并用于资源库、素材面板图标页签的缩略图展示；可为 URL 或 data URL。",
-      "example": { "thumbnailUrl": "/api/v1/files/symbols/01MAP1WDDRWQZMM4JWV0S3Q0WT.png" }
+      "example": {
+        "thumbnailUrl": "/api/v1/files/symbols/01MAP1WDDRWQZMM4JWV0S3Q0WT.png"
+      }
     },
     {
       "json": "imageUrl",
@@ -96,7 +125,9 @@
       "optional": true,
       "purpose": "资源图片地址。",
       "usage": "图片类资源使用；图标/面板一般通过 thumbnailUrl 展示缩略图。",
-      "example": { "imageUrl": "/api/v1/files/images/01MANSB0QWK5N7QWKKH0ZC2A1A.svg" }
+      "example": {
+        "imageUrl": "/api/v1/files/images/01MANSB0QWK5N7QWKKH0ZC2A1A.svg"
+      }
     },
     {
       "json": "nodes2d",
@@ -128,7 +159,9 @@
       "default": [],
       "purpose": "资源内部 3D 节点列表。",
       "usage": "3D 模型类资源使用；2D 图标/面板资源保持空数组。",
-      "example": { "nodes3d": [] }
+      "example": {
+        "nodes3d": []
+      }
     },
     {
       "json": "states",
@@ -138,8 +171,17 @@
       "usage": "每个状态用于与内部节点的 state 匹配；字段说明见 states.json。",
       "example": {
         "states": [
-          { "id": "st-run", "name": "运行中", "value": "running", "description": "正常高亮态" },
-          { "id": "st-stop", "name": "停机", "value": "stop" }
+          {
+            "id": "st-run",
+            "name": "运行中",
+            "value": "running",
+            "description": "正常高亮态"
+          },
+          {
+            "id": "st-stop",
+            "name": "停机",
+            "value": "stop"
+          }
         ]
       }
     },
@@ -149,17 +191,34 @@
       "optional": true,
       "purpose": "默认状态 ID。",
       "usage": "指向 states[].id；缺省时使用 states[0]，用于初始化编辑态 activeIconState 和资源实例默认状态。",
-      "example": { "defaultStateId": "st-run" }
+      "example": {
+        "defaultStateId": "st-run"
+      }
     },
     {
       "json": "dataBindings",
       "type": "CustomProperty[]",
       "default": [],
       "purpose": "资源对外数据属性列表。",
-      "usage": "供内部节点通过 attr@<key> 绑定、资源实例通过 a:<key> 接收外部数据；字段说明见 data-bindings.json。",
+      "usage": "供内部节点通过 attr@<key> 绑定；资源实例外部绑定的 property 使用 a:<key>，将数据写入实例 customProperties；字段说明见 data-bindings.json。",
       "example": {
         "dataBindings": [
-          { "key": "running", "label": "运行状态", "type": "boolean", "value": true, "bindable": true, "accessType": "inout" }
+          {
+            "key": "running",
+            "label": "运行状态",
+            "type": "boolean",
+            "value": true,
+            "bindable": true,
+            "accessType": "inout"
+          },
+          {
+            "key": "bladeAngle",
+            "label": "叶轮转角",
+            "type": "number",
+            "value": 0,
+            "bindable": true,
+            "accessType": "inout"
+          }
         ]
       }
     },
@@ -168,18 +227,26 @@
       "type": "NodeAnimation[]",
       "default": [],
       "purpose": "资源内置动画列表。",
-      "usage": "定义图标/面板的旋转、闪烁、染色、跳动、心跳或自定义帧动画（注：管线水流不使用 animBindings，使用 pipe2d 节点的 flowEnabled + attr@ 绑定）；触发方式标准输出为 none/auto/data；字段说明见 animations.json。",
+      "usage": "定义图标/面板的内置动画（10 种：rotation/blink/blend/heartbeat/scale/throb/position/flow/path/custom；触发方式标准输出为 none/auto/data）；rotation/blink/blend/heartbeat/scale/throb/position 必须使用 *Attr 字段写入 dataBindings 属性，并由子图元 attr@ 绑定响应；custom 使用 frames[].properties[].attr 写入属性并由子图元 attr@ 绑定响应；flow 直接驱动虚线/管线子图元；path 直接沿 pathNodeId 指定的内部路径节点移动子图元；缺少对应桥接配置时不产生效果；字段说明见 animations.json。",
       "example": {
         "animBindings": [
           {
             "id": "anim-pump-rot",
             "name": "叶轮旋转",
             "type": "rotation",
-            "targetNodeId": "pump-impeller",
             "triggerMode": "data",
-            "condition": [[{ "value1": "attr:running", "operator": "=", "value2": "true" }]],
+            "condition": [
+              [
+                {
+                  "value1": "attr:running",
+                  "operator": "=",
+                  "value2": "true"
+                }
+              ]
+            ],
             "durationMs": 1400,
-            "loop": "infinite"
+            "loop": "infinite",
+            "rotationAttr": "bladeAngle"
           }
         ]
       }

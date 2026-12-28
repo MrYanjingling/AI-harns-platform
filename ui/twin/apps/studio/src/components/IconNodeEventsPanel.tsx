@@ -1,6 +1,6 @@
 import type { Canvas2DEventAction, Node2D, SceneLayer } from '@twin-studio/schema'
 import { X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ActionTabsEditor } from '@/components/Canvas2DEventModal'
@@ -119,6 +119,12 @@ export function IconNodeEventsPanel({
   const [draftActions, setDraftActions] = useState<Record<string, Canvas2DEventAction[]>>({})
 
   const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const ensureSceneSummaries = useSceneListStore((s) => s.ensureSceneSummaries)
+
+  useEffect(() => {
+    if (!modalEventKey) return
+    void ensureSceneSummaries()
+  }, [modalEventKey, ensureSceneSummaries])
   const allAssets = useResourceStore((s) => s.assets)
   const sceneOptions = useMemo(
     () =>

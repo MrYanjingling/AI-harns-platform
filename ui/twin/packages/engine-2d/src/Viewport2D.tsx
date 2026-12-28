@@ -40,9 +40,12 @@ import {
 } from '@twin-studio/schema'
 
 import { resolveNodes2DBindings } from './binding-eval'
+import { applyCanvas2DNodeDefaults } from './componentStyleTheme'
 import {
   applyBlendTintToNode2D,
+  applyNode2DColorEffects,
   buildResourceCacheKey,
+  parseColorRgba,
   pickEdgeAttachPoint,
   resolveCanvasNodeInteractive,
   resolveIconCanvasFit,
@@ -50,16 +53,10 @@ import {
 import { buildEChartsOption } from './charts2d'
 import {
   applyResolvedAnimationsToNode2D,
-  collectNode2DAnimations,
-  evaluateNodeAnimationCondition,
-  getNodeAnimationCycleMs,
   getResourceInstanceEffectiveProperties,
   hasAnyRunningNode2DAnimations,
-  isDataDrivenNodeAnimation,
-  makeRuntimeAnimKey,
   resolveActiveNode2DAnimations,
   type PreviewingNodeAnimation,
-  type ResolvedNodeAnimEntry,
   type RuntimeNodeAnimPlayState,
 } from './node2d-animations'
 import { GradientColorPicker } from './GradientColorPicker'
@@ -166,6 +163,7 @@ const CUSTOM_LIVE_PREVIEW_TYPES = new Set<string>([
 ])
 
 const EDIT_SLIDER_LIVE_TYPES = new Set<string>(['slider', 'range-slider', 'multi-slider', 'arc-slider', 'arc-range-slider'])
+const CANVAS_CLICK_DELAY_MS = 300
 
 function renderCustomLivePreview(
   node: Node2D,
@@ -860,7 +858,7 @@ function NodeSelectionOverlay({ node }: { node: Node2D }) {
   const selectionShadowBlur =
     node.selectType === 'shadow' && node.selectKeepShadow
       ? node.shadowBlur ?? 6
-      : node.selectShadowBlur ?? 8
+      : node.selectShadowBlur ?? 6
   const selectionShadowOffsetX =
     node.selectType === 'shadow' && node.selectKeepShadow
       ? node.shadowOffsetX ?? 3
@@ -947,10 +945,15 @@ function NodeInsetShadowOverlay({ node }: { node: Node2D }) {
   )
 }
 
-function useGrayscaleCanvas(img: HTMLImageElement | null, gray: boolean): HTMLImageElement | HTMLCanvasElement | null {
+function useAdjustedCanvas(
+  img: HTMLImageElement | null,
+  gray: boolean,
+  tintRaw?: string,
+): HTMLImageElement | HTMLCanvasElement | null {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
+  const tint = tintRaw && !/^(transparent|none|#fff|#ffffff|white)$/i.test(tintRaw.trim()) ? tintRaw.trim() : ''
   useEffect(() => {
-    if (!img || !gray) {
+    if (!img || (!gray && !tint)) {
       setCanvas(null)
       return
     }
@@ -968,11 +971,49 @@ function useGrayscaleCanvas(img: HTMLImageElement | null, gray: boolean): HTMLIm
       setCanvas(null)
       return
     }
-    ctx.filter = 'grayscale(100%)'
     ctx.drawImage(img, 0, 0, iw, ih)
+    // CDP：2d.gray 优先于 body.color；灰化时不再叠加染色
+    const tintRgba = gray ? null : parseColorRgba(tint)
+    if (gray || tintRgba) {
+      try {
+        const pixels = ctx.getImageData(0, 0, iw, ih)
+        const data = pixels.data
+        const tr = tintRgba ? tintRgba.r : 1
+        const tg = tintRgba ? tintRgba.g : 1
+        const tb = tintRgba ? tintRgba.b : 1
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] === 0) continue
+          let r = data[i]!
+          let g = data[i + 1]!
+          let b = data[i + 2]!
+          if (gray) {
+            const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b)
+            r = lum
+            g = lum
+            b = lum
+          }
+          if (tintRgba) {
+            r = Math.round(r * tr)
+            g = Math.round(g * tg)
+            b = Math.round(b * tb)
+          }
+          data[i] = r
+          data[i + 1] = g
+          data[i + 2] = b
+        }
+        ctx.putImageData(pixels, 0, 0)
+      } catch {
+        if (gray) {
+          ctx.clearRect(0, 0, iw, ih)
+          ctx.filter = 'grayscale(100%)'
+          ctx.drawImage(img, 0, 0, iw, ih)
+          ctx.filter = 'none'
+        }
+      }
+    }
     setCanvas(off)
-  }, [img, gray])
-  return gray && canvas ? canvas : img
+  }, [img, gray, tint])
+  return (gray || tint) && canvas ? canvas : img
 }
 
 function useHtmlImage(src: string | undefined) {
@@ -1001,26 +1042,28 @@ function useHtmlImage(src: string | undefined) {
 
 function EChartsKonvaNode({
   node,
+  chartNode = node,
   width,
   height,
 }: {
   node: Node2D
+  chartNode?: Node2D
   width: number
   height: number
 }) {
   const [rawImg, setRawImg] = useState<HTMLImageElement | null>(null)
   const isGray = Boolean(node.gray)
-  const img = useGrayscaleCanvas(rawImg, isGray)
+  const img = useAdjustedCanvas(rawImg, isGray, node.blendColor)
   const shadowProps = buildShapeShadowProps(node, isGray)
-  const chartConfigKey = JSON.stringify(node.chartConfig ?? {})
-  const chartDataKey = JSON.stringify(node.chartData ?? {})
+  const chartConfigKey = JSON.stringify(chartNode.chartConfig ?? {})
+  const chartDataKey = JSON.stringify(chartNode.chartData ?? {})
 
   useEffect(() => {
     const div = document.createElement('div')
     div.style.width = `${width}px`
     div.style.height = `${height}px`
     const chart = echarts.init(div, undefined, { renderer: 'canvas', width, height })
-    const option = buildEChartsOption(node)
+    const option = buildEChartsOption(chartNode)
 
     chart.setOption(option)
     const dpr = typeof window !== 'undefined' ? Math.max(2, window.devicePixelRatio || 2) : 2
@@ -1180,7 +1223,7 @@ function IndustrialSymbolContent({ node, width, height }: { node: Node2D; width:
 function ImageNodeContent({ node, width, height }: { node: Node2D; width: number; height: number }) {
   const rawImg = useHtmlImage(node.imageUrl)
   const isGray = Boolean(node.gray)
-  const img = useGrayscaleCanvas(rawImg, isGray)
+  const img = useAdjustedCanvas(rawImg, isGray, node.blendColor)
   const stretch =
     node.stretch === 'uniform'
       ? 'uniform'
@@ -1722,8 +1765,9 @@ function CountCardContent({
 }
 
 function WidgetShape({
-  node,
+  node: rawNode,
   dashOffset,
+  dashFlowOffset = 0,
   customSymbols,
   resourceAssets = [],
   onSelect,
@@ -1746,13 +1790,10 @@ function WidgetShape({
   listening = true,
   embeddedScenes = {},
   embedDepth = 0,
-  animNowMs = 0,
-  animElapsedMs = 0,
-  previewingNodeAnim = null,
-  runtimeNodeAnims,
 }: {
   node: Node2D
   dashOffset: number
+  dashFlowOffset?: number
   customSymbols: CustomSymbolSpec[]
   resourceAssets?: ResourceAsset[]
   /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
@@ -1777,12 +1818,12 @@ function WidgetShape({
   canvasScale?: number
   embeddedScenes?: Record<string, SceneDocument>
   embedDepth?: number
-  animNowMs?: number
-  animElapsedMs?: number
-  previewingNodeAnim?: PreviewingNodeAnimation | null
-  runtimeNodeAnims?: Record<string, RuntimeNodeAnimPlayState>
 }) {
-  const isGray = Boolean(node.gray)
+  const node = useMemo(
+    () => applyNode2DColorEffects(rawNode),
+    [rawNode, rawNode.gray, rawNode.blendColor],
+  )
+  const isGray = Boolean(rawNode.gray)
   const isCdpShape = CDP_BASIC_SHAPE_TYPES.has(node.type)
   const inputBgImg = useHtmlImage(
     node.type === 'input' || node.type === 'input-number' || node.type === 'input-password'
@@ -1817,8 +1858,11 @@ function WidgetShape({
     isCdpShape ? node.stroke : node.dashEnabled ? node.dashColor || node.stroke : node.stroke,
     isGray,
   ) ?? (isCdpShape ? '#ffffff' : '#38bdf8')
-  const tintColor = node.blendColor && node.blendColor !== 'transparent' ? node.blendColor : undefined
-  const effectiveFill = toGrayColor(tintColor ?? node.fill, isGray) ?? '#1e293b'
+  const tintColor = !isGray && rawNode.blendColor && rawNode.blendColor !== 'transparent' ? rawNode.blendColor : undefined
+  const effectiveFill =
+    node.fill !== undefined
+      ? toGrayColor(node.fill, isGray) ?? node.fill
+      : toGrayColor(tintColor ?? '#1e293b', isGray) ?? '#1e293b'
   const effectiveTextColor = toGrayColor(node.textColor ?? '#f8fafc', isGray) ?? '#f8fafc'
   const w = Math.max(20, node.width)
   const h = Math.max(20, node.height)
@@ -2095,6 +2139,7 @@ function WidgetShape({
     w,
     h,
     dashOffset,
+    dashFlowOffset,
     isGray,
     mode,
     effectiveFill,
@@ -2201,88 +2246,11 @@ function WidgetShape({
         effectiveProps,
         mode === 'preview' ? datasetData : {},
       )
-      const childAssetAnimations = collectNode2DAnimations(node, resourceAssets, true).filter((anim) => {
-        // 无目标（或目标被归一为整体）的动画由外层资源实例节点统一执行
-        if (!anim.targetNodeId || anim.targetNodeId === node.id) return false
-        return rawChildren.some((child) => child.id === anim.targetNodeId)
-      })
-      const resolveChildAnimatedNode = (child: Node2D): Node2D => {
-        if (childAssetAnimations.length === 0) return child
-        const entries: ResolvedNodeAnimEntry[] = []
-        for (const anim of childAssetAnimations) {
-          if (anim.targetNodeId && anim.targetNodeId !== node.id && anim.targetNodeId !== child.id) {
-            continue
-          }
-          if (mode === 'edit') {
-            if (previewingNodeAnim && previewingNodeAnim.nodeId === node.id && previewingNodeAnim.animId === anim.id) {
-              if (
-                isDataDrivenNodeAnimation(anim) &&
-                !evaluateNodeAnimationCondition(node, anim, effectiveProps, datasetData)
-              ) {
-                continue
-              }
-              const elapsed = Math.max(0, animNowMs - previewingNodeAnim.startedAtMs)
-              const cycle = getNodeAnimationCycleMs(anim)
-              if (anim.loop === 'infinite' || elapsed <= cycle) {
-                entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: elapsed })
-              }
-            }
-            continue
-          }
-          const st =
-            runtimeNodeAnims?.[makeRuntimeAnimKey(node.id, anim.id)] ??
-            (anim.name
-              ? Object.values(runtimeNodeAnims ?? {}).find(
-                  (item) => item.nodeId === node.id && item.animName === anim.name,
-                )
-              : undefined)
-          if (st) {
-            if (st.status === 'stopped') {
-              if (st.seekToEnd) {
-                entries.push({
-                  anim: { ...anim, targetNodeId: child.id },
-                  elapsedMs: getNodeAnimationCycleMs(anim),
-                  backward: st.backward,
-                  forceEndFrame: true,
-                })
-              }
-              continue
-            }
-            const rawEl =
-              st.status === 'playing'
-                ? st.accumulatedMs + Math.max(0, animNowMs - st.startedAtMs) * st.speed
-                : st.accumulatedMs
-            if (anim.loop === 'once' && st.status === 'playing' && rawEl >= getNodeAnimationCycleMs(anim)) {
-              continue
-            }
-            entries.push({
-              anim: { ...anim, targetNodeId: child.id },
-              elapsedMs: rawEl,
-              backward: st.backward,
-            })
-            continue
-          }
-          if (anim.enabled === false) continue
-          if (anim.triggerMode === 'auto') {
-            if (anim.loop === 'once' && animElapsedMs >= getNodeAnimationCycleMs(anim)) continue
-            entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: animElapsedMs })
-          } else if (
-            isDataDrivenNodeAnimation(anim) &&
-            evaluateNodeAnimationCondition(node, anim, effectiveProps, datasetData)
-          ) {
-            if (anim.loop === 'once' && animElapsedMs >= getNodeAnimationCycleMs(anim)) continue
-            entries.push({ anim: { ...anim, targetNodeId: child.id }, elapsedMs: animElapsedMs })
-          }
-        }
-        return entries.length > 0
-          ? applyResolvedAnimationsToNode2D(child, entries, boundChildren, effectiveProps)
-          : child
-      }
       const fit = resolveIconCanvasFit(asset, w, h)
       const blendMode = asset.iconCanvas?.blendMode ?? 'multiply'
       const cacheEnabled =
         asset.iconCanvas?.cacheRule === true || asset.iconCanvas?.textureCache === true
-      const canCache = cacheEnabled && childAssetAnimations.length === 0
+      const canCache = cacheEnabled && !(asset.animBindings?.length > 0)
       const cacheKey = canCache
         ? buildResourceCacheKey({
             asset,
@@ -2314,10 +2282,10 @@ function WidgetShape({
           listening={false}
         >
           {boundChildren.map((rawChild) => {
-            const animated = resolveChildAnimatedNode(rawChild)
+            const grayChild = rawNode.gray ? applyNode2DColorEffects(rawChild, { gray: true }) : rawChild
             const child = resourceBlendTint
-              ? applyBlendTintToNode2D(animated, resourceBlendTint, blendMode)
-              : animated
+              ? applyBlendTintToNode2D(grayChild, resourceBlendTint, blendMode)
+              : grayChild
             return (
               <WidgetShape
                 key={child.id}
@@ -2440,7 +2408,7 @@ function WidgetShape({
   if (node.type.startsWith('chart-')) {
     return (
       <Group {...commonProps}>
-        <EChartsKonvaNode node={node} width={w} height={h} />
+        <EChartsKonvaNode node={node} chartNode={rawNode} width={w} height={h} />
       </Group>
     )
   }
@@ -5661,11 +5629,14 @@ function Embedded2DSceneContent({
   const sceneLayers = scene.layers ?? []
   const defaultLayerId = (sceneLayers.find((layer) => layer.id === 'layer-default') ?? sceneLayers[0])?.id ?? 'layer-default'
   const hiddenLayerIds = new Set(sceneLayers.filter((layer) => !layer.visible).map((layer) => layer.id))
-  const nodes = applyNodeLayouts(scene.nodes2d ?? []).filter(
-    (child) =>
-      child.visible !== false &&
-      !hiddenLayerIds.has(child.layerId ?? defaultLayerId) &&
-      !(child.type === 'embed-view' && (child.widgetConfig?.embedSceneId ?? '') === scene.id),
+  const nodes = applyCanvas2DNodeDefaults(
+    applyNodeLayouts(scene.nodes2d ?? []).filter(
+      (child) =>
+        child.visible !== false &&
+        !hiddenLayerIds.has(child.layerId ?? defaultLayerId) &&
+        !(child.type === 'embed-view' && (child.widgetConfig?.embedSceneId ?? '') === scene.id),
+    ),
+    scene.canvas2d,
   )
   return (
     <Group x={offsetX} y={offsetY} scaleX={scale} scaleY={scale} listening={false}>
@@ -6064,8 +6035,8 @@ export function Viewport2D({
   onUpdateNode,
   onAlign,
   onAutoLayout,
-  onNodeEvent,
-  onCanvasEvent,
+  onNodeEvent: onNodeEventRaw,
+  onCanvasEvent: onCanvasEventRaw,
   onNodeContextMenu,
   onCanvasContextMenu,
   onDropAsset,
@@ -6092,8 +6063,71 @@ export function Viewport2D({
     const layer = layerFor(node)
     return !layer || (!layer.locked && layer.editable !== false)
   }
+
+  const onNodeEventPropRef = useRef(onNodeEventRaw)
+  onNodeEventPropRef.current = onNodeEventRaw
+  const onCanvasEventPropRef = useRef(onCanvasEventRaw)
+  onCanvasEventPropRef.current = onCanvasEventRaw
+  const pendingNodeClickRef = useRef<{ timer: ReturnType<typeof setTimeout> } | null>(null)
+  const pendingBgClickRef = useRef<{ timer: ReturnType<typeof setTimeout> } | null>(null)
+
+  const onNodeEvent = (nodeId: string, trigger: NodeEventTrigger, eventData?: Record<string, unknown>) => {
+    const normalizedTrigger = trigger === 'valueChange' ? 'change' : trigger
+    if (normalizedTrigger === 'click') {
+      if (pendingNodeClickRef.current) clearTimeout(pendingNodeClickRef.current.timer)
+      pendingNodeClickRef.current = {
+        timer: setTimeout(() => {
+          pendingNodeClickRef.current = null
+          onNodeEventPropRef.current?.(nodeId, 'click', eventData)
+        }, CANVAS_CLICK_DELAY_MS),
+      }
+      return
+    }
+    if (normalizedTrigger === 'dblclick') {
+      if (pendingNodeClickRef.current) {
+        clearTimeout(pendingNodeClickRef.current.timer)
+        pendingNodeClickRef.current = null
+      }
+      onNodeEventPropRef.current?.(nodeId, 'dblclick', eventData)
+      return
+    }
+    onNodeEventPropRef.current?.(nodeId, normalizedTrigger, eventData)
+  }
+
+  const onCanvasEvent = (eventKey: Canvas2DSceneEventKey, eventData?: Record<string, unknown>) => {
+    if (eventKey === 'bgClick') {
+      if (pendingBgClickRef.current) clearTimeout(pendingBgClickRef.current.timer)
+      pendingBgClickRef.current = {
+        timer: setTimeout(() => {
+          pendingBgClickRef.current = null
+          onCanvasEventPropRef.current?.('bgClick', eventData)
+        }, CANVAS_CLICK_DELAY_MS),
+      }
+      return
+    }
+    if (eventKey === 'bgDbClick') {
+      if (pendingBgClickRef.current) {
+        clearTimeout(pendingBgClickRef.current.timer)
+        pendingBgClickRef.current = null
+      }
+      onCanvasEventPropRef.current?.('bgDbClick', eventData)
+      return
+    }
+    onCanvasEventPropRef.current?.(eventKey, eventData)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (pendingNodeClickRef.current) clearTimeout(pendingNodeClickRef.current.timer)
+      if (pendingBgClickRef.current) clearTimeout(pendingBgClickRef.current.timer)
+      pendingNodeClickRef.current = null
+      pendingBgClickRef.current = null
+    }
+  }, [mode])
+
   const resolvedNodes = useMemo(() => {
-    const withResourceProps = nodes.map((node) => {
+    const withCanvasDefaults = applyCanvas2DNodeDefaults(nodes, canvas2d)
+    const withResourceProps = withCanvasDefaults.map((node) => {
       const withProps =
         node.type === 'resource-instance'
           ? {
@@ -6115,7 +6149,7 @@ export function Viewport2D({
           )
         : base
     return applyNodeLayouts(withOptimistic)
-  }, [nodes, sceneProperties, datasetData, optimisticNodePatches, mode, resourceAssets, iconCanvas])
+  }, [nodes, sceneProperties, datasetData, optimisticNodePatches, mode, resourceAssets, iconCanvas, canvas2d?.componentStyle, canvas2d?.pixelPerfect])
   for (const n of resolvedNodes) {
     if (n.type !== 'chart-line') continue
     const cfg = resolveLineChartConfig(n.widgetConfig ?? {}, n)
@@ -6629,6 +6663,7 @@ export function Viewport2D({
     return [x, y]
   }
   const [dashOffset, setDashOffset] = useState(0)
+  const [dashFlowOffset, setDashFlowOffset] = useState(0)
   const [animElapsedMs, setAnimElapsedMs] = useState(0)
   const [animNowMs, setAnimNowMs] = useState(0)
   const [marqueeMode, setMarqueeMode] = useState(false)
@@ -6779,6 +6814,11 @@ export function Viewport2D({
     const timer = window.setInterval(() => setDashOffset((v) => (v + 2) % 40), 60)
     return () => window.clearInterval(timer)
   }, [flowEnabled])
+  useEffect(() => {
+    if (!flowEnabled) return
+    const timer = window.setInterval(() => setDashFlowOffset((v) => (v + 3) % 100000), 50)
+    return () => window.clearInterval(timer)
+  }, [flowEnabled])
 
   const commonAnimDrivers = useMemo(
     () =>
@@ -6846,9 +6886,15 @@ export function Viewport2D({
       sceneProperties,
       datasetData,
     })
+    const symbolMode: 'props' | 'bindings' | undefined =
+      rawNode.type === 'resource-instance'
+        ? 'props'
+        : activeAnimations.length > 0
+          ? 'bindings'
+          : undefined
     const animNode =
       entries.length > 0
-        ? applyResolvedAnimationsToNode2D(rawNode, entries, visibleNodes, sceneProperties)
+        ? applyResolvedAnimationsToNode2D(rawNode, entries, visibleNodes, sceneProperties, symbolMode)
         : rawNode
     return commonAnimDrivers.length > 0
       ? applyCommonAnimDrivers(animNode, commonAnimDrivers, animElapsedMs)
@@ -6986,6 +7032,10 @@ export function Viewport2D({
 
   const isDisplayBgMode = canvas2d?.backgroundMode === 'display' && Boolean(artboardSize)
   const outerBg = isDisplayBgMode ? (theme === 'light' ? '#e2e8f0' : '#020617') : effectiveBg
+  const bannerSceneId = canvas2d?.bannerEnabled ? (canvas2d.bannerSceneId ?? '').trim() : ''
+  const bannerScene = bannerSceneId ? embeddedScenes[bannerSceneId] : undefined
+  const bannerWidth = Math.max(1, artboardSize?.width ?? canvas2d?.width ?? 1920)
+  const bannerHeight = Math.max(1, artboardSize?.height ?? canvas2d?.height ?? 1080)
   const isPreviewFullscreen = mode === 'preview' && Boolean(canvas2d) && Boolean(artboardSize) && canvas2d?.fullscreenable !== false
   let stageScaleX = scale
   let stageScaleY = scale
@@ -7494,7 +7544,7 @@ export function Viewport2D({
                   pointerLength={10}
                   pointerWidth={8}
                   dash={edge.dashFlow ? [10, 6] : undefined}
-                  dashOffset={edge.dashFlow ? -dashOffset : 0}
+                  dashOffset={edge.dashFlow ? (edge.dashOffset ?? 0) - dashFlowOffset : edge.dashOffset ?? 0}
                   onClick={(e) => {
                     e.cancelBubble = true
                     const multi = Boolean(e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey)
@@ -7533,6 +7583,7 @@ export function Viewport2D({
               <WidgetShape
                 node={node}
                 dashOffset={dashOffset}
+                dashFlowOffset={dashFlowOffset}
                 customSymbols={customSymbols}
                 resourceAssets={resourceAssets}
                 mode={mode}
@@ -7616,10 +7667,6 @@ export function Viewport2D({
                 canvasScale={scale}
                 embeddedScenes={embeddedScenes}
                 selected={selectedId === node.id || selectedIds.includes(node.id)}
-                animNowMs={animNowMs}
-                animElapsedMs={animElapsedMs}
-                previewingNodeAnim={previewingNodeAnim}
-                runtimeNodeAnims={runtimeNodeAnims}
               />
               <NodeCommonOverlay node={node} />
               {node.shadowEnabled && node.shadowInset ? <NodeInsetShadowOverlay node={node} /> : null}
@@ -7629,6 +7676,25 @@ export function Viewport2D({
               </Group>
             )
           })}
+          {bannerScene ? (
+            <Group listening={false}>
+              {bannerScene.mode === '3d' ? (
+                <Embedded3DSceneContent scene={bannerScene} width={bannerWidth} height={bannerHeight} />
+              ) : (
+                <Embedded2DSceneContent
+                  scene={bannerScene}
+                  width={bannerWidth}
+                  height={bannerHeight}
+                  embedDepth={0}
+                  customSymbols={customSymbols}
+                  resourceAssets={resourceAssets}
+                  datasetData={datasetData}
+                  canvasScale={scale}
+                  embeddedScenes={embeddedScenes}
+                />
+              )}
+            </Group>
+          ) : null}
           </Group>
           {isEdgeDrawing ? (
             <Group listening={false}>

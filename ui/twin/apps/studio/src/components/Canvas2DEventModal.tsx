@@ -600,8 +600,6 @@ export function Canvas2DEventModal({
       cloned.push({
         id: `ms-${Date.now().toString(36)}`,
         name: '未命名_1',
-        channel: '',
-        targetScreen: '',
         script: '',
         actions: [makeAction('customEvent', '// 收到多屏联动事件时触发\n')],
       })
@@ -709,8 +707,6 @@ export function Canvas2DEventModal({
         {
           id,
           name,
-          channel: '',
-          targetScreen: '',
           script: '',
           actions: [makeAction('customEvent', '// 收到多屏联动事件时触发\n')],
         },
@@ -750,7 +746,7 @@ export function Canvas2DEventModal({
       setDraftTimers((prev) => prev.map((x) => (x.id === id ? { ...x, name: nextName } : x)))
     } else {
       setDraftMultiScreens((prev) =>
-        prev.map((x) => (x.id === id ? { ...x, name: nextName, channel: trimmed } : x)),
+        prev.map((x) => (x.id === id ? { ...x, name: nextName } : x)),
       )
     }
   }

@@ -15,7 +15,7 @@ AI 助手必须先根据前端上下文 `context.editorMode` 选择主章节，�
 
 ## 通用规则
 
-1. **ID 引用规则**：修改或删除已有节点/资源时，必须使用上下文中的真实 `id`，严禁猜测或覆盖资产顶层 `id`；在同一批新建结构内部存在交叉引用时（如 `defaultStateId` 指向新建 `states[].id`、`animBindings[].targetNodeId` 或 `parentId` 指向同批新建子节点），可使用语义清晰的本地唯一标识保持引用闭合。
+1. **ID 引用规则**：修改或删除已有节点/资源时，必须使用上下文中的真实 `id`，严禁猜测或覆盖资产顶层 `id`；在同一批新建结构内部存在交叉引用时（如 `defaultStateId` 指向新建 `states[].id`、`animBindings[].rotationAttr` 等属性 key 指向 `dataBindings[].key`、或 `parentId` 指向同批新建子节点），可使用语义清晰的本地唯一标识保持引用闭合。
 2. **外部资源 ID 严禁编造**：数据集（`datasetId`）、数据源（`datasourceId`）、外部资源资产（`assetId` / `fileId`）只能使用上下文中真实存在的 ID。
 3. **动作协议白名单**：AI 只能输出 `actions/actions.schema.json` 中定义的 `op` 与英文 Schema 字段名，禁止用中文 UI 标签代替 JSON 字段名，也不允许直接输出裸的可执行 JavaScript。
 4. **先确认后执行**：修改画布或图标资产时输出完整 `actions`，由前端展示操作摘要经用户确认后执行。

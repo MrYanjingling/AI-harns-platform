@@ -66,6 +66,10 @@ const ANIM_TYPE_OPTIONS: Array<{ value: NodeAnimationType; label: string }> = [
   { value: 'throb', label: '跳动' },
   { value: 'heartbeat', label: '心跳' },
   { value: 'rotation', label: '旋转' },
+  { value: 'scale', label: '缩放' },
+  { value: 'position', label: '位移' },
+  { value: 'flow', label: '流动' },
+  { value: 'path', label: '路径' },
   { value: 'custom', label: '自定义' },
 ]
 
@@ -99,6 +103,11 @@ type IconAnimPropertyDefaults = Pick<
   | 'endValue'
   | 'startColor'
   | 'endColor'
+  | 'offsetX'
+  | 'offsetY'
+  | 'flowSpeed'
+  | 'pathNodeId'
+  | 'lookAt'
   | 'rotationAttr'
   | 'opacityAttr'
   | 'scaleAttr'
@@ -121,6 +130,18 @@ function animationPropertyDefaults(type: NodeAnimationType): IconAnimPropertyDef
   }
   if (type === 'rotation') {
     return { durationMs: 1000, direction: 'clockwise' }
+  }
+  if (type === 'scale') {
+    return { durationMs: 1000, intervalMs: 0, startValue: 1, endValue: 1.2 }
+  }
+  if (type === 'position') {
+    return { durationMs: 1000, intervalMs: 0, offsetX: 0, offsetY: -20, direction: 'v' }
+  }
+  if (type === 'flow') {
+    return { durationMs: 1000, intervalMs: 0, flowSpeed: 100, direction: 'forward' }
+  }
+  if (type === 'path') {
+    return { durationMs: 1000, intervalMs: 0, direction: 'forward', lookAt: 'top' }
   }
   return { durationMs: 1000, intervalMs: 0 }
 }
@@ -168,14 +189,13 @@ function normalizeAnimation(anim: NodeAnimation): NodeAnimation {
   }
 }
 
-function createDefaultAnimation(index: number, defaultTargetId?: string): NodeAnimation {
+function createDefaultAnimation(index: number): NodeAnimation {
   void index
   return {
     id: `anim-${Date.now().toString(36)}`,
     name: '未命名',
     type: 'rotation',
     enabled: true,
-    targetNodeId: defaultTargetId,
     triggerMode: 'auto',
     ...animationPropertyDefaults('rotation'),
     easing: 'linear',
@@ -544,6 +564,10 @@ export function IconScenePanel({
       setModalError('动画名称不能为空')
       return
     }
+    if (animDraft.anim.type === 'path' && !animDraft.anim.pathNodeId?.trim()) {
+      setModalError('请选择路径节点')
+      return
+    }
     const normalized: NodeAnimation = normalizeAnimation({ ...animDraft.anim, name })
     const next = animDraft.editId
       ? asset.animBindings.map((a) => (a.id === animDraft.editId ? normalized : a))
@@ -571,7 +595,6 @@ export function IconScenePanel({
         id: prev.anim.id,
         name: prev.anim.name,
         enabled: prev.anim.enabled,
-        targetNodeId: prev.anim.targetNodeId,
         triggerMode: prev.anim.triggerMode,
         loop: prev.anim.loop,
         condition: prev.anim.condition,
@@ -760,9 +783,9 @@ export function IconScenePanel({
       ? { label: '角度', key: 'rotationAttr' as const }
       : draftAnimType === 'blink'
         ? { label: '透明度', key: 'opacityAttr' as const }
-        : draftAnimType === 'heartbeat'
+        : draftAnimType === 'heartbeat' || draftAnimType === 'scale'
           ? { label: '缩放', key: 'scaleAttr' as const }
-          : draftAnimType === 'throb'
+          : draftAnimType === 'throb' || draftAnimType === 'position'
             ? { label: '横/纵坐标', key: 'yAttr' as const }
             : draftAnimType === 'blend'
               ? { label: '颜色', key: 'blendAttr' as const }
@@ -1755,7 +1778,7 @@ export function IconScenePanel({
                         <option value="anticlockwise">逆时针</option>
                       </select>
                     </label>
-                  ) : (
+                  ) : ['blink', 'blend', 'throb', 'heartbeat'].includes(animDraft.anim.type) ? (
                     <label className="block space-y-1">
                       <span className="text-[11px] text-slate-400">间隔(ms)</span>
                       <NumberInput
@@ -1768,17 +1791,152 @@ export function IconScenePanel({
                         className={MODAL_NUMBER_CLS}
                       />
                     </label>
-                  )}
+                  ) : null}
                 </div>
-                {animDraft.anim.type === 'throb' ? (
-                  <label className="mt-2 block space-y-1">
-                    <span className="text-[11px] text-slate-400">跳动距离</span>
-                    <NumberInput
-                      value={animDraft.anim.distance ?? 20}
-                      onChange={(e) => patchDraftAnim({ distance: Number(e.target.value) || 0 })}
-                      className={MODAL_NUMBER_CLS}
-                    />
-                  </label>
+                {animDraft.anim.type === 'scale' ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">起始倍数</span>
+                      <NumberInput
+                        step={0.1}
+                        value={animDraft.anim.startValue ?? 1}
+                        onChange={(e) => patchDraftAnim({ startValue: Number(e.target.value) || 0 })}
+                        className={MODAL_NUMBER_CLS}
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">结束倍数</span>
+                      <NumberInput
+                        step={0.1}
+                        value={animDraft.anim.endValue ?? 1.2}
+                        onChange={(e) => patchDraftAnim({ endValue: Number(e.target.value) || 0 })}
+                        className={MODAL_NUMBER_CLS}
+                      />
+                    </label>
+                  </div>
+                ) : null}
+                {animDraft.anim.type === 'throb' || animDraft.anim.type === 'position' ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                    {animDraft.anim.type === 'throb' ? (
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">跳动距离</span>
+                        <NumberInput
+                          value={animDraft.anim.distance ?? 20}
+                          onChange={(e) => patchDraftAnim({ distance: Number(e.target.value) || 0 })}
+                          className={MODAL_NUMBER_CLS}
+                        />
+                      </label>
+                    ) : (
+                      <>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">X 偏移</span>
+                          <NumberInput
+                            value={animDraft.anim.offsetX ?? 0}
+                            onChange={(e) => patchDraftAnim({ offsetX: Number(e.target.value) || 0 })}
+                            className={MODAL_NUMBER_CLS}
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Y 偏移</span>
+                          <NumberInput
+                            value={animDraft.anim.offsetY ?? -20}
+                            onChange={(e) => patchDraftAnim({ offsetY: Number(e.target.value) || 0 })}
+                            className={MODAL_NUMBER_CLS}
+                          />
+                        </label>
+                      </>
+                    )}
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">位移方向</span>
+                      <select
+                        value={animDraft.anim.direction ?? 'v'}
+                        onChange={(e) => patchDraftAnim({ direction: e.target.value })}
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+                      >
+                        <option value="v">纵向</option>
+                        <option value="h">横向</option>
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+                {animDraft.anim.type === 'flow' ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">流动速度</span>
+                      <NumberInput
+                        min={1}
+                        step={10}
+                        value={animDraft.anim.flowSpeed ?? 100}
+                        onChange={(e) =>
+                          patchDraftAnim({ flowSpeed: Math.max(1, Number(e.target.value) || 1) })
+                        }
+                        className={MODAL_NUMBER_CLS}
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">流动方向</span>
+                      <select
+                        value={animDraft.anim.direction ?? 'forward'}
+                        onChange={(e) => patchDraftAnim({ direction: e.target.value })}
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+                      >
+                        <option value="forward">正向</option>
+                        <option value="reverse">反向</option>
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+                {animDraft.anim.type === 'path' ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">路径节点</span>
+                      <select
+                        value={animDraft.anim.pathNodeId ?? ''}
+                        onChange={(e) =>
+                          patchDraftAnim({ pathNodeId: e.target.value || undefined })
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+                      >
+                        <option value="">未选择</option>
+                        {animDraft.anim.pathNodeId &&
+                        !doc.nodes2d.some((node) => node.id === animDraft.anim.pathNodeId) ? (
+                          <option value={animDraft.anim.pathNodeId}>{animDraft.anim.pathNodeId}</option>
+                        ) : null}
+                        {doc.nodes2d.map((node) => (
+                          <option key={node.id} value={node.id}>
+                            {node.name || node.id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">运动朝向</span>
+                      <select
+                        value={animDraft.anim.lookAt ?? 'top'}
+                        onChange={(e) =>
+                          patchDraftAnim({ lookAt: e.target.value as NodeAnimation['lookAt'] })
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+                      >
+                        <option value="top">朝上</option>
+                        <option value="bottom">朝下</option>
+                        <option value="left">朝左</option>
+                        <option value="right">朝右</option>
+                        <option value="none">保持原朝向</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">路径方向</span>
+                      <select
+                        value={animDraft.anim.direction ?? 'forward'}
+                        onChange={(e) => patchDraftAnim({ direction: e.target.value })}
+                        className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-slate-200"
+                      >
+                        <option value="forward">正向</option>
+                        <option value="reverse">反向</option>
+                      </select>
+                    </label>
+                  </div>
                 ) : null}
                 {animDraft.anim.type === 'blend' ? (
                   <label className="mt-2 flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5">

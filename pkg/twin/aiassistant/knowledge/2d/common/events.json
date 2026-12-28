@@ -1,6 +1,8 @@
 {
   "schemaVersion": "1.0",
   "kind": "2d-node-events",
+  "schema": "node.interactiveActions",
+  "description": "2D 场景节点交互事件。节点事件配置在 node.interactiveActions[interactiveKey] = Canvas2DEventAction[]；场景全局节点事件配置在 canvas2d.nodeEventActions；场景事件（enter/leave/bgClick 等）配置在 canvas2d.sceneEventActions。动作结构详见 common/action-types.json 与 canvas/events.json。",
   "interactiveTriggers": {
     "click": "onClick",
     "dblclick": "onDoubleClick",
@@ -19,33 +21,417 @@
     "drag": "onDrag",
     "scroll": "onScroll"
   },
-  "componentSubTriggers": [
-    "clickData",
-    "doubleClickData",
-    "enterData",
-    "leaveData",
-    "selectionChange",
-    "clear",
-    "scrollToTop",
-    "scrollToBottom",
-    "expand",
-    "collapse",
-    "clickCell",
-    "clickHead",
-    "clickButton"
+  "interactiveTriggerDetails": [
+    {
+      "trigger": "click",
+      "actionKey": "onClick",
+      "when": "预览/运行态单击节点；单击延迟 300ms，300ms 内双击则取消单击（300ms 单击延迟时序）。",
+      "effect": "延迟 300ms 后执行节点点击动作；若期间触发双击，则取消本次 click。",
+      "example": {
+        "id": "act-click-1",
+        "type": "showPanel2d",
+        "params": {
+          "actionType": "show",
+          "panel": "panel:res-panel-device",
+          "location": "right"
+        }
+      }
+    },
+    {
+      "trigger": "dblclick",
+      "actionKey": "onDoubleClick",
+      "when": "预览/运行态双击节点；立即触发并取消挂起的单击事件。",
+      "effect": "取消待执行的单击后打开详情弹窗/切换场景等。",
+      "example": {
+        "id": "act-dblclick-1",
+        "type": "openDialog",
+        "targetSceneId": "scene-detail-id"
+      }
+    },
+    {
+      "trigger": "mouseenter",
+      "actionKey": "onEnter",
+      "when": "鼠标进入节点区域。",
+      "effect": "悬停显示信息面板/高亮。",
+      "example": {
+        "id": "act-mouseenter-1",
+        "type": "showPanel2d",
+        "params": {
+          "actionType": "show",
+          "panel": "res-panel-tip",
+          "location": "top"
+        }
+      }
+    },
+    {
+      "trigger": "mouseleave",
+      "actionKey": "onLeave",
+      "when": "鼠标离开节点区域。",
+      "effect": "隐藏 hover 面板或恢复样式。",
+      "example": {
+        "id": "act-mouseleave-1",
+        "type": "showPanel2d",
+        "params": {
+          "actionType": "hide",
+          "panel": "res-panel-tip"
+        }
+      }
+    },
+    {
+      "trigger": "mousedown",
+      "actionKey": "onDown",
+      "when": "鼠标按下节点。",
+      "effect": "开始拖拽/按压反馈。",
+      "example": {
+        "id": "act-mousedown-1",
+        "type": "dataControl",
+        "params": {
+          "dataProperty": "changeOpacity"
+        },
+        "propertyValue": 0.8
+      }
+    },
+    {
+      "trigger": "mouseup",
+      "actionKey": "onUp",
+      "when": "鼠标在节点上抬起。",
+      "effect": "结束拖拽/触发确认。",
+      "example": {
+        "id": "act-mouseup-1",
+        "type": "dataControl",
+        "params": {
+          "dataProperty": "changeOpacity"
+        },
+        "propertyValue": 1
+      }
+    },
+    {
+      "trigger": "contextmenu",
+      "actionKey": "onContextMenu",
+      "when": "右键节点。",
+      "effect": "打开右键菜单/面板。",
+      "example": {
+        "id": "act-contextmenu-1",
+        "type": "showPanel2d",
+        "params": {
+          "actionType": "show",
+          "panel": "panel:res-panel-menu",
+          "location": "follow-cursor"
+        }
+      }
+    },
+    {
+      "trigger": "mousemove",
+      "actionKey": "onMove",
+      "when": "鼠标在节点上移动。",
+      "effect": "跟随鼠标位置更新坐标/提示。",
+      "example": {
+        "id": "act-mousemove-1",
+        "type": "variableControl",
+        "propertyKey": "cursorX",
+        "propertyValue": "{{ event.clientX }}",
+        "params": {
+          "valueScript": true
+        }
+      }
+    },
+    {
+      "trigger": "hover",
+      "actionKey": "onHover",
+      "when": "悬停触发（兼容别名）。",
+      "effect": "等价悬停交互，可与 mouseenter/leave 配合。",
+      "example": {
+        "id": "act-hover-1",
+        "type": "showPanel2d",
+        "params": {
+          "actionType": "show",
+          "panel": "res-panel-tip"
+        }
+      }
+    },
+    {
+      "trigger": "beginDrag",
+      "actionKey": "onBeginDrag",
+      "when": "节点开始被拖拽。",
+      "effect": "记录拖拽起点/显示提示。",
+      "example": {
+        "id": "act-beginDrag-1",
+        "type": "showMessage",
+        "message": "开始拖动"
+      }
+    },
+    {
+      "trigger": "endDrag",
+      "actionKey": "onEndDrag",
+      "when": "节点拖拽结束。",
+      "effect": "提交位置/联动其他节点。",
+      "example": {
+        "id": "act-endDrag-1",
+        "type": "variableControl",
+        "propertyKey": "dropX",
+        "propertyValue": "{{ data.x }}",
+        "params": {
+          "valueScript": true
+        }
+      }
+    },
+    {
+      "trigger": "drag",
+      "actionKey": "onDrag",
+      "when": "节点拖拽过程中持续触发。",
+      "effect": "实时位移联动。",
+      "example": {
+        "id": "act-drag-1",
+        "type": "variableControl",
+        "propertyKey": "dragX",
+        "propertyValue": "{{ data.x }}",
+        "params": {
+          "valueScript": true
+        }
+      }
+    },
+    {
+      "trigger": "scroll",
+      "actionKey": "onScroll",
+      "when": "节点滚动组件滚动。",
+      "effect": "滚动加载/联动高亮。",
+      "example": {
+        "id": "act-scroll-1",
+        "type": "queryControl",
+        "params": {
+          "type": "query",
+          "action": "trigger"
+        },
+        "label": "滚动加载",
+        "url": "/api/v1/device/list"
+      }
+    },
+    {
+      "trigger": "addSelect",
+      "actionKey": "onAddSelect",
+      "when": "节点加入选中集合。",
+      "effect": "多选联动面板/高亮。",
+      "example": {
+        "id": "act-addSelect-1",
+        "type": "variableControl",
+        "propertyKey": "selectedCount",
+        "propertyValue": "1"
+      }
+    },
+    {
+      "trigger": "removeSelect",
+      "actionKey": "onRemovedSelect",
+      "when": "节点从选中集合移除。",
+      "effect": "取消联动/隐藏面板。",
+      "example": {
+        "id": "act-removeSelect-1",
+        "type": "showPanel2d",
+        "params": {
+          "actionType": "hide",
+          "panel": "res-panel-tip"
+        }
+      }
+    },
+    {
+      "trigger": "valueChange",
+      "actionKey": "onValueChange",
+      "when": "节点值/属性发生变化时触发（如输入、选择、开关值变化、清空 clear、属性更新等）；不要求 node.interactive !== false，可用动作 conditionType/conditionFunc 过滤。",
+      "effect": "读取 event.newValue/value/property 等载荷并联动变量或节点；clear 属于值变化的一种，部分组件也可能同时发出组件 clear 子事件。",
+      "example": {
+        "id": "act-valueChange-1",
+        "type": "variableControl",
+        "propertyKey": "selectedDevice",
+        "propertyValue": "{{ data.value }}",
+        "params": {
+          "valueScript": true
+        }
+      }
+    }
   ],
+  "componentSubTriggers": {
+    "description": "组件子事件按组件类型分别定义，不是统一列表。组件事件定义在 components/*.json 的 events.componentEvents，动作队列配置在 node.interactiveActions[eventKey]，组件脚本处理配置在 eventHandlers.handleDrawingEvent 或 widgetConfig.handleEvent。组件可用子事件见 componentEventReference。",
+    "channels": {
+      "componentHandler": "eventHandlers.handleDrawingEvent / widgetConfig.handleEvent（组件事件处理脚本，回调参数 event, data, view, rt）",
+      "interactiveActions": "node.interactiveActions[eventKey] = Canvas2DEventAction[]（组件事件动作队列；仅存在于各组件事件面板中定义的事件）. 仅 node.interactive !== false 时执行组件事件处理。"
+    },
+    "triggers": [
+      "init",
+      "change",
+      "clickData",
+      "doubleClickData",
+      "enterData",
+      "leaveData",
+      "selectionChange",
+      "clear",
+      "scrollToTop",
+      "scrollToBottom",
+      "expand",
+      "collapse",
+      "clickCell",
+      "clickHead",
+      "clickButton"
+    ],
+    "effect": "组件内部数据项/单元格/按钮被点击或选中时执行对应动作或脚本；事件对象通常包含 kind/type/data/index/field/nativeEvent 等载荷。",
+    "example": {
+      "node": {
+        "id": "table-1",
+        "name": "设备表",
+        "type": "table",
+        "interactiveActions": {
+          "clickCell": [
+            {
+              "id": "act-cell",
+              "type": "showPanel2d",
+              "label": "显示详情",
+              "params": {
+                "actionType": "show",
+                "panel": "panel:res-panel-device",
+                "location": "right",
+                "dataSource": "node"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "componentEventReference": {
+      "table": [
+        "clickData",
+        "doubleClickData",
+        "clickCell",
+        "clickHead",
+        "clickButton",
+        "scrollToTop",
+        "scrollToBottom"
+      ],
+      "tree": [
+        "clickData",
+        "doubleClickData",
+        "expand",
+        "collapse",
+        "scrollToTop",
+        "scrollToBottom"
+      ],
+      "list": [
+        "clickData",
+        "doubleClickData",
+        "scrollToTop",
+        "scrollToBottom"
+      ],
+      "tabBox": [
+        "clickData",
+        "closeData"
+      ],
+      "collapse": [
+        "expand",
+        "collapse",
+        "clickContent",
+        "clickHeaderIcon",
+        "drop",
+        "clickPaletteIcon"
+      ],
+      "buttonGroup": [
+        "click",
+        "doubleClick"
+      ],
+      "radar": [
+        "clickData",
+        "clickSymbol",
+        "clickName",
+        "clickLabel"
+      ],
+      "input/select/datePicker/colorPicker/slider/pagination/switch": [
+        "change"
+      ],
+      "charts": [
+        "clickData",
+        "clickSeries"
+      ],
+      "pie/rose/ring/pie3d": [
+        "clickData"
+      ],
+      "note": "init、clear、selectionChange 属于部分组件扩展。"
+    },
+    "additionalEvents": [
+      "init（多个组件初始化时触发）",
+      "clear（仅 Input/Textarea/FormInput/MultiSelect/TemplateSelect 等部分组件）",
+      "selectionChange（部分列表/树/图表/图标组组件）"
+    ]
+  },
   "globalNodeTriggers": {
-    "click": "clickData",
-    "clickData": "clickData",
-    "dblclick": "doubleClickData",
-    "doubleClickData": "doubleClickData",
-    "mouseenter": "enterData",
-    "enterData": "enterData",
-    "mouseleave": "leaveData",
-    "leaveData": "leaveData",
-    "addSelect": "dataSelect",
-    "removeSelect": "dataRemoveSelect",
-    "valueChange": "dataPropertyChange"
+    "description": "画布级全局节点事件（canvas2d.nodeEvents / nodeEventActions），对场景所有节点生效；与节点自身 interactiveActions 的区别是不绑定具体节点。脚本签名 (rt, view, data, event)。",
+    "map": {
+      "click": "clickData",
+      "clickData": "clickData",
+      "dblclick": "doubleClickData",
+      "doubleClickData": "doubleClickData",
+      "mouseenter": "enterData",
+      "enterData": "enterData",
+      "mouseleave": "leaveData",
+      "leaveData": "leaveData",
+      "addSelect": "dataSelect",
+      "removeSelect": "dataRemoveSelect",
+      "valueChange": "dataPropertyChange"
+    },
+    "storage": "canvas2d.nodeEvents[globalKey]（脚本）/ canvas2d.nodeEventActions[globalKey]（动作数组）",
+    "example": {
+      "canvas2d": {
+        "nodeEventActions": {
+          "clickData": [
+            {
+              "id": "act-global-click",
+              "type": "showMessage",
+              "label": "点击提示",
+              "message": "点击了节点",
+              "params": {
+                "title": "提示"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "scriptArgs": "(rt, view, data, event)",
+    "rules": [
+      "clickData 单击延迟 300ms；双击时取消挂起的 clickData 并触发 doubleClickData（300ms 单击延迟时序）。",
+      "clickData/doubleClickData/enterData/leaveData 仅在 node.interactive !== false 时触发。",
+      "dataPropertyChange 不依赖 node.interactive 指针开关，节点值/属性变化触发；可用 conditionType/conditionFunc 过滤。",
+      "事件规范适用于预览/运行态；当前版本在 studio 预览态触发，后续运行态沿用相同语义。"
+    ]
+  },
+  "siteEvents": {
+    "description": "场景级事件（非节点）：canvas2d.sceneEvents/sceneEventActions 支持 enter/leave/bgClick/bgDbClick/keyboard；详细触发时机与示例见 canvas/events.json。",
+    "args": "(rt, view, dm, json, event)",
+    "argDetails": [
+      {
+        "name": "rt",
+        "description": "场景运行时对象。"
+      },
+      {
+        "name": "view",
+        "description": "当前 2D 画布视图代理。"
+      },
+      {
+        "name": "dm",
+        "description": "当前场景 2D 数据模型代理。"
+      },
+      {
+        "name": "json",
+        "description": "当前场景文档对象（SceneDocument）。"
+      },
+      {
+        "name": "event",
+        "description": "事件负载：enter/leave 为 { kind }；bgClick/bgDbClick 含 clientX/clientY；keyboard 含 key/code/ctrlKey/altKey/shiftKey/metaKey。"
+      }
+    ],
+    "keys": [
+      "enter",
+      "leave",
+      "bgClick",
+      "bgDbClick",
+      "keyboard"
+    ],
+    "note": "场景事件脚本签名固定为 (rt, view, dm, json, event)；动作数组需按动作类型配置，keyboard 动作必须配置匹配的 keybinding；bgClick/bgDbClick 单击延迟 300ms，双击会取消单击。"
   },
   "actionStorage": "node.interactiveActions[interactiveKey] = Canvas2DEventAction[]",
   "actionFields": [
@@ -68,5 +454,13 @@
     "visibleAction",
     "script",
     "params"
+  ],
+  "notes": [
+    "节点交互事件 actions 与全局节点事件/场景事件动作都可使用全部 23 种动作类型。",
+    "点击空白背景触发场景 bgClick，不触发节点 onClick。",
+    "二次确认通过动作 dbCheck=true 配置；下发控制等敏感动作建议开启。",
+    "脚本可由事件配置执行，AI 只输出声明式动作，不擅自输出可执行脚本。",
+    "事件级 script 通过 JSON/AI 或动作 customEvent/execScript 配置；JS 编辑组件只允许填写函数体，外层 function(...) { } 不可编辑。",
+    "twin 条件模型仅支持 conditionType=none/custom + conditionFunc 表达式，不实现 relationOperation。"
   ]
 }

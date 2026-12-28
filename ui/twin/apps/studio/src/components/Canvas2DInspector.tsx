@@ -174,6 +174,7 @@ export function Canvas2DInspector({
   const cfg: Canvas2DConfig = { ...DEFAULT_CANVAS2D_CONFIG, ...(config ?? {}) }
   const nodes2d = useStudioStore((s) => s.document.nodes2d)
   const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const ensureSceneSummaries = useSceneListStore((s) => s.ensureSceneSummaries)
   const bannerCandidates = [...scenesByCategory.dashboard, ...scenesByCategory.scada].filter(
     (s) => s.id !== currentSceneId,
   )
@@ -186,6 +187,11 @@ export function Canvas2DInspector({
   const [guideAxis, setGuideAxis] = useState<'x' | 'y'>('x')
   const [guideInput, setGuideInput] = useState('')
   const [eventModal, setEventModal] = useState<Canvas2DEventModalState | null>(null)
+
+  useEffect(() => {
+    if (tab !== 'events' && !cfg.bannerEnabled && !eventModal) return
+    void ensureSceneSummaries()
+  }, [tab, cfg.bannerEnabled, eventModal, ensureSceneSummaries])
 
   const currentResValue = `${cfg.width}*${cfg.height}`
   const hasPresetRes = RESOLUTION_PRESETS.some((p) => `${p.width}*${p.height}` === currentResValue)

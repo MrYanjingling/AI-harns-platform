@@ -5,7 +5,7 @@ import {
 } from '@twin-studio/engine-2d'
 import type { Canvas2DEventAction, Node2D } from '@twin-studio/schema'
 import { ChevronDown, ChevronRight, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ActionTabsEditor } from '@/components/Canvas2DEventModal'
@@ -125,7 +125,7 @@ export const PAGINATION_INTERACTIVE_EVENTS: Array<{
   hint: string
 }> = [
   { key: 'init', label: '初始化', args: '(rt, view, data, event)', hint: '// 分页组件初始化时触发\n' },
-  { key: 'valueChange', label: '值变化', args: '(rt, view, data, event)', hint: '// 分页当前页变化时触发\n' },
+  { key: 'change', label: '值变化', args: '(rt, view, data, event)', hint: '// 分页当前页变化时触发\n' },
 ]
 
 /** 图标组专属交互事件（对齐 CDP iconGroup，与组件事件同区） */
@@ -432,7 +432,41 @@ export const SANKEY_INTERACTIVE_EVENTS: Array<{
   { key: 'selectionChange', label: '选中变化', args: '(rt, view, data, event)', hint: '// 桑基图选中项变化时触发\n' },
 ]
 
+export const CHANGE_INTERACTIVE_EVENTS: Array<{
+  key: string
+  label: string
+  args: string
+  hint: string
+}> = [
+  { key: 'init', label: '初始化', args: '(rt, view, data, event)', hint: '// 组件初始化时触发\n' },
+  { key: 'change', label: '值变化', args: '(rt, view, data, event)', hint: '// 组件值变化时触发\n' },
+]
+
+export const SUNBURST_INTERACTIVE_EVENTS: Array<{
+  key: string
+  label: string
+  args: string
+  hint: string
+}> = [
+  { key: 'init', label: '初始化', args: '(rt, view, data, event)', hint: '// 旭日图初始化时触发\n' },
+  { key: 'clickData', label: '点击数据', args: '(rt, view, data, event)', hint: '// 点击旭日图数据项时触发\n' },
+  { key: 'rootChange', label: '根节点变化', args: '(rt, view, data, event)', hint: '// 旭日图钻取根节点变化时触发\n' },
+]
+
+export const BUTTON_GROUP_INTERACTIVE_EVENTS: Array<{
+  key: string
+  label: string
+  args: string
+  hint: string
+}> = [
+  { key: 'click', label: '点击', args: '(rt, view, data, event)', hint: '// 点击按钮组时触发\n' },
+  { key: 'dblclick', label: '双击', args: '(rt, view, data, event)', hint: '// 双击按钮组时触发\n' },
+  { key: 'change', label: '选中变化', args: '(rt, view, data, event)', hint: '// 按钮组选中状态变化时触发\n' },
+]
+
 export function getNode2DComponentEvents(type: string) {
+  if (type === 'button-group') return BUTTON_GROUP_INTERACTIVE_EVENTS
+  if (['input', 'input-number', 'input-password', 'textarea', 'select', 'multi-select', 'tpl-select', 'tpl-multi-select', 'date-picker', 'color-picker', 'slider', 'range-slider', 'multi-slider', 'arc-slider', 'arc-range-slider', 'switch', 'toggle-button', 'checkbox-button'].includes(type)) return CHANGE_INTERACTIVE_EVENTS
   if (type === 'liquid') return LIQUID_INTERACTIVE_EVENTS
   if (type === 'data-list') return DATA_LIST_INTERACTIVE_EVENTS
   if (type === 'data-tree') return DATA_TREE_INTERACTIVE_EVENTS
@@ -441,19 +475,25 @@ export function getNode2DComponentEvents(type: string) {
   if (type === 'pagination') return PAGINATION_INTERACTIVE_EVENTS
   if (type === 'icon-group') return ICON_GROUP_INTERACTIVE_EVENTS
   if (type === 'form-input') return FORM_INPUT_INTERACTIVE_EVENTS
-  if (type === 'chart-pie' || type === 'chart-pie3d' || type === 'chart-rose') return PIE_INTERACTIVE_EVENTS
-  if (type === 'chart-ring') return []
+  if (type === 'chart-pie' || type === 'chart-pie3d' || type === 'chart-rose' || type === 'chart-ring' || type === 'chart-funnel' || type === 'chart-chord' || type === 'chart-wordcloud') return PIE_INTERACTIVE_EVENTS
   if (type === 'chart-radar') return RADAR_INTERACTIVE_EVENTS
-  if (type === 'chart-sunburst') return []
+  if (type === 'chart-sunburst') return SUNBURST_INTERACTIVE_EVENTS
+  if (type === 'chart-treemap') return TREE_MAP_INTERACTIVE_EVENTS
   if (type === 'chart-circle-pack') return CIRCLE_PACK_INTERACTIVE_EVENTS
   if (type === 'chart-butterfly') return BUTTERFLY_INTERACTIVE_EVENTS
   if (type === 'chart-rank') return RANK_INTERACTIVE_EVENTS
   if (type === 'chart-sankey') return SANKEY_INTERACTIVE_EVENTS
   if (type === 'chart-tree') return TIDY_TREE_INTERACTIVE_EVENTS
-  if (type === 'chart-line') return []
-  if (type === 'chart-dot') return []
+  if (type === 'chart-line' || type === 'chart-dot' || type === 'chart-area' || type === 'chart-stacked-area' || type === 'chart-axis') return LINE_CHART_INTERACTIVE_EVENTS
   if (type === 'chart-bubble') return BUBBLE_CHART_INTERACTIVE_EVENTS
-  if (type === 'chart-area' || type === 'chart-stacked-area') return []
+  if (type === 'chart-bar') return BAR_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-stacked-column') return STACKED_COLUMN_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-hbar') return HBAR_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-stacked-hbar') return STACKED_HBAR_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-percent-hbar') return PERCENT_HBAR_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-histogram') return HISTOGRAM_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-candlestick') return CANDLESTICK_CHART_INTERACTIVE_EVENTS
+  if (type === 'chart-boxplot') return BOXPLOT_CHART_INTERACTIVE_EVENTS
   return []
 }
 
@@ -478,6 +518,12 @@ export function Node2DInteractivePanel({
   const [draftActions, setDraftActions] = useState<Record<string, Canvas2DEventAction[]>>({})
 
   const scenesByCategory = useSceneListStore((s) => s.scenesByCategory)
+  const ensureSceneSummaries = useSceneListStore((s) => s.ensureSceneSummaries)
+
+  useEffect(() => {
+    if (!modalEventKey) return
+    void ensureSceneSummaries()
+  }, [modalEventKey, ensureSceneSummaries])
   const allAssets = useResourceStore((s) => s.assets)
   const docLayers = useStudioStore((s) => s.document.layers)
 

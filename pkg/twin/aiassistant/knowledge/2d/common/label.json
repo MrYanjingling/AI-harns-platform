@@ -5,17 +5,151 @@
   "schema": "node2dSchema",
   "description": "Node2D 公共「文本标签」属性分组：附加在组件四周或居中的说明标签（与文本组件自身的 text 内容相互独立；填写非空 labelText 即显示）。",
   "properties": [
-    { "key": "labelText", "uiLabel": "文本内容", "type": "string", "default": "", "description": "组件附加标签文本（支持多行；为空时不渲染标签）" },
-    { "key": "labelFontFamily", "uiLabel": "字体", "type": "string", "optional": true, "description": "标签字体族" },
-    { "key": "labelFontSize", "uiLabel": "字号", "type": "number", "default": 14, "min": 6, "unit": "px", "description": "标签字号" },
-    { "key": "labelFontWeight", "uiLabel": "字重", "type": "enum", "options": ["normal", "bold"], "default": "normal", "description": "标签字重" },
-    { "key": "labelFontStyle", "uiLabel": "字形", "type": "enum", "options": ["normal", "italic"], "default": "normal", "description": "标签是否斜体" },
-    { "key": "labelColor", "uiLabel": "颜色", "type": "string", "default": "#e2e8f0", "description": "标签文字颜色" },
-    { "key": "labelBackground", "uiLabel": "背景色", "type": "string", "optional": true, "description": "标签圆角底板背景色（省略时透明）" },
-    { "key": "labelScale", "uiLabel": "缩放", "type": "number", "default": 1, "description": "标签整体缩放倍率" },
-    { "key": "labelPosition", "uiLabel": "位置", "type": "enum", "options": ["top", "bottom", "left", "right", "center"], "default": "bottom", "description": "标签相对组件的位置（默认正下方居中）" },
-    { "key": "labelOffsetX", "uiLabel": "偏移 X", "type": "number", "default": 0, "unit": "px", "description": "标签水平额外偏移" },
-    { "key": "labelOffsetY", "uiLabel": "偏移 Y", "type": "number", "default": 2, "unit": "px", "description": "标签垂直额外偏移" },
-    { "key": "labelRotation", "uiLabel": "旋转", "type": "number", "default": 0, "unit": "deg", "description": "标签绕自身中心旋转角度" }
-  ]
+    {
+      "key": "labelText",
+      "uiLabel": "文本内容",
+      "type": "string",
+      "default": "",
+      "description": "组件附加标签文本（支持多行；为空时不渲染标签）",
+      "json": "node.labelText",
+      "purpose": "组件附加标签文本（支持多行；为空时不渲染标签）",
+      "usage": "组件附加标签文本（支持多行；为空时不渲染标签） 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "labelText": "1# 水泵"
+        }
+      }
+    },
+    {
+      "key": "labelFontFamily",
+      "uiLabel": "字体",
+      "type": "string",
+      "optional": true,
+      "description": "标签字体族",
+      "json": "node.labelFontFamily",
+      "purpose": "标签字体族",
+      "usage": "标签字体族 按节点公共属性配置；"
+    },
+    {
+      "key": "labelFontSize",
+      "uiLabel": "字号",
+      "type": "number",
+      "default": 14,
+      "min": 6,
+      "unit": "px",
+      "description": "标签字号",
+      "json": "node.labelFontSize",
+      "purpose": "标签字号",
+      "usage": "标签字号（px，最小 6）；未设置时继承 node.fontSize，未设置 fontSize 时兜底 14（文档 default 14 为最终兜底）。"
+    },
+    {
+      "key": "labelFontWeight",
+      "uiLabel": "字重",
+      "type": "enum",
+      "options": [
+        "normal",
+        "bold"
+      ],
+      "default": "normal",
+      "description": "标签字重",
+      "json": "node.labelFontWeight",
+      "purpose": "标签字重",
+      "usage": "标签字重 按节点公共属性配置；"
+    },
+    {
+      "key": "labelFontStyle",
+      "uiLabel": "字形",
+      "type": "enum",
+      "options": [
+        "normal",
+        "italic"
+      ],
+      "default": "normal",
+      "description": "标签是否斜体",
+      "json": "node.labelFontStyle",
+      "purpose": "标签是否斜体",
+      "usage": "标签是否斜体 按节点公共属性配置；"
+    },
+    {
+      "key": "labelColor",
+      "uiLabel": "颜色",
+      "type": "string",
+      "default": "#e2e8f0",
+      "description": "标签文字颜色",
+      "json": "node.labelColor",
+      "purpose": "标签文字颜色",
+      "usage": "标签文字颜色 按节点公共属性配置；"
+    },
+    {
+      "key": "labelBackground",
+      "uiLabel": "背景色",
+      "type": "string",
+      "optional": true,
+      "description": "标签圆角底板背景色（省略时透明）",
+      "json": "node.labelBackground",
+      "purpose": "标签圆角底板背景色。",
+      "usage": "省略/空值/transparent 时运行时不绘制底板（透明）；属性面板颜色选择器可能展示默认 #0f172a，不代表运行背景已绘制。"
+    },
+    {
+      "key": "labelScale",
+      "uiLabel": "缩放",
+      "type": "number",
+      "default": 1,
+      "description": "标签整体缩放倍率",
+      "json": "node.labelScale",
+      "purpose": "标签整体缩放倍率",
+      "usage": "标签整体缩放倍率 按节点公共属性配置；"
+    },
+    {
+      "key": "labelPosition",
+      "uiLabel": "位置",
+      "type": "enum",
+      "options": [
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "center"
+      ],
+      "default": "bottom",
+      "description": "标签相对组件的位置（默认正下方居中）",
+      "json": "node.labelPosition",
+      "purpose": "标签相对组件的位置（默认正下方居中）",
+      "usage": "标签相对组件的位置（默认正下方居中） 按节点公共属性配置；"
+    },
+    {
+      "key": "labelOffsetX",
+      "uiLabel": "偏移 X",
+      "type": "number",
+      "default": 0,
+      "unit": "px",
+      "description": "标签水平额外偏移",
+      "json": "node.labelOffsetX",
+      "purpose": "标签水平额外偏移",
+      "usage": "标签水平额外偏移 按节点公共属性配置；"
+    },
+    {
+      "key": "labelOffsetY",
+      "uiLabel": "偏移 Y",
+      "type": "number",
+      "default": 2,
+      "unit": "px",
+      "description": "标签垂直额外偏移",
+      "json": "node.labelOffsetY",
+      "purpose": "标签垂直额外偏移",
+      "usage": "标签垂直额外偏移 按节点公共属性配置；"
+    },
+    {
+      "key": "labelRotation",
+      "uiLabel": "旋转",
+      "type": "number",
+      "default": 0,
+      "unit": "deg",
+      "description": "标签绕自身中心旋转角度",
+      "json": "node.labelRotation",
+      "purpose": "标签绕自身中心旋转角度",
+      "usage": "标签绕自身中心旋转角度 按节点公共属性配置；"
+    }
+  ],
+  "propertyDocRule": "每个属性均提供 json（节点字段路径）、type、default/options、purpose（作用）、usage（用法/效果）和 example（示例）。"
 }

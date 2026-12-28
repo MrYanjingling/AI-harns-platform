@@ -5,11 +5,80 @@
   "schema": "node2dSchema",
   "description": "Node2D 公共「阴影」属性分组：支持外阴影与内阴影（两者互斥，均需 shadowEnabled=true 才生效）。",
   "properties": [
-    { "key": "shadowEnabled", "uiLabel": "启用阴影", "type": "boolean", "default": false, "description": "阴影总开关；为 true 时渲染外阴影或内阴影" },
-    { "key": "shadowInset", "uiLabel": "内阴影", "type": "boolean", "default": false, "description": "为 true 且 shadowEnabled=true 时在图形内部边界裁剪绘制内阴影（替代外阴影）" },
-    { "key": "shadowColor", "uiLabel": "阴影颜色", "type": "string", "default": "#000000", "description": "阴影 CSS 颜色（支持 rgba 半透明或亮色发光阴影）" },
-    { "key": "shadowBlur", "uiLabel": "模糊", "type": "number", "default": 6, "min": 0, "unit": "px", "description": "阴影模糊半径，0 为硬边阴影" },
-    { "key": "shadowOffsetX", "uiLabel": "偏移 X", "type": "number", "default": 3, "unit": "px", "description": "阴影水平偏移（正值向右，负值向左）" },
-    { "key": "shadowOffsetY", "uiLabel": "偏移 Y", "type": "number", "default": 3, "unit": "px", "description": "阴影垂直偏移（正值向下，负值向上）" }
-  ]
+    {
+      "key": "shadowEnabled",
+      "uiLabel": "启用阴影",
+      "type": "boolean",
+      "default": false,
+      "description": "阴影总开关；为 true 时渲染外阴影或内阴影",
+      "json": "node.shadowEnabled",
+      "purpose": "阴影总开关；为 true 时渲染外阴影或内阴影",
+      "usage": "阴影总开关；为 true 时渲染外阴影或内阴影 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "shadowEnabled": true
+        }
+      }
+    },
+    {
+      "key": "shadowInset",
+      "uiLabel": "内阴影",
+      "type": "boolean",
+      "default": false,
+      "description": "为 true 且 shadowEnabled=true 时在图形内部边界裁剪绘制内阴影（替代外阴影）",
+      "json": "node.shadowInset",
+      "purpose": "为 true 且 shadowEnabled=true 时在图形内部边界裁剪绘制内阴影（替代外阴影）",
+      "usage": "需同时 shadowEnabled=true；内阴影按组件矩形（圆角/圆形）边界裁剪绘制并替代外阴影，不对 irregular/多边形按实际像素轮廓裁剪，而是近似边界。"
+    },
+    {
+      "key": "shadowColor",
+      "uiLabel": "阴影颜色",
+      "type": "string",
+      "default": "#000000",
+      "description": "阴影 CSS 颜色（支持 rgba 半透明或亮色发光阴影）",
+      "json": "node.shadowColor",
+      "purpose": "阴影 CSS 颜色（支持 rgba 半透明或亮色发光阴影）",
+      "usage": "阴影 CSS 颜色（支持 rgba 半透明或亮色发光阴影） 按节点公共属性配置；",
+      "example": {
+        "node": {
+          "shadowColor": "#000000"
+        }
+      }
+    },
+    {
+      "key": "shadowBlur",
+      "uiLabel": "模糊",
+      "type": "number",
+      "default": 6,
+      "min": 0,
+      "unit": "px",
+      "description": "阴影模糊半径，0 为硬边阴影",
+      "json": "node.shadowBlur",
+      "purpose": "阴影模糊半径，0 为硬边阴影",
+      "usage": "阴影模糊半径，0 为硬边阴影 按节点公共属性配置；"
+    },
+    {
+      "key": "shadowOffsetX",
+      "uiLabel": "偏移 X",
+      "type": "number",
+      "default": 3,
+      "unit": "px",
+      "description": "阴影水平偏移（正值向右，负值向左）",
+      "json": "node.shadowOffsetX",
+      "purpose": "阴影水平偏移（正值向右，负值向左）",
+      "usage": "阴影水平偏移（正值向右，负值向左） 按节点公共属性配置；"
+    },
+    {
+      "key": "shadowOffsetY",
+      "uiLabel": "偏移 Y",
+      "type": "number",
+      "default": 3,
+      "unit": "px",
+      "description": "阴影垂直偏移（正值向下，负值向上）",
+      "json": "node.shadowOffsetY",
+      "purpose": "阴影垂直偏移（正值向下，负值向上）",
+      "usage": "阴影垂直偏移（正值向下，负值向上） 按节点公共属性配置；"
+    }
+  ],
+  "propertyDocRule": "每个属性均提供 json（节点字段路径）、type、default/options、purpose（作用）、usage（用法/效果）和 example（示例）。"
 }

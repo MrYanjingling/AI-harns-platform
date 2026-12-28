@@ -113,8 +113,8 @@
       "group": "通用（配置面板未暴露）",
       "type": "boolean",
       "default": false,
-      "purpose": "动态尺寸标记。",
-      "usage": "保存到 iconCanvas，作为资源画布动态尺寸标记。",
+      "purpose": "动态尺寸标记（非适配大小属性）。",
+      "usage": "仅保存在 iconCanvas schema 中，当前编辑器面板未暴露且运行时未消费，不产生布局效果；需要等比缩放适配资源实例时请使用 iconCanvas.fitSize。",
       "example": { "iconCanvas": { "dynamicSize": true } }
     },
     {
@@ -240,12 +240,12 @@
     },
     {
       "json": "iconCanvas.textureCache",
-      "uiLabel": "3D 缓存",
+      "uiLabel": "纹理缓存",
       "group": "基础",
       "type": "boolean",
       "default": false,
-      "purpose": "3D 贴图缓存开关。",
-      "usage": "开启资源渲染结果的离屏纹理缓存复用（Twin 2D 渲染阶段与其他缓存标记共用离屏缓存通路）。",
+      "purpose": "2D 纹理缓存开关。",
+      "usage": "开启资源实例渲染结果的离屏纹理缓存复用，与 cacheRule 共用 2D 离屏缓存通路；开启后缓存键会追加 texture 标记。资源包含 animBindings 动画时运行时不使用缓存；需按属性自定义缓存分组时同时开启 cacheRule 并配置 cacheRuleFunc。",
       "example": { "iconCanvas": { "textureCache": true } }
     },
     {

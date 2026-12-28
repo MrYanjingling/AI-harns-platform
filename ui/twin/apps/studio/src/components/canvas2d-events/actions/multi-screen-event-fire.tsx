@@ -9,51 +9,29 @@ export const multiScreenEventFireAction: EventActionDefinition = {
   group: '低代码与反馈',
   tooltip: '向同浏览器其他屏幕或当前屏幕发送多屏联动事件',
   hasBottomDbCheck: false,
-  renderForm: ({ action, sceneOptions, onUpdate, setParam }) => {
+  renderForm: ({ action, onUpdate, setParam }) => {
     const paramsType = getParamStr(action, 'notifierParamsType', 'string')
     const currentMultiEvents = useStudioStore.getState().document.canvas2d?.multiScreenEvents ?? []
     const channelListId = `ms-channel-list-${action.id}`
-    const screenListId = `ms-screen-list-${action.id}`
     return (
       <div className="space-y-2.5">
-        <div className="grid grid-cols-2 gap-2.5">
-          <label className="space-y-1 text-[11px] text-slate-400">
-            <span>标识</span>
-            <input
-              list={currentMultiEvents.length > 0 ? channelListId : undefined}
-              value={action.eventName ?? ''}
-              onChange={(e) => onUpdate({ eventName: e.target.value })}
-              placeholder="例如：sync.filter"
-              className={INPUT_CLS}
-            />
-            {currentMultiEvents.length > 0 ? (
-              <datalist id={channelListId}>
-                {currentMultiEvents.map((ev) => (
-                  <option key={ev.id} value={ev.name} />
-                ))}
-              </datalist>
-            ) : null}
-          </label>
-          <label className="space-y-1 text-[11px] text-slate-400">
-            <span>目标屏标识（可选）</span>
-            <input
-              list={sceneOptions.length > 0 ? screenListId : undefined}
-              value={getParamStr(action, 'targetScreen')}
-              onChange={(e) => setParam('targetScreen', e.target.value)}
-              placeholder="留空广播全部屏，或选目标场景名"
-              className={INPUT_CLS}
-            />
-            {sceneOptions.length > 0 ? (
-              <datalist id={screenListId}>
-                {sceneOptions.map((sc) => (
-                  <option key={sc.id} value={sc.name}>
-                    {sc.id}
-                  </option>
-                ))}
-              </datalist>
-            ) : null}
-          </label>
-        </div>
+        <label className="block space-y-1 text-[11px] text-slate-400">
+          <span>事件名（对屏匹配键）</span>
+          <input
+            list={currentMultiEvents.length > 0 ? channelListId : undefined}
+            value={action.eventName ?? ''}
+            onChange={(e) => onUpdate({ eventName: e.target.value })}
+            placeholder="例如：sync.filter"
+            className={INPUT_CLS}
+          />
+          {currentMultiEvents.length > 0 ? (
+            <datalist id={channelListId}>
+              {currentMultiEvents.map((ev) => (
+                <option key={ev.id} value={ev.name} />
+              ))}
+            </datalist>
+          ) : null}
+        </label>
 
         <RadioRow
           label="类型"

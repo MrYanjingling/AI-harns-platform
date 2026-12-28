@@ -1,48 +1,95 @@
 {
   "schemaVersion": "1.0",
-  "kind": "2d-canvas",
+  "kind": "2d-canvas-properties",
   "schema": "canvas2dConfigSchema",
-  "description": "2D 场景画布属性，对应 scene.canvas2d。",
+  "description": "2D 画布（工业组态 / 数据大屏）scene.canvas2d 字段说明。坐标为逻辑像素，节点坐标与画布一致。",
   "properties": [
     {
-      "key": "width",
+      "json": "canvas2d.width",
+      "uiLabel": "宽",
+      "group": "基础",
       "type": "number",
+      "required": true,
       "default": 1920,
+      "min": 320,
       "unit": "px",
-      "description": "画布逻辑宽度"
+      "purpose": "画布逻辑宽度，决定 2D 画布坐标系与渲染区域宽度。",
+      "usage": "单位 px，最小值 320；组件 x/width 应落在画布宽度范围内。拖入资源实例时作为默认画布宽。",
+      "example": {
+        "canvas2d": {
+          "width": 1920
+        }
+      }
     },
     {
-      "key": "height",
+      "json": "canvas2d.height",
+      "uiLabel": "高",
+      "group": "基础",
       "type": "number",
+      "required": true,
       "default": 1080,
+      "min": 240,
       "unit": "px",
-      "description": "画布逻辑高度"
+      "purpose": "画布逻辑高度，决定 2D 画布坐标系与渲染区域高度。",
+      "usage": "单位 px，最小值 240；组件 y/height 应落在画布高度范围内。",
+      "example": {
+        "canvas2d": {
+          "height": 1080
+        }
+      }
     },
     {
-      "key": "backgroundColor",
+      "json": "canvas2d.backgroundColor",
+      "uiLabel": "背景色",
+      "group": "基础",
       "type": "string",
       "default": "#ffffff",
-      "description": "画布背景色"
+      "purpose": "画布空白区域背景色。",
+      "usage": "支持 CSS 颜色/渐变；透明背景可写 \"transparent\"；预览与缩略图均使用此颜色。",
+      "example": {
+        "canvas2d": {
+          "backgroundColor": "#0b1220"
+        }
+      }
     },
     {
-      "key": "backgroundMode",
+      "json": "canvas2d.backgroundMode",
+      "uiLabel": "背景模式",
+      "group": "基础",
       "type": "enum",
+      "default": "screen",
       "options": [
         "screen",
         "display"
       ],
-      "default": "screen",
-      "description": "背景模式"
+      "purpose": "控制背景色的铺放模式。",
+      "usage": "screen=按屏幕/视口背景铺放；display=按图纸/画布矩形背景铺放。用于大屏与组态预览时背景范围不同。",
+      "example": {
+        "canvas2d": {
+          "backgroundMode": "screen"
+        }
+      }
     },
     {
-      "key": "sizeAspectRatioEnabled",
+      "json": "canvas2d.sizeAspectRatioEnabled",
+      "uiLabel": "锁定宽高比",
+      "group": "基础",
       "type": "boolean",
       "default": false,
-      "description": "是否锁定宽高比"
+      "purpose": "修改宽高时是否自动保持原始宽高比。",
+      "usage": "为 true 时修改宽或高按当前比例联动另一维；大屏切换分辨率时可避免画面拉伸。",
+      "example": {
+        "canvas2d": {
+          "sizeAspectRatioEnabled": false
+        }
+      }
     },
     {
-      "key": "componentStyle",
+      "json": "canvas2d.componentStyle",
+      "uiLabel": "组件样式",
+      "group": "基础",
       "type": "enum",
+      "default": "",
       "options": [
         "",
         "深蓝",
@@ -50,189 +97,440 @@
         "浅蓝",
         "浅绿"
       ],
-      "default": "",
-      "description": "组件主题风格"
+      "purpose": "画布内置模板类组件的默认样式主题。",
+      "usage": "可选深蓝/深绿/浅蓝/浅绿；映射到 darkBlue/darkGreen/lightBlue/lightGreen，为按钮、模板选择、模板多选、日期选择、颜色选择、级联选择中未显式设置非默认样式的节点提供默认配色。空字符串表示不覆盖节点默认样式。",
+      "example": {
+        "canvas2d": {
+          "componentStyle": "深蓝"
+        }
+      }
     },
     {
-      "key": "themeId",
+      "json": "canvas2d.themeId",
+      "uiLabel": "主题 ID",
+      "group": "基础",
       "type": "string",
       "default": "",
-      "description": "主题 ID"
+      "purpose": "关联的主题库资产 ID。",
+      "usage": "引用资源主题库中已存在的主题 ID；留空使用默认主题；不可编造未知 ID。",
+      "example": {
+        "canvas2d": {
+          "themeId": "theme-cyber"
+        }
+      }
     },
     {
-      "key": "themePreview",
+      "json": "canvas2d.themePreview",
+      "uiLabel": "主题预览",
+      "group": "基础",
       "type": "boolean",
       "default": false,
-      "description": "主题预览"
+      "purpose": "是否在编辑器中预览主题效果。",
+      "usage": "仅影响编辑态主题预览显示，不改变业务数据；预览/发布时通常为 false。",
+      "example": {
+        "canvas2d": {
+          "themePreview": false
+        }
+      }
     },
     {
-      "key": "fullscreenable",
+      "json": "canvas2d.fullscreenable",
+      "uiLabel": "允许全屏",
+      "group": "基础",
       "type": "boolean",
       "default": true,
-      "description": "是否允许全屏"
+      "purpose": "预览/运行态是否允许进入全屏。",
+      "usage": "为 false 时隐藏/禁用了全屏能力；大屏展示按需开启。",
+      "example": {
+        "canvas2d": {
+          "fullscreenable": true
+        }
+      }
     },
     {
-      "key": "fullscreenMode",
+      "json": "canvas2d.fullscreenMode",
+      "uiLabel": "全屏铺放模式",
+      "group": "基础",
       "type": "enum",
+      "default": "uniform",
       "options": [
         "fill",
         "uniform"
       ],
-      "default": "uniform",
-      "description": "全屏铺放模式"
+      "purpose": "全屏时画布内容的缩放方式。",
+      "usage": "fill=拉伸填满屏幕（可能变形）；uniform=等比缩放铺放（推荐，保持比例）。",
+      "example": {
+        "canvas2d": {
+          "fullscreenMode": "uniform"
+        }
+      }
     },
     {
-      "key": "fullscreenLock",
+      "json": "canvas2d.fullscreenLock",
+      "uiLabel": "全屏锁定方向",
+      "group": "基础",
       "type": "enum",
+      "default": "none",
       "options": [
         "none",
         "h",
         "v"
       ],
-      "default": "none",
-      "description": "全屏锁定方向"
+      "purpose": "全屏等比缩放时锁定方向约束。",
+      "usage": "none=不限制；h=锁定水平方向；v=锁定垂直方向。用于防止大屏在异形屏幕上被裁切。",
+      "example": {
+        "canvas2d": {
+          "fullscreenLock": "none"
+        }
+      }
     },
     {
-      "key": "zoomable",
+      "json": "canvas2d.zoomable",
+      "uiLabel": "允许缩放",
+      "group": "画布交互",
       "type": "boolean",
       "default": true,
-      "description": "是否允许缩放"
+      "purpose": "预览/运行态是否允许鼠标滚轮缩放。",
+      "usage": "为 false 时禁用缩放交互；编辑态始终可缩放。",
+      "example": {
+        "canvas2d": {
+          "zoomable": true
+        }
+      }
     },
     {
-      "key": "pannable",
+      "json": "canvas2d.pannable",
+      "uiLabel": "允许平移",
+      "group": "画布交互",
       "type": "boolean",
       "default": true,
-      "description": "是否允许平移"
+      "purpose": "预览/运行态是否允许拖动画布平移。",
+      "usage": "为 false 时禁用平移交互；配合 zoomable 可固定展示视角。",
+      "example": {
+        "canvas2d": {
+          "pannable": true
+        }
+      }
     },
     {
-      "key": "rectSelectable",
+      "json": "canvas2d.rectSelectable",
+      "uiLabel": "允许框选",
+      "group": "画布交互",
       "type": "boolean",
       "default": true,
-      "description": "是否允许框选"
+      "purpose": "编辑态是否允许鼠标拉框多选节点。",
+      "usage": "为 false 时框选不生效，但单击选择仍可用。",
+      "example": {
+        "canvas2d": {
+          "rectSelectable": true
+        }
+      }
     },
     {
-      "key": "hierarchicalRendering",
+      "json": "canvas2d.hierarchicalRendering",
+      "uiLabel": "层级渲染",
+      "group": "基础",
       "type": "boolean",
       "default": false,
-      "description": "层级渲染"
+      "purpose": "是否启用父子节点层级渲染模式。",
+      "usage": "开启后按 parentId 层级组织渲染；普通无组合的大屏可保持 false。",
+      "example": {
+        "canvas2d": {
+          "hierarchicalRendering": false
+        }
+      }
     },
     {
-      "key": "anchorEditable",
+      "json": "canvas2d.anchorEditable",
+      "uiLabel": "允许编辑锚点",
+      "group": "基础",
       "type": "boolean",
       "default": true,
-      "description": "是否允许编辑锚点"
+      "purpose": "是否允许在画布上编辑资源实例/节点锚点。",
+      "usage": "关闭后保护锚点配置不被拖拽修改。",
+      "example": {
+        "canvas2d": {
+          "anchorEditable": true
+        }
+      }
     },
     {
-      "key": "selectBorderVisible",
+      "json": "canvas2d.selectBorderVisible",
+      "uiLabel": "显示选中边框",
+      "group": "基础",
       "type": "boolean",
       "default": true,
-      "description": "是否显示选中边框"
+      "purpose": "编辑态是否显示节点选中边框。",
+      "usage": "预览态始终不显示选中边框；编辑态关闭可隐藏选中描边。",
+      "example": {
+        "canvas2d": {
+          "selectBorderVisible": true
+        }
+      }
     },
     {
-      "key": "flow",
+      "json": "canvas2d.flow",
+      "uiLabel": "启用流动效果",
+      "group": "基础",
       "type": "boolean",
       "default": true,
-      "description": "是否启用流动效果"
+      "purpose": "2D 画布全局流动效果总开关。",
+      "usage": "为 false 时画布中依赖流动效果的节点/管线可能停止流动动画；管线自身 flowEnabled 仍为节点级配置。",
+      "example": {
+        "canvas2d": {
+          "flow": true
+        }
+      }
     },
     {
-      "key": "bannerEnabled",
+      "json": "canvas2d.bannerEnabled",
+      "uiLabel": "关联图纸",
+      "group": "配置",
       "type": "boolean",
       "default": false,
-      "description": "是否启用横幅"
+      "purpose": "是否在画布中渲染关联图纸场景。",
+      "usage": "为 true 且 bannerSceneId 有效并加载完成时，在编辑态/预览态以覆盖层形式渲染关联场景；targetSceneId 会自动加入场景引用加载列表。",
+      "example": {
+        "canvas2d": {
+          "bannerEnabled": false
+        }
+      }
     },
     {
-      "key": "bannerSceneId",
+      "json": "canvas2d.bannerSceneId",
+      "uiLabel": "关联图纸",
+      "group": "配置",
       "type": "string",
       "default": "",
-      "description": "横幅场景 ID"
+      "purpose": "关联图纸对应的场景 ID。",
+      "usage": "填写场景列表中的真实 2D/3D 场景 ID；bannerEnabled=true 时渲染对应场景内容，bannerEnabled=false 时忽略。",
+      "example": {
+        "canvas2d": {
+          "bannerSceneId": "01MAPR86PSHX8MCDAKD5FQYS4B"
+        }
+      }
     },
     {
-      "key": "pixelPerfect",
+      "json": "canvas2d.pixelPerfect",
+      "uiLabel": "像素精确",
+      "group": "配置",
       "type": "boolean",
       "default": true,
-      "description": "像素精确渲染"
+      "purpose": "节点未单独配置像素精确时，画布级的像素对齐默认值。",
+      "usage": "节点 pixelPerfect 未显式设置时继承此值；为 true 时坐标取整并开启完美绘制对齐，false 时保留小数坐标/平滑绘制。节点显式 pixelPerfect 优先。",
+      "example": {
+        "canvas2d": {
+          "pixelPerfect": true
+        }
+      }
     },
     {
-      "key": "showGrid",
+      "json": "canvas2d.showGrid",
+      "uiLabel": "显示网格",
+      "group": "网格",
       "type": "boolean",
       "default": false,
-      "description": "是否显示网格"
+      "purpose": "编辑态是否显示画布网格。",
+      "usage": "仅影响编辑态辅助显示，不影响预览/运行画面。",
+      "example": {
+        "canvas2d": {
+          "showGrid": false
+        }
+      }
     },
     {
-      "key": "gridSize",
+      "json": "canvas2d.gridSize",
+      "uiLabel": "网格尺寸",
+      "group": "网格",
       "type": "number",
       "default": 28,
+      "min": 4,
       "unit": "px",
-      "description": "网格尺寸"
+      "purpose": "网格单元格逻辑大小。",
+      "usage": "单位 px，最小值 4；影响编排对齐精度。",
+      "example": {
+        "canvas2d": {
+          "gridSize": 28
+        }
+      }
     },
     {
-      "key": "gridThickLinesEvery",
+      "json": "canvas2d.gridThickLinesEvery",
+      "uiLabel": "粗线间隔",
+      "group": "网格",
       "type": "number",
       "default": 5,
-      "description": "每隔多少条网格线加粗"
+      "min": 1,
+      "purpose": "每隔多少条细网格线绘制一条粗网格线。",
+      "usage": "最小值 1，用于视觉分层与快速读数。",
+      "example": {
+        "canvas2d": {
+          "gridThickLinesEvery": 5
+        }
+      }
     },
     {
-      "key": "gridLightColor",
+      "json": "canvas2d.gridLightColor",
+      "uiLabel": "细网格颜色",
+      "group": "网格",
       "type": "string",
       "default": "#1e293b",
-      "description": "细网格颜色"
+      "purpose": "细网格线颜色。",
+      "usage": "支持 CSS 颜色/带透明度 rgba。",
+      "example": {
+        "canvas2d": {
+          "gridLightColor": "#1e293b"
+        }
+      }
     },
     {
-      "key": "gridThickColor",
+      "json": "canvas2d.gridThickColor",
+      "uiLabel": "粗网格颜色",
+      "group": "网格",
       "type": "string",
       "default": "#334155",
-      "description": "粗网格颜色"
+      "purpose": "粗网格线颜色。",
+      "usage": "与细网格颜色区分主次网格。",
+      "example": {
+        "canvas2d": {
+          "gridThickColor": "#334155"
+        }
+      }
     },
     {
-      "key": "gridAngle",
+      "json": "canvas2d.gridAngle",
+      "uiLabel": "网格角度",
+      "group": "网格",
       "type": "number",
       "default": 90,
-      "description": "网格角度"
+      "unit": "deg",
+      "purpose": "网格交叉角度。",
+      "usage": "90 为正交网格；非 90 可创建斜向网格，配合 gridRotation 使用。",
+      "example": {
+        "canvas2d": {
+          "gridAngle": 90
+        }
+      }
     },
     {
-      "key": "gridRotation",
+      "json": "canvas2d.gridRotation",
+      "uiLabel": "网格旋转",
+      "group": "网格",
       "type": "number",
       "default": 0,
-      "description": "网格旋转"
+      "unit": "deg",
+      "purpose": "网格整体旋转角度。",
+      "usage": "单位 deg；只影响编辑辅助网格显示。",
+      "example": {
+        "canvas2d": {
+          "gridRotation": 0
+        }
+      }
     },
     {
-      "key": "alignmentGuideEnabled",
+      "json": "canvas2d.alignmentGuideEnabled",
+      "uiLabel": "启用对齐指导线",
+      "group": "指导线",
       "type": "boolean",
       "default": true,
-      "description": "是否启用对齐指导线"
+      "purpose": "编辑态是否启用固定对齐参考线吸附。",
+      "usage": "关闭后拖动节点不吸附固定指导线。",
+      "example": {
+        "canvas2d": {
+          "alignmentGuideEnabled": true
+        }
+      }
     },
     {
-      "key": "alignmentGuideColor",
+      "json": "canvas2d.alignmentGuideColor",
+      "uiLabel": "指导线颜色",
+      "group": "指导线",
       "type": "string",
       "default": "#ef4444",
-      "description": "指导线颜色"
+      "purpose": "固定对齐参考线显示颜色。",
+      "usage": "使用 CSS 颜色字符串。",
+      "example": {
+        "canvas2d": {
+          "alignmentGuideColor": "#ef4444"
+        }
+      }
     },
     {
-      "key": "xAlignmentGuides",
+      "json": "canvas2d.xAlignmentGuides",
+      "uiLabel": "水平对齐指导线",
+      "group": "指导线",
       "type": "number[]",
       "default": [],
-      "description": "横向对齐指导线位置"
+      "purpose": "画布上纵向参考线的 X 坐标集合。",
+      "usage": "数组元素单位 px；节点拖动/对齐时吸附到这些 X 位置。",
+      "example": {
+        "canvas2d": {
+          "xAlignmentGuides": [
+            100,
+            960,
+            1820
+          ]
+        }
+      }
     },
     {
-      "key": "yAlignmentGuides",
+      "json": "canvas2d.yAlignmentGuides",
+      "uiLabel": "垂直对齐指导线",
+      "group": "指导线",
       "type": "number[]",
       "default": [],
-      "description": "纵向对齐指导线位置"
-    },
-    {
-      "key": "flowableFunc",
-      "type": "string",
-      "default": "",
-      "description": "流动判定脚本"
+      "purpose": "画布上横向参考线的 Y 坐标集合。",
+      "usage": "数组元素单位 px；节点拖动/对齐时吸附到这些 Y 位置。",
+      "example": {
+        "canvas2d": {
+          "yAlignmentGuides": [
+            80,
+            540,
+            1000
+          ]
+        }
+      }
     }
   ],
   "eventFields": [
-    "sceneEvents",
-    "sceneEventActions",
-    "nodeEvents",
-    "nodeEventActions",
-    "notifierEvents",
-    "timerEvents",
-    "multiScreenEvents"
+    {
+      "json": "canvas2d.sceneEvents",
+      "type": "Record<string,string>",
+      "purpose": "场景事件脚本，键为 enter/leave/bgClick/bgDbClick/keyboard。"
+    },
+    {
+      "json": "canvas2d.sceneEventActions",
+      "type": "Record<string,Canvas2DEventAction[]>",
+      "purpose": "场景事件动作数组，与 sceneEvents 配合执行。"
+    },
+    {
+      "json": "canvas2d.nodeEvents",
+      "type": "Record<string,string>",
+      "purpose": "全局节点事件脚本，键为 clickData/doubleClickData/enterData/leaveData/dataSelect/dataRemoveSelect/dataPropertyChange。"
+    },
+    {
+      "json": "canvas2d.nodeEventActions",
+      "type": "Record<string,Canvas2DEventAction[]>",
+      "purpose": "全局节点事件动作数组，对画布中所有节点生效。"
+    },
+    {
+      "json": "canvas2d.notifierEvents",
+      "type": "Canvas2DNotifierEvent[]",
+      "purpose": "自定义订阅事件列表，由 notifierFire 动作或 rt.fireEvent('notifierFire', view, ...) 派发。"
+    },
+    {
+      "json": "canvas2d.timerEvents",
+      "type": "Canvas2DTimerEvent[]",
+      "purpose": "定时器事件列表，按间隔或延时触发。"
+    },
+    {
+      "json": "canvas2d.multiScreenEvents",
+      "type": "Canvas2DMultiScreenEvent[]",
+      "purpose": "多屏联动事件，通过 BroadcastChannel/localStorage 在同浏览器多屏之间传递。"
+    }
+  ],
+  "notes": [
+    "canvas2d.width/height 与节点坐标使用同一套逻辑像素；大屏分辨率变化时通过全屏模式与资源/布局规则适配。",
+    "事件结构详见 canvas/events.json；节点级交互动作详见 common/events.json。"
   ]
 }

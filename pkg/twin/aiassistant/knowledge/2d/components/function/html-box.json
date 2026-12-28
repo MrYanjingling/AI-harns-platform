@@ -62,6 +62,14 @@
       "type": "string",
       "default": "",
       "description": "容器背景图片 URL"
+    },
+    {
+      "key": "mediaUrl",
+      "uiLabel": "内容",
+      "type": "string",
+      "default": "",
+      "placeholder": "<div style=\"color:#38bdf8\">自定义 HTML 内容</div>",
+      "description": "HTML 内容"
     }
   ],
   "widgetConfig": {
@@ -71,14 +79,6 @@
       {
         "group": "HTML",
         "fields": [
-          {
-            "key": "mediaUrl",
-            "uiLabel": "内容",
-            "type": "string",
-            "default": "",
-            "placeholder": "<div style=\"color:#38bdf8\">自定义 HTML 内容</div>",
-            "args": "event, data, view"
-          },
           {
             "key": "iframeAttrs",
             "uiLabel": "iframe 属性",
