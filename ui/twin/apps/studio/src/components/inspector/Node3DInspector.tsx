@@ -187,6 +187,8 @@ const SHAPE_DIMENSION_FIELDS: Partial<
     { key: 'height', zh: '高度', en: 'Height' },
     { key: 'depth', zh: '深度', en: 'Depth' },
   ],
+  road: [{ key: 'width', zh: '路面宽度', en: 'Road Width' }],
+  fence: [{ key: 'height', zh: '围栏高度', en: 'Fence Height' }],
 }
 
 const NODE_TYPE_LABELS: Record<Node3DType, [string, string]> = {
@@ -263,6 +265,8 @@ const NODE_TYPE_LABELS: Record<Node3DType, [string, string]> = {
   door: ['门', 'Door'],
   stairs: ['楼梯', 'Stairs'],
   roof: ['屋顶', 'Roof'],
+  road: ['公路', 'Road'],
+  fence: ['电子围栏', 'Electric Fence'],
 }
 
 const DEVICE_KIND_LABELS: Record<Device3DKind, [string, string]> = {

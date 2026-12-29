@@ -51,7 +51,7 @@ import {
 import { useResourceStore } from '@/store/resource-store'
 import { runConnectionHandlers } from '@/store/connection-handlers'
 import { collectSceneReferenceIds, resolveSceneCategory, useSceneListStore } from '@/store/scene-list-store'
-import { useStudioStore } from '@/store/studio-store'
+import { createPlacementTemplate3D, useStudioStore } from '@/store/studio-store'
 
 type FloatingPanelKey = 'asset' | 'outliner' | 'inspector'
 interface FloatingPanelLayout {
@@ -127,6 +127,34 @@ function persistWorkspaceView(view: WorkspaceView) {
   } catch {
     // ignore storage errors
   }
+}
+
+
+const PLACEMENT_FOOTPRINT_TYPES = new Set([
+  'box', 'wall', 'floor', 'plane', 'clipbox', 'bim-storey', 'water', 'gis-flood', 'heatmap3d',
+  'zone-region', 'geo-wall', 'window', 'door', 'stairs', 'roof', 'rect', 'rounded-rect', 'star',
+  'triangle', 'right-triangle', 'parallelogram', 'trapezoid', 'shape-polygon', 'point-cloud',
+])
+const PLACEMENT_RADIAL_TYPES = new Set(['sphere', 'cylinder', 'cone', 'torus', 'capsule'])
+const PLACEMENT_LINE_TYPES = new Set(['pipe', 'trail-path', 'flow-light', 'polyline', 'gis-flyline'])
+const PLACEMENT_PATH_TYPES = new Set(['wall', 'geo-wall', 'window', 'door', 'road', 'fence'])
+
+function placementBannerText(name: string, type: string): string {
+  if (PLACEMENT_PATH_TYPES.has(type)) {
+    return `${name}：在场景中多次点击绘制路径，双击结束`
+  }
+  return `${name}：在场景中点击放置；按住拖动可按组件类型调整${placementAdjustHint(type)}`
+}
+
+function placementAdjustHint(type: string): string {
+  if (PLACEMENT_FOOTPRINT_TYPES.has(type)) return '长宽尺寸'
+  if (PLACEMENT_RADIAL_TYPES.has(type)) return '半径大小'
+  if (PLACEMENT_LINE_TYPES.has(type)) return '长度与方向'
+  if (type === 'vegetation') return '覆盖范围'
+  if (type === 'cloner') return '阵列间距'
+  if (type === 'space-orbit') return '轨道半径'
+  if (type === 'light') return '照射距离'
+  return '缩放大小'
 }
 
 export function App() {
@@ -658,6 +686,19 @@ export function App() {
   const roamActive = useStudioStore((s) => s.roamActive)
   const measureActive = useStudioStore((s) => s.measureActive)
   const measurePoints = useStudioStore((s) => s.measurePoints)
+  const placement3D = useStudioStore((s) => s.placement3D)
+  const cancelPlace3D = useStudioStore((s) => s.cancelPlace3D)
+  const addPlacedNode3D = useStudioStore((s) => s.addPlacedNode3D)
+  const placementTemplate = useMemo(
+    () => (placement3D && doc.mode === '3d' ? createPlacementTemplate3D(placement3D, doc.nodes3d.length) : null),
+    [placement3D, doc.mode, doc.nodes3d.length],
+  )
+  const handlePathPointsChange = useCallback((id: string, points: Array<[number, number, number]>) => {
+    const studio = useStudioStore.getState()
+    const node = studio.document.nodes3d.find((item) => item.id === id)
+    if (!node) return
+    studio.updateNode3D(id, { geometry: { ...(node.geometry ?? {}), points } })
+  }, [])
   const activeBookmark = useStudioStore((s) => s.activeBookmark)
   const nodeMaterialOpen = useStudioStore((s) => s.nodeMaterialOpen)
   const animationPlaying = useStudioStore((s) => s.animationPlaying)
@@ -983,6 +1024,11 @@ export function App() {
         }
         return
       }
+      if (event.key === 'Escape' && placement3D) {
+        event.preventDefault()
+        cancelPlace3D()
+        return
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         const temporal = useStudioStore.temporal.getState()
@@ -1047,6 +1093,8 @@ export function App() {
     ungroupSelected,
     focusSelectedNode,
     triggerCanvas2DEvent,
+    placement3D,
+    cancelPlace3D,
   ])
 
   useEffect(() => {
@@ -1381,6 +1429,10 @@ export function App() {
                   measureActive={measureActive}
                   measurePoints={measurePoints}
                   onMeasurePoint={addMeasurePoint}
+                  placementTemplate={placementTemplate}
+                  onPlace3D={addPlacedNode3D}
+                  onCancelPlace3D={cancelPlace3D}
+                  onPathPointsChange={handlePathPointsChange}
                   onSelect={setSelectedId}
                   onTransformChange={updateNodeTransform}
                   onNodeEvent={triggerNodeEvents}
@@ -1397,6 +1449,18 @@ export function App() {
                       className="rounded bg-amber-500 px-2 py-0.5 font-medium text-slate-950"
                     >
                       清空
+                    </button>
+                  </div>
+                ) : null}
+                {placement3D && placementTemplate ? (
+                  <div className="pointer-events-none absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-sky-500/60 bg-slate-900/90 px-3 py-1.5 text-xs text-sky-200 shadow-lg backdrop-blur">
+                    <span>{placementBannerText(placementTemplate.name, placementTemplate.type)}</span>
+                    <button
+                      type="button"
+                      onClick={cancelPlace3D}
+                      className="pointer-events-auto rounded bg-sky-500 px-2 py-0.5 font-medium text-slate-950"
+                    >
+                      取消 (Esc)
                     </button>
                   </div>
                 ) : null}

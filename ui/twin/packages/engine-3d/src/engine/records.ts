@@ -58,6 +58,8 @@ const CONTENT_FIELDS = [
   'carousel',
   'spaceOrbit',
   'architecture',
+  'road',
+  'fence',
 ] as const
 
 export function contentSignature(node: Node3D): string {

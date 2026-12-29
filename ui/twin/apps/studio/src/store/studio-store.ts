@@ -364,6 +364,11 @@ export interface StudioState {
 
   addPrimitive3D: (type: Node3DType, lightKind?: LightKind) => void
   addDevice3D: (kind: Device3DKind, label: string) => void
+  /** 3D 组件放入模式：点击组件库后进入，待用户在场景中点击并拖动调整后创建 */
+  placement3D: Placement3DRequest | null
+  beginPlace3D: (spec: Placement3DSpec) => void
+  cancelPlace3D: () => void
+  addPlacedNode3D: (node: Node3D) => void
   addNode3D: (node: Node3D) => void
   addNodes3D: (nodes: Node3D[]) => void
   updateNode3D: (id: string, patch: Partial<Node3D>) => void
@@ -494,6 +499,8 @@ const NODE_LABEL: Record<Node3DType, string> = {
   door: '门',
   stairs: '楼梯',
   roof: '屋顶',
+  road: '公路',
+  fence: '电子围栏',
 }
 
 const VEC3_ORIGIN: [number, number, number] = [0, 0, 0]
@@ -717,12 +724,188 @@ function component3DPreset(type: Node3DType): Partial<Node3D> | null {
         architecture: { style: 'panel', openAngle: 0, glassColor: '#7dd3fc' },
         material: createDefaultMaterial({ color: '#7c3aed', metalness: 0.35, roughness: 0.55 }),
       }
+    case 'road':
+      return {
+        transform: pos(0, 0.04, 0),
+        geometry: { width: 4, height: 0.08, depth: 0.1, radius: 1, tube: 0.35 },
+        road: { color: '#334155', laneColor: '#f8fafc', width: 4, thickness: 0.08 },
+        material: createDefaultMaterial({ color: '#334155', metalness: 0.05, roughness: 0.9 }),
+        castShadow: false,
+      }
+    case 'fence':
+      return {
+        transform: pos(0, 0, 0),
+        geometry: { width: 2.4, height: 1.8, depth: 0.12, radius: 1, tube: 0.35 },
+        fence: { color: '#f59e0b', height: 1.8, spacing: 2.4, glow: 0.9 },
+        material: createDefaultMaterial({ color: '#f59e0b', metalness: 0.3, roughness: 0.35 }),
+      }
     default:
       return null
   }
 }
 
 const NODE_LOCALE_KEY = 'harns-twin-locale'
+
+export type Placement3DSpec =
+  | { kind: 'primitive'; type: Node3DType; lightKind?: LightKind }
+  | { kind: 'device'; deviceKind: Device3DKind; label: string }
+
+export type Placement3DRequest =
+  | { kind: 'primitive'; id: string; type: Node3DType; lightKind?: LightKind }
+  | { kind: 'device'; id: string; deviceKind: Device3DKind; label: string }
+
+function makePlacementNodeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+/** 根据组件类型生成默认 3D 节点（放入模式模板与直接添加共用）。 */
+export function createPrimitive3DNode(
+  type: Node3DType,
+  lightKind: LightKind = 'point',
+  count = 0,
+  idOverride?: string,
+): Node3D {
+  const id = idOverride ?? makePlacementNodeId(type)
+  const preset = component3DPreset(type)
+  const base: Node3D = {
+    id,
+    name: `${NODE_LABEL[type]} ${count + 1}`,
+    type,
+    parentId: null,
+    visible: true,
+    locked: false,
+    castShadow: !['billboard', 'clipbox', 'water', 'particle', 'gis-flyline', 'gis-flood'].includes(type),
+    receiveShadow: !['light', 'billboard', 'clipbox', 'particle', 'gis-flyline'].includes(type),
+    transform: {
+      position: [0, type === 'floor' || type === 'plane' || type === 'water' ? 0.08 : type === 'light' ? 6 : 1.5, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    },
+    ...(type === 'light'
+      ? {
+          light: {
+            kind: lightKind,
+            color: '#ffffff',
+            groundColor: '#1e293b',
+            intensity: lightKind === 'point' ? 4 : 2,
+            distance: 35,
+            angle: 0.6,
+          },
+        }
+      : type === 'splat'
+        ? {
+            splat: { url: '', alphaTest: 0.1 },
+          }
+        : type === 'billboard' || type === 'video-panel'
+          ? {
+              billboard: {
+                title: NODE_LABEL[type],
+                subtitle: type === 'video-panel' ? 'HLS 监控视频贴图' : '等待数据绑定',
+                accentColor: '#38bdf8',
+              },
+            }
+        : type === 'clipbox'
+          ? { geometry: { width: 6, height: 4, depth: 6 }, clipbox: { mode: 'inner', enabled: true } }
+          : type === 'csg-mesh'
+            ? {
+                material: createDefaultMaterial({ color: '#6366f1', metalness: 0.5, roughness: 0.25 }),
+                csg: { operation: 'subtract', shapeA: 'box', shapeB: 'sphere', offsetB: [0.6, 0.4, 0.6] },
+              }
+            : type === 'water'
+              ? { geometry: { width: 8, depth: 6 }, water: { color: '#0284c7', waveSpeed: 1.3, waveHeight: 0.15 } }
+              : type === 'particle'
+                ? { particle: { kind: 'fire', count: 120, color: '#f97316', speed: 1.5 } }
+                : type === 'vegetation'
+                  ? { vegetation: { kind: 'tree', count: 10, spread: 6 } }
+                  : type === 'gis-flyline'
+                    ? { gis: { from: [-8, 0.5, 6], to: [6, 3, -5], floodLevel: 0, maxFloodLevel: 5, color: '#38bdf8', tileLayer: 'none' } }
+                    : type === 'gis-flood'
+                      ? { geometry: { width: 20, depth: 20 }, gis: { floodLevel: 1.2, maxFloodLevel: 5, color: '#0284c7', tileLayer: 'none' } }
+                      : type === 'gis-geojson'
+                        ? { gis: { floodLevel: 0, maxFloodLevel: 5, color: '#38bdf8', tileLayer: 'dark', centerLat: 31.2304, centerLon: 121.4737, zoom: 15 } }
+                      : type === 'gis-3dtiles'
+                        ? { gis: { floodLevel: 0, maxFloodLevel: 5, color: '#38bdf8', centerLat: 31.2304, centerLon: 121.4737, zoom: 16, tilesetUrl: '' } }
+                        : type === 'heatmap3d'
+                          ? { geometry: { width: 10, depth: 8 }, heatmap3d: { intensity: 1.2, heightScale: 1.6 } }
+                          : type === 'chart3d'
+                            ? { chart3d: { kind: 'bar', values: [42, 78, 56, 92, 64, 85], labels: ['1#', '2#', '3#', '4#', '5#', '6#'], color: '#38bdf8' } }
+                            : type === 'cloner'
+                              ? { cloner: { shape: 'cabinet', rows: 3, cols: 5, spacingX: 1.8, spacingZ: 2.4, color: '#334155' } }
+                              : type === 'trail-path'
+                                ? { geometry: { points: [[-6, 0.3, -4], [-2, 0.3, 3], [3, 0.3, -2], [6, 0.3, 4]] }, material: createDefaultMaterial({ color: '#22d3ee' }) }
+                                : type === 'webview3d'
+                                  ? { webview: { url: '', width: 480, height: 300 } }
+                                  : type === 'dissolve'
+                                    ? { dissolve: { progress: 0.35, edgeColor: '#f97316' }, material: createDefaultMaterial({ color: '#38bdf8' }) }
+                                    : type === 'text3d'
+                                      ? { geometry: { text: '智慧园区 3D' }, material: createDefaultMaterial({ color: '#38bdf8' }) }
+                          : type === 'wall'
+                            ? { geometry: { width: 6, height: 3.2, depth: 0.3 }, material: createDefaultMaterial({ color: '#475569', roughness: 0.8 }) }
+                            : type === 'floor'
+                              ? { geometry: { width: 10, height: 0.2, depth: 10 }, material: createDefaultMaterial({ color: '#1e293b', roughness: 0.85 }) }
+                              : type === 'pipe'
+                                ? {
+                                    geometry: { radius: 0.2, points: [[-3, 0.5, 0], [0, 0.5, 0], [0, 0.5, 3]] },
+                                    material: createDefaultMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.5, metalness: 0.65, roughness: 0.25 }),
+                                  }
+                                : type === 'group'
+                                  ? {}
+                                  : type === 'road'
+                                    ? {
+                                        geometry: { width: 4, height: 0.08, depth: 0.1 },
+                                        road: { color: '#334155', laneColor: '#f8fafc', width: 4, thickness: 0.08 },
+                                        material: createDefaultMaterial({ color: '#334155', metalness: 0.05, roughness: 0.9 }),
+                                        castShadow: false,
+                                      }
+                                    : type === 'fence'
+                                      ? {
+                                          geometry: { width: 2.4, height: 1.8, depth: 0.12 },
+                                          fence: { color: '#f59e0b', height: 1.8, spacing: 2.4, glow: 0.9 },
+                                          material: createDefaultMaterial({ color: '#f59e0b', metalness: 0.3, roughness: 0.35 }),
+                                        }
+                                      : { geometry: { width: 2, height: 2, depth: 2, radius: 1, tube: 0.35 }, material: createDefaultMaterial() }),
+  }
+  if (preset) Object.assign(base, preset)
+  return base
+}
+
+/** 根据设备类型生成 3D 设备节点（放入模式模板与直接添加共用）。 */
+export function createDevice3DNode(
+  kind: Device3DKind,
+  label: string,
+  count = 0,
+  idOverride?: string,
+  gridPosition = true,
+): Node3D {
+  const id = idOverride ?? makePlacementNodeId('dev3d')
+  const position: [number, number, number] = gridPosition
+    ? [(count % 4) * 2.5 - 3, 0, Math.floor(count / 4) * 2.5 - 2]
+    : [0, 0, 0]
+  return {
+    id,
+    name: `${label} #${count + 1}`,
+    type: 'device3d',
+    parentId: null,
+    visible: true,
+    locked: false,
+    castShadow: true,
+    receiveShadow: true,
+    transform: { position, rotation: [0, 0, 0], scale: [1, 1, 1] },
+    device3d: { kind, accentColor: '#38bdf8' },
+    customProperties: [
+      { key: 'status', label: '运行状态', type: 'string', value: '在线', bindable: true },
+      { key: 'load', label: '当前负载', type: 'number', value: 68, bindable: true },
+    ],
+  }
+}
+
+/** 生成放入模式的预览/创建模板节点。 */
+export function createPlacementTemplate3D(request: Placement3DRequest, count: number): Node3D {
+  if (request.kind === 'device') {
+    return createDevice3DNode(request.deviceKind, request.label, count, request.id, false)
+  }
+  return createPrimitive3DNode(request.type, request.lightKind, count, request.id)
+}
 
 function getEditingIconState(): string | undefined {
   const rs = useResourceStore.getState()
@@ -2743,6 +2926,7 @@ export const useStudioStore = create<StudioState>()(
       studioMode: 'edit',
       selectedId: null,
       selectedIds: [],
+      placement3D: null,
       drawing2DType: null,
       transformMode: 'translate',
       transformSpace: 'world',
@@ -3034,6 +3218,7 @@ export const useStudioStore = create<StudioState>()(
         }
         set({
           studioMode,
+          placement3D: null,
           selectedId: studioMode === 'preview' || prevMode === 'preview' ? null : get().selectedId,
           selectedIds: studioMode === 'preview' || prevMode === 'preview' ? [] : get().selectedIds,
           measureActive: false,
@@ -3059,6 +3244,7 @@ export const useStudioStore = create<StudioState>()(
         set((state) => ({
           selectedId: null,
           selectedIds: [],
+          placement3D: null,
           roamActive: false,
           measureActive: false,
           document: { ...state.document, mode },
@@ -3878,10 +4064,11 @@ export const useStudioStore = create<StudioState>()(
       setTransformMode: (transformMode) => set({ transformMode }),
       setTransformSpace: (transformSpace) => set({ transformSpace }),
       toggleSnap: () => set((state) => ({ snapEnabled: !state.snapEnabled })),
-      toggleRoam: () => set((state) => ({ roamActive: !state.roamActive })),
+      toggleRoam: () => set((state) => ({ roamActive: !state.roamActive, placement3D: null })),
       toggleMeasure: () =>
         set((state) => ({
           measureActive: !state.measureActive,
+          placement3D: null,
           measurePoints: state.measureActive ? [] : state.measurePoints,
           selectedId: null,
         })),
@@ -3930,6 +4117,7 @@ export const useStudioStore = create<StudioState>()(
           })(),
           selectedId: null,
           selectedIds: [],
+          placement3D: null,
           studioMode: 'edit',
           roamActive: false,
           measureActive: false,
@@ -4043,100 +4231,40 @@ export const useStudioStore = create<StudioState>()(
       },
 
       addPrimitive3D: (type, lightKind = 'point') => {
-        const id = `${type}-${Date.now().toString(36)}`
-        const preset = component3DPreset(type)
-        const base: Node3D = {
-          id,
-          name: `${NODE_LABEL[type]} ${get().document.nodes3d.length + 1}`,
-          type,
-          parentId: null,
-          visible: true,
-          locked: false,
-          castShadow: !['billboard', 'clipbox', 'water', 'particle', 'gis-flyline', 'gis-flood'].includes(type),
-          receiveShadow: !['light', 'billboard', 'clipbox', 'particle', 'gis-flyline'].includes(type),
-          transform: {
-            position: [0, type === 'floor' || type === 'plane' || type === 'water' ? 0.08 : type === 'light' ? 6 : 1.5, 0],
-            rotation: [0, 0, 0],
-            scale: [1, 1, 1],
-          },
-          ...(type === 'light'
-            ? {
-                light: {
-                  kind: lightKind,
-                  color: '#ffffff',
-                  groundColor: '#1e293b',
-                  intensity: lightKind === 'point' ? 4 : 2,
-                  distance: 35,
-                  angle: 0.6,
-                },
-              }
-            : type === 'splat'
-              ? {
-                  splat: { url: '', alphaTest: 0.1 },
-                }
-              : type === 'billboard' || type === 'video-panel'
-                ? {
-                    billboard: {
-                      title: NODE_LABEL[type],
-                      subtitle: type === 'video-panel' ? 'HLS 监控视频贴图' : '等待数据绑定',
-                      accentColor: '#38bdf8',
-                    },
-                  }
-              : type === 'clipbox'
-                ? { geometry: { width: 6, height: 4, depth: 6 }, clipbox: { mode: 'inner', enabled: true } }
-                : type === 'csg-mesh'
-                  ? {
-                      material: createDefaultMaterial({ color: '#6366f1', metalness: 0.5, roughness: 0.25 }),
-                      csg: { operation: 'subtract', shapeA: 'box', shapeB: 'sphere', offsetB: [0.6, 0.4, 0.6] },
-                    }
-                  : type === 'water'
-                    ? { geometry: { width: 8, depth: 6 }, water: { color: '#0284c7', waveSpeed: 1.3, waveHeight: 0.15 } }
-                    : type === 'particle'
-                      ? { particle: { kind: 'fire', count: 120, color: '#f97316', speed: 1.5 } }
-                      : type === 'vegetation'
-                        ? { vegetation: { kind: 'tree', count: 10, spread: 6 } }
-                        : type === 'gis-flyline'
-                          ? { gis: { from: [-8, 0.5, 6], to: [6, 3, -5], floodLevel: 0, maxFloodLevel: 5, color: '#38bdf8', tileLayer: 'none' } }
-                          : type === 'gis-flood'
-                            ? { geometry: { width: 20, depth: 20 }, gis: { floodLevel: 1.2, maxFloodLevel: 5, color: '#0284c7', tileLayer: 'none' } }
-                            : type === 'gis-geojson'
-                              ? { gis: { floodLevel: 0, maxFloodLevel: 5, color: '#38bdf8', tileLayer: 'dark', centerLat: 31.2304, centerLon: 121.4737, zoom: 15 } }
-                            : type === 'gis-3dtiles'
-                              ? { gis: { floodLevel: 0, maxFloodLevel: 5, color: '#38bdf8', centerLat: 31.2304, centerLon: 121.4737, zoom: 16, tilesetUrl: '' } }
-                              : type === 'heatmap3d'
-                                ? { geometry: { width: 10, depth: 8 }, heatmap3d: { intensity: 1.2, heightScale: 1.6 } }
-                                : type === 'chart3d'
-                                  ? { chart3d: { kind: 'bar', values: [42, 78, 56, 92, 64, 85], labels: ['1#', '2#', '3#', '4#', '5#', '6#'], color: '#38bdf8' } }
-                                  : type === 'cloner'
-                                    ? { cloner: { shape: 'cabinet', rows: 3, cols: 5, spacingX: 1.8, spacingZ: 2.4, color: '#334155' } }
-                                    : type === 'trail-path'
-                                      ? { geometry: { points: [[-6, 0.3, -4], [-2, 0.3, 3], [3, 0.3, -2], [6, 0.3, 4]] }, material: createDefaultMaterial({ color: '#22d3ee' }) }
-                                      : type === 'webview3d'
-                                        ? { webview: { url: '', width: 480, height: 300 } }
-                                        : type === 'dissolve'
-                                          ? { dissolve: { progress: 0.35, edgeColor: '#f97316' }, material: createDefaultMaterial({ color: '#38bdf8' }) }
-                                          : type === 'text3d'
-                                            ? { geometry: { text: '智慧园区 3D' }, material: createDefaultMaterial({ color: '#38bdf8' }) }
-                            : type === 'wall'
-                              ? { geometry: { width: 6, height: 3.2, depth: 0.3 }, material: createDefaultMaterial({ color: '#475569', roughness: 0.8 }) }
-                              : type === 'floor'
-                                ? { geometry: { width: 10, height: 0.2, depth: 10 }, material: createDefaultMaterial({ color: '#1e293b', roughness: 0.85 }) }
-                                : type === 'pipe'
-                                  ? {
-                                      geometry: { radius: 0.2, points: [[-3, 0.5, 0], [0, 0.5, 0], [0, 0.5, 3]] },
-                                      material: createDefaultMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.5, metalness: 0.65, roughness: 0.25 }),
-                                    }
-                                  : type === 'group'
-                                    ? {}
-                                    : { geometry: { width: 2, height: 2, depth: 2, radius: 1, tube: 0.35 }, material: createDefaultMaterial() }),
-        }
-        if (preset) Object.assign(base, preset)
+        const node = createPrimitive3DNode(type, lightKind, get().document.nodes3d.length)
         set((state) => ({
-          selectedId: id,
-          selectedIds: [id],
-          document: { ...state.document, mode: '3d', nodes3d: [...state.document.nodes3d, base] },
+          selectedId: node.id,
+          selectedIds: [node.id],
+          document: { ...state.document, mode: '3d', nodes3d: [...state.document.nodes3d, node] },
         }))
       },
+
+      beginPlace3D: (spec) => {
+        const id = makePlacementNodeId(spec.kind === 'device' ? 'dev3d' : spec.type)
+        const request: Placement3DRequest =
+          spec.kind === 'device'
+            ? { kind: 'device', id, deviceKind: spec.deviceKind, label: spec.label }
+            : { kind: 'primitive', id, type: spec.type, lightKind: spec.lightKind }
+        set({
+          placement3D: request,
+          studioMode: 'edit',
+          selectedId: null,
+          selectedIds: [],
+          measureActive: false,
+          measurePoints: [],
+          roamActive: false,
+        })
+      },
+
+      cancelPlace3D: () => set({ placement3D: null }),
+
+      addPlacedNode3D: (node) =>
+        set((state) => ({
+          placement3D: null,
+          selectedId: node.id,
+          selectedIds: [node.id],
+          document: { ...state.document, mode: '3d', nodes3d: [...state.document.nodes3d, node] },
+        })),
 
       addNode3D: (node) =>
         set((state) => ({
@@ -4146,27 +4274,10 @@ export const useStudioStore = create<StudioState>()(
         })),
 
       addDevice3D: (kind, label) => {
-        const id = `dev3d-${Date.now().toString(36)}`
-        const count = get().document.nodes3d.length
-        const node: Node3D = {
-          id,
-          name: `${label} #${count + 1}`,
-          type: 'device3d',
-          parentId: null,
-          visible: true,
-          locked: false,
-          castShadow: true,
-          receiveShadow: true,
-          transform: { position: [(count % 4) * 2.5 - 3, 0, Math.floor(count / 4) * 2.5 - 2], rotation: [0, 0, 0], scale: [1, 1, 1] },
-          device3d: { kind, accentColor: '#38bdf8' },
-          customProperties: [
-            { key: 'status', label: '运行状态', type: 'string', value: '在线', bindable: true },
-            { key: 'load', label: '当前负载', type: 'number', value: 68, bindable: true },
-          ],
-        }
+        const node = createDevice3DNode(kind, label, get().document.nodes3d.length)
         set((state) => ({
-          selectedId: id,
-          selectedIds: [id],
+          selectedId: node.id,
+          selectedIds: [node.id],
           document: { ...state.document, mode: '3d', nodes3d: [...state.document.nodes3d, node] },
         }))
       },

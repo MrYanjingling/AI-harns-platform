@@ -115,6 +115,8 @@ export const node3dTypeSchema = z.enum([
   'door',
   'stairs',
   'roof',
+  'road',
+  'fence',
 ])
 
 export type Node3DType = z.infer<typeof node3dTypeSchema>
@@ -634,6 +636,20 @@ const spaceOrbit3dConfigSchema = z.object({
   color: z.string().default('#38bdf8'),
 })
 
+const road3dConfigSchema = z.object({
+  color: z.string().default('#334155'),
+  laneColor: z.string().default('#f8fafc'),
+  width: z.number().positive().default(4),
+  thickness: z.number().positive().default(0.08),
+})
+
+const fence3dConfigSchema = z.object({
+  color: z.string().default('#f59e0b'),
+  height: z.number().positive().default(1.8),
+  spacing: z.number().positive().default(2.4),
+  glow: z.number().min(0).max(2).default(0.9),
+})
+
 const architecture3dConfigSchema = z.object({
   style: z.enum(['panel', 'glass', 'frame']).default('panel'),
   openAngle: z.number().min(0).max(120).default(0),
@@ -823,6 +839,8 @@ export const node3dSchema = z.object({
   carousel: carousel3dConfigSchema.optional(),
   spaceOrbit: spaceOrbit3dConfigSchema.optional(),
   architecture: architecture3dConfigSchema.optional(),
+  road: road3dConfigSchema.optional(),
+  fence: fence3dConfigSchema.optional(),
   layerId: z.string().optional(),
   /** 关联的资源库资产 ID（模型/组合模型/图标/面板等，场景中自动继承该资产定义的 dataBindings 属性） */
   resourceAssetId: z.string().optional(),

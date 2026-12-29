@@ -7,6 +7,8 @@ import { captureViewport, exportSceneGlb, queryCameraPose } from './engine/expor
 import { InteractionController } from './engine/interaction'
 import { NodeManager } from './engine/nodes'
 import { Overlays } from './engine/overlays'
+import { PathEditController } from './engine/path-edit'
+import { PlacementController } from './engine/placement'
 import { PostProcessing } from './engine/postprocessing'
 import { transformsEqual } from './engine/records'
 import { roundVec3 } from './utils'
@@ -31,6 +33,8 @@ export class ThreeSceneEngine {
   private readonly cameraController: CameraController
   private readonly nodes: NodeManager
   private readonly overlays: Overlays
+  private readonly placement: PlacementController
+  private readonly pathEdit: PathEditController
   private readonly transformControls: TransformControls
   private readonly interaction: InteractionController
   private readonly hemiLight: THREE.HemisphereLight
@@ -122,6 +126,24 @@ export class ThreeSceneEngine {
       getRecords: () => this.nodes.records,
       camera: this.cameraController,
       isTransformDragging: () => this.transformControls.dragging,
+      isPlacementActive: () => this.placement.isActive(),
+    })
+    this.placement = new PlacementController({
+      domElement,
+      scene: this.scene,
+      nodeRoot: this.nodes.root,
+      getProps: () => this.props,
+      getCamera: () => this.cameraController.camera,
+      getClippingPlanes: () => this.nodes.clippingPlanes,
+    })
+    this.pathEdit = new PathEditController({
+      container,
+      domElement,
+      scene: this.scene,
+      getProps: () => this.props,
+      getCamera: () => this.cameraController.camera,
+      getRecords: () => this.nodes.records,
+      setOrbitEnabled: (enabled) => this.cameraController.setOrbitEnabled(enabled),
     })
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -134,6 +156,8 @@ export class ThreeSceneEngine {
     this.applyEnvironment(props, true)
     this.applyCamera(props, true)
     this.nodes.sync(props)
+    this.placement.sync(props)
+    this.pathEdit.sync(props)
     this.updateOverlays()
     this.updateTransformControls()
 
@@ -191,6 +215,8 @@ export class ThreeSceneEngine {
     this.applyEnvironment(next, false)
     this.applyCamera(next, false)
     this.nodes.sync(next)
+    this.placement.sync(next)
+    this.pathEdit.sync(next)
     this.updateOverlays()
     this.updateTransformControls()
   }
@@ -239,7 +265,9 @@ export class ThreeSceneEngine {
 
   private readonly handleDraggingChanged = (event: { value: unknown }): void => {
     const dragging = Boolean(event.value)
-    this.cameraController.setOrbitEnabled(!dragging && !this.props.roamActive && !this.props.firstPerson)
+    this.cameraController.setOrbitEnabled(
+      !dragging && !this.props.roamActive && !this.props.firstPerson && !this.placement.isActive(),
+    )
     if (dragging) this.cameraController.cancelTween()
   }
 
@@ -267,7 +295,7 @@ export class ThreeSceneEngine {
     const id = this.props.selectedId
     const record = id ? this.nodes.records.get(id) : undefined
     const helper = tc.getHelper()
-    const attachable = Boolean(edit && record && !record.node.locked && record.node.visible)
+    const attachable = Boolean(edit && !this.placement.isActive() && record && !record.node.locked && record.node.visible)
     if (attachable && record) {
       if (tc.object !== record.wrapper) tc.attach(record.wrapper)
       tc.enabled = true
@@ -289,7 +317,11 @@ export class ThreeSceneEngine {
     const roamPathChanged = this.overlays.update(this.props)
     this.cameraController.updateRoamPath(this.props.roamPath ?? [], Boolean(this.props.roamActive), roamPathChanged)
     this.cameraController.setOrbitEnabled(
-      !this.props.roamActive && !this.props.firstPerson && !this.transformControls.dragging,
+      !this.props.roamActive &&
+        !this.props.firstPerson &&
+        !this.transformControls.dragging &&
+        !this.placement.isActive() &&
+        !this.pathEdit.isDragging(),
     )
   }
 
@@ -365,6 +397,8 @@ export class ThreeSceneEngine {
     this.resizeObserver?.disconnect()
 
     this.interaction.dispose()
+    this.placement.dispose()
+    this.pathEdit.dispose()
     this.cameraController.dispose()
     this.transformControls.removeEventListener('dragging-changed', this.handleDraggingChanged)
     this.transformControls.removeEventListener('objectChange', this.handleTransformObjectChange)
