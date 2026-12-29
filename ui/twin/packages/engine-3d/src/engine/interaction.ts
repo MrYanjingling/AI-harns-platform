@@ -15,6 +15,7 @@ export interface InteractionDeps {
   getRecords: () => Map<string, NodeRecord>
   camera: CameraController
   isTransformDragging: () => boolean
+  isPlacementActive?: () => boolean
 }
 
 /** Binds pointer interaction (selection, picking, measure points, node events) to the viewport canvas. */
@@ -45,6 +46,7 @@ export class InteractionController {
   }
 
   private handlePointerDown(event: PointerEvent): void {
+    if (this.deps.isPlacementActive?.()) return
     this.deps.camera.cancelTween()
     this.pointerDown = { x: event.clientX, y: event.clientY, id: event.pointerId }
     if (this.deps.getProps().firstPerson) {
@@ -53,10 +55,15 @@ export class InteractionController {
   }
 
   private handlePointerMove(event: PointerEvent): void {
+    if (this.deps.isPlacementActive?.()) return
     this.deps.camera.updateLookDrag(event.clientX, event.clientY)
   }
 
   private handlePointerUp(event: PointerEvent): void {
+    if (this.deps.isPlacementActive?.()) {
+      this.pointerDown = null
+      return
+    }
     const down = this.pointerDown
     this.pointerDown = null
     this.deps.camera.endLookDrag()

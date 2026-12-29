@@ -2,8 +2,9 @@ import * as THREE from 'three'
 
 import { solidMaterial } from '../../materials'
 import { coloredMesh } from './helpers'
+import { getPathSegments, resolveGeometryPath } from './paths'
 
-import type { Node3D } from '@twin-studio/schema'
+import type { Node3D, Vec3 } from '@twin-studio/schema'
 import type { BuildContext, BuiltContent } from '../types'
 
 function archMaterial(node: Node3D, ctx: BuildContext, style: 'panel' | 'glass' | 'frame', fallback: string, glassColor: string): THREE.Material {
@@ -27,20 +28,22 @@ function archMaterial(node: Node3D, ctx: BuildContext, style: 'panel' | 'glass' 
   })
 }
 
-function buildGeometryWall(node: Node3D, ctx: BuildContext): BuiltContent {
-  const width = node.geometry?.width ?? 5
-  const height = node.geometry?.height ?? 3
-  const depth = node.geometry?.depth ?? 0.3
-  const cfg = node.architecture ?? { style: 'panel' as const, openAngle: 0, glassColor: '#7dd3fc' }
+function buildGeometryWallUnit(
+  width: number,
+  height: number,
+  depth: number,
+  baseMat: THREE.Material,
+  trimMat: THREE.Material,
+  cfg: NonNullable<Node3D['architecture']>,
+  node: Node3D,
+): THREE.Group {
   const group = new THREE.Group()
-  const baseMat = archMaterial(node, ctx, cfg.style, '#64748b', cfg.glassColor)
   const base = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), baseMat)
   base.castShadow = node.castShadow
   base.receiveShadow = node.receiveShadow
   group.add(base)
   const angle = (cfg.openAngle * Math.PI) / 180
   const wingWidth = width * 0.28
-  const trimMat = solidMaterial(node.material?.color ? '#94a3b8' : '#cbd5e1', { metalness: 0.65, roughness: 0.3 })
   for (const side of [-1, 1] as const) {
     const pivot = new THREE.Group()
     pivot.position.set((side * width) / 2, 0, 0)
@@ -66,6 +69,36 @@ function buildGeometryWall(node: Node3D, ctx: BuildContext): BuiltContent {
   const band = new THREE.Mesh(new THREE.BoxGeometry(width * 0.98, 0.07, depth + 0.06), trimMat)
   band.position.y = height * 0.22
   group.add(band)
+  return group
+}
+
+function buildGeometryWall(node: Node3D, ctx: BuildContext): BuiltContent {
+  const width = node.geometry?.width ?? 5
+  const height = node.geometry?.height ?? 3
+  const depth = node.geometry?.depth ?? 0.3
+  const cfg = node.architecture ?? { style: 'panel' as const, openAngle: 0, glassColor: '#7dd3fc' }
+  const group = new THREE.Group()
+  const baseMat = archMaterial(node, ctx, cfg.style, '#64748b', cfg.glassColor)
+  const trimMat = solidMaterial(node.material?.color ? '#94a3b8' : '#cbd5e1', { metalness: 0.65, roughness: 0.3 })
+  const path = resolveGeometryPath(node)
+  if (path) {
+    for (const seg of getPathSegments(path)) {
+      if (seg.length < 0.05) continue
+      const unit = buildGeometryWallUnit(seg.length, height, depth, baseMat, trimMat, cfg, node)
+      unit.position.set(seg.mid[0], seg.mid[1], seg.mid[2])
+      unit.rotation.y = seg.rotationY
+      group.add(unit)
+    }
+    for (const point of path) {
+      const joint = new THREE.Mesh(new THREE.BoxGeometry(depth, height, depth), baseMat)
+      joint.position.set(point[0], point[1], point[2])
+      joint.castShadow = node.castShadow
+      joint.receiveShadow = node.receiveShadow
+      group.add(joint)
+    }
+    return { object: group }
+  }
+  group.add(buildGeometryWallUnit(width, height, depth, baseMat, trimMat, cfg, node))
   return { object: group }
 }
 
@@ -78,22 +111,16 @@ function snapShadows(node: Node3D, group: THREE.Group): void {
   })
 }
 
-function buildWindow(node: Node3D, ctx: BuildContext): BuiltContent {
-  const width = node.geometry?.width ?? 1.8
-  const height = node.geometry?.height ?? 1.6
-  const depth = node.geometry?.depth ?? 0.16
-  const cfg = node.architecture ?? { style: 'frame' as const, openAngle: 0, glassColor: '#7dd3fc' }
+function buildWindowUnit(
+  width: number,
+  height: number,
+  depth: number,
+  frameMat: THREE.Material,
+  glassMat: THREE.Material,
+  cfg: NonNullable<Node3D['architecture']>,
+  node: Node3D,
+): THREE.Group {
   const group = new THREE.Group()
-  const frameMat = archMaterial(node, ctx, cfg.style === 'frame' ? 'frame' : 'panel', '#94a3b8', cfg.glassColor)
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(cfg.glassColor),
-    transparent: true,
-    opacity: cfg.style === 'frame' ? 0.42 : 0.62,
-    roughness: 0.06,
-    metalness: 0.08,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  })
   const frameDepth = Math.max(0.08, depth)
   const border = Math.max(0.07, width * 0.055)
   const top = new THREE.Mesh(new THREE.BoxGeometry(width, border, frameDepth), frameMat)
@@ -122,20 +149,50 @@ function buildWindow(node: Node3D, ctx: BuildContext): BuiltContent {
   sill.position.y = -height / 2 - 0.03
   group.add(sill)
   snapShadows(node, group)
+  return group
+}
+
+function buildWindow(node: Node3D, ctx: BuildContext): BuiltContent {
+  const width = node.geometry?.width ?? 1.8
+  const height = node.geometry?.height ?? 1.6
+  const depth = node.geometry?.depth ?? 0.16
+  const cfg = node.architecture ?? { style: 'frame' as const, openAngle: 0, glassColor: '#7dd3fc' }
+  const group = new THREE.Group()
+  const frameMat = archMaterial(node, ctx, cfg.style === 'frame' ? 'frame' : 'panel', '#94a3b8', cfg.glassColor)
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(cfg.glassColor),
+    transparent: true,
+    opacity: cfg.style === 'frame' ? 0.42 : 0.62,
+    roughness: 0.06,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+  const path = resolveGeometryPath(node)
+  if (path) {
+    for (const seg of getPathSegments(path)) {
+      if (seg.length < 0.05) continue
+      const unit = buildWindowUnit(Math.max(0.3, seg.length), height, depth, frameMat, glassMat, cfg, node)
+      unit.position.set(seg.mid[0], seg.mid[1], seg.mid[2])
+      unit.rotation.y = seg.rotationY
+      group.add(unit)
+    }
+    return { object: group }
+  }
+  group.add(buildWindowUnit(width, height, depth, frameMat, glassMat, cfg, node))
   return { object: group }
 }
 
-function buildDoor(node: Node3D, ctx: BuildContext): BuiltContent {
-  const width = node.geometry?.width ?? 1.1
-  const height = node.geometry?.height ?? 2.2
-  const depth = node.geometry?.depth ?? 0.12
-  const cfg = node.architecture ?? { style: 'panel' as const, openAngle: 0, glassColor: '#7dd3fc' }
+function buildDoorUnit(
+  width: number,
+  height: number,
+  depth: number,
+  frameMat: THREE.Material,
+  doorMat: THREE.Material,
+  cfg: NonNullable<Node3D['architecture']>,
+  node: Node3D,
+): THREE.Group {
   const group = new THREE.Group()
-  const frameMat = solidMaterial(node.material?.color ?? '#94a3b8', {
-    metalness: cfg.style === 'frame' ? 0.78 : 0.55,
-    roughness: cfg.style === 'frame' ? 0.22 : 0.32,
-  })
-  const doorMat = archMaterial(node, ctx, cfg.style, '#b45309', cfg.glassColor)
   const frameDepth = Math.max(0.1, depth)
   const border = cfg.style === 'frame' ? 0.15 : 0.09
   const jambL = new THREE.Mesh(new THREE.BoxGeometry(border, height + border, frameDepth + 0.05), frameMat)
@@ -177,6 +234,32 @@ function buildDoor(node: Node3D, ctx: BuildContext): BuiltContent {
   }
   group.add(hinge)
   snapShadows(node, group)
+  return group
+}
+
+function buildDoor(node: Node3D, ctx: BuildContext): BuiltContent {
+  const width = node.geometry?.width ?? 1.1
+  const height = node.geometry?.height ?? 2.2
+  const depth = node.geometry?.depth ?? 0.12
+  const cfg = node.architecture ?? { style: 'panel' as const, openAngle: 0, glassColor: '#7dd3fc' }
+  const group = new THREE.Group()
+  const frameMat = solidMaterial(node.material?.color ?? '#94a3b8', {
+    metalness: cfg.style === 'frame' ? 0.78 : 0.55,
+    roughness: cfg.style === 'frame' ? 0.22 : 0.32,
+  })
+  const doorMat = archMaterial(node, ctx, cfg.style, '#b45309', cfg.glassColor)
+  const path = resolveGeometryPath(node)
+  if (path) {
+    for (const seg of getPathSegments(path)) {
+      if (seg.length < 0.05) continue
+      const unit = buildDoorUnit(Math.max(0.3, seg.length), height, depth, frameMat, doorMat, cfg, node)
+      unit.position.set(seg.mid[0], seg.mid[1], seg.mid[2])
+      unit.rotation.y = seg.rotationY
+      group.add(unit)
+    }
+    return { object: group }
+  }
+  group.add(buildDoorUnit(width, height, depth, frameMat, doorMat, cfg, node))
   return { object: group }
 }
 
@@ -274,6 +357,26 @@ function buildRoof(node: Node3D): BuiltContent {
     )
     ridgeBeam.position.y = ridgeRise
     group.add(ridgeBeam)
+  }
+  return { object: group }
+}
+
+export function buildPathWall(node: Node3D, ctx: BuildContext, points: Vec3[]): BuiltContent {
+  const height = node.geometry?.height ?? 3.2
+  const depth = node.geometry?.depth ?? 0.3
+  const list = points
+  const group = new THREE.Group()
+  for (const seg of getPathSegments(list)) {
+    if (seg.length < 0.05) continue
+    const mesh = coloredMesh(node, ctx, new THREE.BoxGeometry(seg.length, height, depth), '#475569', { roughness: 0.8 })
+    mesh.position.set(seg.mid[0], seg.mid[1], seg.mid[2])
+    mesh.rotation.y = seg.rotationY
+    group.add(mesh)
+  }
+  for (const point of list) {
+    const joint = coloredMesh(node, ctx, new THREE.BoxGeometry(depth, height, depth), '#475569', { roughness: 0.8 })
+    joint.position.set(point[0], point[1], point[2])
+    group.add(joint)
   }
   return { object: group }
 }

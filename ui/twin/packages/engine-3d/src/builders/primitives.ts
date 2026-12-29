@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { createCanvasTexture, roundRectPath } from '../utils'
 import { createStandardMesh, solidMaterial } from '../materials'
 import { buildStandardGeometry } from './geometry'
+import { buildPathWall } from './components/architecture'
+import { resolveGeometryPath } from './components/paths'
 import { buildDissolve, buildSplat, buildTrailPath, buildVideoPanel } from './primitives-media'
 
 import type { Node3D } from '@twin-studio/schema'
@@ -207,6 +209,10 @@ function buildStandard(node: Node3D, ctx: BuildContext): BuiltContent | null {
 }
 
 export function buildPrimitiveContent(node: Node3D, ctx: BuildContext): BuiltContent | null {
+  if (node.type === 'wall') {
+    const path = resolveGeometryPath(node)
+    if (path) return buildPathWall(node, ctx, path)
+  }
   if (STANDARD_TYPES.has(node.type)) return buildStandard(node, ctx)
   switch (node.type) {
     case 'group':

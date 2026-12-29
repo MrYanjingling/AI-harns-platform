@@ -47,6 +47,17 @@ export interface Viewport3DProps {
   measureActive?: boolean
   measurePoints?: Vec3[]
   onMeasurePoint?: (pt: Vec3) => void
+  /**
+   * 3D 组件放入模式：传入模板节点后进入放入模式（鼠标位置显示半透明预览，
+   * 点击场景创建，按住拖动按组件类型调整尺寸或专属参数）。
+   */
+  placementTemplate?: Node3D | null
+  /** 放入完成回调，参数为已在场景中定位并应用拖动调整的最终节点 */
+  onPlace3D?: (node: Node3D) => void
+  /** 取消放入模式（右键或 Esc） */
+  onCancelPlace3D?: () => void
+  /** 选中路径组件后拖动控制点调整路径点（局部坐标） */
+  onPathPointsChange?: (id: string, points: Vec3[]) => void
   onSelect: (id: string | null, multi?: boolean) => void
   onTransformChange: (id: string, transform: Transform3D) => void
   onNodeEvent?: (nodeId: string, trigger: NodeEventTrigger) => void

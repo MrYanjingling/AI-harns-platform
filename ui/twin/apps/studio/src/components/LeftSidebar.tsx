@@ -39,6 +39,11 @@ const PRIMITIVE_ITEMS: { type: Node3DType; label: string; group: string; lightKi
   { type: 'capsule', label: '胶囊体', group: '基础几何体' },
   { type: 'plane', label: '平面', group: '基础几何体' },
   { type: 'wall', label: '建筑墙体', group: '建筑与工程' },
+  { type: 'geo-wall', label: '几何墙面', group: '建筑与工程' },
+  { type: 'window', label: '窗户', group: '建筑与工程' },
+  { type: 'door', label: '门', group: '建筑与工程' },
+  { type: 'road', label: '公路', group: '建筑与工程' },
+  { type: 'fence', label: '电子围栏', group: '建筑与工程' },
   { type: 'floor', label: '建筑地板', group: '建筑与工程' },
   { type: 'pipe', label: '3D 管道', group: '建筑与工程' },
   { type: 'billboard', label: '3D 信息牌', group: '建筑与工程' },
@@ -153,7 +158,8 @@ export function LeftSidebar() {
   const reorderNode2D = useStudioStore((s) => s.reorderNode2D)
   const copyStyle = useStudioStore((s) => s.copyStyle)
   const pasteStyle = useStudioStore((s) => s.pasteStyle)
-  const addPrimitive3D = useStudioStore((s) => s.addPrimitive3D)
+  const beginPlace3D = useStudioStore((s) => s.beginPlace3D)
+  const placement3D = useStudioStore((s) => s.placement3D)
   const addNodes3D = useStudioStore((s) => s.addNodes3D)
   const updateNode3D = useStudioStore((s) => s.updateNode3D)
   const duplicateNode3D = useStudioStore((s) => s.duplicateNode3D)
@@ -470,8 +476,14 @@ export function LeftSidebar() {
                       <button
                         key={`${item.type}-${item.lightKind ?? ''}`}
                         type="button"
-                        onClick={() => addPrimitive3D(item.type, item.lightKind)}
-                        className="flex items-center gap-1.5 rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5 text-left text-slate-200 transition hover:border-sky-500/60 hover:bg-slate-800"
+                        onClick={() => beginPlace3D({ kind: 'primitive', type: item.type, lightKind: item.lightKind })}
+                        className={`flex items-center gap-1.5 rounded border px-2 py-1.5 text-left transition hover:border-sky-500/60 hover:bg-slate-800 ${
+                          placement3D?.kind === 'primitive' &&
+                          placement3D.type === item.type &&
+                          (placement3D.lightKind ?? '') === (item.lightKind ?? '')
+                            ? 'border-sky-500 bg-sky-500/20 text-sky-200'
+                            : 'border-slate-800 bg-slate-950/70 text-slate-200'
+                        }`}
                       >
                         {item.type === 'cylinder' ? (
                           <Cylinder className="size-3.5 shrink-0 text-sky-400" />

@@ -140,6 +140,8 @@ const ITEMS_3D: { type: Node3DType; label: string; cat: Exclude<Cat3D, 'all'>; s
   { type: 'stairs', label: '楼梯', cat: 'model', sub: '模型组件' },
   { type: 'roof', label: '屋顶', cat: 'model', sub: '模型组件' },
   { type: 'floor', label: '地板', cat: 'model', sub: '模型组件' },
+  { type: 'road', label: '公路', cat: 'model', sub: '模型组件' },
+  { type: 'fence', label: '电子围栏', cat: 'model', sub: '模型组件' },
   // 扩展几何
   { type: 'capsule', label: '胶囊体', cat: 'basic', sub: '扩展几何' },
   { type: 'plane', label: '平面', cat: 'basic', sub: '扩展几何' },
@@ -389,8 +391,8 @@ export function AssetVault({
   const visibleCategoryMeta = WIDGET_CATEGORY_META.filter(
     (c) => (!isDashboard || c.key !== 'animation') && (!hideFormComponents || c.key !== 'form'),
   )
-  const addPrimitive3D = useStudioStore((s) => s.addPrimitive3D)
-  const addDevice3D = useStudioStore((s) => s.addDevice3D)
+  const beginPlace3D = useStudioStore((s) => s.beginPlace3D)
+  const placement3D = useStudioStore((s) => s.placement3D)
   const addNode2D = useStudioStore((s) => s.addNode2D)
   const drawing2DType = useStudioStore((s) => s.drawing2DType)
   const setDrawing2DType = useStudioStore((s) => s.setDrawing2DType)
@@ -649,8 +651,12 @@ export function AssetVault({
                         key={dev.kind}
                         type="button"
                         title={dev.label}
-                        onClick={() => addDevice3D(dev.kind, dev.label)}
-                        className="flex flex-col items-center gap-1 rounded border border-transparent px-1 py-1.5 text-center transition hover:border-sky-500/50 hover:bg-slate-800/60"
+                        onClick={() => beginPlace3D({ kind: 'device', deviceKind: dev.kind, label: dev.label })}
+                        className={`flex flex-col items-center gap-1 rounded border px-1 py-1.5 text-center transition hover:border-sky-500/50 hover:bg-slate-800/60 ${
+                          placement3D?.kind === 'device' && placement3D.deviceKind === dev.kind
+                            ? 'border-sky-500 bg-sky-500/20'
+                            : 'border-transparent'
+                        }`}
                       >
                         <Twin3DIcon type="device3d" className="size-10" />
                         <span className="w-full break-words text-center text-[10px] leading-tight text-slate-300">{dev.label}</span>
@@ -684,8 +690,14 @@ export function AssetVault({
                           key={`${item.type}-${item.label}-${item.lightKind ?? ''}`}
                           type="button"
                           title={item.label}
-                          onClick={() => addPrimitive3D(item.type, item.lightKind)}
-                          className="flex flex-col items-center gap-1 rounded border border-transparent px-1 py-1.5 text-center transition hover:border-sky-500/50 hover:bg-slate-800/60"
+                          onClick={() => beginPlace3D({ kind: 'primitive', type: item.type, lightKind: item.lightKind })}
+                          className={`flex flex-col items-center gap-1 rounded border px-1 py-1.5 text-center transition hover:border-sky-500/50 hover:bg-slate-800/60 ${
+                            placement3D?.kind === 'primitive' &&
+                            placement3D.type === item.type &&
+                            (placement3D.lightKind ?? '') === (item.lightKind ?? '')
+                              ? 'border-sky-500 bg-sky-500/20'
+                              : 'border-transparent'
+                          }`}
                         >
                           <Twin3DIcon type={item.type} className="size-10" />
                           <span className="w-full break-words text-center text-[10px] leading-tight text-slate-300">{item.label}</span>

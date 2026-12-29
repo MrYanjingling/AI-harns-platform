@@ -2,7 +2,7 @@ import { buildDoor, buildGeometryWall, buildRoof, buildStairs, buildWindow } fro
 import { buildSpriteSheet, buildFrameSequence, buildGifPanel } from './media'
 import { buildMirror, buildPointCloud, buildSpaceOrbit, buildZoneRegion } from './misc'
 import { buildCarousel, buildTextPanel, buildVideoFusion } from './panels'
-import { buildFlowLight, buildPolyline } from './paths'
+import { buildFence, buildFlowLight, buildPolyline, buildRoad } from './paths'
 import { buildCameraProjection, buildProjectionModel, buildVideoProjection } from './projections'
 import { buildFlatShape } from './shapes'
 
@@ -26,6 +26,10 @@ export function buildComponentContent(node: Node3D, ctx: BuildContext): BuiltCon
   switch (node.type) {
     case 'polyline':
       return buildPolyline(node, ctx)
+    case 'road':
+      return buildRoad(node)
+    case 'fence':
+      return buildFence(node)
     case 'point-cloud':
       return buildPointCloud(node, ctx)
     case 'gif-panel':
