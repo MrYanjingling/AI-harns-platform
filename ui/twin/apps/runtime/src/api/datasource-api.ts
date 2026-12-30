@@ -41,8 +41,9 @@ export interface HarnsIoTDatasourceConfig {
 }
 
 export interface RedisDatasourceConfig {
-  host: string
-  port?: number
+  mode?: 'single' | 'cluster' | 'sentinel'
+  addresses: string[]
+  masterName?: string
   db?: number
   username?: string
   password?: string

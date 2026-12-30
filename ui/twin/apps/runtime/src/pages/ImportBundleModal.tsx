@@ -18,6 +18,7 @@ export function ImportBundleModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
 
   if (!open) return null
 
@@ -65,7 +66,33 @@ export function ImportBundleModal({
         <div className="mt-4 space-y-3">
           <div
             onClick={() => fileInputRef.current?.click()}
-            className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border-strong bg-surface-2 px-4 py-8 text-center transition-colors hover:border-primary"
+            onDragEnter={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setDragActive(true)
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setDragActive(true)
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setDragActive(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setDragActive(false)
+              const f = e.dataTransfer.files?.[0] ?? null
+              if (f) setSelectedFile(f)
+            }}
+            className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-8 text-center transition-colors ${
+              dragActive
+                ? 'border-primary bg-primary-soft/40'
+                : 'border-border-strong bg-surface-2 hover:border-primary'
+            }`}
           >
             <input
               ref={fileInputRef}
@@ -75,6 +102,7 @@ export function ImportBundleModal({
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null
                 setSelectedFile(f)
+                e.currentTarget.value = ''
               }}
             />
             {selectedFile ? (
@@ -89,7 +117,6 @@ export function ImportBundleModal({
               <>
                 <Upload className="size-7 text-muted" />
                 <div className="text-sm font-medium text-fg">{t('import.pickTitle')}</div>
-                <div className="text-xs text-muted">{t('import.pickDesc')}</div>
               </>
             )}
           </div>

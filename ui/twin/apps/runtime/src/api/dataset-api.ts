@@ -86,6 +86,13 @@ export interface MQTTSchemaSyncResult {
   message: string
 }
 
+export interface WebSocketSchemaSyncRequest {
+  datasourceId: string
+  subscribeMessage?: string
+  responsePath?: string
+  transformScript?: string
+}
+
 export interface DatasetTestResult {
   ok: boolean
   dataShape: DatasetDataShape
@@ -254,6 +261,17 @@ export async function syncMqttDatasetSchema(
   lang?: string,
 ): Promise<MQTTSchemaSyncResult> {
   return requestJson<MQTTSchemaSyncResult>('/api/v1/datasets/sync-mqtt-schema', {
+    method: 'POST',
+    headers: jsonHeaders(lang),
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function syncWebSocketDatasetSchema(
+  payload: WebSocketSchemaSyncRequest,
+  lang?: string,
+): Promise<MQTTSchemaSyncResult> {
+  return requestJson<MQTTSchemaSyncResult>('/api/v1/datasets/sync-websocket-schema', {
     method: 'POST',
     headers: jsonHeaders(lang),
     body: JSON.stringify(payload),

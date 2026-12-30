@@ -260,7 +260,7 @@ func TestBindDynamicSQLAndAllDatabaseDrivers(t *testing.T) {
 
 	// Verify all 6 relational database/sql drivers open cleanly without unknown-driver errors
 	baseDBCfg := datasource.DatabaseConfig{
-		Host:     "127.0.0.1",
+		Address:  "127.0.0.1:3306",
 		Database: "iot_db",
 		Schema:   "public",
 		Username: "readonly",
@@ -310,7 +310,7 @@ func TestHTTPBasedDatabaseDriversClickHouseTDengineInfluxDB(t *testing.T) {
 	defer chSrv.Close()
 
 	chHost, chPort := splitServerHostPort(t, chSrv.URL)
-	chCfg, _ := json.Marshal(datasource.DatabaseConfig{Host: chHost, Port: chPort, Database: "telemetry", Username: "default"})
+	chCfg, _ := json.Marshal(datasource.DatabaseConfig{Address: net.JoinHostPort(chHost, strconv.Itoa(chPort)), Database: "telemetry", Username: "default"})
 	chDS := &datasource.Datasource{ID: "ch-1", Type: datasource.TypeDatabase, DBType: datasource.DBTypeClickHouse, Config: chCfg}
 	chRes := ExecuteDataset(context.Background(), chDS, json.RawMessage(`{
 		"mode": "sql",
@@ -332,7 +332,7 @@ func TestHTTPBasedDatabaseDriversClickHouseTDengineInfluxDB(t *testing.T) {
 	defer tdSrv.Close()
 
 	tdHost, tdPort := splitServerHostPort(t, tdSrv.URL)
-	tdCfg, _ := json.Marshal(datasource.DatabaseConfig{Host: tdHost, Port: tdPort, Database: "plant", Username: "root", Password: "taosdata"})
+	tdCfg, _ := json.Marshal(datasource.DatabaseConfig{Address: net.JoinHostPort(tdHost, strconv.Itoa(tdPort)), Database: "plant", Username: "root", Password: "taosdata"})
 	tdDS := &datasource.Datasource{ID: "td-1", Type: datasource.TypeDatabase, DBType: datasource.DBTypeTDengine, Config: tdCfg}
 	tdRes := ExecuteDataset(context.Background(), tdDS, json.RawMessage(`{"mode":"table","table":"meters"}`), nil)
 	if !tdRes.OK || tdRes.RowCount != 1 {
@@ -354,7 +354,7 @@ func TestHTTPBasedDatabaseDriversClickHouseTDengineInfluxDB(t *testing.T) {
 	defer influxSrv.Close()
 
 	inHost, inPort := splitServerHostPort(t, influxSrv.URL)
-	inCfg, _ := json.Marshal(datasource.DatabaseConfig{Host: inHost, Port: inPort, Database: "metrics", Password: "my-token"})
+	inCfg, _ := json.Marshal(datasource.DatabaseConfig{Address: net.JoinHostPort(inHost, strconv.Itoa(inPort)), Database: "metrics", Password: "my-token"})
 	inDS := &datasource.Datasource{ID: "in-1", Type: datasource.TypeDatabase, DBType: datasource.DBTypeInfluxDB, Config: inCfg}
 	inRes := ExecuteDataset(context.Background(), inDS, json.RawMessage(`{"mode":"table","table":"env"}`), nil)
 	if !inRes.OK || inRes.RowCount != 1 {
@@ -374,7 +374,7 @@ func TestRedisBatchKeysAndDynamicParamType(t *testing.T) {
 
 	host, portStr, _ := net.SplitHostPort(addr)
 	port, _ := strconv.Atoi(portStr)
-	dsCfg, _ := json.Marshal(datasource.RedisConfig{Host: host, Port: port})
+	dsCfg, _ := json.Marshal(datasource.RedisConfig{Mode: datasource.RedisModeSingle, Addresses: []string{net.JoinHostPort(host, strconv.Itoa(port))}})
 	ds := &datasource.Datasource{ID: "rds-1", Type: datasource.TypeRedis, Config: dsCfg}
 
 	// 1. Batch string keys (fixed mode)
@@ -472,7 +472,7 @@ func TestRedisDatasetReusesPooledTCPConnection(t *testing.T) {
 
 	host, portStr, _ := net.SplitHostPort(ln.Addr().String())
 	port, _ := strconv.Atoi(portStr)
-	dsCfg, _ := json.Marshal(datasource.RedisConfig{Host: host, Port: port, DB: 0})
+	dsCfg, _ := json.Marshal(datasource.RedisConfig{Mode: datasource.RedisModeSingle, Addresses: []string{net.JoinHostPort(host, strconv.Itoa(port))}, DB: 0})
 	ds := &datasource.Datasource{
 		ID:     "ds-redis-pooled",
 		Type:   datasource.TypeRedis,

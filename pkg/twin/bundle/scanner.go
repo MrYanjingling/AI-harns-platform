@@ -376,6 +376,7 @@ func (s *Scanner) scanInternal(ctx context.Context, opts BuildOptions, collectFi
 		BuiltBy:              operator,
 		ReleaseVersion:       releaseVer,
 		ReleaseNote:          strings.TrimSpace(opts.ReleaseNote),
+		Options:              cloneOptionMap(opts.Options),
 		CredentialsIncluded:  opts.IncludeCredentials,
 		IncludeRelatedScenes: opts.IncludeRelatedScenes,
 		EntrySceneID:         entryID,
@@ -1000,4 +1001,15 @@ func containsString(list []string, target string) bool {
 		}
 	}
 	return false
+}
+
+func cloneOptionMap(src map[string]any) map[string]any {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
 }

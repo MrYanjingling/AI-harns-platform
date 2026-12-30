@@ -119,8 +119,7 @@ func (c HTTPConfig) SkipTLSVerifyEnabled() bool {
 
 // DatabaseConfig defines connection settings for type == "database".
 type DatabaseConfig struct {
-	Host         string `json:"host"`
-	Port         int    `json:"port,omitempty"`
+	Address      string `json:"address"`
 	Database     string `json:"database"`
 	Schema       string `json:"schema,omitempty"`
 	Username     string `json:"username"`
@@ -168,15 +167,22 @@ func (c MQTTConfig) SkipTLSVerifyEnabled() bool {
 }
 
 // RedisConfig defines connection settings for type == "redis".
+const (
+	RedisModeSingle   = "single"
+	RedisModeCluster  = "cluster"
+	RedisModeSentinel = "sentinel"
+)
+
 type RedisConfig struct {
-	Host      string `json:"host"`
-	Port      int    `json:"port,omitempty"`
-	DB        int    `json:"db,omitempty"`
-	Username  string `json:"username,omitempty"`
-	Password  string `json:"password,omitempty"`
-	TLS       bool   `json:"tls,omitempty"`
-	MaxActive int    `json:"maxActive,omitempty"`
-	TimeoutMs int    `json:"timeoutMs,omitempty"`
+	Mode       string   `json:"mode,omitempty"`
+	Addresses  []string `json:"addresses,omitempty"`
+	MasterName string   `json:"masterName,omitempty"`
+	DB         int      `json:"db,omitempty"`
+	Username   string   `json:"username,omitempty"`
+	Password   string   `json:"password,omitempty"`
+	TLS        bool     `json:"tls,omitempty"`
+	MaxActive  int      `json:"maxActive,omitempty"`
+	TimeoutMs  int      `json:"timeoutMs,omitempty"`
 }
 
 // Supported Kafka SASL mechanisms.

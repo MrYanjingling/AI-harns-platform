@@ -220,12 +220,13 @@ type HTTPQueryConfig struct {
 
 // DatabaseQueryConfig defines query settings for database datasets.
 type DatabaseQueryConfig struct {
-	Mode            string        `json:"mode,omitempty"` // table / sql
-	Table           string        `json:"table,omitempty"`
-	SQL             string        `json:"sql,omitempty"`
-	DynamicTestData DynamicParams `json:"dynamicTestData,omitempty"` // default/test dynamic parameters for {{param}} in SQL
-	Limit           int           `json:"limit,omitempty"`
-	TransformScript string        `json:"transformScript,omitempty"`
+	Mode            string          `json:"mode,omitempty"` // table / sql
+	Table           string          `json:"table,omitempty"`
+	SQL             string          `json:"sql,omitempty"`
+	DynamicTestData DynamicParams   `json:"dynamicTestData,omitempty"` // default/test dynamic parameters for {{param}} in SQL
+	Limit           int             `json:"limit,omitempty"`
+	TransformScript string          `json:"transformScript,omitempty"`
+	SamplePayload   json.RawMessage `json:"samplePayload,omitempty"`
 }
 
 // MQTTQueryConfig defines subscription settings for MQTT datasets.
@@ -249,14 +250,15 @@ type WebSocketQueryConfig struct {
 
 // RedisQueryConfig defines key query settings for Redis datasets.
 type RedisQueryConfig struct {
-	DataType        string        `json:"dataType,omitempty"`        // string / hash / list / zset
-	ParamType       string        `json:"paramType,omitempty"`       // fixed / dynamic (also accepts "1" / "2")
-	Key             string        `json:"key,omitempty"`             // single key or template (backward-compatible)
-	Keys            StringList    `json:"keys,omitempty"`            // batch keys (e.g. ["key1", "key2"])
-	Fields          StringList    `json:"fields,omitempty"`          // hash fields (optional; empty = all fields)
-	DynamicTestData DynamicParams `json:"dynamicTestData,omitempty"` // default/test dynamic params
-	Limit           int64         `json:"limit,omitempty"`
-	TransformScript string        `json:"transformScript,omitempty"`
+	DataType        string          `json:"dataType,omitempty"`        // string / hash / list / zset
+	ParamType       string          `json:"paramType,omitempty"`       // fixed / dynamic (also accepts "1" / "2")
+	Key             string          `json:"key,omitempty"`             // single key or template (backward-compatible)
+	Keys            StringList      `json:"keys,omitempty"`            // batch keys (e.g. ["key1", "key2"])
+	Fields          StringList      `json:"fields,omitempty"`          // hash fields (optional; empty = all fields)
+	DynamicTestData DynamicParams   `json:"dynamicTestData,omitempty"` // default/test dynamic params
+	Limit           int64           `json:"limit,omitempty"`
+	TransformScript string          `json:"transformScript,omitempty"`
+	SamplePayload   json.RawMessage `json:"samplePayload,omitempty"`
 
 	// Reverse-control fields.
 	Command       string `json:"command,omitempty"`       // set / hset / lpush / rpush / zadd
@@ -407,6 +409,14 @@ type MQTTSchemaSyncRequest struct {
 	QoS             int    `json:"qos"`
 	ResponsePath    string `json:"responsePath"`
 	TransformScript string `json:"transformScript"`
+}
+
+// WebSocketSchemaSyncRequest is the payload for POST /api/v1/datasets/sync-websocket-schema.
+type WebSocketSchemaSyncRequest struct {
+	DatasourceID     string `json:"datasourceId" binding:"required"`
+	SubscribeMessage string `json:"subscribeMessage"`
+	ResponsePath     string `json:"responsePath"`
+	TransformScript  string `json:"transformScript"`
 }
 
 // MQTTSchemaSyncResult is returned after sampling one MQTT message to infer schema.

@@ -245,6 +245,9 @@ func (s *MySQLStore) Delete(ctx context.Context, id string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM `scene_dataset` WHERE `scene_id` = ?", id); err != nil {
 		return response.ErrInternal("删除场景失败")
 	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM `scene_publish_node` WHERE `scene_id` = ?", id); err != nil {
+		return response.ErrInternal("删除场景失败")
+	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM `scene` WHERE `id` = ?", id)
 	if err != nil {
 		return response.ErrInternal("删除场景失败")

@@ -1,11 +1,13 @@
-import { Calendar, Copy, Eye, History, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from 'lucide-react'
+import { Calendar, Copy, Download, Eye, History, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { Pagination } from '@harns/core/pagination'
 import { toast } from '@/components/ToastHost'
-import { createBatchPublishTasks, getPublishTask } from '@/api/publish-api'
+import { createBatchPublishTasks, downloadSceneBundle, downloadSceneBundles, getPublishTask } from '@/api/publish-api'
+import { BatchExportDialog } from '@/components/BatchExportDialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { PublishHistoryDialog } from '@/components/PublishHistoryDialog'
 import { PublishNodeSelectDialog } from '@/components/PublishNodeSelectDialog'
 import { useI18n } from '@/providers/I18nProvider'
@@ -13,7 +15,7 @@ import { useSceneListStore } from '@/store/scene-list-store'
 import { formatDateTime } from '@/utils/date-format'
 
 import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
-import { listRemoteScenes, type SceneSummary } from '@/api/scene-api'
+import { batchDeleteRemoteScenes, listRemoteScenes, type SceneSummary } from '@/api/scene-api'
 
 const CATEGORY_META: Record<
   SceneCategory,
@@ -83,10 +85,18 @@ export function ScenesPage({
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [publishFilter, setPublishFilter] = useState('')
   const [batchMode, setBatchMode] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [selectedScenes, setSelectedScenes] = useState<Record<string, SceneSummary>>({})
+  const selectedIds = Object.keys(selectedScenes)
   const [batchPublishing, setBatchPublishing] = useState(false)
+  const [batchExporting, setBatchExporting] = useState(false)
+  const [batchDeleting, setBatchDeleting] = useState(false)
+  const [exportTargets, setExportTargets] = useState<SceneSummary[] | null>(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<SceneSummary | null>(null)
+  const [deletingSingle, setDeletingSingle] = useState(false)
   const [publishTargets, setPublishTargets] = useState<SceneSummary[] | null>(null)
   const [historyTarget, setHistoryTarget] = useState<SceneSummary | null>(null)
+  const batchBusy = batchPublishing || batchExporting || batchDeleting
 
   useEffect(() => {
     searchSeqRef.current += 1
@@ -155,12 +165,12 @@ export function ScenesPage({
   }, [page, safePage])
 
   useEffect(() => {
-    setSelectedIds([])
-  }, [category, query, publishFilter, safePage, pageSize])
+    setSelectedScenes({})
+  }, [category, query, publishFilter])
 
   useEffect(() => {
     setBatchMode(false)
-    setSelectedIds([])
+    setSelectedScenes({})
   }, [category])
 
   const openCreateModal = () => {
@@ -226,8 +236,16 @@ export function ScenesPage({
     }
   }
 
-  const toggleSelectScene = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
+  const toggleSelectScene = (scene: SceneSummary) => {
+    setSelectedScenes((prev) => {
+      const next = { ...prev }
+      if (next[scene.id]) {
+        delete next[scene.id]
+      } else {
+        next[scene.id] = scene
+      }
+      return next
+    })
   }
 
   const openPublishHistory = (scene: SceneSummary) => {
@@ -264,13 +282,76 @@ export function ScenesPage({
   }
 
   const handleBatchPublish = () => {
-    if (batchPublishing) return
-    const targets = pagedScenes.filter((scene) => selectedIds.includes(scene.id))
+    if (batchBusy) return
+    const targets = Object.values(selectedScenes)
     if (targets.length === 0) {
       toast.warning('请选择要发布的场景')
       return
     }
     setPublishTargets(targets)
+  }
+
+  const handleBatchExport = async (options: Record<string, unknown>) => {
+    if (batchBusy) return
+    const targets = exportTargets ?? []
+    if (targets.length === 0) {
+      toast.warning('请选择要导出的场景')
+      return
+    }
+    setBatchExporting(true)
+    try {
+      const singleTarget = targets[0]
+      if (targets.length === 1 && singleTarget) {
+        await downloadSceneBundle(singleTarget.id, singleTarget.name, { options })
+      } else {
+        await downloadSceneBundles(targets.map((scene) => scene.id), options)
+      }
+      toast.success(`已导出 ${targets.length} 个场景`)
+      setExportTargets(null)
+      setBatchMode(false)
+      setSelectedScenes({})
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '导出场景失败')
+    } finally {
+      setBatchExporting(false)
+    }
+  }
+
+  const handleBatchDelete = async () => {
+    if (batchBusy) return
+    const ids = Object.keys(selectedScenes)
+    if (ids.length === 0) return
+    const selectedSnapshot = selectedScenes
+    setBatchDeleting(true)
+    try {
+      const res = await batchDeleteRemoteScenes(ids)
+      const failed = res.failed ?? []
+      const failedIds = new Set(failed.map((item) => item.sceneId))
+      const succeededCount = res.succeededIds?.length ?? ids.length - failed.length
+      setDeleteDialogOpen(false)
+      setSelectedScenes((prev) => {
+        const next = { ...prev }
+        for (const id of ids) {
+          if (!failedIds.has(id)) delete next[id]
+        }
+        return next
+      })
+      await syncCategory(category).catch(() => undefined)
+      refreshSearch()
+      if (failed.length > 0) {
+        const failedText = failed
+          .map((item) => `${selectedSnapshot[item.sceneId]?.name || item.sceneId}（${item.message}）`)
+          .join(isEn ? ', ' : '、')
+        toast.warning(`成功删除 ${succeededCount} 个场景，${failed.length} 个删除失败：${failedText}`)
+      } else {
+        toast.success(`已删除 ${succeededCount} 个场景`)
+        setBatchMode(false)
+      }
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '批量删除失败')
+    } finally {
+      setBatchDeleting(false)
+    }
   }
 
   const waitForPublishTasks = async (taskIds: string[]) => {
@@ -296,35 +377,51 @@ export function ScenesPage({
     refreshSearch()
   }
 
-  const handlePublishWithNodes = async (nodeIds: string[]) => {
+  const handlePublishWithNodes = async (
+    nodeSelections: Array<{ nodeId: string; options: Record<string, unknown> }>,
+  ) => {
     if (batchPublishing || !publishTargets || publishTargets.length === 0) return
-    if (nodeIds.length === 0) {
+    if (nodeSelections.length === 0) {
       toast.warning('请选择发布节点')
       return
     }
     setBatchPublishing(true)
     try {
+      const nodeIds = nodeSelections.map((item) => item.nodeId)
+      const nodeOptions: Record<string, Record<string, unknown>> = {}
+      for (const item of nodeSelections) nodeOptions[item.nodeId] = item.options
       const res = await createBatchPublishTasks(
         publishTargets.map((scene) => scene.id),
         {
-          includeRelatedScenes: true,
-          includeCredentials: true,
-          releaseVersion: publishTargets[0]?.version || 'v1.0.0',
-          releaseNote: '',
-          forceOverrideDatasources: true,
           nodeIds,
+          nodeOptions,
         },
       )
       const tasks = res.tasks ?? []
       toast.success(`已创建 ${tasks.length} 个发布任务`)
       setPublishTargets(null)
       setBatchMode(false)
-      setSelectedIds([])
+      setSelectedScenes({})
       setBatchPublishing(false)
       void waitForPublishTasks(tasks.map((task) => task.id))
     } catch (err) {
       setBatchPublishing(false)
       toast.warning(err instanceof Error ? err.message : '创建发布任务失败')
+    }
+  }
+
+  const handleSingleDelete = async () => {
+    if (!deleteTarget || deletingSingle) return
+    setDeletingSingle(true)
+    try {
+      await deleteScene(deleteTarget.id, category)
+      setDeleteTarget(null)
+      toast.success('删除成功')
+      refreshSearch()
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '删除失败')
+    } finally {
+      setDeletingSingle(false)
     }
   }
 
@@ -361,7 +458,7 @@ export function ScenesPage({
           >
             {L('重置', 'Reset')}
           </button>
-          <GatewaySelect
+          <StandardSelect
             value={publishFilter}
             options={[
               { value: '', label: L('全部状态', 'All statuses') },
@@ -375,39 +472,62 @@ export function ScenesPage({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (batchMode) {
-                void handleBatchPublish()
-              } else {
-                setSelectedIds([])
-                setBatchMode(true)
-              }
-            }}
-            disabled={batchMode && (selectedIds.length === 0 || batchPublishing)}
-            className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {batchMode && batchPublishing ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : batchMode ? (
-              <Send className="size-3.5" />
-            ) : null}
-            {batchMode ? (batchPublishing ? L('发布中…', 'Publishing…') : L('批量发布', 'Batch publish')) : L('批量操作', 'Batch select')}
-          </button>
           {batchMode ? (
+            <>
+              <span className="px-1 text-[12px] text-muted">
+                {L(`已选择 ${selectedIds.length} 个场景`, `${selectedIds.length} selected`)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleBatchPublish()}
+                disabled={selectedIds.length === 0 || batchBusy}
+                className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {batchPublishing ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                {batchPublishing ? L('发布中…', 'Publishing…') : L('批量发布', 'Batch publish')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportTargets(Object.values(selectedScenes))}
+                disabled={selectedIds.length === 0 || batchBusy}
+                className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {batchExporting ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+                {L('批量导出', 'Batch export')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteDialogOpen(true)}
+                disabled={selectedIds.length === 0 || batchBusy}
+                className="flex h-9 items-center gap-1.5 rounded-md border border-danger/40 bg-surface px-3.5 text-[13px] font-medium text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {batchDeleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+                {L('批量删除', 'Batch delete')}
+              </button>
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => {
+                  setBatchMode(false)
+                  setSelectedScenes({})
+                }}
+                className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+              >
+                {L('取消', 'Cancel')}
+              </button>
+            </>
+          ) : (
             <button
               type="button"
-              disabled={batchPublishing}
               onClick={() => {
-                setBatchMode(false)
-                setSelectedIds([])
+                setSelectedScenes({})
+                setBatchMode(true)
               }}
-              className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+              className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {L('取消', 'Cancel')}
+              {L('批量操作', 'Batch select')}
             </button>
-          ) : null}
+          )}
           <button
             type="button"
             onClick={openCreateModal}
@@ -429,7 +549,7 @@ export function ScenesPage({
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pagedScenes.map((scene) => {
-              const selected = selectedIds.includes(scene.id)
+              const selected = Boolean(selectedScenes[scene.id])
               const publishedNodes = scene.publishNodes ?? []
               const publishedNodeLabel =
                 publishedNodes.length > 0
@@ -452,7 +572,7 @@ export function ScenesPage({
                           <input
                             type="checkbox"
                             checked={selected}
-                            onChange={() => toggleSelectScene(scene.id)}
+                            onChange={() => toggleSelectScene(scene)}
                             onClick={(e) => e.stopPropagation()}
                             aria-label={`选择 ${scene.name}`}
                             className="size-3.5 shrink-0 accent-primary"
@@ -469,7 +589,7 @@ export function ScenesPage({
                     <div
                       onClick={() => {
                         if (batchMode) {
-                          toggleSelectScene(scene.id)
+                          toggleSelectScene(scene)
                         } else {
                           void handleOpenDesign(scene)
                         }
@@ -587,6 +707,17 @@ export function ScenesPage({
                             </button>
                             <button
                               type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                setExportTargets([scene])
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                            >
+                              <Download className="size-3 text-primary" />
+                              <span>{L('导出', 'Export')}</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openPublishHistory(scene)}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                             >
@@ -613,15 +744,9 @@ export function ScenesPage({
                             <div className="my-1 border-t border-border" />
                             <button
                               type="button"
-                              onClick={async () => {
+                              onClick={() => {
                                 setOpenMenuId(null)
-                                try {
-                                  await deleteScene(scene.id, category)
-                                  toast.success('删除成功')
-                                  refreshSearch()
-                                } catch (err) {
-                                  toast.warning(err instanceof Error ? err.message : '删除失败')
-                                }
+                                setDeleteTarget(scene)
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
                             >
@@ -650,6 +775,53 @@ export function ScenesPage({
       </div>
       </div>
 
+      <BatchExportDialog
+        open={exportTargets !== null}
+        count={exportTargets?.length ?? 0}
+        loading={batchExporting}
+        onClose={() => {
+          if (!batchExporting) setExportTargets(null)
+        }}
+        onConfirm={(options) => void handleBatchExport(options)}
+      />
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        loading={batchDeleting}
+        title={L(`确认删除选中的 ${selectedIds.length} 个场景？`, `Delete ${selectedIds.length} selected scene(s)?`)}
+        description={
+          <>
+            {L('删除后不可恢复，已发布到运行态的场景不会自动下线。', 'Deletion is irreversible. Published scenes will not be removed from runtime automatically.')}
+            <br />
+            {selectedIds
+              .slice(0, 5)
+              .map((id) => selectedScenes[id]?.name || id)
+              .join(isEn ? ', ' : '、')}
+            {selectedIds.length > 5 ? L(` 等 ${selectedIds.length} 个`, ` and ${selectedIds.length - 5} more`) : ''}
+          </>
+        }
+        confirmText={L('确认删除', 'Confirm delete')}
+        onConfirm={() => void handleBatchDelete()}
+        onClose={() => {
+          if (!batchDeleting) setDeleteDialogOpen(false)
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        loading={deletingSingle}
+        title={L(`确认删除场景「${deleteTarget?.name ?? ''}」？`, `Delete scene "${deleteTarget?.name ?? ''}"?`)}
+        description={L(
+          '删除后不可恢复，已发布到运行态的场景不会自动下线。',
+          'Deletion is irreversible. Published scenes will not be removed from runtime automatically.',
+        )}
+        confirmText={L('确认删除', 'Confirm delete')}
+        onConfirm={() => void handleSingleDelete()}
+        onClose={() => {
+          if (!deletingSingle) setDeleteTarget(null)
+        }}
+      />
+
       <PublishNodeSelectDialog
         open={publishTargets !== null}
         sceneNames={(publishTargets ?? []).map((scene) => scene.name)}
@@ -657,7 +829,7 @@ export function ScenesPage({
         onClose={() => {
           if (!batchPublishing) setPublishTargets(null)
         }}
-        onConfirm={(nodeIds) => void handlePublishWithNodes(nodeIds)}
+        onConfirm={(nodes) => void handlePublishWithNodes(nodes)}
       />
 
       <PublishHistoryDialog

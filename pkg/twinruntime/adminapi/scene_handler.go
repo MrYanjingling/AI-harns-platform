@@ -79,6 +79,21 @@ func (h *Handler) UpdateSceneStatusHandler(c *gin.Context) {
 		response.WriteError(c, response.ErrBadRequest("status 仅支持 0（下线）或 1（上线）"))
 		return
 	}
+	if req.Status == store.SceneStatusEnabled {
+		if _, err := h.deps.Store.GetScene(c.Request.Context(), id); err != nil {
+			response.WriteError(c, err)
+			return
+		}
+		links, err := h.deps.Store.ListLinksByScene(c.Request.Context(), id)
+		if err != nil {
+			response.WriteError(c, err)
+			return
+		}
+		if len(links) == 0 {
+			response.WriteError(c, response.ErrBadRequest("请先生成访问链接后再上线场景"))
+			return
+		}
+	}
 	if err := h.deps.Store.UpdateSceneStatus(c.Request.Context(), id, req.Status); err != nil {
 		response.WriteError(c, err)
 		return

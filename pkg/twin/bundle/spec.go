@@ -27,6 +27,7 @@ type BuildOptions struct {
 	ReleaseVersion       string
 	ReleaseNote          string
 	Operator             string
+	Options              map[string]any
 }
 
 // Manifest is serialized as `manifest.json` at the root of a `.twinpkg` archive.
@@ -37,6 +38,7 @@ type Manifest struct {
 	BuiltBy              string               `json:"builtBy"`
 	ReleaseVersion       string               `json:"releaseVersion"`
 	ReleaseNote          string               `json:"releaseNote,omitempty"`
+	Options              map[string]any       `json:"options,omitempty"`
 	CredentialsIncluded  bool                 `json:"credentialsIncluded"`
 	IncludeRelatedScenes bool                 `json:"includeRelatedScenes"`
 	EntrySceneID         string               `json:"entrySceneId"`

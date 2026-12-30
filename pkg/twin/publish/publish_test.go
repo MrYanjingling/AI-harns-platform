@@ -125,10 +125,7 @@ func TestStudioPublishPreviewExportAndPushToRuntime(t *testing.T) {
 	}
 
 	// 2. BuildArchive produces a valid, checksum-verified .twinpkg.
-	zipBytes, fileName, err := svc.BuildArchive(ctx, "sc-dashboard", publish.ExportRequest{
-		IncludeRelatedScenes: true,
-		ReleaseVersion:       "v2.0.0",
-	}, "admin")
+	zipBytes, fileName, err := svc.BuildArchive(ctx, "sc-dashboard", "v2.0.0", nil, "admin")
 	if err != nil {
 		t.Fatalf("BuildArchive: %v", err)
 	}
@@ -138,11 +135,7 @@ func TestStudioPublishPreviewExportAndPushToRuntime(t *testing.T) {
 
 	// 3. PushToRuntime pushes directly into harns-twin-runtime!
 	pushRes, err := svc.PushToRuntime(ctx, "sc-dashboard", publish.PushRequest{
-		ExportRequest: publish.ExportRequest{
-			IncludeRelatedScenes: true,
-			ReleaseVersion:       "v2.0.0",
-			ReleaseNote:          "首次联调发布",
-		},
+		Options: map[string]any{"forceOverrideDatasets": true},
 	}, "admin")
 	if err != nil {
 		t.Fatalf("PushToRuntime: %v", err)

@@ -25,6 +25,7 @@ import {
   testDatasetControlConfig,
   type DatasetControlTestResult,
   syncMqttDatasetSchema,
+  syncWebSocketDatasetSchema,
   testDatasetConfig,
   updateDataset,
   updateDatasetStatus,
@@ -37,7 +38,7 @@ import {
 } from '@/api/dataset-api'
 import { listDatasources, type DatasourceItem, type DatasourceType } from '@/api/datasource-api'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { Pagination } from '@harns/core/pagination'
 import { DatasetFieldsSchemaEditor } from '@/components/DatasetFieldsSchemaEditor'
 import { TruncatedCell } from '@/components/TruncatedCell'
@@ -461,6 +462,7 @@ export function DatasetManager({
       case 'database':
         ;['mode', 'table', 'sql', 'limit', 'transformScript'].forEach(put)
         putJSON('dynamicTestData')
+        putJSON('samplePayload')
         break
       case 'mqtt':
       case 'kafka':
@@ -473,6 +475,7 @@ export function DatasetManager({
         putList('fields')
         putList('keys')
         putJSON('dynamicTestData')
+        putJSON('samplePayload')
         break
       case 'harnsGateway':
         ;['collectionId', 'collectionName', 'driverType', 'driverModel'].forEach(put)
@@ -516,15 +519,26 @@ export function DatasetManager({
     const sample = parseJSON(c.samplePayload)
     const transform = (c.transformScript ?? '').trim() || undefined
     switch (datasetType) {
-      case 'database':
+      case 'database': {
+        const mode = c.mode || 'table'
+        if (mode === 'sql') {
+          return {
+            mode: 'sql',
+            sql: (c.sql ?? '').trim(),
+            dynamicTestData: dynamic,
+            limit: num(c.limit),
+            transformScript: transform,
+            samplePayload: sample,
+          }
+        }
         return {
-          mode: c.mode || 'table',
+          mode: 'table',
           table: (c.table ?? '').trim(),
-          sql: (c.sql ?? '').trim(),
-          dynamicTestData: dynamic,
           limit: num(c.limit),
           transformScript: transform,
+          samplePayload: sample,
         }
+      }
       case 'mqtt':
         if (purpose === 2) {
           return {
@@ -576,6 +590,7 @@ export function DatasetManager({
           dynamicTestData: dynamic,
           limit: redisType === 'list' || redisType === 'zset' ? num(c.limit) : 0,
           transformScript: transform,
+          samplePayload: sample,
         }
       }
       case 'websocket':
@@ -808,6 +823,12 @@ export function DatasetManager({
       setDataShape(res.dataShape)
       if (datasetType === 'http') {
         setHttpSamplePayload(res.data === undefined ? '' : JSON.stringify(res.data, null, 2))
+      } else if (
+        datasetType === 'redis' ||
+        datasetType === 'kafka' ||
+        datasetType === 'database'
+      ) {
+        setTypeField('samplePayload', res.data === undefined ? '' : JSON.stringify(res.data, null, 2))
       }
       // 保留用户已修改过的中文显示名与单位
       setFieldsSchema((prev) => {
@@ -871,6 +892,141 @@ export function DatasetManager({
     }
   }
 
+  const detectJSONValueType = (value: unknown): string => {
+    if (Array.isArray(value)) return 'array'
+    if (value && typeof value === 'object') return 'object'
+    if (typeof value === 'boolean') return 'boolean'
+    if (typeof value === 'number') return 'number'
+    return 'string'
+  }
+
+  const handleParsePayload = () => {
+    const raw = (datasetType === 'http' ? httpSamplePayload : (typeConfig.samplePayload ?? '')).trim()
+    if (!raw) {
+      toast.error('负载不能为空')
+      return
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      toast.error('负载不是合法 JSON')
+      return
+    }
+    let objects: Record<string, unknown>[] = []
+    let fallbackValue: unknown
+    let hasFallback = false
+    if (dataShape === 'array') {
+      if (!Array.isArray(parsed)) {
+        toast.error('当前数据形态为数组，负载必须是 JSON 数组')
+        return
+      }
+      if (parsed.length === 0) {
+        toast.error('负载数组不能为空')
+        return
+      }
+      objects = parsed.filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === 'object' && !Array.isArray(item),
+      )
+      if (objects.length === 0) {
+        fallbackValue = parsed[0]
+        hasFallback = true
+      }
+    } else {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        toast.error('当前数据形态为对象，负载必须是 JSON 对象')
+        return
+      }
+      objects = [parsed as Record<string, unknown>]
+    }
+    let inferred: DatasetFieldSchema[]
+    if (hasFallback) {
+      inferred = [
+        {
+          fieldKey: 'value',
+          fieldName: 'value',
+          valueType: detectJSONValueType(fallbackValue),
+          sampleValue: fallbackValue,
+        },
+      ]
+    } else {
+      const keySet = new Set<string>()
+      for (const obj of objects) {
+        Object.keys(obj).forEach((key) => keySet.add(key))
+      }
+      const keys = Array.from(keySet).sort()
+      inferred = keys.map((key) => {
+        let sample: unknown
+        let found = false
+        for (const obj of objects) {
+          const value = obj[key]
+          if (value === undefined || value === null) continue
+          sample = value
+          found = true
+          break
+        }
+        if (!found) {
+          for (const obj of objects) {
+            if (key in obj) {
+              sample = obj[key]
+              break
+            }
+          }
+        }
+        return {
+          fieldKey: key,
+          fieldName: key,
+          valueType: detectJSONValueType(sample),
+          sampleValue: sample,
+        }
+      })
+    }
+    setFieldsSchema((prev) => {
+      const prevMap = new Map(prev.map((f) => [f.fieldKey, f]))
+      return inferred.map((f) => {
+        const old = prevMap.get(f.fieldKey)
+        return old ? { ...f, fieldName: old.fieldName || f.fieldName, unit: old.unit } : f
+      })
+    })
+    toast.success(`解析成功：共 ${inferred.length} 个字段`)
+  }
+
+  const handleSyncWebSocketSchema = async () => {
+    if (!datasourceId) {
+      toast.error('请选择 WebSocket 数据源')
+      return
+    }
+    setSyncingSchema(true)
+    try {
+      const res = await syncWebSocketDatasetSchema(
+        {
+          datasourceId,
+          subscribeMessage: (typeConfig.subscribeMessage ?? '').trim(),
+          responsePath: (typeConfig.responsePath ?? '').trim(),
+          transformScript: (typeConfig.transformScript ?? '').trim(),
+        },
+        apiLang,
+      )
+      setTypeField('samplePayload', res.payload ?? '')
+      setDataShape(res.dataShape || 'array')
+      setFieldsSchema((prev) => {
+        const prevMap = new Map(prev.map((f) => [f.fieldKey, f]))
+        return (res.fields ?? []).map((f) => {
+          const old = prevMap.get(f.fieldKey)
+          return old
+            ? { ...f, fieldName: old.fieldName || f.fieldName, unit: old.unit }
+            : f
+        })
+      })
+      toast.success(`同步 Schema 成功：收到负载并解析出 ${res.fields?.length ?? 0} 个字段`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '同步 Schema 失败')
+    } finally {
+      setSyncingSchema(false)
+    }
+  }
+
   const handleSave = async () => {
     if (!datasetType) {
       toast.error('请选择数据源类型')
@@ -884,16 +1040,11 @@ export function DatasetManager({
       toast.error('请填写数据集名称')
       return
     }
-    if (datasetType === 'mqtt' && purpose === 1) {
-      const rawPayload = (typeConfig.samplePayload ?? '').trim()
-      if (!rawPayload) {
-        toast.error('请填写 MQTT 负载')
-        return
-      }
+    if (purpose !== 2 && typeConfig.samplePayload?.trim()) {
       try {
-        JSON.parse(rawPayload)
+        JSON.parse(typeConfig.samplePayload.trim())
       } catch {
-        toast.error('MQTT 负载不是合法 JSON')
+        toast.error('负载不是合法 JSON')
         return
       }
     }
@@ -914,7 +1065,7 @@ export function DatasetManager({
         return
       }
       if (!(typeConfig.valueTemplate ?? '').trim()) {
-        toast.error('请填写 Redis 写入值模板')
+        toast.error('请填写 Redis 数据模板')
         return
       }
       if (redisType === 'hash' && !(typeConfig.field ?? '').trim()) {
@@ -1291,7 +1442,7 @@ export function DatasetManager({
   const purposeField = (
     <div className="space-y-1">
       <label className="text-[11px] font-medium text-fg">{isEn ? 'Purpose' : '用途'}</label>
-      <GatewaySelect
+      <StandardSelect
         value={String(purpose)}
         options={purposeOptions.map((opt) => ({
           value: String(opt.value),
@@ -1352,6 +1503,32 @@ export function DatasetManager({
     !isHttpControl && method !== 'GET' && bodyType === 'json' ? jsonInputError(body, false) : undefined
   const datasetTypeLabel =
     DATASET_TYPE_OPTIONS.find((o) => o.value === datasetType)?.label ?? datasetType
+  const supportsCollectionPayload =
+    datasetType === 'http' ||
+    datasetType === 'database' ||
+    datasetType === 'mqtt' ||
+    datasetType === 'redis' ||
+    datasetType === 'kafka' ||
+    datasetType === 'websocket'
+  const showCollectionPayload = supportsCollectionPayload && purpose !== 2
+  const payloadValue = datasetType === 'http' ? httpSamplePayload : (typeConfig.samplePayload ?? '')
+  const setPayloadValue = (value: string) => {
+    if (datasetType === 'http') setHttpSamplePayload(value)
+    else setTypeField('samplePayload', value)
+  }
+  const payloadSyncing =
+    datasetType === 'mqtt' || datasetType === 'websocket' ? syncingSchema : testing
+  const handleSyncPayload = async () => {
+    if (datasetType === 'mqtt') {
+      await handleSyncMqttSchema()
+      return
+    }
+    if (datasetType === 'websocket') {
+      await handleSyncWebSocketSchema()
+      return
+    }
+    await runTestAndExtract()
+  }
   const pageIds = items.map((item) => item.id)
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id))
   const toggleSelectAll = () => {
@@ -1397,7 +1574,7 @@ export function DatasetManager({
         >
           {L('重置', 'Reset')}
         </button>
-        <GatewaySelect
+        <StandardSelect
           value={datasourceFilter}
           options={[
             { value: '', label: L('全部数据源', 'All datasources') },
@@ -1411,7 +1588,7 @@ export function DatasetManager({
           searchable
           className="w-[200px]"
         />
-        <GatewaySelect
+        <StandardSelect
           value={statusFilter}
           options={[
             { value: '', label: L('全部状态', 'All statuses') },
@@ -1690,7 +1867,7 @@ export function DatasetManager({
                           <label className="text-[11px] font-medium text-fg">
                             {L('数据源类型', 'Datasource type')} <span className="text-rose-500">*</span>
                           </label>
-                          <GatewaySelect
+                          <StandardSelect
                             value={datasetType}
                             options={DATASET_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
                             onChange={(value) => handleTypeChange(value as DatasourceType)}
@@ -1704,7 +1881,7 @@ export function DatasetManager({
                           <label className="text-[11px] font-medium text-fg">
                             {L('所属数据源', 'Datasource')} <span className="text-rose-500">*</span>
                           </label>
-                          <GatewaySelect
+                          <StandardSelect
                             value={datasourceId}
                             options={typeDatasources.map((ds) => ({ value: ds.id, label: ds.name }))}
                             onChange={(value) => setDatasourceId(value)}
@@ -1722,7 +1899,7 @@ export function DatasetManager({
                           <input
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder={L('例如：冷机实时运行列表', 'e.g. Chiller realtime list')}
+                            placeholder={L('冷机实时运行列表', 'Chiller realtime list')}
                             className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
@@ -1758,7 +1935,7 @@ export function DatasetManager({
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">{isEn ? 'dataShape' : '数据形态'}</label>
-                          <GatewaySelect
+                          <StandardSelect
                             value={dataShape}
                             options={[
                               { value: 'array', label: isEn ? 'array' : '数组' },
@@ -1781,7 +1958,7 @@ export function DatasetManager({
                           <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-fg">查询模式</label>
-                              <GatewaySelect
+                              <StandardSelect
                                 value={typeConfig.mode ?? 'table'}
                                 options={[
                                   { value: 'table', label: isEn ? 'table' : '表' },
@@ -1824,29 +2001,64 @@ export function DatasetManager({
                                 className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'dynamicTestData' : '动态参数测试值'}
+                            {(typeConfig.mode ?? 'table') === 'sql' ? (
+                              <div className="col-span-2 space-y-1">
+                                <label className="text-[11px] font-medium text-fg">
+                                  {isEn ? 'dynamicTestData' : '动态参数测试值'}
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={typeConfig.dynamicTestData ?? ''}
+                                  onChange={(e) => setTypeField('dynamicTestData', e.target.value)}
+                                  placeholder='{"param":"value"}'
+                                  className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                                />
+                              </div>
+                            ) : null}
+                            <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
+                              <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
+                                <input
+                                  type="checkbox"
+                                  checked={mqttTransformEnabled}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked
+                                    setMqttTransformEnabled(checked)
+                                    if (checked) {
+                                      const body = unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                      if (!body) setTypeField('transformScript', 'return data;')
+                                    } else {
+                                      setTypeField('transformScript', '')
+                                    }
+                                  }}
+                                  className="accent-primary"
+                                />
+                                {isEn ? 'Data Transform' : '数据转换'}
+                                <span className="font-normal text-[10px] text-muted">
+                                  （{isEn ? 'apply the transform function when checked; otherwise return data directly' : '勾选后转换函数生效；未勾选时直接返回 data'}）
+                                </span>
                               </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.dynamicTestData ?? ''}
-                                onChange={(e) => setTypeField('dynamicTestData', e.target.value)}
-                                placeholder='{"param":"value"}'
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'transformScript' : '转换脚本'}
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.transformScript ?? ''}
-                                onChange={(e) => setTypeField('transformScript', e.target.value)}
-                                placeholder="可选"
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
+                              <div className="space-y-1">
+                                <div className="font-mono text-[10px] text-muted">function(data) {'{'}</div>
+                                <textarea
+                                  rows={3}
+                                  value={unwrapTransformScript(typeConfig.transformScript ?? '')}
+                                  disabled={!mqttTransformEnabled}
+                                  spellCheck={false}
+                                  onChange={(e) => setTypeField('transformScript', e.target.value)}
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onBlur={() => {
+                                    if (
+                                      mqttTransformEnabled &&
+                                      !unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                    ) {
+                                      setTypeField('transformScript', 'return data;')
+                                    }
+                                  }}
+                                  placeholder="return data;"
+                                  className="w-full resize-y rounded border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-fg outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                />
+                                <div className="font-mono text-[10px] text-muted">{'}'}</div>
+                              </div>
                             </div>
                           </div>
                         ) : null}
@@ -1907,7 +2119,7 @@ export function DatasetManager({
                               <input
                                 value={typeConfig.responsePath ?? ''}
                                 onChange={(e) => setTypeField('responsePath', e.target.value)}
-                                placeholder="例如：payload 或 data.list"
+                                placeholder="payload 或 data.list"
                                 className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
@@ -1971,32 +2183,7 @@ export function DatasetManager({
                                 />
                               </div>
                             )}
-                            <div className="col-span-2 space-y-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <label className="text-[11px] font-medium text-fg">
-                                  {isEn ? 'payload' : '负载'}
-                                  {datasetType === 'mqtt' ? <span className="ml-1 text-rose-500">*</span> : null}
-                                </label>
-                                {datasetType === 'mqtt' ? (
-                                  <button
-                                    type="button"
-                                    disabled={syncingSchema || !datasourceId || !(typeConfig.topic ?? '').trim()}
-                                    onClick={() => void handleSyncMqttSchema()}
-                                    className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    {syncingSchema ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
-                                    {syncingSchema ? '同步中…' : '同步 Schema'}
-                                  </button>
-                                ) : null}
-                              </div>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.samplePayload ?? ''}
-                                onChange={(e) => setTypeField('samplePayload', e.target.value)}
-                                placeholder='[{"a":"b"}]'
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
+                            
                               </>
                             )}
                           </div>
@@ -2006,7 +2193,7 @@ export function DatasetManager({
                           <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-fg">数据类型</label>
-                              <GatewaySelect
+                              <StandardSelect
                                 value={redisDataType}
                                 options={[
                                   { value: 'string', label: 'string' },
@@ -2060,7 +2247,7 @@ export function DatasetManager({
                                 {redisDataType === 'list' ? (
                                   <div className="space-y-1">
                                     <label className="text-[11px] font-medium text-fg">写入方式</label>
-                                    <GatewaySelect
+                                    <StandardSelect
                                       value={typeConfig.command ?? 'lpush'}
                                       options={[
                                         { value: 'lpush', label: 'LPUSH（左侧入队）' },
@@ -2100,7 +2287,7 @@ export function DatasetManager({
                                 ) : null}
                                 <div className="col-span-2 space-y-1">
                                   <label className="text-[11px] font-medium text-fg">
-                                    写入值模板 <span className="text-rose-500">*</span>
+                                    数据模板 <span className="text-rose-500">*</span>
                                   </label>
                                   <textarea
                                     rows={3}
@@ -2254,21 +2441,7 @@ export function DatasetManager({
                                     <div className="font-mono text-[10px] text-muted">{'}'}</div>
                                   </div>
                                 </div>
-                                <div className="col-span-2 flex items-center justify-end">
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      testing ||
-                                      !datasourceId ||
-                                      !((redisKeyMode === 'multi' ? typeConfig.keys : typeConfig.key) ?? '').trim()
-                                    }
-                                    onClick={() => void runTestAndExtract()}
-                                    className="flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    {testing ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
-                                    {testing ? '同步中…' : '同步字段 Schema'}
-                                  </button>
-                                </div>
+                                
                               </>
                             )}
                           </div>
@@ -2299,34 +2472,56 @@ export function DatasetManager({
                               <input
                                 value={typeConfig.responsePath ?? ''}
                                 onChange={(e) => setTypeField('responsePath', e.target.value)}
-                                placeholder="例如：data.list"
+                                placeholder="data.list"
                                 className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'samplePayload' : '示例负载'}
+                            <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
+                              <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
+                                <input
+                                  type="checkbox"
+                                  checked={mqttTransformEnabled}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked
+                                    setMqttTransformEnabled(checked)
+                                    if (checked) {
+                                      const body = unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                      if (!body) setTypeField('transformScript', 'return data;')
+                                    } else {
+                                      setTypeField('transformScript', '')
+                                    }
+                                  }}
+                                  className="accent-primary"
+                                />
+                                {isEn ? 'Data Transform' : '数据转换'}
+                                <span className="font-normal text-[10px] text-muted">
+                                  （{isEn ? 'apply the transform function when checked; otherwise return data directly' : '勾选后转换函数生效；未勾选时直接返回 data'}）
+                                </span>
                               </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.samplePayload ?? ''}
-                                onChange={(e) => setTypeField('samplePayload', e.target.value)}
-                                placeholder='{"data":{}}'
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
+                              <div className="space-y-1">
+                                <div className="font-mono text-[10px] text-muted">function(data) {'{'}</div>
+                                <textarea
+                                  rows={3}
+                                  value={unwrapTransformScript(typeConfig.transformScript ?? '')}
+                                  disabled={!mqttTransformEnabled}
+                                  spellCheck={false}
+                                  onChange={(e) => setTypeField('transformScript', e.target.value)}
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onBlur={() => {
+                                    if (
+                                      mqttTransformEnabled &&
+                                      !unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                    ) {
+                                      setTypeField('transformScript', 'return data;')
+                                    }
+                                  }}
+                                  placeholder="return data;"
+                                  className="w-full resize-y rounded border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-fg outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                />
+                                <div className="font-mono text-[10px] text-muted">{'}'}</div>
+                              </div>
                             </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'transformScript' : '转换脚本'}
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.transformScript ?? ''}
-                                onChange={(e) => setTypeField('transformScript', e.target.value)}
-                                placeholder="可选"
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
+                            
                           </div>
                         ) : null}
 
@@ -2423,18 +2618,54 @@ export function DatasetManager({
                         ) : null}
                       </div>
 
+                      {showCollectionPayload ? (
+                        <div className="space-y-1 rounded-lg border border-border bg-bg/50 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-medium text-fg">
+                              {isEn ? 'payload' : '负载'}
+                            </label>
+                            <button
+                              type="button"
+                              disabled={payloadSyncing || !datasourceId}
+                              onClick={() => void handleSyncPayload()}
+                              className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {payloadSyncing ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : (
+                                <RefreshCw className="size-3" />
+                              )}
+                              {payloadSyncing ? '同步中…' : '同步 Schema'}
+                            </button>
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={payloadValue}
+                            onChange={(e) => setPayloadValue(e.target.value)}
+                            placeholder='[{"a":"b"}]'
+                            className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      ) : null}
                       <div className="space-y-1">
                         <label className="text-[11px] font-medium text-fg">{L('描述', 'Description')}</label>
                         <textarea
                           rows={2}
                           value={description}
                           onChange={(e) => setDescription(e.target.value)}
-                          placeholder={L('可选，描述该数据集的业务含义', 'Optional description')}
+                          placeholder=""
                           className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
                         />
                       </div>
                       {isMqttControl || isKafkaControl || isRedisControl ? null : (
-                        <DatasetFieldsSchemaEditor fields={fieldsSchema} locale={locale} onChange={setFieldsSchema} />
+                        <DatasetFieldsSchemaEditor
+                          fields={fieldsSchema}
+                          locale={locale}
+                          onChange={setFieldsSchema}
+                          onParseFields={
+                            supportsCollectionPayload ? handleParsePayload : undefined
+                          }
+                        />
                       )}
                     </div>
                   ) : (
@@ -2445,7 +2676,7 @@ export function DatasetManager({
                           <label className="text-[11px] font-medium text-fg">
                             {L('数据源类型', 'Datasource type')} <span className="text-rose-500">*</span>
                           </label>
-                          <GatewaySelect
+                          <StandardSelect
                             value={datasetType}
                             options={DATASET_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
                             onChange={(value) => handleTypeChange(value as DatasourceType)}
@@ -2459,7 +2690,7 @@ export function DatasetManager({
                           <label className="text-[11px] font-medium text-fg">
                             {L('所属数据源', 'Datasource')} <span className="text-rose-500">*</span>
                           </label>
-                          <GatewaySelect
+                          <StandardSelect
                             value={datasourceId}
                             options={typeDatasources.map((ds) => ({ value: ds.id, label: ds.name }))}
                             onChange={(value) => setDatasourceId(value)}
@@ -2478,7 +2709,7 @@ export function DatasetManager({
                           <input
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder={L('例如：冷机实时运行列表', 'e.g. Chiller realtime list')}
+                            placeholder={L('冷机实时运行列表', 'Chiller realtime list')}
                             className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
@@ -2511,7 +2742,7 @@ export function DatasetManager({
                         ) : null}
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">{isEn ? 'dataShape' : '数据形态'}</label>
-                          <GatewaySelect
+                          <StandardSelect
                             value={dataShape}
                             options={[
                               { value: 'array', label: isEn ? 'array' : '数组' },
@@ -2530,7 +2761,7 @@ export function DatasetManager({
                       <div className="space-y-2 rounded-lg border border-border bg-bg/50 p-3.5">
                         <div className="text-[11px] font-semibold text-primary">请求配置</div>
                         <div className="flex items-center gap-2">
-                          <GatewaySelect
+                          <StandardSelect
                             value={method}
                             options={(isHttpControl ? HTTP_CONTROL_METHODS : HTTP_METHODS).map((m) => ({ value: m, label: m }))}
                             onChange={(value) => setMethod(value as HTTPMethod)}
@@ -2685,7 +2916,7 @@ export function DatasetManager({
                           <div className="space-y-2 pt-1">
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-fg">{isEn ? 'bodyType' : '请求体类型'}</label>
-                              <GatewaySelect
+                              <StandardSelect
                                 value={bodyType}
                                 options={HTTP_BODY_TYPES}
                                 onChange={(value) => setBodyType(value as HTTPBodyType)}
@@ -2786,7 +3017,7 @@ export function DatasetManager({
                               rows={5}
                               value={dynamicParamsJson}
                               onChange={(e) => setDynamicParamsJson(e.target.value)}
-                              placeholder='例如：{"zone": "A1"}'
+                              placeholder='{"zone": "A1"}'
                               aria-invalid={Boolean(dynamicParamsError)}
                               className={`w-full rounded-lg border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary ${
                                 dynamicParamsError ? 'border-rose-500' : 'border-border'
@@ -2811,7 +3042,7 @@ export function DatasetManager({
                         <input
                           value={responsePath}
                           onChange={(e) => setResponsePath(e.target.value)}
-                          placeholder="例如：data.list 或 data.items"
+                          placeholder="data.list 或 data.items"
                           className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                         />
                       </div>
@@ -2858,39 +3089,46 @@ export function DatasetManager({
                         </div>
                       </div>
 
-                      <div className="space-y-1 rounded-lg border border-border bg-bg/50 p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-[11px] font-medium text-fg">
-                            {isEn ? 'payload' : '负载'}
-                          </label>
-                          <button
-                            type="button"
-                            disabled={testing || !path.trim()}
-                            onClick={() => void runTestAndExtract()}
-                            className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {testing ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
-                            {testing ? '同步中…' : '同步数据 Schema'}
-                          </button>
-                        </div>
-                        <textarea
-                          rows={3}
-                          value={httpSamplePayload}
-                          onChange={(e) => setHttpSamplePayload(e.target.value)}
-                          placeholder='[{"a":"b"}]'
-                          className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                        />
-                      </div>
+                      
                       </>
                       ) : null}
 
+                      {showCollectionPayload ? (
+                        <div className="space-y-1 rounded-lg border border-border bg-bg/50 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-medium text-fg">
+                              {isEn ? 'payload' : '负载'}
+                            </label>
+                            <button
+                              type="button"
+                              disabled={payloadSyncing || !datasourceId}
+                              onClick={() => void handleSyncPayload()}
+                              className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {payloadSyncing ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : (
+                                <RefreshCw className="size-3" />
+                              )}
+                              {payloadSyncing ? '同步中…' : '同步 Schema'}
+                            </button>
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={payloadValue}
+                            onChange={(e) => setPayloadValue(e.target.value)}
+                            placeholder='[{"a":"b"}]'
+                            className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      ) : null}
                       <div className="space-y-1">
                         <label className="text-[11px] font-medium text-fg">{L('描述', 'Description')}</label>
                         <textarea
                           rows={2}
                           value={description}
                           onChange={(e) => setDescription(e.target.value)}
-                          placeholder={L('可选，描述该数据集的业务含义', 'Optional description')}
+                          placeholder=""
                           className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
                         />
                       </div>
@@ -2900,6 +3138,7 @@ export function DatasetManager({
                           fields={fieldsSchema}
                           locale={locale}
                           onChange={setFieldsSchema}
+                          onParseFields={handleParsePayload}
                         />
                       ) : null}
                     </>

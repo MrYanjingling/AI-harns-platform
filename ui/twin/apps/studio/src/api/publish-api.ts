@@ -33,15 +33,13 @@ export interface ScenePublishPreviewResponse {
 }
 
 export interface ExportBundleOptions {
-  includeRelatedScenes: boolean
-  includeCredentials: boolean
-  releaseVersion: string
-  releaseNote: string
+  options?: Record<string, unknown>
 }
 
-export interface PushToRuntimeOptions extends ExportBundleOptions {
-  forceOverrideDatasources: boolean
+export interface PushToRuntimeOptions {
   nodeIds?: string[]
+  options?: Record<string, unknown>
+  nodeOptions?: Record<string, Record<string, unknown>>
 }
 
 export interface NodePushResult {
@@ -82,6 +80,7 @@ export interface PublishTask {
   nodeName: string
   endpoint: string
   relateSceneId: string
+  options?: Record<string, unknown>
   releaseVersion: string
   status: 'pending' | 'running' | 'success' | 'failed' | 'canceled' | string
   errorMessage?: string
@@ -166,10 +165,50 @@ export async function pushSceneToRuntime(
   )
 }
 
+function parseContentDispositionFileName(header: string | null, fallback: string): string {
+  if (!header) return fallback
+  const utfMatch = header.match(/filename\*=UTF-8''([^;]+)/i)
+  if (utfMatch?.[1]) {
+    try {
+      return decodeURIComponent(utfMatch[1])
+    } catch {
+      return fallback
+    }
+  }
+  const match = header.match(/filename="?([^";]+)"?/i)
+  return match?.[1] || fallback
+}
+
+async function downloadZipResponse(resp: Response, fallbackName: string): Promise<void> {
+  if (!resp.ok) {
+    let errMsg = `导出失败 (${resp.status})`
+    try {
+      const json = (await resp.json()) as { message?: string }
+      if (json?.message) errMsg = json.message
+    } catch {
+      // ignore non-json body
+    }
+    throw new Error(errMsg)
+  }
+  const blob = await resp.blob()
+  const fileName = parseContentDispositionFileName(resp.headers.get('Content-Disposition'), fallbackName)
+  const objectUrl = URL.createObjectURL(blob)
+  try {
+    const a = document.createElement('a')
+    a.href = objectUrl
+    a.download = fileName
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+  }
+}
+
 export async function downloadSceneBundle(
   sceneId: string,
   sceneName: string,
-  options: ExportBundleOptions,
+  options: ExportBundleOptions = {},
 ): Promise<void> {
   const token = getAuthToken()
   const headers: Record<string, string> = {
@@ -186,31 +225,25 @@ export async function downloadSceneBundle(
       body: JSON.stringify(options),
     },
   )
-  if (!resp.ok) {
-    let errMsg = `导出失败 (${resp.status})`
-    try {
-      const json = (await resp.json()) as { message?: string }
-      if (json?.message) errMsg = json.message
-    } catch {
-      // ignore non-json body
-    }
-    throw new Error(errMsg)
-  }
-
-  const blob = await resp.blob()
   const safeName = (sceneName || sceneId).replace(/[^\p{L}\p{N}._-]+/gu, '_') || 'scene'
-  const safeVer = (options.releaseVersion || 'v1.0.0').replace(/[^\p{L}\p{N}._-]+/gu, '_')
-  const fileName = `${safeName}-${safeVer}.twinpkg`
+  await downloadZipResponse(resp, `${safeName}.twinpkg`)
+}
 
-  const objectUrl = URL.createObjectURL(blob)
-  try {
-    const a = document.createElement('a')
-    a.href = objectUrl
-    a.download = fileName
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+export async function downloadSceneBundles(
+  sceneIds: string[],
+  options: Record<string, unknown> = {},
+): Promise<void> {
+  const token = getAuthToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
   }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  const resp = await fetch('/api/v1/scenes/batch-export-bundle', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ sceneIds, options }),
+  })
+  await downloadZipResponse(resp, 'scenes-export.zip')
 }

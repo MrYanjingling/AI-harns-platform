@@ -30,10 +30,6 @@ export function ScenePublishModal({
 }) {
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [previewData, setPreviewData] = useState<ScenePublishPreviewResponse | null>(null)
-  const [releaseVersion, setReleaseVersion] = useState('v1.0.0')
-  const [releaseNote, setReleaseNote] = useState('')
-  const [includeRelatedScenes, setIncludeRelatedScenes] = useState(true)
-  const [includeCredentials, setIncludeCredentials] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [pushing, setPushing] = useState(false)
   const [pushResult, setPushResult] = useState<PushToRuntimeResponse | null>(null)
@@ -43,10 +39,6 @@ export function ScenePublishModal({
     let cancelled = false
     setPreviewData(null)
     setPushResult(null)
-    setReleaseVersion('v1.0.0')
-    setReleaseNote('')
-    setIncludeRelatedScenes(true)
-    setIncludeCredentials(true)
     setLoadingPreview(true)
 
     void getScenePublishPreview(scene.id)
@@ -73,10 +65,7 @@ export function ScenePublishModal({
     setExporting(true)
     try {
       await downloadSceneBundle(scene.id, scene.name, {
-        includeRelatedScenes,
-        includeCredentials,
-        releaseVersion: releaseVersion.trim() || 'v1.0.0',
-        releaseNote: releaseNote.trim(),
+        options: { forceOverrideDatasets: true },
       })
       toast.success('已导出 .twinpkg 离线运行包')
     } catch (err) {
@@ -90,11 +79,7 @@ export function ScenePublishModal({
     setPushing(true)
     try {
       const res = await pushSceneToRuntime(scene.id, {
-        includeRelatedScenes,
-        includeCredentials,
-        releaseVersion: releaseVersion.trim() || 'v1.0.0',
-        releaseNote: releaseNote.trim(),
-        forceOverrideDatasources: true,
+        options: { forceOverrideDatasets: true },
       })
       setPushResult(res)
       toast.success('已成功发布至运行态服务')
@@ -190,59 +175,6 @@ export function ScenePublishModal({
               ) : null}
             </div>
           ) : null}
-
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="block text-[11px] font-medium text-fg">发布版本号</span>
-              <input
-                value={releaseVersion}
-                onChange={(e) => setReleaseVersion(e.target.value)}
-                placeholder="例如 v1.0.0"
-                className="h-8 w-full rounded-lg border border-border bg-bg px-2.5 text-xs text-fg outline-none focus:border-primary"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="block text-[11px] font-medium text-fg">发布说明（选填）</span>
-              <input
-                value={releaseNote}
-                onChange={(e) => setReleaseNote(e.target.value)}
-                placeholder="简要记录本次变更…"
-                className="h-8 w-full rounded-lg border border-border bg-bg px-2.5 text-xs text-fg outline-none focus:border-primary"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface-2 p-2.5">
-              <input
-                type="checkbox"
-                checked={includeRelatedScenes}
-                onChange={(e) => setIncludeRelatedScenes(e.target.checked)}
-                className="mt-0.5 size-3.5 accent-primary"
-              />
-              <div>
-                <div className="font-medium text-fg">同时打包关联的跳转 / 弹窗子场景</div>
-                <div className="text-[11px] text-muted">
-                  默认开启。若仅需单独热更新某个公共弹窗/子页面而不改动其他场景，可取消勾选。
-                </div>
-              </div>
-            </label>
-
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface-2 p-2.5">
-              <input
-                type="checkbox"
-                checked={includeCredentials}
-                onChange={(e) => setIncludeCredentials(e.target.checked)}
-                className="mt-0.5 size-3.5 accent-primary"
-              />
-              <div>
-                <div className="font-medium text-fg">在包内包含数据源连接凭证（密码 / Token）</div>
-                <div className="text-[11px] text-muted">
-                  运行态的数据源与数据集均为只读（密码脱敏展示、不可在运行态编辑或删除）；网关 RSA 私钥文件始终不会打入运行包。
-                </div>
-              </div>
-            </label>
-          </div>
 
           {pushResult ? (
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs">

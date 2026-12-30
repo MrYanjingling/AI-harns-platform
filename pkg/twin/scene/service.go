@@ -345,6 +345,51 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.store.Delete(ctx, id)
 }
 
+type BatchDeleteScenesRequest struct {
+	SceneIDs []string `json:"sceneIds"`
+}
+
+type BatchDeleteSceneFailure struct {
+	SceneID string `json:"sceneId"`
+	Message string `json:"message"`
+}
+
+type BatchDeleteScenesResponse struct {
+	SucceededIDs []string                  `json:"succeededIds"`
+	Failed       []BatchDeleteSceneFailure `json:"failed"`
+}
+
+func (s *Service) BatchDelete(ctx context.Context, ids []string) (*BatchDeleteScenesResponse, error) {
+	seen := make(map[string]struct{}, len(ids))
+	res := &BatchDeleteScenesResponse{
+		SucceededIDs: make([]string, 0, len(ids)),
+		Failed:       make([]BatchDeleteSceneFailure, 0),
+	}
+	for _, rawID := range ids {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		if err := s.Delete(ctx, id); err != nil {
+			msg := err.Error()
+			if msg == "" {
+				msg = "删除场景失败"
+			}
+			res.Failed = append(res.Failed, BatchDeleteSceneFailure{SceneID: id, Message: msg})
+			continue
+		}
+		res.SucceededIDs = append(res.SucceededIDs, id)
+	}
+	if len(seen) == 0 {
+		return nil, response.ErrBadRequest("请选择要删除的场景")
+	}
+	return res, nil
+}
+
 func (s *Service) Duplicate(ctx context.Context, id string, name string, operator string) (json.RawMessage, error) {
 	source, err := s.store.GetByID(ctx, id)
 	if err != nil {

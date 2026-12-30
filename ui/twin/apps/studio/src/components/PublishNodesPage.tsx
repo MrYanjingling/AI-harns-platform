@@ -21,7 +21,7 @@ import {
   updatePublishNodeStatus,
   type PublishNode,
 } from '@/api/publish-node-api'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { PublishHistoryDialog } from '@/components/PublishHistoryDialog'
 import { Pagination } from '@harns/core/pagination'
 import { IconActionButton } from '@/components/IconActionButton'
@@ -245,7 +245,7 @@ export function PublishNodesPage() {
         >
           {L('重置', 'Reset')}
         </button>
-        <GatewaySelect
+        <StandardSelect
           value={statusFilter}
           options={[
             { value: '', label: L('全部状态', 'All statuses') },
@@ -493,7 +493,7 @@ export function PublishNodesPage() {
               </label>
               <label className="space-y-1">
                 <span className="block text-[11px] font-medium text-fg">{L('状态', 'Status')}</span>
-                <GatewaySelect
+                <StandardSelect
                   value={form.status}
                   options={[
                     { value: 'enabled', label: L('启用', 'Enabled') },

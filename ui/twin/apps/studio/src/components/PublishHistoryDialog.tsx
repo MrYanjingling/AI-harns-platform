@@ -4,12 +4,24 @@ import { Pagination } from '@harns/core/pagination'
 
 import { listPublishTasks, type PublishTask } from '@/api/publish-api'
 import { listPublishNodes, type PublishNode } from '@/api/publish-node-api'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { toast } from '@/components/ToastHost'
 import { useKeywordSearch } from '@/hooks/useKeywordSearch'
 import { useI18n } from '@/providers/I18nProvider'
 import { useSceneListStore } from '@/store/scene-list-store'
 import { formatDateTime } from '@/utils/date-format'
+
+function formatOptionValue(value: unknown): string {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return String(value)
+    }
+  }
+  return String(value)
+}
 
 export function PublishHistoryDialog({
   open,
@@ -86,6 +98,38 @@ export function PublishHistoryDialog({
       cancelled = true
     }
   }, [open, defaultSceneId, defaultNodeId, reset, ensureSceneSummaries])
+
+  const renderTaskOptions = (options?: Record<string, unknown>) => {
+    const entries = Object.entries(options ?? {})
+    if (entries.length === 0) return <span className="text-muted">—</span>
+    const items = entries.map(([key, value]) => {
+      const isForceOverride = key === 'forceOverrideDatasets' || key === 'forceOverrideDatasources'
+      const enabled = value === true || value === 'true' || value === 1 || value === '1'
+      const label = isForceOverride
+        ? `${L('强制覆盖数据集', 'Force override datasets')}：${enabled ? L('是', 'Yes') : L('否', 'No')}`
+        : `${key}：${formatOptionValue(value)}`
+      return { key, label, enabled: isForceOverride && enabled }
+    })
+    return (
+      <div
+        className="flex max-w-[220px] flex-wrap gap-1"
+        title={items.map((item) => item.label).join('\n')}
+      >
+        {items.map((item) => (
+          <span
+            key={item.key}
+            className={`inline-flex max-w-full items-center truncate rounded px-1.5 py-0.5 text-[10px] ${
+              item.enabled
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                : 'bg-surface-2 text-muted'
+            }`}
+          >
+            {item.label}
+          </span>
+        ))}
+      </div>
+    )
+  }
 
   if (!open) return null
 
@@ -176,7 +220,7 @@ export function PublishHistoryDialog({
               {L('查询', 'Search')}
             </button>
           </div>
-          <GatewaySelect
+          <StandardSelect
             value={sceneFilter}
             options={[
               { value: '', label: L('全部场景', 'All scenes') },
@@ -190,7 +234,7 @@ export function PublishHistoryDialog({
             searchable
             className="w-[200px]"
           />
-          <GatewaySelect
+          <StandardSelect
             value={nodeFilter}
             options={[
               { value: '', label: L('全部节点', 'All nodes') },
@@ -212,13 +256,14 @@ export function PublishHistoryDialog({
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
             <thead className="sticky top-0 z-[2] bg-surface-2 text-[11px] text-muted">
               <tr>
                 <th className="px-4 py-2.5 font-medium">{L('场景', 'Scene')}</th>
                 <th className="px-4 py-2.5 font-medium">{L('节点名称', 'Node name')}</th>
                 <th className="px-4 py-2.5 font-medium">{L('节点地址', 'Node endpoint')}</th>
                 <th className="px-4 py-2.5 font-medium">{L('版本', 'Version')}</th>
+                <th className="px-4 py-2.5 font-medium">{L('发布选项', 'Options')}</th>
                 <th className="px-4 py-2.5 font-medium">{L('状态', 'Status')}</th>
                 <th className="px-4 py-2.5 font-medium">{L('操作人', 'Operator')}</th>
                 <th className="px-4 py-2.5 font-medium">{L('创建时间', 'Created')}</th>
@@ -229,14 +274,14 @@ export function PublishHistoryDialog({
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-muted">
+                  <td colSpan={10} className="px-4 py-12 text-center text-muted">
                     <Loader2 className="mx-auto mb-2 size-4 animate-spin text-primary" />
                     {L('加载中…', 'Loading…')}
                   </td>
                 </tr>
               ) : tasks.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-muted">{L('暂无数据', 'No data')}</td>
+                  <td colSpan={10} className="px-4 py-12 text-center text-muted">{L('暂无数据', 'No data')}</td>
                 </tr>
               ) : (
                 tasks.map((task) => (
@@ -254,6 +299,7 @@ export function PublishHistoryDialog({
                       {task.endpoint || '—'}
                     </td>
                     <td className="px-4 py-2.5 text-muted">{task.releaseVersion || 'v1.0.0'}</td>
+                    <td className="px-4 py-2.5 align-top">{renderTaskOptions(task.options)}</td>
                     <td className="px-4 py-2.5">
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
@@ -283,8 +329,12 @@ export function PublishHistoryDialog({
                     <td className="max-w-[260px] px-4 py-2.5">
                       {task.errorMessage ? (
                         <span className="block truncate text-rose-600 dark:text-rose-300" title={task.errorMessage}>{task.errorMessage}</span>
-                      ) : task.packageId ? (
-                        <span className="block truncate font-mono text-[10px] text-muted" title={task.packageId}>{task.packageId}</span>
+                      ) : task.status === 'success' ? (
+                        <span className="text-emerald-600 dark:text-emerald-300">{L('发布成功', 'Published')}</span>
+                      ) : task.status === 'failed' ? (
+                        <span className="text-rose-600 dark:text-rose-300">{L('发布失败', 'Publish failed')}</span>
+                      ) : task.status === 'canceled' ? (
+                        <span className="text-muted">{L('已取消', 'Canceled')}</span>
                       ) : (
                         <span className="text-muted">—</span>
                       )}

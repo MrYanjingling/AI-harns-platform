@@ -101,6 +101,32 @@ func validateMQTTControlConfig(dsType string, purpose int, qCfg json.RawMessage)
 	return nil
 }
 
+func normalizeMQTTControlConfig(dsType string, purpose int, qCfg json.RawMessage) (json.RawMessage, error) {
+	if dsType != datasource.TypeMQTT || purpose != PurposeControl {
+		return qCfg, nil
+	}
+	var cfg MQTTQueryConfig
+	if err := json.Unmarshal(qCfg, &cfg); err != nil {
+		return nil, response.ErrBadRequest("解析 MQTT 数据集配置失败")
+	}
+	cfg.Topic = strings.TrimSpace(cfg.Topic)
+	if cfg.Topic == "" {
+		return nil, validation.New([]validation.FieldIssue{{Field: "queryConfig.topic", MsgID: "validate.dataset_mqtt_topic_required"}})
+	}
+	cfg.PayloadTemplate = strings.TrimSpace(cfg.PayloadTemplate)
+	if cfg.PayloadTemplate == "" {
+		return nil, validation.New([]validation.FieldIssue{{Field: "queryConfig.payloadTemplate", MsgID: "validate.dataset_mqtt_payload_template_required"}})
+	}
+	cfg.ResponsePath = ""
+	cfg.SamplePayload = nil
+	cfg.TransformScript = ""
+	normalized, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, response.ErrBadRequest("序列化 MQTT 数据集配置失败")
+	}
+	return normalized, nil
+}
+
 func normalizeHTTPControlConfig(dsType string, purpose int, qCfg json.RawMessage) (json.RawMessage, error) {
 	if dsType != datasource.TypeHTTP || purpose != PurposeControl {
 		return qCfg, nil
@@ -242,6 +268,7 @@ func normalizeRedisControlConfig(dsType string, purpose int, qCfg json.RawMessag
 	cfg.DynamicTestData = nil
 	cfg.Limit = 0
 	cfg.TransformScript = ""
+	cfg.SamplePayload = nil
 	normalized, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, response.ErrBadRequest("序列化 Redis 数据集配置失败")
@@ -260,10 +287,10 @@ func ensureMQTTDatasetSchema(dsType string, purpose int, qCfg json.RawMessage, f
 	if err := json.Unmarshal(qCfg, &cfg); err != nil {
 		return nil, response.ErrBadRequest("解析 MQTT 数据集配置失败")
 	}
-	if !hasSamplePayload(cfg.SamplePayload) {
-		return nil, response.ErrBadRequest("MQTT 数据集必须填写负载")
-	}
 	if len(fields) > 0 {
+		return fields, nil
+	}
+	if !hasSamplePayload(cfg.SamplePayload) {
 		return fields, nil
 	}
 	data, _, err := execSamplePayload(qCfg, "topic", "MQTT")
@@ -391,7 +418,8 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, operator string
 	if err != nil {
 		return nil, err
 	}
-	if err := validateMQTTControlConfig(ds.Type, purpose, qCfg); err != nil {
+	qCfg, err = normalizeMQTTControlConfig(ds.Type, purpose, qCfg)
+	if err != nil {
 		return nil, err
 	}
 
@@ -570,7 +598,8 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 		existing.FieldsSchema = make([]FieldSchema, 0)
 		existing.RefreshIntervalMs = 0
 	}
-	if err := validateMQTTControlConfig(existing.Type, existing.Purpose, existing.QueryConfig); err != nil {
+	existing.QueryConfig, err = normalizeMQTTControlConfig(existing.Type, existing.Purpose, existing.QueryConfig)
+	if err != nil {
 		return nil, err
 	}
 	existing.FieldsSchema, err = ensureMQTTDatasetSchema(existing.Type, existing.Purpose, existing.QueryConfig, existing.FieldsSchema)

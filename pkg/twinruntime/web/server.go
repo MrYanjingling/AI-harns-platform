@@ -278,6 +278,7 @@ func (s *Server) installCoreHandlers() error {
 	dsetAdminGroup := adminV1.Group("/datasets", adminBodyLimit, s.authSvc.Auth())
 	dsetAdminGroup.POST("/test", s.dsetSvc.TestConfigHandler)
 	dsetAdminGroup.POST("/sync-mqtt-schema", s.dsetSvc.SyncMQTTSchemaHandler)
+	dsetAdminGroup.POST("/sync-websocket-schema", s.dsetSvc.SyncWebSocketSchemaHandler)
 	dsetAdminGroup.POST("/test-control", s.dsetSvc.TestControlByConfigHandler)
 	dsetAdminGroup.POST("/batch-delete", s.dsetSvc.BatchDeleteHandler)
 	dsetAdminGroup.POST("", s.dsetSvc.CreateHandler)

@@ -1,5 +1,7 @@
 import {
   Calendar,
+  CirclePause,
+  CirclePlay,
   Link2,
   Loader2,
   MoreHorizontal,
@@ -9,9 +11,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { AdminApiError, deleteRuntimeScene, listRuntimeScenes, type RuntimeSceneItem } from '@/api/admin-api'
+import { AdminApiError, deleteRuntimeScene, listRuntimeScenes, updateRuntimeSceneStatus, type RuntimeSceneItem } from '@/api/admin-api'
 import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { Pagination } from '@harns/core/pagination'
 import { errorMessage, toast } from '@/components/Toast'
 import { formatDateTime } from '@/lib/date-format'
@@ -20,24 +22,6 @@ import { PublishLinksDrawer } from '@/pages/PublishLinksDrawer'
 import { useI18n } from '@/providers/I18nProvider'
 
 type SceneCategory = 'dashboard' | 'scada' | 'scene3d'
-
-const CATEGORY_META: Record<
-  SceneCategory,
-  { badge: string; badgeClass: string }
-> = {
-  dashboard: {
-    badge: '大屏 · 2D',
-    badgeClass: 'bg-indigo-500/15 text-indigo-500 dark:text-indigo-300',
-  },
-  scada: {
-    badge: '组态 · 2D',
-    badgeClass: 'bg-sky-500/15 text-sky-500 dark:text-sky-300',
-  },
-  scene3d: {
-    badge: '3D',
-    badgeClass: 'bg-primary-soft text-primary',
-  },
-}
 
 export function SceneManagePage({
   category,
@@ -139,7 +123,24 @@ export function SceneManagePage({
     }
   }
 
-  const meta = CATEGORY_META[category]
+
+  const handleToggleSceneStatus = async (scene: RuntimeSceneItem) => {
+    setOpenMenuId(null)
+    const nextStatus: 0 | 1 = scene.status === 1 ? 0 : 1
+    if (nextStatus === 1 && (scene.linkCount ?? 0) <= 0) {
+      toast.warning(t('scenes.toast.needLinkBeforeOnline'))
+      return
+    }
+    try {
+      await updateRuntimeSceneStatus(scene.id, nextStatus)
+      toast.success(
+        t(nextStatus === 1 ? 'scenes.toast.onlined' : 'scenes.toast.offlined', { name: scene.name }),
+      )
+      await loadList()
+    } catch (err) {
+      toast.error(errorMessage(err, t('scenes.toast.statusFailed')))
+    }
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-bg">
@@ -174,12 +175,12 @@ export function SceneManagePage({
           >
             {L('重置', 'Reset')}
           </button>
-          <GatewaySelect
+          <StandardSelect
             value={statusFilter}
             options={[
               { value: '', label: L('全部状态', 'All statuses') },
-              { value: '1', label: L('已上线', 'Online') },
-              { value: '0', label: L('已下线', 'Offline') },
+              { value: '1', label: L('上线', 'Online') },
+              { value: '0', label: L('离线', 'Offline') },
             ]}
             onChange={(value) => {
               setStatusFilter(value)
@@ -221,10 +222,12 @@ export function SceneManagePage({
                   <div className="flex flex-1 flex-col">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <div className="min-w-0 truncate font-semibold text-fg">{scene.name}</div>
-                      <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}
-                      >
-                        {meta.badge}
+                      <span className="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                        {scene.releaseVersion
+                          ? /^v/i.test(scene.releaseVersion)
+                            ? scene.releaseVersion
+                            : `v${scene.releaseVersion}`
+                          : 'v1.0.0'}
                       </span>
                     </div>
 
@@ -301,7 +304,22 @@ export function SceneManagePage({
                               <Link2 className="size-3 text-primary" />
                               <span>{t('scenes.action.links')}</span>
                             </button>
-                            <div className="my-1 border-t border-border" />
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleSceneStatus(scene)}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                            >
+                              {scene.status === 1 ? (
+                                <CirclePause className="size-3 text-warning" />
+                              ) : (
+                                <CirclePlay className="size-3 text-primary" />
+                              )}
+                              <span>
+                                {scene.status === 1
+                                  ? t('scenes.action.offline')
+                                  : t('scenes.action.online')}
+                              </span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => void handleDeleteScene(scene)}
@@ -325,7 +343,7 @@ export function SceneManagePage({
             </div>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center justify-end overflow-x-auto border-t border-border bg-surface px-5 py-2">
+        <div className="flex shrink-0 items-center justify-end overflow-x-auto border-t border-border bg-surface px-4 py-2.5">
           <Pagination
             page={page}
             pageSize={pageSize}

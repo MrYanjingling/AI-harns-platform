@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 func TestSharedHTTPTransportReuseAndDefaults(t *testing.T) {
@@ -50,7 +52,7 @@ func TestPoolManagerSQLAndRedisReuseRotationAndEviction(t *testing.T) {
 		ID:     "ds-sql-1",
 		Type:   TypeDatabase,
 		DBType: DBTypeMySQL,
-		Config: json.RawMessage(`{"host":"127.0.0.1","port":3306,"username":"root","password":"secret","database":"twin"}`),
+		Config: json.RawMessage(`{"address":"127.0.0.1:3306","username":"root","password":"secret","database":"twin"}`),
 	}
 	db1, err := mgr.GetOrCreateSQLPool(sqlDS)
 	if err != nil {
@@ -72,7 +74,7 @@ func TestPoolManagerSQLAndRedisReuseRotationAndEviction(t *testing.T) {
 		ID:     "ds-sql-1",
 		Type:   TypeDatabase,
 		DBType: DBTypeMySQL,
-		Config: json.RawMessage(`{"host":"127.0.0.1","port":3306,"username":"root","password":"secret","database":"twin_v2","maxOpenConns":24}`),
+		Config: json.RawMessage(`{"address":"127.0.0.1:3306","username":"root","password":"secret","database":"twin_v2","maxOpenConns":24}`),
 	}
 	db3, err := mgr.GetOrCreateSQLPool(sqlDSUpdated)
 	if err != nil {
@@ -89,7 +91,7 @@ func TestPoolManagerSQLAndRedisReuseRotationAndEviction(t *testing.T) {
 	rdsDS := &Datasource{
 		ID:     "ds-redis-1",
 		Type:   TypeRedis,
-		Config: json.RawMessage(`{"host":"127.0.0.1","port":6379,"db":0}`),
+		Config: json.RawMessage(`{"mode":"single","addresses":["127.0.0.1:6379"],"db":0}`),
 	}
 	rc1, err := mgr.GetOrCreateRedisPool(rdsDS)
 	if err != nil {
@@ -100,13 +102,17 @@ func TestPoolManagerSQLAndRedisReuseRotationAndEviction(t *testing.T) {
 		t.Fatalf("second GetOrCreateRedisPool failed: %v", err)
 	}
 	if rc1 != rc2 {
-		t.Fatalf("expected identical *redis.Client pool pointer on repeated calls")
+		t.Fatalf("expected identical Redis client pool pointer on repeated calls")
 	}
-	if rc1.Options().PoolSize != DefaultRedisMaxActive {
-		t.Fatalf("expected Redis PoolSize=%d, got %d", DefaultRedisMaxActive, rc1.Options().PoolSize)
+	singleClient, ok := rc1.(*redis.Client)
+	if !ok {
+		t.Fatalf("expected *redis.Client for single mode, got %T", rc1)
 	}
-	if rc1.Options().ReadTimeout != time.Duration(DefaultRedisTimeoutMs)*time.Millisecond {
-		t.Fatalf("expected Redis ReadTimeout=%dms, got %v", DefaultRedisTimeoutMs, rc1.Options().ReadTimeout)
+	if singleClient.Options().PoolSize != DefaultRedisMaxActive {
+		t.Fatalf("expected Redis PoolSize=%d, got %d", DefaultRedisMaxActive, singleClient.Options().PoolSize)
+	}
+	if singleClient.Options().ReadTimeout != time.Duration(DefaultRedisTimeoutMs)*time.Millisecond {
+		t.Fatalf("expected Redis ReadTimeout=%dms, got %v", DefaultRedisTimeoutMs, singleClient.Options().ReadTimeout)
 	}
 
 	sqlCnt, rdsCnt := mgr.Stats()
@@ -189,7 +195,7 @@ func TestServiceLifecycleEvictsRedisPool(t *testing.T) {
 	svc := NewService(store)
 	ctx := context.Background()
 
-	cfgRaw, _ := json.Marshal(RedisConfig{Host: host, Port: port, DB: 0})
+	cfgRaw, _ := json.Marshal(RedisConfig{Mode: RedisModeSingle, Addresses: []string{net.JoinHostPort(host, strconv.Itoa(port))}, DB: 0})
 	created, err := svc.Create(ctx, CreateRequest{
 		Name:   "测试Redis连接池",
 		Type:   TypeRedis,

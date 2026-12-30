@@ -45,6 +45,12 @@ func (e *DatabaseExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMess
 	}
 	cfg.Table = strings.TrimSpace(cfg.Table)
 	cfg.SQL = strings.TrimSpace(cfg.SQL)
+	if cfg.Mode == "table" {
+		cfg.SQL = ""
+		cfg.DynamicTestData = nil
+	} else {
+		cfg.Table = ""
+	}
 	if cfg.Limit <= 0 {
 		cfg.Limit = maxPreviewRows
 	}
@@ -80,6 +86,8 @@ func (e *DatabaseExecutor) Execute(ctx context.Context, ds *datasource.Datasourc
 		return nil, "", err
 	}
 
+	var result any
+	var execErr error
 	switch dbType {
 	case datasource.DBTypeMySQL,
 		datasource.DBTypePostgreSQL,
@@ -87,20 +95,27 @@ func (e *DatabaseExecutor) Execute(ctx context.Context, ds *datasource.Datasourc
 		datasource.DBTypeSQLServer,
 		datasource.DBTypeOracle,
 		datasource.DBTypeDM:
-		rows, err := executeRelationalSQL(ctx, ds, querySQL, limit)
-		return rows, "", err
+		result, execErr = executeRelationalSQL(ctx, ds, querySQL, limit)
 	case datasource.DBTypeClickHouse:
-		rows, err := executeClickHouseHTTP(ctx, dsCfg, querySQL, limit)
-		return rows, "", err
+		result, execErr = executeClickHouseHTTP(ctx, dsCfg, querySQL, limit)
 	case datasource.DBTypeTDengine:
-		rows, err := executeTDengineHTTP(ctx, dsCfg, querySQL, limit)
-		return rows, "", err
+		result, execErr = executeTDengineHTTP(ctx, dsCfg, querySQL, limit)
 	case datasource.DBTypeInfluxDB:
-		rows, err := executeInfluxDBHTTP(ctx, dsCfg, querySQL, limit)
-		return rows, "", err
+		result, execErr = executeInfluxDBHTTP(ctx, dsCfg, querySQL, limit)
 	default:
 		return nil, "", fmt.Errorf("不支持的数据库子类型: %s", dbType)
 	}
+	if execErr != nil {
+		return nil, "", execErr
+	}
+	if script := strings.TrimSpace(qCfg.TransformScript); script != "" {
+		transformed, err := ApplyTransformScript(result, script)
+		if err != nil {
+			return nil, "", err
+		}
+		result = transformed
+	}
+	return result, "", nil
 }
 
 func buildDatabaseQuerySQL(dbType string, dsCfg datasource.DatabaseConfig, qCfg DatabaseQueryConfig, params map[string]string, limit int) (string, error) {
@@ -396,9 +411,9 @@ func newDBHTTPClient() *http.Client {
 }
 
 func executeClickHouseHTTP(ctx context.Context, cfg datasource.DatabaseConfig, querySQL string, limit int) ([]map[string]any, error) {
-	port := cfg.Port
-	if port <= 0 {
-		port = datasource.DefaultPortForDBType(datasource.DBTypeClickHouse)
+	host, port, parseErr := datasource.ParseHostPort(cfg.Address, datasource.DefaultPortForDBType(datasource.DBTypeClickHouse))
+	if parseErr != nil {
+		return nil, fmt.Errorf("ClickHouse address 无效: %v", parseErr)
 	}
 	scheme := resolveDBHTTPScheme(cfg.Params)
 	qv := url.Values{}
@@ -407,7 +422,7 @@ func executeClickHouseHTTP(ctx context.Context, cfg datasource.DatabaseConfig, q
 	}
 	qv.Set("default_format", "JSON")
 
-	endpoint := fmt.Sprintf("%s://%s/?%s", scheme, net.JoinHostPort(strings.TrimSpace(cfg.Host), strconv.Itoa(port)), qv.Encode())
+	endpoint := fmt.Sprintf("%s://%s/?%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)), qv.Encode())
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(querySQL))
 	if err != nil {
 		return nil, fmt.Errorf("构造 ClickHouse 请求失败: %w", err)
@@ -453,9 +468,9 @@ func executeClickHouseHTTP(ctx context.Context, cfg datasource.DatabaseConfig, q
 }
 
 func executeTDengineHTTP(ctx context.Context, cfg datasource.DatabaseConfig, querySQL string, limit int) ([]map[string]any, error) {
-	port := cfg.Port
-	if port <= 0 {
-		port = 6041
+	host, port, parseErr := datasource.ParseHostPort(cfg.Address, 6041)
+	if parseErr != nil {
+		return nil, fmt.Errorf("TDengine address 无效: %v", parseErr)
 	}
 	portsToTry := []int{port}
 	if port == 6030 {
@@ -464,7 +479,7 @@ func executeTDengineHTTP(ctx context.Context, cfg datasource.DatabaseConfig, que
 
 	var lastErr error
 	for _, p := range portsToTry {
-		rows, err := doTDengineRESTQuery(ctx, cfg, p, querySQL, limit)
+		rows, err := doTDengineRESTQuery(ctx, host, cfg, p, querySQL, limit)
 		if err == nil {
 			return rows, nil
 		}
@@ -473,10 +488,10 @@ func executeTDengineHTTP(ctx context.Context, cfg datasource.DatabaseConfig, que
 	return nil, lastErr
 }
 
-func doTDengineRESTQuery(ctx context.Context, cfg datasource.DatabaseConfig, port int, querySQL string, limit int) ([]map[string]any, error) {
+func doTDengineRESTQuery(ctx context.Context, host string, cfg datasource.DatabaseConfig, port int, querySQL string, limit int) ([]map[string]any, error) {
 	scheme := resolveDBHTTPScheme(cfg.Params)
 	dbPath := url.PathEscape(strings.TrimSpace(cfg.Database))
-	endpoint := fmt.Sprintf("%s://%s/rest/sql/%s", scheme, net.JoinHostPort(strings.TrimSpace(cfg.Host), strconv.Itoa(port)), dbPath)
+	endpoint := fmt.Sprintf("%s://%s/rest/sql/%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)), dbPath)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(querySQL))
 	if err != nil {
@@ -548,12 +563,12 @@ func doTDengineRESTQuery(ctx context.Context, cfg datasource.DatabaseConfig, por
 }
 
 func executeInfluxDBHTTP(ctx context.Context, cfg datasource.DatabaseConfig, querySQL string, limit int) ([]map[string]any, error) {
-	port := cfg.Port
-	if port <= 0 {
-		port = datasource.DefaultPortForDBType(datasource.DBTypeInfluxDB)
+	host, port, parseErr := datasource.ParseHostPort(cfg.Address, datasource.DefaultPortForDBType(datasource.DBTypeInfluxDB))
+	if parseErr != nil {
+		return nil, fmt.Errorf("InfluxDB address 无效: %v", parseErr)
 	}
 	scheme := resolveDBHTTPScheme(cfg.Params)
-	baseURL := fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(strings.TrimSpace(cfg.Host), strconv.Itoa(port)))
+	baseURL := fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)))
 	client := newDBHTTPClient()
 
 	// 1. Try InfluxDB v3 /api/v3/query_sql first.

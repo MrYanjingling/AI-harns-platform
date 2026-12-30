@@ -1,4 +1,6 @@
 # AGENTS.md
+- 所有下拉选择统一使用公共组件 `StandardSelect`（`apps/studio/src/components/StandardSelect.tsx`、`apps/runtime/src/components/StandardSelect.tsx`），不要新增裸 `<select>`；需要搜索过滤时传 `searchable`，支持手动新增选项时传 `allowCreate`。
+
 
 本文件是 twin 2D/3D 编辑器子项目的统一约定；改动 `ui/twin` 前先阅读本文件，并同时遵守仓库根 `AGENTS.md`。
 

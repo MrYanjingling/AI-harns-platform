@@ -2,17 +2,17 @@ import { ChevronDown, Plus, Search } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 
-export interface GatewaySelectOption {
+export interface StandardSelectOption {
   value: string
   label: string
 }
 
-interface GatewaySelectProps {
+interface StandardSelectProps {
   id?: string
   value: string
   /** 当 allowCreate=true 时，展示/编辑中的文本值（可为自定义新名称） */
   inputText?: string
-  options: GatewaySelectOption[]
+  options: StandardSelectOption[]
   onChange: (value: string, label: string) => void
   placeholder?: string
   ariaLabel?: string
@@ -30,7 +30,7 @@ interface GatewaySelectProps {
  * 1:1 对齐 Harns Gateway SearchSelect 风格：
  * Portal 定位（自动防遮挡）、Gateway 层次阴影、聚焦高亮环、下拉选择区居中排布，支持搜索与手动输入新建。
  */
-export function GatewaySelect({
+export function StandardSelect({
   id,
   value,
   inputText,
@@ -46,7 +46,7 @@ export function GatewaySelect({
   className = '',
   panelClassName = '',
   compact = false,
-}: GatewaySelectProps) {
+}: StandardSelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -103,7 +103,7 @@ export function GatewaySelect({
     }
   }
 
-  const pickOption = (opt: GatewaySelectOption) => {
+  const pickOption = (opt: StandardSelectOption) => {
     onChange(opt.value, opt.label)
     close()
   }
@@ -167,7 +167,7 @@ export function GatewaySelect({
     <div ref={containerRef} className="relative" aria-disabled={disabled} onKeyDown={handleKeyDown}>
       <div
         ref={triggerRef}
-        data-gateway-select="true"
+        data-standard-select="true"
         data-disabled={disabled ? 'true' : undefined}
         className={`flex items-center rounded border bg-surface transition-colors ${compact ? 'h-7 text-[11px]' : 'h-9 text-xs'} ${
           open ? 'border-primary ring-2 ring-primary/15' : 'border-border-strong hover:border-faint'

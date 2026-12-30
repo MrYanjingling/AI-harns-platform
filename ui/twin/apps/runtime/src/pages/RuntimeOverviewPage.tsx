@@ -457,48 +457,55 @@ export function RuntimeOverviewPage({
 
       {secretOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
           onClick={() => setSecretOpen(false)}
         >
           <div
-            className="animate-pop w-full max-w-lg rounded-lg border border-border bg-surface p-5 text-fg shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('overview.secret.title')}
+            tabIndex={-1}
+            className="animate-pop relative w-[calc(100vw-2rem)] max-w-lg rounded border border-border bg-surface text-fg shadow-2xl outline-none"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <div className="text-base font-semibold text-fg">{t('overview.secret.title')}</div>
+            <div className="flex items-start justify-between gap-3 px-4 pt-4">
+              <h2 className="text-base leading-6 font-semibold tracking-tight text-fg">
+                {t('overview.secret.title')}
+              </h2>
               <button
                 type="button"
                 aria-label={t('common.close')}
                 title={t('common.close')}
                 onClick={() => setSecretOpen(false)}
-                className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"
+                className="flex size-8 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-fg"
               >
                 <X className="size-4" />
               </button>
             </div>
-            <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-              {t('overview.secret.desc')}
-            </p>
-            <div className="mt-4 flex flex-nowrap items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2">
-              <code className="block min-w-0 flex-1 truncate whitespace-nowrap font-mono text-[13px] text-fg">
-                {meta?.secret || t('common.unset')}
-              </code>
-              {meta?.secret ? (
-                <button
-                  type="button"
-                  aria-label={t('overview.secret.copy')}
-                  title={t('overview.secret.copy')}
-                  onClick={() => void copyValue(meta.secret, 'secret')}
-                  className="inline-flex shrink-0 items-center gap-1 rounded p-1.5 text-xs text-muted transition-colors hover:bg-surface-3 hover:text-fg"
+            <div className="px-4 py-3">
+              <div className="flex flex-nowrap items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2">
+                <code
+                  title={meta?.secret}
+                  className="block min-w-0 flex-1 truncate whitespace-nowrap font-mono text-[13px] text-fg"
                 >
-                  {copied === 'secret' ? (
-                    <Check className="size-3.5 text-primary" />
-                  ) : (
-                    <Copy className="size-3.5" />
-                  )}
-                  {copied === 'secret' ? <span>{t('common.copied')}</span> : null}
-                </button>
-              ) : null}
+                  {meta?.secret || t('common.unset')}
+                </code>
+                {meta?.secret ? (
+                  <button
+                    type="button"
+                    aria-label={copied === 'secret' ? t('common.copied') : t('overview.secret.copy')}
+                    onClick={() => void copyValue(meta.secret, 'secret')}
+                    className="inline-flex shrink-0 items-center gap-1 rounded p-1.5 text-xs text-muted transition-colors hover:bg-surface-3 hover:text-fg"
+                  >
+                    {copied === 'secret' ? (
+                      <Check className="size-3.5 text-primary" />
+                    ) : (
+                      <Copy className="size-3.5" />
+                    )}
+                    {copied === 'secret' ? <span>{t('common.copied')}</span> : null}
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>

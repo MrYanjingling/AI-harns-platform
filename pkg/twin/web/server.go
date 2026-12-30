@@ -248,6 +248,7 @@ func (s *Server) installHandlers() error {
 	sceneGroup.GET("", sceneSvc.ListHandler)
 	sceneGroup.GET("/:id", sceneSvc.GetHandler)
 	sceneGroup.POST("", sceneSvc.CreateHandler)
+	sceneGroup.POST("/batch-delete", sceneSvc.BatchDeleteHandler)
 	sceneGroup.PUT("/:id", sceneSvc.UpdateHandler)
 	sceneGroup.DELETE("/:id", sceneSvc.DeleteHandler)
 	sceneGroup.POST("/:id/duplicate", sceneSvc.DuplicateHandler)

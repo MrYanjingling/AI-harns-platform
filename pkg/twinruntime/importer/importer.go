@@ -22,6 +22,8 @@ import (
 // ImportOptions controls how an incoming `.twinpkg` merges with existing runtime state.
 type ImportOptions struct {
 	ForceOverrideDatasources bool
+	ForceOverrideDatasets    bool
+	ForceOverrideDatasetsSet bool
 	Operator                 string
 }
 
@@ -127,6 +129,11 @@ func (imp *Importer) ImportParsed(
 	if operator == "" {
 		operator = "admin"
 	}
+	if !opts.ForceOverrideDatasetsSet {
+		if raw, ok := parsed.Manifest.Options["forceOverrideDatasets"]; ok {
+			opts.ForceOverrideDatasets = importOptionBool(raw)
+		}
+	}
 
 	if err := imp.checkSceneQuota(ctx, parsed); err != nil {
 		return nil, err
@@ -213,7 +220,7 @@ func (imp *Importer) ImportParsed(
 				return checkErr
 			}
 			dtUpd := dt.UpdatedAt.UTC()
-			if exists && existingSrcUpd != nil && !dtUpd.IsZero() && dtUpd.Before(*existingSrcUpd) {
+			if exists && !opts.ForceOverrideDatasets && existingSrcUpd != nil && !dtUpd.IsZero() && dtUpd.Before(*existingSrcUpd) {
 				continue
 			}
 			if upsErr := imp.st.UpsertRuntimeDatasetQ(ctx, tx, dt, exists, operator); upsErr != nil {
@@ -434,4 +441,24 @@ func isSafeCASFileKey(fileKey string) bool {
 		return false
 	}
 	return filepath.Base(trimmed) == trimmed && !strings.HasPrefix(trimmed, ".")
+}
+
+func importOptionBool(v any) bool {
+	switch val := v.(type) {
+	case bool:
+		return val
+	case string:
+		switch strings.ToLower(strings.TrimSpace(val)) {
+		case "true", "1", "yes", "on":
+			return true
+		default:
+			return false
+		}
+	case float64:
+		return val != 0
+	case int:
+		return val != 0
+	default:
+		return false
+	}
 }

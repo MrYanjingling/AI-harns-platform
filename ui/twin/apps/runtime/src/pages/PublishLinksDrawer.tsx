@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
   createSceneLink,
@@ -25,6 +26,9 @@ import {
   type RuntimeSceneItem,
   type UpsertPublishLinkPayload,
 } from '@/api/admin-api'
+import { DateTimePicker } from '@/components/DateTimePicker'
+import { IconActionButton } from '@/components/IconActionButton'
+import { StandardSelect } from '@/components/StandardSelect'
 import { errorMessage, toast } from '@/components/Toast'
 import { copyText } from '@/lib/clipboard'
 import { formatRuntimeDateTime, useI18n } from '@/providers/I18nProvider'
@@ -53,7 +57,7 @@ function toDatetimeLocalValue(iso?: string | null): string {
   const dt = new Date(iso)
   if (Number.isNaN(dt.getTime())) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
 }
 
 export function PublishLinksDrawer({
@@ -73,6 +77,11 @@ export function PublishLinksDrawer({
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState<LinkFormState>(DEFAULT_LINK_FORM)
   const [saving, setSaving] = useState(false)
+  const [width, setWidth] = useState(() => {
+    if (typeof window === 'undefined') return 480
+    return Math.min(480, Math.max(280, window.innerWidth - 48))
+  })
+  const [resizing, setResizing] = useState(false)
 
   const baseOrigin = (publicUrl.trim() || window.location.origin).replace(/\/+$/, '')
 
@@ -103,6 +112,48 @@ export function PublishLinksDrawer({
       void loadLinks()
     }
   }, [loadLinks, scene])
+
+  const clampWidth = useCallback((value: number) => {
+    if (typeof window === 'undefined') return value
+    const max = Math.min(960, Math.max(280, window.innerWidth - 48))
+    const min = Math.min(360, max)
+    return Math.min(max, Math.max(min, value))
+  }, [])
+
+  useEffect(() => {
+    const handleResize = () => setWidth((current) => clampWidth(current))
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [clampWidth])
+
+  useEffect(() => {
+    if (!resizing) return
+    const handlePointerMove = (event: PointerEvent) => {
+      setWidth(clampWidth(window.innerWidth - event.clientX))
+    }
+    const handlePointerUp = () => setResizing(false)
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', handlePointerUp)
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', handlePointerUp)
+    }
+  }, [clampWidth, resizing])
+
+  useEffect(() => {
+    if (!scene) return
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (formOpen) {
+        if (!saving) setFormOpen(false)
+        return
+      }
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [formOpen, onClose, saving, scene])
 
   if (!scene) return null
 
@@ -200,135 +251,64 @@ export function PublishLinksDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-2xl"
+    <>
+      {createPortal(
+        <aside
+          aria-label={t('links.title', { name: scene.name })}
+        className={`fixed top-0 right-0 z-50 flex flex-col overflow-hidden border-l border-border bg-surface transition-[width] duration-200 ease-out ${
+          resizing ? 'transition-none select-none' : ''
+        }`}
+        style={{
+          width: `${width}px`,
+          height: 'calc(100dvh - var(--layout-footer-height))',
+        }}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3.5">
-          <div>
-            <h3 className="text-[15px] leading-[22px] font-semibold text-fg">
-              {t('links.title', { name: scene.name })}
-            </h3>
-            <p className="mt-0.5 text-xs text-muted">{t('links.subtitle')}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+        <div
+          role="separator"
+          aria-label={t('links.resize')}
+          aria-orientation="vertical"
+          aria-valuemin={360}
+          aria-valuemax={960}
+          aria-valuenow={Math.round(width)}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            event.preventDefault()
+            setResizing(true)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            const delta = event.key === 'ArrowLeft' ? 16 : -16
+            setWidth((current) => clampWidth(current + delta))
+          }}
+          className="group absolute inset-y-0 left-0 z-10 hidden w-2 -translate-x-1/2 cursor-col-resize touch-none md:block"
+        >
+          <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors group-hover:bg-primary/60 group-focus-visible:bg-primary group-active:bg-primary" />
+        </div>
+
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
+          <h3 className="min-w-0 truncate text-[15px] leading-[22px] font-semibold tracking-tight text-fg">
+            {t('links.title', { name: scene.name })}
+          </h3>
+          <div className="flex shrink-0 items-center gap-1">
+            <IconActionButton
+              label={t('links.createBtn')}
+              icon={<Plus className="size-3.5" />}
               onClick={openCreateForm}
-              className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-sm font-medium text-primary-fg hover:bg-primary-hover"
-            >
-              <Plus className="size-4" />
-              {t('links.createBtn')}
-            </button>
+            />
             <button
               type="button"
               aria-label={t('common.close')}
               title={t('common.close')}
               onClick={onClose}
-              className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"
+              className="flex size-8 items-center justify-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-fg"
             >
               <X className="size-4" />
             </button>
           </div>
         </div>
 
-        {formOpen ? (
-          <div className="border-b border-border bg-surface-2 p-5">
-            <div className="mb-3 text-sm font-semibold text-fg">
-              {form.id ? t('links.form.editTitle') : t('links.form.createTitle')}
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-muted">
-                  {t('links.form.name')}
-                </label>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
-                  placeholder={t('links.form.namePlaceholder')}
-                  className="h-9 w-full rounded border border-border bg-surface px-3 text-sm text-fg outline-none focus:border-primary"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-muted">
-                  {t('links.form.authMode')}
-                </label>
-                <select
-                  value={form.authMode}
-                  onChange={(e) =>
-                    setForm((s) => ({
-                      ...s,
-                      authMode: e.target.value === 'public' ? 'public' : 'accessToken',
-                    }))
-                  }
-                  className="h-9 w-full rounded border border-border bg-surface px-3 text-sm text-fg outline-none focus:border-primary"
-                >
-                  <option value="accessToken">{t('links.form.authToken')}</option>
-                  <option value="public">{t('links.form.authPublic')}</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-muted">
-                  {t('links.form.expiresAt')}
-                </label>
-                <input
-                  type="datetime-local"
-                  value={form.expiresAtLocal}
-                  onChange={(e) => setForm((s) => ({ ...s, expiresAtLocal: e.target.value }))}
-                  className="h-9 w-full rounded border border-border bg-surface px-3 text-sm text-fg outline-none focus:border-primary"
-                />
-              </div>
-              <div className="flex items-end pb-1.5">
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-fg">
-                  <input
-                    type="checkbox"
-                    checked={form.allowControl}
-                    onChange={(e) => setForm((s) => ({ ...s, allowControl: e.target.checked }))}
-                    className="size-4 accent-primary"
-                  />
-                  <span>{t('links.form.allowControl')}</span>
-                </label>
-              </div>
-              <div className="col-span-2">
-                <label className="mb-1.5 block text-sm font-medium text-muted">
-                  {t('links.form.ipWhitelist')}
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.ipWhitelist}
-                  onChange={(e) => setForm((s) => ({ ...s, ipWhitelist: e.target.value }))}
-                  placeholder={t('links.form.ipPlaceholder')}
-                  className="w-full rounded border border-border bg-surface p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                />
-              </div>
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="h-9 rounded border border-border bg-surface px-4 text-sm text-fg hover:bg-surface-3"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveForm()}
-                className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-50"
-              >
-                {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-                {t('links.form.save')}
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="min-h-0 flex-1 overflow-auto p-5">
+        <div className="min-h-0 flex-1 overflow-auto p-3">
           {loading ? (
             <div className="flex items-center justify-center py-16 text-muted">
               <Loader2 className="size-5 animate-spin" />
@@ -468,7 +448,148 @@ export function PublishLinksDrawer({
             </div>
           )}
         </div>
-      </div>
-    </div>
+        </aside>,
+        document.body,
+      )}
+
+      {formOpen
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75"
+              onClick={(e) => {
+                e.stopPropagation()
+                if (!saving) setFormOpen(false)
+              }}
+            >
+              <div
+                className="modal-form-surface flex max-h-[90vh] w-full max-w-[660px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-border bg-bg/60 px-5 py-3.5">
+                  <span className="text-sm font-semibold text-fg">
+                    {form.id ? t('links.form.editTitle') : t('links.form.createTitle')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFormOpen(false)}
+                    className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-fg">
+                        {t('links.form.name')}
+                      </label>
+                      <input
+                        type="text"
+                        value={form.name}
+                        onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
+                        placeholder={t('links.form.namePlaceholder')}
+                        className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-fg">
+                        {t('links.form.authMode')}
+                      </label>
+                      <StandardSelect
+                        value={form.authMode}
+                        options={[
+                          { value: 'accessToken', label: t('links.form.authToken') },
+                          { value: 'public', label: t('links.form.authPublic') },
+                        ]}
+                        onChange={(value) =>
+                          setForm((s) => ({
+                            ...s,
+                            authMode: value === 'public' ? 'public' : 'accessToken',
+                          }))
+                        }
+                        ariaLabel={t('links.form.authMode')}
+                        className="w-full"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-fg">
+                        {t('links.form.expiresAt')}
+                      </label>
+                      <DateTimePicker
+                        value={form.expiresAtLocal}
+                        onChange={(nextValue) =>
+                          setForm((s) => ({ ...s, expiresAtLocal: nextValue }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-fg">
+                        {t('links.form.allowControl')}
+                      </label>
+                      <StandardSelect
+                        value={form.allowControl ? 'true' : 'false'}
+                        options={[
+                          { value: 'true', label: t('links.form.allowControl.allow') },
+                          { value: 'false', label: t('links.form.allowControl.forbid') },
+                        ]}
+                        onChange={(value) =>
+                          setForm((s) => ({ ...s, allowControl: value === 'true' }))
+                        }
+                        ariaLabel={t('links.form.allowControl')}
+                        className="w-full"
+                      />
+                    </div>
+                    <div className="col-span-2 space-y-1">
+                      <label className="text-[11px] font-medium text-fg">
+                        {t('links.form.ipWhitelist')}
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={form.ipWhitelist}
+                        onChange={(e) => setForm((s) => ({ ...s, ipWhitelist: e.target.value }))}
+                        placeholder={t('links.form.ipPlaceholder')}
+                        className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
+                        <input
+                          type="checkbox"
+                          checked={form.enabled}
+                          onChange={(e) => setForm((s) => ({ ...s, enabled: e.target.checked }))}
+                          className="size-3.5 accent-primary"
+                        />
+                        <span>{t('links.form.enabled')}</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-border bg-bg/60 px-5 py-3">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setFormOpen(false)}
+                    className="rounded-lg border border-border bg-surface px-4 py-1.5 text-xs text-fg hover:bg-surface-2 disabled:opacity-50"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveForm()}
+                    className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
+                  >
+                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                    {t('links.form.save')}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   )
 }

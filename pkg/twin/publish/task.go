@@ -30,22 +30,23 @@ const (
 const publishTaskWorkerCount = 2
 
 type PublishTask struct {
-	ID             string     `json:"id"`
-	SceneID        string     `json:"sceneId"`
-	SceneName      string     `json:"sceneName"`
-	NodeID         string     `json:"nodeId"`
-	NodeName       string     `json:"nodeName"`
-	Endpoint       string     `json:"endpoint"`
-	RelateSceneID  string     `json:"relateSceneId"`
-	ReleaseVersion string     `json:"releaseVersion"`
-	Status         string     `json:"status"`
-	ErrorMessage   string     `json:"errorMessage,omitempty"`
-	PackageID      string     `json:"packageId,omitempty"`
-	Operator       string     `json:"operator"`
-	CreatedTime    time.Time  `json:"createdTime"`
-	StartedTime    *time.Time `json:"startedTime,omitempty"`
-	FinishedTime   *time.Time `json:"finishedTime,omitempty"`
-	DurationMs     int64      `json:"durationMs"`
+	ID             string         `json:"id"`
+	SceneID        string         `json:"sceneId"`
+	SceneName      string         `json:"sceneName"`
+	NodeID         string         `json:"nodeId"`
+	NodeName       string         `json:"nodeName"`
+	Endpoint       string         `json:"endpoint"`
+	RelateSceneID  string         `json:"relateSceneId"`
+	Options        map[string]any `json:"options"`
+	ReleaseVersion string         `json:"releaseVersion"`
+	Status         string         `json:"status"`
+	ErrorMessage   string         `json:"errorMessage,omitempty"`
+	PackageID      string         `json:"packageId,omitempty"`
+	Operator       string         `json:"operator"`
+	CreatedTime    time.Time      `json:"createdTime"`
+	StartedTime    *time.Time     `json:"startedTime,omitempty"`
+	FinishedTime   *time.Time     `json:"finishedTime,omitempty"`
+	DurationMs     int64          `json:"durationMs"`
 }
 
 type PublishTaskListQuery struct {
@@ -61,19 +62,24 @@ type BatchPublishTaskRequest struct {
 	PushRequest
 }
 
-const taskColumns = "`id`, `scene_id`, `scene_name`, `node_id`, `node_name`, `endpoint`, `relate_scene_id`, `release_version`, `status`, `error_message`, `package_id`, `operator`, `created_time`, `started_time`, `finished_time`, `duration_ms`"
+const taskColumns = "`id`, `scene_id`, `scene_name`, `node_id`, `node_name`, `endpoint`, `relate_scene_id`, `options`, `release_version`, `status`, `error_message`, `package_id`, `operator`, `created_time`, `started_time`, `finished_time`, `duration_ms`"
 
 func scanTask(scanner interface{ Scan(dest ...any) error }) (*PublishTask, error) {
 	var (
 		task                           PublishTask
+		optionsRaw                     []byte
 		createdRaw, startedRaw, finRaw any
 	)
 	if err := scanner.Scan(
 		&task.ID, &task.SceneID, &task.SceneName, &task.NodeID, &task.NodeName, &task.Endpoint,
-		&task.RelateSceneID, &task.ReleaseVersion, &task.Status, &task.ErrorMessage, &task.PackageID,
+		&task.RelateSceneID, &optionsRaw, &task.ReleaseVersion, &task.Status, &task.ErrorMessage, &task.PackageID,
 		&task.Operator, &createdRaw, &startedRaw, &finRaw, &task.DurationMs,
 	); err != nil {
 		return nil, err
+	}
+	task.Options = map[string]any{}
+	if len(optionsRaw) > 0 {
+		_ = json.Unmarshal(optionsRaw, &task.Options)
 	}
 	if t, err := sqlcompat.ParseTime(createdRaw); err == nil {
 		task.CreatedTime = t
@@ -88,10 +94,14 @@ func scanTask(scanner interface{ Scan(dest ...any) error }) (*PublishTask, error
 }
 
 func (s *Service) insertTask(ctx context.Context, task *PublishTask) error {
+	if task.Options == nil {
+		task.Options = map[string]any{}
+	}
+	optionsRaw, _ := json.Marshal(task.Options)
 	_, err := s.taskDB.ExecContext(ctx,
-		"INSERT INTO `scene_publish_task` ("+taskColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO `scene_publish_task` ("+taskColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		task.ID, task.SceneID, task.SceneName, task.NodeID, task.NodeName, task.Endpoint,
-		task.RelateSceneID, task.ReleaseVersion, task.Status, task.ErrorMessage, task.PackageID,
+		task.RelateSceneID, optionsRaw, task.ReleaseVersion, task.Status, task.ErrorMessage, task.PackageID,
 		task.Operator, task.CreatedTime, task.StartedTime, task.FinishedTime, task.DurationMs,
 	)
 	if err != nil {
@@ -119,6 +129,50 @@ func (s *Service) wakeWorker() {
 	case s.taskWake <- struct{}{}:
 	default:
 	}
+}
+
+func optionBool(options map[string]any, key string, fallback bool) bool {
+	if options == nil {
+		return fallback
+	}
+	raw, ok := options[key]
+	if !ok || raw == nil {
+		return fallback
+	}
+	switch v := raw.(type) {
+	case bool:
+		return v
+	case string:
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "true", "1", "yes", "on":
+			return true
+		case "false", "0", "no", "off":
+			return false
+		}
+	case float64:
+		return v != 0
+	case int:
+		return v != 0
+	case int64:
+		return v != 0
+	}
+	return fallback
+}
+
+func mergeTaskOptions(base, override map[string]any) map[string]any {
+	out := cloneTaskOptions(base)
+	for k, v := range override {
+		out[k] = v
+	}
+	return out
+}
+
+func cloneTaskOptions(src map[string]any) map[string]any {
+	out := make(map[string]any, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
 }
 
 func normalizeReleaseVersion(raw string) string {
@@ -234,6 +288,7 @@ func (s *Service) EnqueueTasksForScene(ctx context.Context, sceneID string, req 
 			NodeName:       node.Name,
 			Endpoint:       node.Endpoint,
 			RelateSceneID:  sceneID,
+			Options:        mergeTaskOptions(req.Options, req.NodeOptions[nodeID]),
 			ReleaseVersion: releaseVersion,
 			Status:         TaskStatusPending,
 			Operator:       operator,
@@ -494,19 +549,13 @@ func (s *Service) executeTask(parentCtx context.Context, task *PublishTask) {
 		fail(response.ErrBadRequest("节点已禁用"))
 		return
 	}
-	req := ExportRequest{
-		IncludeRelatedScenes: true,
-		IncludeCredentials:   true,
-		ReleaseVersion:       task.ReleaseVersion,
-		ReleaseNote:          "",
-	}
 	var relatedScenes []bundle.ManifestSceneEntry
 	if s.scanner != nil {
 		if preview, previewErr := s.scanner.Preview(ctx, task.SceneID); previewErr == nil && preview != nil {
 			relatedScenes = preview.RelatedScenes
 		}
 	}
-	zipBytes, _, err := s.BuildArchive(ctx, task.SceneID, req, task.Operator)
+	zipBytes, _, err := s.BuildArchive(ctx, task.SceneID, task.ReleaseVersion, task.Options, task.Operator)
 	if err != nil {
 		fail(err)
 		return
@@ -517,7 +566,8 @@ func (s *Service) executeTask(parentCtx context.Context, task *PublishTask) {
 		fail(response.ErrBadRequest("生成运行态 API 令牌失败: " + err.Error()))
 		return
 	}
-	importResult, _, pushErr := s.postBundle(ctx, node.Endpoint, token, task.Operator, zipBytes, true)
+	forceOverride := optionBool(task.Options, "forceOverrideDatasets", optionBool(task.Options, "forceOverrideDatasources", true))
+	importResult, _, pushErr := s.postBundle(ctx, node.Endpoint, token, task.Operator, zipBytes, forceOverride)
 	if pushErr != nil {
 		s.recordNodeConnect(ctx, node.ID, publishnode.ConnectStatusFailed)
 		fail(pushErr)
@@ -564,6 +614,7 @@ func (s *Service) executeTask(parentCtx context.Context, task *PublishTask) {
 			NodeName:       task.NodeName,
 			Endpoint:       task.Endpoint,
 			RelateSceneID:  task.SceneID,
+			Options:        cloneTaskOptions(task.Options),
 			ReleaseVersion: task.ReleaseVersion,
 			Status:         TaskStatusSuccess,
 			PackageID:      meta.PackageID,

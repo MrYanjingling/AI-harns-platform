@@ -39,17 +39,20 @@ type PreviewResponse struct {
 
 // ExportRequest configures offline `.twinpkg` generation.
 type ExportRequest struct {
-	IncludeRelatedScenes bool   `json:"includeRelatedScenes"`
-	IncludeCredentials   bool   `json:"includeCredentials"`
-	ReleaseVersion       string `json:"releaseVersion"`
-	ReleaseNote          string `json:"releaseNote"`
+	Options map[string]any `json:"options,omitempty"`
+}
+
+// BatchExportRequest configures batch offline `.twinpkg` generation.
+type BatchExportRequest struct {
+	SceneIDs []string       `json:"sceneIds"`
+	Options  map[string]any `json:"options,omitempty"`
 }
 
 // PushRequest configures direct online push of a `.twinpkg` to harns-twin-runtime.
 type PushRequest struct {
-	ExportRequest
-	ForceOverrideDatasources bool     `json:"forceOverrideDatasources"`
-	NodeIDs                  []string `json:"nodeIds"`
+	NodeIDs     []string                  `json:"nodeIds"`
+	Options     map[string]any            `json:"options,omitempty"`
+	NodeOptions map[string]map[string]any `json:"nodeOptions,omitempty"`
 }
 
 // NodePushResult is one runtime node deployment result.
@@ -163,25 +166,36 @@ func (s *Service) Preview(ctx context.Context, sceneID string) (*PreviewResponse
 	}, nil
 }
 
+func (s *Service) resolveArchiveVersion(ctx context.Context, sceneID string) string {
+	if s.resolveSceneVersion != nil {
+		if version, err := s.resolveSceneVersion(ctx, sceneID); err == nil && strings.TrimSpace(version) != "" {
+			return normalizeReleaseVersion(version)
+		}
+	}
+	return "1.0.0"
+}
+
 // BuildArchive builds and marshals a `.twinpkg` ZIP archive in memory, returning the bytes and a suggested filename.
 func (s *Service) BuildArchive(
 	ctx context.Context,
 	sceneID string,
-	req ExportRequest,
+	releaseVersion string,
+	options map[string]any,
 	operator string,
 ) ([]byte, string, error) {
 	defer logging.Trace("publish.BuildArchive", "sceneId", sceneID, "operator", operator)()
-	ver := strings.TrimSpace(req.ReleaseVersion)
+	ver := normalizeReleaseVersion(releaseVersion)
 	if ver == "" {
-		ver = "v1.0.0"
+		ver = "1.0.0"
 	}
 	built, err := s.scanner.Build(ctx, bundle.BuildOptions{
 		EntrySceneID:         strings.TrimSpace(sceneID),
-		IncludeRelatedScenes: req.IncludeRelatedScenes,
-		IncludeCredentials:   req.IncludeCredentials,
+		IncludeRelatedScenes: true,
+		IncludeCredentials:   true,
 		ReleaseVersion:       ver,
-		ReleaseNote:          strings.TrimSpace(req.ReleaseNote),
+		ReleaseNote:          "",
 		Operator:             operator,
+		Options:              options,
 	})
 	if err != nil {
 		return nil, "", err
@@ -225,7 +239,7 @@ func (s *Service) pushToNodes(
 	if s.nodes == nil {
 		return nil, response.ErrBadRequest("发布节点服务未初始化")
 	}
-	zipBytes, _, err := s.BuildArchive(ctx, sceneID, req.ExportRequest, operator)
+	zipBytes, _, err := s.BuildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +278,8 @@ func (s *Service) pushToNodes(
 			results = append(results, result)
 			continue
 		}
-		importResult, adminURL, pushErr := s.postBundle(ctx, node.Endpoint, token, operator, zipBytes, req.ForceOverrideDatasources)
+		forceOverride := optionBool(req.Options, "forceOverrideDatasets", optionBool(req.Options, "forceOverrideDatasources", true))
+		importResult, adminURL, pushErr := s.postBundle(ctx, node.Endpoint, token, operator, zipBytes, forceOverride)
 		if pushErr != nil {
 			result.Error = pushErr.Error()
 			s.recordNodeConnect(ctx, node.ID, publishnode.ConnectStatusFailed)
@@ -321,7 +336,9 @@ func (s *Service) postBundle(
 	}
 	targetURL := ep + "/api/v1/bundles/import"
 	if forceOverride {
-		targetURL += "?forceOverrideDatasources=true"
+		targetURL += "?forceOverrideDatasources=true&forceOverrideDatasets=true"
+	} else {
+		targetURL += "?forceOverrideDatasources=false&forceOverrideDatasets=false"
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(zipBytes))
 	if err != nil {
@@ -373,11 +390,12 @@ func (s *Service) pushToLegacyRuntime(
 	if err != nil {
 		return nil, response.ErrBadRequest("生成运行态 API 令牌失败: " + err.Error())
 	}
-	zipBytes, _, err := s.BuildArchive(ctx, sceneID, req.ExportRequest, operator)
+	zipBytes, _, err := s.BuildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator)
 	if err != nil {
 		return nil, err
 	}
-	importResult, adminURL, err := s.postBundle(ctx, ep, token, operator, zipBytes, req.ForceOverrideDatasources)
+	forceOverride := optionBool(req.Options, "forceOverrideDatasets", optionBool(req.Options, "forceOverrideDatasources", true))
+	importResult, adminURL, err := s.postBundle(ctx, ep, token, operator, zipBytes, forceOverride)
 	if err != nil {
 		return nil, response.ErrBadRequest(err.Error())
 	}

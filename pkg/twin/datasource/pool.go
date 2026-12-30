@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -117,7 +116,7 @@ type sqlPoolEntry struct {
 }
 
 type redisPoolEntry struct {
-	client      *redis.Client
+	client      redis.UniversalClient
 	fingerprint string
 }
 
@@ -164,9 +163,9 @@ func AcquireSQLPool(ds *Datasource) (*sql.DB, error) {
 	return defaultPoolMgr.GetOrCreateSQLPool(ds)
 }
 
-// AcquireRedisPool borrows the cached *redis.Client connection pool for ds, creating it lazily if needed.
-// Callers MUST NOT close the returned *redis.Client.
-func AcquireRedisPool(ds *Datasource) (*redis.Client, error) {
+// AcquireRedisPool borrows the cached Redis client for ds, creating it lazily if needed.
+// Callers MUST NOT close the returned client.
+func AcquireRedisPool(ds *Datasource) (redis.UniversalClient, error) {
 	return defaultPoolMgr.GetOrCreateRedisPool(ds)
 }
 
@@ -271,15 +270,11 @@ func applySQLPoolDefaults(db *sql.DB, cfg DatabaseConfig) {
 	db.SetConnMaxLifetime(DefaultSQLConnMaxLifetime)
 }
 
-// BuildRedisOptions constructs go-redis connection & pool options aligned with CDP RedisConfigParam defaults.
-func BuildRedisOptions(cfg RedisConfig) (*redis.Options, error) {
-	host := strings.TrimSpace(cfg.Host)
-	if host == "" {
-		return nil, fmt.Errorf("Redis host 不能为空")
-	}
-	port := cfg.Port
-	if port <= 0 {
-		port = 6379
+// BuildRedisUniversalClient constructs a single-node or cluster go-redis client from RedisConfig.
+func BuildRedisUniversalClient(cfg RedisConfig) (redis.UniversalClient, error) {
+	addresses, err := NormalizeAddressList(cfg.Addresses, 6379)
+	if err != nil {
+		return nil, fmt.Errorf("Redis 地址不能为空或格式无效: %w", err)
 	}
 	poolSize := cfg.MaxActive
 	if poolSize <= 0 {
@@ -289,8 +284,59 @@ func BuildRedisOptions(cfg RedisConfig) (*redis.Options, error) {
 	if cfg.TimeoutMs > 0 {
 		opTimeout = time.Duration(cfg.TimeoutMs) * time.Millisecond
 	}
-	opts := &redis.Options{
-		Addr:            net.JoinHostPort(host, strconv.Itoa(port)),
+	var tlsConfig *tls.Config
+	if cfg.TLS {
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if mode == "" {
+		mode = RedisModeSingle
+	}
+	if mode == RedisModeCluster {
+		return redis.NewClusterClient(&redis.ClusterOptions{
+			Addrs:           addresses,
+			Username:        cfg.Username,
+			Password:        cfg.Password,
+			DialTimeout:     DefaultRedisDialTimeout,
+			ReadTimeout:     opTimeout,
+			WriteTimeout:    opTimeout,
+			PoolTimeout:     DefaultRedisPoolWaitTimeout,
+			PoolSize:        poolSize,
+			MaxIdleConns:    poolSize,
+			MinIdleConns:    DefaultRedisMinIdleConns,
+			ConnMaxIdleTime: DefaultRedisConnMaxIdleTime,
+			ConnMaxLifetime: DefaultRedisConnMaxLifetime,
+			TLSConfig:       tlsConfig,
+		}), nil
+	}
+	if mode == RedisModeSentinel {
+		masterName := strings.TrimSpace(cfg.MasterName)
+		if masterName == "" {
+			return nil, fmt.Errorf("Redis 哨兵模式 masterName 不能为空")
+		}
+		return redis.NewFailoverClient(&redis.FailoverOptions{
+			MasterName:      masterName,
+			SentinelAddrs:   addresses,
+			Username:        cfg.Username,
+			Password:        cfg.Password,
+			DB:              cfg.DB,
+			DialTimeout:     DefaultRedisDialTimeout,
+			ReadTimeout:     opTimeout,
+			WriteTimeout:    opTimeout,
+			PoolTimeout:     DefaultRedisPoolWaitTimeout,
+			PoolSize:        poolSize,
+			MaxIdleConns:    poolSize,
+			MinIdleConns:    DefaultRedisMinIdleConns,
+			ConnMaxIdleTime: DefaultRedisConnMaxIdleTime,
+			ConnMaxLifetime: DefaultRedisConnMaxLifetime,
+			TLSConfig:       tlsConfig,
+		}), nil
+	}
+	if len(addresses) != 1 {
+		return nil, fmt.Errorf("Redis 单机模式只能配置一个地址")
+	}
+	return redis.NewClient(&redis.Options{
+		Addr:            addresses[0],
 		Username:        cfg.Username,
 		Password:        cfg.Password,
 		DB:              cfg.DB,
@@ -303,15 +349,12 @@ func BuildRedisOptions(cfg RedisConfig) (*redis.Options, error) {
 		MinIdleConns:    DefaultRedisMinIdleConns,
 		ConnMaxIdleTime: DefaultRedisConnMaxIdleTime,
 		ConnMaxLifetime: DefaultRedisConnMaxLifetime,
-	}
-	if cfg.TLS {
-		opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	}
-	return opts, nil
+		TLSConfig:       tlsConfig,
+	}), nil
 }
 
-// GetOrCreateRedisPool returns a pooled *redis.Client for ds, recreating it if ds.Config changed.
-func (m *PoolManager) GetOrCreateRedisPool(ds *Datasource) (*redis.Client, error) {
+// GetOrCreateRedisPool returns a pooled Redis client for ds, recreating it if ds.Config changed.
+func (m *PoolManager) GetOrCreateRedisPool(ds *Datasource) (redis.UniversalClient, error) {
 	if ds == nil {
 		return nil, fmt.Errorf("数据源不能为空")
 	}
@@ -328,7 +371,7 @@ func (m *PoolManager) GetOrCreateRedisPool(ds *Datasource) (*redis.Client, error
 	if err := json.Unmarshal(ds.Config, &cfg); err != nil {
 		return nil, fmt.Errorf("解析 Redis 数据源配置失败: %w", err)
 	}
-	opts, err := BuildRedisOptions(cfg)
+	client, err := BuildRedisUniversalClient(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -336,15 +379,15 @@ func (m *PoolManager) GetOrCreateRedisPool(ds *Datasource) (*redis.Client, error
 	m.mu.Lock()
 	if entry, ok := m.redisPools[key]; ok && entry.fingerprint == fp {
 		m.mu.Unlock()
+		_ = client.Close()
 		return entry.client, nil
 	}
-	var staleClient *redis.Client
+	var staleClient redis.UniversalClient
 	if prev, ok := m.redisPools[key]; ok {
 		staleClient = prev.client
 		delete(m.redisPools, key)
 	}
 
-	client := redis.NewClient(opts)
 	m.redisPools[key] = redisPoolEntry{
 		client:      client,
 		fingerprint: fp,
@@ -355,7 +398,7 @@ func (m *PoolManager) GetOrCreateRedisPool(ds *Datasource) (*redis.Client, error
 		_ = staleClient.Close()
 	}
 	logging.V(1).InfoS("initialized Redis connection pool",
-		"datasourceId", key, "addr", opts.Addr, "poolSize", opts.PoolSize)
+		"datasourceId", key, "mode", cfg.Mode, "addresses", cfg.Addresses)
 	return client, nil
 }
 
@@ -484,7 +527,7 @@ func (m *PoolManager) Evict(datasourceID string) {
 	}
 	var (
 		staleDB     *sql.DB
-		staleClient *redis.Client
+		staleClient redis.UniversalClient
 		staleMQTT   *MultiplexedMQTTClient
 		staleKafka  *MultiplexedKafkaClient
 	)
@@ -547,7 +590,7 @@ func (m *PoolManager) CloseAll() {
 		sqlList = append(sqlList, v.db)
 		delete(m.sqlPools, k)
 	}
-	rdsList := make([]*redis.Client, 0, len(m.redisPools))
+	rdsList := make([]redis.UniversalClient, 0, len(m.redisPools))
 	for k, v := range m.redisPools {
 		rdsList = append(rdsList, v.client)
 		delete(m.redisPools, k)

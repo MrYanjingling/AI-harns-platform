@@ -17,7 +17,7 @@ export function PublishNodeSelectDialog({
   sceneNames: string[]
   submitting: boolean
   onClose: () => void
-  onConfirm: (nodeIds: string[]) => void
+  onConfirm: (nodes: Array<{ nodeId: string; options: Record<string, unknown> }>) => void
 }) {
   const { locale } = useI18n()
   const isEn = locale === 'en-US'
@@ -26,6 +26,7 @@ export function PublishNodeSelectDialog({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [forceOverrideById, setForceOverrideById] = useState<Record<string, boolean>>({})
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
@@ -58,6 +59,7 @@ export function PublishNodeSelectDialog({
   useEffect(() => {
     if (!open) return
     setSelectedIds([])
+    setForceOverrideById({})
     setError('')
     setPage(1)
     reset()
@@ -167,7 +169,7 @@ export function PublishNodeSelectDialog({
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[900px] border-collapse text-left text-xs">
             <thead className="sticky top-0 z-[2] bg-surface-2 text-[11px] text-muted">
               <tr>
                 <th className="w-10 px-4 py-2.5">
@@ -184,23 +186,26 @@ export function PublishNodeSelectDialog({
                 <th className="px-4 py-2.5 font-medium">{L('地址', 'Endpoint')}</th>
                 <th className="w-[120px] px-4 py-2.5 font-medium">{L('连接状态', 'Connection')}</th>
                 <th className="w-[100px] px-4 py-2.5 font-medium">{L('状态', 'Status')}</th>
+                <th className="w-[150px] px-4 py-2.5 font-medium">
+                  {L('强制覆盖数据集', 'Force override datasets')}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-muted">
+                  <td colSpan={6} className="px-4 py-12 text-center text-muted">
                     <Loader2 className="mx-auto mb-2 size-4 animate-spin text-primary" />
                     {L('正在加载节点…', 'Loading nodes…')}
                   </td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-[11px] text-danger">{error}</td>
+                  <td colSpan={6} className="px-4 py-12 text-center text-[11px] text-danger">{error}</td>
                 </tr>
               ) : pagedNodes.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-[11px] text-muted">
+                  <td colSpan={6} className="px-4 py-12 text-center text-[11px] text-muted">
                     {L('暂无发布节点', 'No publish nodes')}
                   </td>
                 </tr>
@@ -244,6 +249,21 @@ export function PublishNodeSelectDialog({
                       <td className="px-4 py-2.5 text-muted">
                         {node.status === 'disabled' ? L('已禁用', 'Disabled') : L('已启用', 'Enabled')}
                       </td>
+                      <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-fg">
+                          <input
+                            type="checkbox"
+                            checked={forceOverrideById[node.id] !== false}
+                            disabled={!selectable}
+                            onChange={(e) =>
+                              setForceOverrideById((prev) => ({ ...prev, [node.id]: e.target.checked }))
+                            }
+                            aria-label={`${L('强制覆盖数据集', 'Force override datasets')}: ${node.name}`}
+                            className="size-3.5 accent-primary disabled:cursor-not-allowed"
+                          />
+                          <span>{L('强制覆盖', 'Force override')}</span>
+                        </label>
+                      </td>
                     </tr>
                   )
                 })
@@ -278,7 +298,14 @@ export function PublishNodeSelectDialog({
             <button
               type="button"
               disabled={submitting || selectedIds.length === 0}
-              onClick={() => onConfirm(selectedIds)}
+              onClick={() =>
+                onConfirm(
+                  selectedIds.map((nodeId) => ({
+                    nodeId,
+                    options: { forceOverrideDatasets: forceOverrideById[nodeId] !== false },
+                  })),
+                )
+              }
               className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-4 font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}

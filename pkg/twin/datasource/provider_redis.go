@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"harns-platform/pkg/twin/validation"
 )
 
@@ -30,20 +28,37 @@ func (p *RedisProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage
 			{Field: "config", MsgID: "validate.datasource_config_invalid"},
 		})
 	}
-	cfg.Host = strings.TrimSpace(cfg.Host)
-	if cfg.Port <= 0 {
-		cfg.Port = 6379
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if mode == "" {
+		mode = RedisModeSingle
 	}
+	cfg.Mode = mode
 	if cfg.MaxActive <= 0 {
 		cfg.MaxActive = DefaultRedisMaxActive
 	}
 	if cfg.TimeoutMs <= 0 {
 		cfg.TimeoutMs = DefaultRedisTimeoutMs
 	}
-	if cfg.Host == "" {
-		return "", nil, validation.New([]validation.FieldIssue{
-			{Field: "config.host", MsgID: "validate.redis_host_required"},
-		})
+	issues := make([]validation.FieldIssue, 0)
+	if mode != RedisModeSingle && mode != RedisModeCluster && mode != RedisModeSentinel {
+		issues = append(issues, validation.FieldIssue{Field: "config.mode", MsgID: "validate.redis_mode_invalid"})
+	}
+	cfg.MasterName = strings.TrimSpace(cfg.MasterName)
+	if mode == RedisModeSentinel && cfg.MasterName == "" {
+		issues = append(issues, validation.FieldIssue{Field: "config.masterName", MsgID: "validate.redis_master_required"})
+	}
+	if len(cfg.Addresses) == 0 {
+		issues = append(issues, validation.FieldIssue{Field: "config.addresses", MsgID: "validate.redis_address_required"})
+	} else if addresses, addrErr := NormalizeAddressList(cfg.Addresses, 6379); addrErr != nil {
+		issues = append(issues, validation.FieldIssue{Field: "config.addresses", MsgID: "validate.redis_address_invalid"})
+	} else {
+		if mode == RedisModeSingle && len(addresses) != 1 {
+			issues = append(issues, validation.FieldIssue{Field: "config.addresses", MsgID: "validate.redis_single_address_only"})
+		}
+		cfg.Addresses = addresses
+	}
+	if err := validation.New(issues); err != nil {
+		return "", nil, err
 	}
 	normalized, _ := json.Marshal(cfg)
 	return "", normalized, nil
@@ -55,11 +70,10 @@ func (p *RedisProvider) TestConnection(ctx context.Context, _ string, rawConfig 
 	if err := json.Unmarshal(rawConfig, &cfg); err != nil {
 		return failResult(start, start, fmt.Sprintf("Redis 配置解析失败: %v", err))
 	}
-	opts, err := BuildRedisOptions(cfg)
+	client, err := BuildRedisUniversalClient(cfg)
 	if err != nil {
 		return failResult(start, start, err.Error())
 	}
-	client := redis.NewClient(opts)
 	defer func() { _ = client.Close() }()
 
 	if err := client.Ping(ctx).Err(); err != nil {

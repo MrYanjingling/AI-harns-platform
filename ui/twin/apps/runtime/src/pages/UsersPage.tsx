@@ -322,7 +322,7 @@ export function UsersPage() {
             </table>
           </div>
         )}
-        <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface px-4 py-2.5">
+        <div className="flex shrink-0 items-center justify-end overflow-x-auto border-t border-border bg-surface px-4 py-2.5">
           <Pagination
             page={page}
             pageSize={pageSize}

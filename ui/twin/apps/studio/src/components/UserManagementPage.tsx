@@ -20,7 +20,7 @@ import {
   updateUserStatus,
   type SystemUser,
 } from '@/api/user-api'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { Pagination } from '@harns/core/pagination'
 import { showErrorToast, toast } from '@/components/ToastHost'
 import { useI18n } from '@/providers/I18nProvider'
@@ -520,7 +520,7 @@ export function UserManagementPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <span className="block text-[11px] font-medium text-muted">{L('性别', 'Gender')}</span>
-                      <GatewaySelect
+                      <StandardSelect
                         value={form.gender}
                         ariaLabel={L('性别', 'Gender')}
                         placeholder={L('未设置', 'Not set')}
@@ -534,7 +534,7 @@ export function UserManagementPage() {
                     </div>
                     <div className="space-y-1">
                       <span className="block text-[11px] font-medium text-muted">{L('状态', 'Status')}</span>
-                      <GatewaySelect
+                      <StandardSelect
                         value={form.status}
                         ariaLabel={L('状态', 'Status')}
                         options={[
@@ -591,7 +591,7 @@ export function UserManagementPage() {
                     </label>
                     <div className="space-y-1">
                       <span className="block text-[11px] font-medium text-muted">{L('性别', 'Gender')}</span>
-                      <GatewaySelect
+                      <StandardSelect
                         value={form.gender}
                         ariaLabel={L('性别', 'Gender')}
                         placeholder={L('未设置', 'Not set')}
@@ -629,7 +629,7 @@ export function UserManagementPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <span className="block text-[11px] font-medium text-muted">{L('状态', 'Status')}</span>
-                      <GatewaySelect
+                      <StandardSelect
                         value={form.status}
                         disabled={form.userName === 'admin'}
                         ariaLabel={L('状态', 'Status')}

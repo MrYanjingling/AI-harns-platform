@@ -8,10 +8,12 @@ export function DatasetFieldsSchemaEditor({
   fields,
   locale = 'zh-CN',
   onChange,
+  onParseFields,
 }: {
   fields: DatasetFieldSchema[]
   locale?: string
   onChange: (next: DatasetFieldSchema[]) => void
+  onParseFields?: () => void
 }) {
   const isEn = locale === 'en-US'
   const L = (zh: string, en: string) => (isEn ? en : zh)
@@ -34,13 +36,24 @@ export function DatasetFieldsSchemaEditor({
         <span className="text-[11px] font-semibold text-fg">
           {L('解析字段列表', 'Fields Schema')} ({fields.length})
         </span>
-        <button
-          type="button"
-          onClick={() => onChange([...fields, { fieldKey: '', fieldName: '', valueType: 'string', unit: '' }])}
-          className="flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-primary hover:border-primary"
-        >
-          <Plus className="size-3" /> {L('手动新增字段', 'Add Field')}
-        </button>
+        <div className="flex items-center gap-1.5">
+          {onParseFields ? (
+            <button
+              type="button"
+              onClick={onParseFields}
+              className="flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-primary hover:border-primary"
+            >
+              {L('解析字段', 'Parse Fields')}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onChange([...fields, { fieldKey: '', fieldName: '', valueType: 'string', unit: '' }])}
+            className="flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-primary hover:border-primary"
+          >
+            <Plus className="size-3" /> {L('手动新增字段', 'Add Field')}
+          </button>
+        </div>
       </div>
       <div className="max-h-60 overflow-auto rounded-lg border border-border bg-bg/40">
         <table className="w-full border-collapse text-left text-[11px]">

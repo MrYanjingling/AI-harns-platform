@@ -26,6 +26,7 @@ func InstallHandler(group *gin.RouterGroup, svc *Service) {
 	group.GET("", svc.ListHandler)
 	group.POST("/test", svc.TestConfigHandler)
 	group.POST("/sync-mqtt-schema", svc.SyncMQTTSchemaHandler)
+	group.POST("/sync-websocket-schema", svc.SyncWebSocketSchemaHandler)
 	group.POST("/test-control", svc.TestControlByConfigHandler)
 	group.GET("/:id", svc.GetHandler)
 	group.GET("/:id/devices", svc.ListDevicesHandler)
@@ -176,6 +177,20 @@ func (s *Service) TestControlByConfigHandler(c *gin.Context) {
 		return
 	}
 	res, err := s.TestControlByConfig(c.Request.Context(), req)
+	if err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	response.WriteOK(c, res)
+}
+
+// SyncWebSocketSchemaHandler handles POST /api/v1/datasets/sync-websocket-schema.
+func (s *Service) SyncWebSocketSchemaHandler(c *gin.Context) {
+	var req WebSocketSchemaSyncRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	res, err := s.SyncWebSocketSchema(c.Request.Context(), req)
 	if err != nil {
 		response.WriteError(c, err)
 		return

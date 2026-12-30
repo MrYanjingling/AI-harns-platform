@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 import { Pagination } from '@harns/core/pagination'
 import { IconActionButton } from '@/components/IconActionButton'
 import { TruncatedCell } from '@/components/TruncatedCell'
@@ -76,12 +76,56 @@ const DATASOURCE_TYPE_OPTIONS: Array<{
   { value: 'http', label: 'HTTP', supported: true },
   { value: 'harnsGateway', label: 'Harns Gateway', supported: true },
   { value: 'harnsIot', label: 'Harns IoT', supported: true },
-  { value: 'database', label: 'Database', supported: false },
-  { value: 'websocket', label: 'WebSocket', supported: false },
+  { value: 'database', label: 'Database', supported: true },
+  { value: 'websocket', label: 'WebSocket', supported: true },
   { value: 'mqtt', label: 'MQTT', supported: true },
   { value: 'redis', label: 'Redis', supported: true },
-  { value: 'kafka', label: 'Kafka', supported: false },
+  { value: 'kafka', label: 'Kafka', supported: true },
 ]
+
+const DB_TYPE_OPTIONS: Array<{ value: string; label: string; port: number }> = [
+  { value: 'mysql', label: 'MySQL', port: 3306 },
+  { value: 'postgresql', label: 'PostgreSQL', port: 5432 },
+  { value: 'oracle', label: 'Oracle', port: 1521 },
+  { value: 'sqlserver', label: 'SQL Server', port: 1433 },
+  { value: 'tdengine', label: 'TDengine', port: 6030 },
+  { value: 'influxdb', label: 'InfluxDB', port: 8086 },
+  { value: 'clickhouse', label: 'ClickHouse', port: 8123 },
+  { value: 'dm', label: '达梦 DM', port: 5236 },
+  { value: 'kingbase', label: '人大金仓', port: 54321 },
+]
+
+function defaultDBPort(dbType: string): number {
+  return DB_TYPE_OPTIONS.find((item) => item.value === dbType)?.port ?? 3306
+}
+
+function formatHostPort(host: string, port: number): string {
+  if (!host) return ''
+  return port > 0 ? `${host}:${port}` : host
+}
+
+function parseHostPort(raw: string, fallbackPort: number): { host: string; port: number } {
+  const value = raw.trim()
+  if (!value) return { host: '', port: fallbackPort }
+  if (value.startsWith('[')) {
+    const end = value.indexOf(']')
+    if (end > 0) {
+      const host = value.slice(1, end)
+      const portText = value.slice(end + 1).replace(/^:/, '')
+      const port = Number(portText)
+      return { host, port: Number.isFinite(port) && port > 0 ? port : fallbackPort }
+    }
+  }
+  const firstColon = value.indexOf(':')
+  const lastColon = value.lastIndexOf(':')
+  if (firstColon > 0 && firstColon === lastColon) {
+    const port = Number(value.slice(lastColon + 1))
+    if (Number.isFinite(port) && port > 0) {
+      return { host: value.slice(0, lastColon), port }
+    }
+  }
+  return { host: value, port: fallbackPort }
+}
 
 function formatTime(iso?: string): string {
   if (!iso) return '—'
@@ -100,12 +144,17 @@ function getEndpointSummary(item: DatasourceItem): string {
     const server = typeof cfg.serverUrl === 'string' ? cfg.serverUrl : ''
     return server || '—'
   }
+  if (Array.isArray(cfg.brokers)) {
+    const brokers = cfg.brokers.map((item) => String(item)).filter(Boolean)
+    if (brokers.length > 0) return brokers.join(', ')
+  }
+  if (Array.isArray(cfg.addresses)) {
+    const addresses = cfg.addresses.map((item) => String(item)).filter(Boolean)
+    if (addresses.length > 0) return addresses.join(', ')
+  }
   if (typeof cfg.url === 'string' && cfg.url) return cfg.url
   if (typeof cfg.brokerUrl === 'string' && cfg.brokerUrl) return cfg.brokerUrl
-  if (typeof cfg.host === 'string' && cfg.host) {
-    const port = typeof cfg.port === 'number' ? `:${cfg.port}` : ''
-    return `${cfg.host}${port}`
-  }
+  if (typeof cfg.address === 'string' && cfg.address) return cfg.address
   return '—'
 }
 
@@ -319,40 +368,203 @@ function buildMQTTConfig(form: {
 }
 
 function parseRedisConfig(raw: Record<string, unknown> | undefined): {
-  host: string
-  port: number
+  mode: 'single' | 'cluster' | 'sentinel'
+  addresses: string[]
+  masterName: string
   db: number
   username: string
   password: string
-  maxActive: number
+  maxActive: number | ''
   timeoutMs: number
 } {
-  const host = typeof raw?.host === 'string' ? raw.host : ''
-  const port = typeof raw?.port === 'number' && raw.port > 0 ? raw.port : 6379
+  const mode =
+    raw?.mode === 'cluster' ? 'cluster' : raw?.mode === 'sentinel' ? 'sentinel' : 'single'
+  const rawAddresses = Array.isArray(raw?.addresses) ? raw.addresses : []
+  const addresses = rawAddresses.map((item) => String(item)).filter(Boolean)
+  const masterName = typeof raw?.masterName === 'string' ? raw.masterName : ''
   const db = typeof raw?.db === 'number' && raw.db >= 0 ? raw.db : 0
   const username = typeof raw?.username === 'string' ? raw.username : ''
   const password = typeof raw?.password === 'string' ? raw.password : ''
-  const maxActive = typeof raw?.maxActive === 'number' && raw.maxActive > 0 ? raw.maxActive : 8
+  const maxActive = typeof raw?.maxActive === 'number' && raw.maxActive > 0 ? raw.maxActive : ''
   const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 3000
-  return { host, port, db, username, password, maxActive, timeoutMs }
+  return { mode, addresses, masterName, db, username, password, maxActive, timeoutMs }
+}
+
+function parseRedisAddressLines(text: string): string[] {
+  return text
+    .split(/[\n,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
 }
 
 function buildRedisConfig(form: {
-  host: string
-  port: number
+  mode: 'single' | 'cluster' | 'sentinel'
+  address: string
+  addresses: string
+  masterName: string
   db: number
   username: string
   password: string
-  maxActive: number
+  maxActive: number | ''
   timeoutMs: number
 }): RedisDatasourceConfig {
+  const addresses =
+    form.mode === 'single'
+      ? [form.address.trim()].filter(Boolean)
+      : parseRedisAddressLines(form.addresses)
   const cfg: RedisDatasourceConfig = {
-    host: form.host.trim(),
-    port: form.port > 0 ? form.port : 6379,
+    mode: form.mode,
+    addresses,
     db: form.db >= 0 ? form.db : 0,
-    maxActive: form.maxActive > 0 ? form.maxActive : 8,
+    maxActive: form.maxActive === '' || form.maxActive <= 0 ? 8 : form.maxActive,
     timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 3000,
   }
+  if (form.mode === 'sentinel' && form.masterName.trim()) cfg.masterName = form.masterName.trim()
+  if (form.username.trim()) cfg.username = form.username.trim()
+  if (form.password) cfg.password = form.password
+  return cfg
+}
+
+function parseDatabaseConfig(raw: Record<string, unknown> | undefined): {
+  address: string
+  database: string
+  schema: string
+  username: string
+  password: string
+  params: string
+  maxOpenConns: number | ''
+} {
+  const dbType = typeof raw?.dbType === 'string' && raw.dbType ? raw.dbType : 'mysql'
+  const rawAddress = typeof raw?.address === 'string' ? raw.address : ''
+  const address = rawAddress || formatHostPort('', defaultDBPort(dbType))
+  const database = typeof raw?.database === 'string' ? raw.database : ''
+  const schema = typeof raw?.schema === 'string' ? raw.schema : ''
+  const username = typeof raw?.username === 'string' ? raw.username : ''
+  const password = typeof raw?.password === 'string' ? raw.password : ''
+  const params = typeof raw?.params === 'string' ? raw.params : ''
+  const maxOpenConns =
+    typeof raw?.maxOpenConns === 'number' && raw.maxOpenConns > 0 ? raw.maxOpenConns : ''
+  return { address, database, schema, username, password, params, maxOpenConns }
+}
+
+function buildDatabaseConfig(form: {
+  address: string
+  database: string
+  schema: string
+  username: string
+  password: string
+  params: string
+  maxOpenConns: number | ''
+}): Record<string, unknown> {
+  const cfg: Record<string, unknown> = {
+    address: form.address.trim(),
+    database: form.database.trim(),
+    username: form.username.trim(),
+    maxOpenConns: form.maxOpenConns === '' || form.maxOpenConns <= 0 ? 10 : form.maxOpenConns,
+  }
+  if (form.schema.trim()) cfg.schema = form.schema.trim()
+  if (form.password) cfg.password = form.password
+  if (form.params.trim()) cfg.params = form.params.trim()
+  return cfg
+}
+
+function parseWebSocketConfig(raw: Record<string, unknown> | undefined): {
+  url: string
+  token: string
+  heartbeatIntervalMs: number
+  reconnectIntervalMs: number
+  headers: HeaderRow[]
+} {
+  const url = typeof raw?.url === 'string' ? raw.url : ''
+  const token = typeof raw?.token === 'string' ? raw.token : ''
+  const heartbeatIntervalMs =
+    typeof raw?.heartbeatIntervalMs === 'number' && raw.heartbeatIntervalMs > 0
+      ? raw.heartbeatIntervalMs
+      : 30000
+  const reconnectIntervalMs =
+    typeof raw?.reconnectIntervalMs === 'number' && raw.reconnectIntervalMs > 0
+      ? raw.reconnectIntervalMs
+      : 5000
+  const rawHeaders =
+    raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
+  const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
+    id: `ws-hdr-${idx}-${key}`,
+    key,
+    value: typeof value === 'string' ? value : String(value ?? ''),
+  }))
+  return { url, token, heartbeatIntervalMs, reconnectIntervalMs, headers }
+}
+
+function buildWebSocketConfig(form: {
+  url: string
+  token: string
+  heartbeatIntervalMs: number
+  reconnectIntervalMs: number
+  headers: HeaderRow[]
+}): Record<string, unknown> {
+  const headers: Record<string, string> = {}
+  for (const row of form.headers) {
+    const k = row.key.trim()
+    if (k) headers[k] = row.value
+  }
+  const cfg: Record<string, unknown> = {
+    url: form.url.trim(),
+    heartbeatIntervalMs: form.heartbeatIntervalMs > 0 ? form.heartbeatIntervalMs : 30000,
+    reconnectIntervalMs: form.reconnectIntervalMs > 0 ? form.reconnectIntervalMs : 5000,
+  }
+  if (form.token.trim()) cfg.token = form.token.trim()
+  if (Object.keys(headers).length > 0) cfg.headers = headers
+  return cfg
+}
+
+function parseKafkaConfig(raw: Record<string, unknown> | undefined): {
+  brokers: string
+  clientId: string
+  groupId: string
+  saslMechanism: string
+  username: string
+  password: string
+  tls: boolean
+  skipTlsVerify: boolean
+} {
+  const brokers = Array.isArray(raw?.brokers)
+    ? raw.brokers.map((item) => String(item)).join(', ')
+    : typeof raw?.brokers === 'string'
+      ? raw.brokers
+      : ''
+  const clientId = typeof raw?.clientId === 'string' ? raw.clientId : ''
+  const groupId = typeof raw?.groupId === 'string' ? raw.groupId : ''
+  const saslMechanism =
+    typeof raw?.saslMechanism === 'string' && raw.saslMechanism ? raw.saslMechanism : 'none'
+  const username = typeof raw?.username === 'string' ? raw.username : ''
+  const password = typeof raw?.password === 'string' ? raw.password : ''
+  const tls = Boolean(raw?.tls)
+  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
+  return { brokers, clientId, groupId, saslMechanism, username, password, tls, skipTlsVerify }
+}
+
+function buildKafkaConfig(form: {
+  brokers: string
+  clientId: string
+  groupId: string
+  saslMechanism: string
+  username: string
+  password: string
+  tls: boolean
+  skipTlsVerify: boolean
+}): Record<string, unknown> {
+  const brokers = form.brokers
+    .split(/[,\n;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  const cfg: Record<string, unknown> = {
+    brokers,
+    saslMechanism: form.saslMechanism || 'none',
+    tls: form.tls,
+    skipTlsVerify: form.skipTlsVerify,
+  }
+  if (form.clientId.trim()) cfg.clientId = form.clientId.trim()
+  if (form.groupId.trim()) cfg.groupId = form.groupId.trim()
   if (form.username.trim()) cfg.username = form.username.trim()
   if (form.password) cfg.password = form.password
   return cfg
@@ -412,13 +624,35 @@ export function DatasourceManager({
   const [mqttCleanSession, setMqttCleanSession] = useState(true)
   const [mqttQos, setMqttQos] = useState(0)
   const [mqttSkipTlsVerify, setMqttSkipTlsVerify] = useState(false)
-  const [redisHost, setRedisHost] = useState('')
-  const [redisPort, setRedisPort] = useState(6379)
+  const [redisMode, setRedisMode] = useState<'single' | 'cluster' | 'sentinel'>('single')
+  const [redisAddress, setRedisAddress] = useState('')
+  const [redisAddresses, setRedisAddresses] = useState('')
+  const [redisMasterName, setRedisMasterName] = useState('')
   const [redisDb, setRedisDb] = useState(0)
   const [redisUsername, setRedisUsername] = useState('')
   const [redisPassword, setRedisPassword] = useState('')
-  const [redisMaxActive, setRedisMaxActive] = useState(8)
+  const [redisMaxActive, setRedisMaxActive] = useState<number | ''>('')
   const [redisTimeoutMs, setRedisTimeoutMs] = useState(3000)
+  const [dbType, setDbType] = useState('mysql')
+  const [dbAddress, setDbAddress] = useState('')
+  const [dbDatabase, setDbDatabase] = useState('')
+  const [dbSchema, setDbSchema] = useState('')
+  const [dbUsername, setDbUsername] = useState('')
+  const [dbPassword, setDbPassword] = useState('')
+  const [dbParams, setDbParams] = useState('')
+  const [dbMaxOpenConns, setDbMaxOpenConns] = useState<number | ''>('')
+  const [wsUrl, setWsUrl] = useState('')
+  const [wsToken, setWsToken] = useState('')
+  const [wsHeartbeatMs, setWsHeartbeatMs] = useState(30000)
+  const [wsReconnectMs, setWsReconnectMs] = useState(5000)
+  const [kafkaBrokers, setKafkaBrokers] = useState('')
+  const [kafkaClientId, setKafkaClientId] = useState('')
+  const [kafkaGroupId, setKafkaGroupId] = useState('')
+  const [kafkaSaslMechanism, setKafkaSaslMechanism] = useState('none')
+  const [kafkaUsername, setKafkaUsername] = useState('')
+  const [kafkaPassword, setKafkaPassword] = useState('')
+  const [kafkaTls, setKafkaTls] = useState(false)
+  const [kafkaSkipTlsVerify, setKafkaSkipTlsVerify] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testingForm, setTestingForm] = useState(false)
   const [testFeedback, setTestFeedback] = useState<DatasourceTestResult | null>(null)
@@ -495,13 +729,35 @@ export function DatasourceManager({
     setMqttCleanSession(true)
     setMqttQos(0)
     setMqttSkipTlsVerify(false)
-    setRedisHost('')
-    setRedisPort(6379)
+    setRedisMode('single')
+    setRedisAddress('')
+    setRedisAddresses('')
+    setRedisMasterName('')
     setRedisDb(0)
     setRedisUsername('')
     setRedisPassword('')
-    setRedisMaxActive(8)
+    setRedisMaxActive('')
     setRedisTimeoutMs(3000)
+    setDbType('mysql')
+    setDbAddress('')
+    setDbDatabase('')
+    setDbSchema('')
+    setDbUsername('')
+    setDbPassword('')
+    setDbParams('')
+    setDbMaxOpenConns('')
+    setWsUrl('')
+    setWsToken('')
+    setWsHeartbeatMs(30000)
+    setWsReconnectMs(5000)
+    setKafkaBrokers('')
+    setKafkaClientId('')
+    setKafkaGroupId('')
+    setKafkaSaslMechanism('none')
+    setKafkaUsername('')
+    setKafkaPassword('')
+    setKafkaTls(false)
+    setKafkaSkipTlsVerify(false)
     setTestFeedback(null)
     setModalOpen(true)
   }
@@ -512,7 +768,49 @@ export function DatasourceManager({
     setName(item.name)
     setIdInput(item.id)
     setDescription(item.description ?? '')
-    if (item.type === 'mqtt') {
+    if (item.type === 'database') {
+      const parsed = parseDatabaseConfig(item.config)
+      const nextDbType = item.dbType || 'mysql'
+      setDbType(nextDbType)
+      setDbAddress(parsed.address)
+      setDbDatabase(parsed.database)
+      setDbSchema(parsed.schema)
+      setDbUsername(parsed.username)
+      setDbPassword(parsed.password)
+      setDbParams(parsed.params)
+      setDbMaxOpenConns(parsed.maxOpenConns)
+      setBaseUrl('')
+      setHealthPath('')
+      setServerUrl('')
+      setHealthUrl('/api/v1/health')
+      setHeaders([])
+    } else if (item.type === 'websocket') {
+      const parsed = parseWebSocketConfig(item.config)
+      setWsUrl(parsed.url)
+      setWsToken(parsed.token)
+      setWsHeartbeatMs(parsed.heartbeatIntervalMs)
+      setWsReconnectMs(parsed.reconnectIntervalMs)
+      setHeaders(parsed.headers)
+      setBaseUrl('')
+      setHealthPath('')
+      setServerUrl('')
+      setHealthUrl('/api/v1/health')
+    } else if (item.type === 'kafka') {
+      const parsed = parseKafkaConfig(item.config)
+      setKafkaBrokers(parsed.brokers)
+      setKafkaClientId(parsed.clientId)
+      setKafkaGroupId(parsed.groupId)
+      setKafkaSaslMechanism(parsed.saslMechanism)
+      setKafkaUsername(parsed.username)
+      setKafkaPassword(parsed.password)
+      setKafkaTls(parsed.tls)
+      setKafkaSkipTlsVerify(parsed.skipTlsVerify)
+      setBaseUrl('')
+      setHealthPath('')
+      setServerUrl('')
+      setHealthUrl('/api/v1/health')
+      setHeaders([])
+    } else if (item.type === 'mqtt') {
       const parsed = parseMQTTConfig(item.config)
       setMqttBrokerUrl(parsed.brokerUrl)
       setMqttClientId(parsed.clientId)
@@ -556,8 +854,10 @@ export function DatasourceManager({
       setHealthPath('')
     } else if (item.type === 'redis') {
       const parsed = parseRedisConfig(item.config)
-      setRedisHost(parsed.host)
-      setRedisPort(parsed.port)
+      setRedisMode(parsed.mode)
+      setRedisAddress(parsed.addresses[0] ?? '')
+      setRedisAddresses(parsed.addresses.join('\n'))
+      setRedisMasterName(parsed.masterName)
       setRedisDb(parsed.db)
       setRedisUsername(parsed.username)
       setRedisPassword(parsed.password)
@@ -599,6 +899,38 @@ export function DatasourceManager({
   }
 
   const buildCurrentConfig = (): Record<string, unknown> => {
+    if (dsType === 'database') {
+      return buildDatabaseConfig({
+        address: dbAddress,
+        database: dbDatabase,
+        schema: dbSchema,
+        username: dbUsername,
+        password: dbPassword,
+        params: dbParams,
+        maxOpenConns: dbMaxOpenConns,
+      })
+    }
+    if (dsType === 'websocket') {
+      return buildWebSocketConfig({
+        url: wsUrl,
+        token: wsToken,
+        heartbeatIntervalMs: wsHeartbeatMs,
+        reconnectIntervalMs: wsReconnectMs,
+        headers,
+      })
+    }
+    if (dsType === 'kafka') {
+      return buildKafkaConfig({
+        brokers: kafkaBrokers,
+        clientId: kafkaClientId,
+        groupId: kafkaGroupId,
+        saslMechanism: kafkaSaslMechanism,
+        username: kafkaUsername,
+        password: kafkaPassword,
+        tls: kafkaTls,
+        skipTlsVerify: kafkaSkipTlsVerify,
+      })
+    }
     if (dsType === 'mqtt') {
       return buildMQTTConfig({
         brokerUrl: mqttBrokerUrl,
@@ -614,8 +946,10 @@ export function DatasourceManager({
     }
     if (dsType === 'redis') {
       return buildRedisConfig({
-        host: redisHost,
-        port: redisPort,
+        mode: redisMode,
+        address: redisAddress,
+        addresses: redisAddresses,
+        masterName: redisMasterName,
         db: redisDb,
         username: redisUsername,
         password: redisPassword,
@@ -693,15 +1027,52 @@ export function DatasourceManager({
       toast.error('请先填写 MQTT Broker 地址')
       return
     }
-    if (dsType === 'redis' && !redisHost.trim()) {
-      toast.error('请先填写 Redis Host')
+    if (dsType === 'redis') {
+      if (redisMode === 'single' && !redisAddress.trim()) {
+        toast.error('请填写 Redis 地址')
+        return
+      }
+      if (redisMode !== 'single' && parseRedisAddressLines(redisAddresses).length === 0) {
+        toast.error(redisMode === 'cluster' ? '请填写 Redis 集群节点地址' : '请填写 Redis 哨兵节点地址')
+        return
+      }
+      if (redisMode === 'sentinel' && !redisMasterName.trim()) {
+        toast.error('请填写 Redis Master 名称')
+        return
+      }
+    }
+    if (dsType === 'database') {
+      if (!dbAddress.trim()) {
+        toast.error('请填写数据库地址')
+        return
+      }
+      if (!dbDatabase.trim()) {
+        toast.error('请填写数据库名称')
+        return
+      }
+      if (dbType === 'mysql' && !dbUsername.trim()) {
+        toast.error('请填写数据库用户名')
+        return
+      }
+    }
+    if (dsType === 'websocket') {
+      if (!/^(ws|wss):\/\//i.test(wsUrl.trim())) {
+        toast.error('请填写合法的 WebSocket 地址（ws:// 或 wss://）')
+        return
+      }
+    }
+    if (dsType === 'kafka' && !kafkaBrokers.trim()) {
+      toast.error('请填写 Kafka Broker 地址')
       return
     }
     setTestingForm(true)
     setTestFeedback(null)
     try {
       const cfg = buildCurrentConfig()
-      const res = await testDatasourceConfig({ type: dsType, config: cfg }, apiLang)
+      const res = await testDatasourceConfig(
+        { type: dsType, dbType: dsType === 'database' ? dbType : undefined, config: cfg },
+        apiLang,
+      )
       setTestFeedback(res)
       const displayName = name.trim() || '数据源'
       if (res.connected) {
@@ -757,8 +1128,42 @@ export function DatasourceManager({
       toast.error('请填写 MQTT Broker 地址')
       return
     }
-    if (dsType === 'redis' && !redisHost.trim()) {
-      toast.error('请先填写 Redis Host')
+    if (dsType === 'redis') {
+      if (redisMode === 'single' && !redisAddress.trim()) {
+        toast.error('请填写 Redis 地址')
+        return
+      }
+      if (redisMode !== 'single' && parseRedisAddressLines(redisAddresses).length === 0) {
+        toast.error(redisMode === 'cluster' ? '请填写 Redis 集群节点地址' : '请填写 Redis 哨兵节点地址')
+        return
+      }
+      if (redisMode === 'sentinel' && !redisMasterName.trim()) {
+        toast.error('请填写 Redis Master 名称')
+        return
+      }
+    }
+    if (dsType === 'database') {
+      if (!dbAddress.trim()) {
+        toast.error('请填写数据库地址')
+        return
+      }
+      if (!dbDatabase.trim()) {
+        toast.error('请填写数据库名称')
+        return
+      }
+      if (dbType === 'mysql' && !dbUsername.trim()) {
+        toast.error('请填写数据库用户名')
+        return
+      }
+    }
+    if (dsType === 'websocket') {
+      if (!/^(ws|wss):\/\//i.test(wsUrl.trim())) {
+        toast.error('请填写合法的 WebSocket 地址（ws:// 或 wss://）')
+        return
+      }
+    }
+    if (dsType === 'kafka' && !kafkaBrokers.trim()) {
+      toast.error('请填写 Kafka Broker 地址')
       return
     }
     setSaving(true)
@@ -770,6 +1175,7 @@ export function DatasourceManager({
           {
             name: name.trim(),
             description: description.trim(),
+            dbType: dsType === 'database' ? dbType : undefined,
             config: cfg,
           },
           apiLang,
@@ -781,6 +1187,7 @@ export function DatasourceManager({
             id: idInput.trim() || undefined,
             name: name.trim(),
             type: dsType,
+            dbType: dsType === 'database' ? dbType : undefined,
             description: description.trim(),
             config: cfg,
           },
@@ -901,7 +1308,7 @@ export function DatasourceManager({
         >
           {L('重置', 'Reset')}
         </button>
-        <GatewaySelect
+        <StandardSelect
           value={typeFilter}
           options={[
             { value: '', label: L('全部类型', 'All types') },
@@ -914,7 +1321,7 @@ export function DatasourceManager({
           ariaLabel={L('数据源类型', 'Datasource type')}
           className="w-[132px]"
         />
-        <GatewaySelect
+        <StandardSelect
           value={statusFilter}
           options={[
             { value: '', label: L('全部状态', 'All statuses') },
@@ -1335,6 +1742,346 @@ export function DatasourceManager({
                     </div>
                   ) : null}
 
+                  {/* Database 专属配置 */}
+                  {dsType === 'database' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">Database 连接配置</div>
+
+                      <div className="grid grid-cols-[180px_minmax(0,1fr)] gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            数据库类型 <span className="text-rose-500">*</span>
+                          </label>
+                          <StandardSelect
+                            value={dbType}
+                            options={DB_TYPE_OPTIONS.map((opt) => ({
+                              value: opt.value,
+                              label: opt.label,
+                            }))}
+                            onChange={(value) => {
+                              const nextType = value
+                              const current = parseHostPort(dbAddress, defaultDBPort(dbType))
+                              setDbType(nextType)
+                              if (current.host) {
+                                setDbAddress(formatHostPort(current.host, defaultDBPort(nextType)))
+                              }
+                              setTestFeedback(null)
+                            }}
+                            ariaLabel="数据库类型"
+                            className="w-full"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            Host:Port <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            value={dbAddress}
+                            onChange={(e) => {
+                              setDbAddress(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder={`127.0.0.1:${defaultDBPort(dbType)}`}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-[180px_minmax(0,1fr)] gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            数据库名 <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            value={dbDatabase}
+                            onChange={(e) => {
+                              setDbDatabase(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="database"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">连接参数（选填）</label>
+                          <input
+                            value={dbParams}
+                            onChange={(e) => setDbParams(e.target.value)}
+                            placeholder="例如：sslmode=disable&charset=utf8mb4"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">用户名</label>
+                          <input
+                            value={dbUsername}
+                            onChange={(e) => {
+                              setDbUsername(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="username"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">密码</label>
+                          <input
+                            type="password"
+                            value={dbPassword}
+                            onChange={(e) => {
+                              setDbPassword(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="password"
+                            autoComplete="new-password"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">Schema（选填）</label>
+                          <input
+                            value={dbSchema}
+                            onChange={(e) => setDbSchema(e.target.value)}
+                            placeholder="public"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">最大连接数（选填）</label>
+                          <NumberInput
+                            min={1}
+                            max={256}
+                            value={dbMaxOpenConns}
+                            placeholder="默认10"
+                            onChange={(e) => {
+                              const value = Number(e.target.value)
+                              setDbMaxOpenConns(Number.isFinite(value) && value > 0 ? value : '')
+                            }}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* WebSocket 专属配置 */}
+                  {dsType === 'websocket' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">WebSocket 连接配置</div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">
+                          WebSocket URL <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          value={wsUrl}
+                          onChange={(e) => {
+                            setWsUrl(e.target.value)
+                            setTestFeedback(null)
+                          }}
+                          placeholder="ws://127.0.0.1:8080/ws"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">Token（选填）</label>
+                        <input
+                          value={wsToken}
+                          onChange={(e) => {
+                            setWsToken(e.target.value)
+                            setTestFeedback(null)
+                          }}
+                          placeholder="鉴权 Token"
+                          autoComplete="new-password"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">心跳间隔 (ms)</label>
+                          <NumberInput
+                            min={500}
+                            step={500}
+                            value={wsHeartbeatMs}
+                            onChange={(e) => setWsHeartbeatMs(Number(e.target.value) || 30000)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">重连间隔 (ms)</label>
+                          <NumberInput
+                            min={500}
+                            step={500}
+                            value={wsReconnectMs}
+                            onChange={(e) => setWsReconnectMs(Number(e.target.value) || 5000)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 border-t border-border pt-3">
+                        <div className="flex items-center justify-between">
+                          <div className="text-[11px] font-medium text-fg">请求头</div>
+                          <button
+                            type="button"
+                            onClick={() => addHeaderRow()}
+                            className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-primary hover:border-primary"
+                          >
+                            <Plus className="size-3" /> 添加请求头
+                          </button>
+                        </div>
+                        {headers.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {headers.map((row) => (
+                              <div key={row.id} className="flex items-center gap-2">
+                                <input
+                                  value={row.key}
+                                  onChange={(e) => updateHeaderRow(row.id, { key: e.target.value })}
+                                  placeholder="Header 名称"
+                                  className="h-8 w-44 rounded-md border border-border bg-surface px-2.5 font-mono text-[11px] text-fg outline-none focus:border-primary"
+                                />
+                                <input
+                                  value={row.value}
+                                  onChange={(e) => updateHeaderRow(row.id, { value: e.target.value })}
+                                  placeholder="Header 值"
+                                  className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 font-mono text-[11px] text-fg outline-none focus:border-primary"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => removeHeaderRow(row.id)}
+                                  className="rounded p-1.5 text-muted hover:bg-surface-hover hover:text-rose-500"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Kafka 专属配置 */}
+                  {dsType === 'kafka' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">Kafka 连接配置</div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">
+                          Broker 地址 <span className="text-rose-500">*</span>
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={kafkaBrokers}
+                          onChange={(e) => {
+                            setKafkaBrokers(e.target.value)
+                            setTestFeedback(null)
+                          }}
+                          placeholder="127.0.0.1:9092, 127.0.0.1:9093"
+                          className="w-full rounded-lg border border-border bg-surface p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">Client ID</label>
+                          <input
+                            value={kafkaClientId}
+                            onChange={(e) => setKafkaClientId(e.target.value)}
+                            placeholder="留空自动生成"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">Group ID</label>
+                          <input
+                            value={kafkaGroupId}
+                            onChange={(e) => setKafkaGroupId(e.target.value)}
+                            placeholder="留空自动生成"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">SASL 认证</label>
+                          <select
+                            value={kafkaSaslMechanism}
+                            onChange={(e) => setKafkaSaslMechanism(e.target.value)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          >
+                            <option value="none">无</option>
+                            <option value="plain">PLAIN</option>
+                            <option value="scram-sha-256">SCRAM-SHA-256</option>
+                            <option value="scram-sha-512">SCRAM-SHA-512</option>
+                          </select>
+                        </div>
+                        <div className="flex flex-col justify-end gap-1.5 pb-1 text-[11px] text-fg">
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={kafkaTls}
+                              onChange={(e) => {
+                                setKafkaTls(e.target.checked)
+                                if (!e.target.checked) setKafkaSkipTlsVerify(false)
+                              }}
+                              className="accent-primary"
+                            />
+                            <span>启用 TLS</span>
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={kafkaSkipTlsVerify}
+                              disabled={!kafkaTls}
+                              onChange={(e) => setKafkaSkipTlsVerify(e.target.checked)}
+                              className="accent-primary disabled:opacity-50"
+                            />
+                            <span>忽略 TLS 证书校验</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">用户名</label>
+                          <input
+                            value={kafkaUsername}
+                            onChange={(e) => {
+                              setKafkaUsername(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="可选"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">密码</label>
+                          <input
+                            type="password"
+                            value={kafkaPassword}
+                            onChange={(e) => {
+                              setKafkaPassword(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="可选"
+                            autoComplete="new-password"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
                   {/* Harns Gateway 专属配置 */}
                   {dsType === 'harnsGateway' ? (
                     <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
@@ -1650,34 +2397,86 @@ export function DatasourceManager({
                   {/* Redis 专属配置 */}
                   {dsType === 'redis' ? (
                     <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
-                      <div className="text-[11px] font-semibold text-primary">Redis 连接配置</div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-[11px] font-semibold text-primary">Redis 连接配置</div>
+                        <div className="flex items-center rounded-lg border border-border bg-surface p-0.5 text-[11px]">
+                          {(
+                            [
+                              ['single', '单机'],
+                              ['cluster', '集群'],
+                              ['sentinel', '哨兵'],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => {
+                                setRedisMode(mode)
+                                setTestFeedback(null)
+                              }}
+                              className={`h-6 rounded-md px-2.5 font-medium transition-colors ${
+                                redisMode === mode
+                                  ? 'bg-primary text-primary-fg'
+                                  : 'text-muted hover:text-fg'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
 
-                      <div className="grid grid-cols-[1fr_140px] gap-3">
+                      {redisMode === 'single' ? (
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            Host <span className="text-rose-500">*</span>
+                            Host:Port <span className="text-rose-500">*</span>
                           </label>
                           <input
-                            value={redisHost}
+                            value={redisAddress}
                             onChange={(e) => {
-                              setRedisHost(e.target.value)
+                              setRedisAddress(e.target.value)
                               setTestFeedback(null)
                             }}
-                            placeholder="127.0.0.1"
+                            placeholder="127.0.0.1:6379"
                             className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-fg">Port</label>
-                          <NumberInput
-                            min={1}
-                            max={65535}
-                            value={redisPort}
-                            onChange={(e) => setRedisPort(Number(e.target.value) || 6379)}
-                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
-                          />
-                        </div>
-                      </div>
+                      ) : (
+                        <>
+                          {redisMode === 'sentinel' ? (
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-fg">
+                                Master 名称 <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                value={redisMasterName}
+                                onChange={(e) => {
+                                  setRedisMasterName(e.target.value)
+                                  setTestFeedback(null)
+                                }}
+                                placeholder="mymaster"
+                                className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                              />
+                            </div>
+                          ) : null}
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-fg">
+                              {redisMode === 'cluster' ? '集群节点地址' : '哨兵节点地址'}{' '}
+                              <span className="text-rose-500">*</span>
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={redisAddresses}
+                              onChange={(e) => {
+                                setRedisAddresses(e.target.value)
+                                setTestFeedback(null)
+                              }}
+                              placeholder="10.0.0.1:6379,10.0.0.2:6379"
+                              className="w-full rounded-lg border border-border bg-surface p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                            />
+                          </div>
+                        </>
+                      )}
 
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
@@ -1690,12 +2489,16 @@ export function DatasourceManager({
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-fg">最大连接数</label>
+                          <label className="text-[11px] font-medium text-fg">最大连接数（选填）</label>
                           <NumberInput
                             min={1}
                             max={256}
                             value={redisMaxActive}
-                            onChange={(e) => setRedisMaxActive(Number(e.target.value) || 8)}
+                            placeholder="默认8"
+                            onChange={(e) => {
+                              const value = Number(e.target.value)
+                              setRedisMaxActive(Number.isFinite(value) && value > 0 ? value : '')
+                            }}
                             className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>

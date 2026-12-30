@@ -1,5 +1,5 @@
 import type { RemoteCategory } from '@/api/resource-api'
-import { GatewaySelect } from '@/components/GatewaySelect'
+import { StandardSelect } from '@/components/StandardSelect'
 
 export function CategoryCombobox({
   categories,
@@ -13,7 +13,7 @@ export function CategoryCombobox({
   onChange: (next: { categoryId: string; categoryName: string }) => void
 }) {
   return (
-    <GatewaySelect
+    <StandardSelect
       value={categoryId}
       inputText={categoryName}
       options={categories.map((c) => ({ value: c.id, label: c.name }))}

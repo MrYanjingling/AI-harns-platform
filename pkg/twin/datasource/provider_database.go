@@ -43,12 +43,9 @@ func (p *DatabaseProvider) ValidateAndNormalize(dbType string, rawConfig json.Ra
 			{Field: "config", MsgID: "validate.datasource_config_invalid"},
 		})
 	}
-	cfg.Host = strings.TrimSpace(cfg.Host)
+	cfg.Address = strings.TrimSpace(cfg.Address)
 	cfg.Database = strings.TrimSpace(cfg.Database)
 	cfg.Username = strings.TrimSpace(cfg.Username)
-	if cfg.Port <= 0 {
-		cfg.Port = defaultPortForDBType(dt)
-	}
 	if cfg.MaxOpenConns <= 0 {
 		cfg.MaxOpenConns = DefaultSQLMaxOpenConns
 	}
@@ -57,8 +54,12 @@ func (p *DatabaseProvider) ValidateAndNormalize(dbType string, rawConfig json.Ra
 	if !IsValidDBType(dt) {
 		issues = append(issues, validation.FieldIssue{Field: "dbType", MsgID: "validate.datasource_db_type_invalid"})
 	}
-	if cfg.Host == "" {
-		issues = append(issues, validation.FieldIssue{Field: "config.host", MsgID: "validate.db_host_required"})
+	if cfg.Address == "" {
+		issues = append(issues, validation.FieldIssue{Field: "config.address", MsgID: "validate.db_address_required"})
+	} else if normalizedAddr, addrErr := NormalizeAddress(cfg.Address, defaultPortForDBType(dt)); addrErr != nil {
+		issues = append(issues, validation.FieldIssue{Field: "config.address", MsgID: "validate.db_address_invalid"})
+	} else {
+		cfg.Address = normalizedAddr
 	}
 	if cfg.Database == "" {
 		issues = append(issues, validation.FieldIssue{Field: "config.database", MsgID: "validate.db_name_required"})
@@ -87,11 +88,15 @@ func (p *DatabaseProvider) TestConnection(ctx context.Context, dbType string, ra
 	if err := json.Unmarshal(rawConfig, &cfg); err != nil {
 		return failResult(start, start, fmt.Sprintf("数据库配置解析失败: %v", err))
 	}
-	if strings.TrimSpace(cfg.Host) == "" {
-		return failResult(start, start, "数据库 host 不能为空")
+	if strings.TrimSpace(cfg.Address) == "" {
+		return failResult(start, start, "数据库 address 不能为空")
 	}
 	if strings.TrimSpace(cfg.Database) == "" {
 		return failResult(start, start, "数据库 database 不能为空")
+	}
+	host, port, parseErr := ParseHostPort(cfg.Address, defaultPortForDBType(dt))
+	if parseErr != nil {
+		return failResult(start, start, fmt.Sprintf("数据库 address 无效: %v", parseErr))
 	}
 
 	if IsSQLDriverDBType(dt) {
@@ -106,11 +111,7 @@ func (p *DatabaseProvider) TestConnection(ctx context.Context, dbType string, ra
 		return okResult(start, fmt.Sprintf("%s 连接成功", dt))
 	}
 
-	port := cfg.Port
-	if port <= 0 {
-		port = defaultPortForDBType(dt)
-	}
-	addr := net.JoinHostPort(strings.TrimSpace(cfg.Host), strconv.Itoa(port))
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	if err := dialTCP(ctx, addr); err != nil {
 		return failResult(start, start, fmt.Sprintf("%s 网络探活失败 (%s): %v", dt, addr, err))
 	}
@@ -207,16 +208,12 @@ func DefaultPortForDBType(dbType string) int {
 
 // BuildPostgresDSN builds a pgx connection URI for PostgreSQL and KingbaseES.
 func BuildPostgresDSN(dbType string, cfg DatabaseConfig) (string, error) {
-	host := strings.TrimSpace(cfg.Host)
-	if host == "" {
-		return "", fmt.Errorf("数据库 host 不能为空")
+	host, port, err := ParseHostPort(cfg.Address, defaultPortForDBType(dbType))
+	if err != nil {
+		return "", fmt.Errorf("数据库 address 无效: %v", err)
 	}
 	if strings.TrimSpace(cfg.Database) == "" {
 		return "", fmt.Errorf("数据库 database 不能为空")
-	}
-	port := cfg.Port
-	if port <= 0 {
-		port = defaultPortForDBType(dbType)
 	}
 	qv := url.Values{}
 	qv.Set("connect_timeout", "5")
@@ -240,16 +237,12 @@ func BuildPostgresDSN(dbType string, cfg DatabaseConfig) (string, error) {
 
 // BuildSQLServerDSN builds a go-mssqldb connection URI for Microsoft SQL Server.
 func BuildSQLServerDSN(cfg DatabaseConfig) (string, error) {
-	host := strings.TrimSpace(cfg.Host)
-	if host == "" {
-		return "", fmt.Errorf("数据库 host 不能为空")
+	host, port, err := ParseHostPort(cfg.Address, defaultPortForDBType(DBTypeSQLServer))
+	if err != nil {
+		return "", fmt.Errorf("数据库 address 无效: %v", err)
 	}
 	if strings.TrimSpace(cfg.Database) == "" {
 		return "", fmt.Errorf("数据库 database 不能为空")
-	}
-	port := cfg.Port
-	if port <= 0 {
-		port = defaultPortForDBType(DBTypeSQLServer)
 	}
 	qv := url.Values{}
 	qv.Set("database", strings.TrimSpace(cfg.Database))
@@ -269,16 +262,12 @@ func BuildSQLServerDSN(cfg DatabaseConfig) (string, error) {
 
 // BuildOracleDSN builds a pure-Go go-ora connection URL for Oracle.
 func BuildOracleDSN(cfg DatabaseConfig) (string, error) {
-	host := strings.TrimSpace(cfg.Host)
-	if host == "" {
-		return "", fmt.Errorf("数据库 host 不能为空")
+	host, port, err := ParseHostPort(cfg.Address, defaultPortForDBType(DBTypeOracle))
+	if err != nil {
+		return "", fmt.Errorf("数据库 address 无效: %v", err)
 	}
 	if strings.TrimSpace(cfg.Database) == "" {
 		return "", fmt.Errorf("数据库 database(服务名/SID) 不能为空")
-	}
-	port := cfg.Port
-	if port <= 0 {
-		port = defaultPortForDBType(DBTypeOracle)
 	}
 	opts := map[string]string{
 		"CONNECTION TIMEOUT": "5",
@@ -297,13 +286,9 @@ func BuildOracleDSN(cfg DatabaseConfig) (string, error) {
 
 // BuildDMDSN builds a pure-Go Dameng (DM8) connection URL.
 func BuildDMDSN(cfg DatabaseConfig) (string, error) {
-	host := strings.TrimSpace(cfg.Host)
-	if host == "" {
-		return "", fmt.Errorf("数据库 host 不能为空")
-	}
-	port := cfg.Port
-	if port <= 0 {
-		port = defaultPortForDBType(DBTypeDM)
+	host, port, err := ParseHostPort(cfg.Address, defaultPortForDBType(DBTypeDM))
+	if err != nil {
+		return "", fmt.Errorf("数据库 address 无效: %v", err)
 	}
 	qv := url.Values{}
 	qv.Set("connectTimeout", "5000")
@@ -343,13 +328,9 @@ func mergeRawQueryParams(dst url.Values, rawParams string) {
 
 // BuildMySQLDSN builds a go-sql-driver/mysql DSN from DatabaseConfig.
 func BuildMySQLDSN(cfg DatabaseConfig) (string, error) {
-	host := strings.TrimSpace(cfg.Host)
-	if host == "" {
-		return "", fmt.Errorf("数据库 host 不能为空")
-	}
-	port := cfg.Port
-	if port <= 0 {
-		port = 3306
+	host, port, err := ParseHostPort(cfg.Address, defaultPortForDBType(DBTypeMySQL))
+	if err != nil {
+		return "", fmt.Errorf("数据库 address 无效: %v", err)
 	}
 	if strings.TrimSpace(cfg.Username) == "" {
 		return "", fmt.Errorf("数据库 username 不能为空")

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"harns-platform/pkg/twin/apis/response"
+	"harns-platform/pkg/twin/httpx"
 	"harns-platform/pkg/twin/user"
 )
 
@@ -92,6 +93,20 @@ func (s *Service) DeleteHandler(c *gin.Context) {
 		return
 	}
 	response.WriteOK(c, nil)
+}
+
+// BatchDeleteHandler handles POST /api/v1/scenes/batch-delete.
+func (s *Service) BatchDeleteHandler(c *gin.Context) {
+	var req BatchDeleteScenesRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	res, err := s.BatchDelete(c.Request.Context(), req.SceneIDs)
+	if err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	response.WriteOK(c, res)
 }
 
 // DuplicateHandler handles POST /api/v1/scenes/:id/duplicate.

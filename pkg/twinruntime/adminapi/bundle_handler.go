@@ -16,6 +16,9 @@ import (
 // and raw binary ZIP body (`?forceOverrideDatasources=true`).
 func (h *Handler) ImportBundleHandler(c *gin.Context) {
 	force := parseTruthyBool(c.Query("forceOverrideDatasources"))
+	forceDatasetsRaw := strings.TrimSpace(c.Query("forceOverrideDatasets"))
+	forceDatasets := parseTruthyBool(forceDatasetsRaw)
+	forceDatasetsSet := forceDatasetsRaw != ""
 	contentType := strings.ToLower(c.GetHeader("Content-Type"))
 
 	var (
@@ -26,6 +29,10 @@ func (h *Handler) ImportBundleHandler(c *gin.Context) {
 	if strings.HasPrefix(contentType, "multipart/form-data") {
 		if formForce := c.PostForm("forceOverrideDatasources"); formForce != "" {
 			force = parseTruthyBool(formForce)
+		}
+		if formForceDatasets := c.PostForm("forceOverrideDatasets"); formForceDatasets != "" {
+			forceDatasets = parseTruthyBool(formForceDatasets)
+			forceDatasetsSet = true
 		}
 		fh, err := c.FormFile("file")
 		if err != nil {
@@ -74,6 +81,8 @@ func (h *Handler) ImportBundleHandler(c *gin.Context) {
 
 	res, err := h.deps.Importer.ImportZip(c.Request.Context(), readerAt, size, importer.ImportOptions{
 		ForceOverrideDatasources: force,
+		ForceOverrideDatasets:    forceDatasets,
+		ForceOverrideDatasetsSet: forceDatasetsSet,
 		Operator:                 operatorFromContext(c),
 	})
 	if err != nil {

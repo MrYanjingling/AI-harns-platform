@@ -81,3 +81,17 @@ export async function duplicateRemoteScene(id: string, name?: string): Promise<S
     body: JSON.stringify(name ? { name } : {}),
   })
 }
+
+
+export interface BatchDeleteScenesResponse {
+  succeededIds: string[]
+  failed: Array<{ sceneId: string; message: string }>
+}
+
+export async function batchDeleteRemoteScenes(sceneIds: string[]): Promise<BatchDeleteScenesResponse> {
+  return requestJson<BatchDeleteScenesResponse>('/api/v1/scenes/batch-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sceneIds }),
+  })
+}
