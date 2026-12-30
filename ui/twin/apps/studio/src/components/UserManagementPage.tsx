@@ -776,7 +776,7 @@ export function UserManagementPage() {
               </button>
             </div>
             <div className="px-4 py-4 text-xs leading-5 text-muted">
-              {isEn ? <>Delete user <span className="font-semibold text-fg">{deleteTarget.userName}</span>? This cannot be undone.</> : <>确定要删除用户 <span className="font-semibold text-fg">{deleteTarget.userName}</span> 吗？删除后将无法恢复。</>}
+              {isEn ? <>Delete user <span className="font-semibold text-fg">{deleteTarget.userName}</span>?</> : <>确定要删除用户 <span className="font-semibold text-fg">{deleteTarget.userName}</span> 吗？</>}
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
               <button

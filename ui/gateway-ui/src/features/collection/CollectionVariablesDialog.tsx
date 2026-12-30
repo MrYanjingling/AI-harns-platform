@@ -472,20 +472,15 @@ export function CollectionVariablesDialog({ collection, onClose }: CollectionVar
         )
       }
       width="wide"
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            {t('common.action.cancel')}
-          </Button>
-          <Button
-            variant="primary"
-            loading={submitting}
-            disabled={loading}
-            onClick={() => void save()}
-          >
-            {t('common.action.save')}
-          </Button>
-        </>
+      headerActions={
+        <Button
+          variant="primary"
+          loading={submitting}
+          disabled={loading}
+          onClick={() => void save()}
+        >
+          {t('common.action.save')}
+        </Button>
       }
     >
       {variablesQuery.isError ? (
@@ -635,25 +630,27 @@ export function CollectionVariablesDialog({ collection, onClose }: CollectionVar
             )
           ) : null}
 
-          <Pagination
-            page={safePage}
-            pageSize={pageSize}
-            total={activeRows.length}
-            onPageChange={(nextPage) => {
-              setPage(nextPage)
-              if (tab === 'collection') setNormalSelected(new Set())
-              else setCalculatedSelected(new Set())
-            }}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-              setNormalSelected(new Set())
-              setCalculatedSelected(new Set())
-            }}
-            disabled={submitting}
-          />
-
           <p className="app-dialog-error">{activeErrors.variables}</p>
+
+          <div className="flex justify-end">
+            <Pagination
+              page={safePage}
+              pageSize={pageSize}
+              total={activeRows.length}
+              onPageChange={(nextPage) => {
+                setPage(nextPage)
+                if (tab === 'collection') setNormalSelected(new Set())
+                else setCalculatedSelected(new Set())
+              }}
+              onPageSizeChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+                setNormalSelected(new Set())
+                setCalculatedSelected(new Set())
+              }}
+              disabled={submitting}
+            />
+          </div>
         </>
       )}
 

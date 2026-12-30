@@ -33,6 +33,7 @@ func (p *RedisProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage
 		mode = RedisModeSingle
 	}
 	cfg.Mode = mode
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 	if cfg.MaxActive <= 0 {
 		cfg.MaxActive = DefaultRedisMaxActive
 	}
@@ -40,6 +41,7 @@ func (p *RedisProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage
 		cfg.TimeoutMs = DefaultRedisTimeoutMs
 	}
 	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	if mode != RedisModeSingle && mode != RedisModeCluster && mode != RedisModeSentinel {
 		issues = append(issues, validation.FieldIssue{Field: "config.mode", MsgID: "validate.redis_mode_invalid"})
 	}

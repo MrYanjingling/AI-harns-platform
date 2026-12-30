@@ -350,7 +350,6 @@ func TestBundleRoundTrip_CycleRelatedScenes_And_SingleSceneHotUpdate(t *testing.
 		IncludeRelatedScenes: true,
 		IncludeCredentials:   false,
 		ReleaseVersion:       "v2",
-		ReleaseNote:          "test bundle",
 		Operator:             "admin",
 	})
 	if err != nil {

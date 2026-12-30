@@ -193,7 +193,7 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 		if !json.Valid(req.Config) {
 			issues = append(issues, validation.FieldIssue{Field: "config", MsgID: "validate.datasource_config_invalid"})
 		} else {
-			cfgToUse := req.Config
+			cfgToUse := PreserveTLSClientKey(oldCopy.Config, req.Config)
 			if existing.Type == TypeHarnsGateway {
 				cfgToUse = preserveHarnsGatewayID(cfgToUse, oldCopy.Config)
 			}
@@ -310,6 +310,11 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 // TestByConfig tests a transient datasource configuration without saving.
 func (s *Service) TestByConfig(ctx context.Context, req TestRequest) (TestResult, error) {
 	defer logging.Trace("datasource.TestByConfig", "type", req.Type)()
+	if id := strings.TrimSpace(req.ID); id != "" {
+		if existing, err := s.store.GetByID(ctx, id); err == nil && existing != nil {
+			req.Config = PreserveTLSClientKey(existing.Config, req.Config)
+		}
+	}
 	dsType := strings.TrimSpace(req.Type)
 	provider, ok := GetProvider(dsType)
 	if !ok {

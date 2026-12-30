@@ -54,6 +54,8 @@ export interface SceneRuntimeAdapter {
   loadScene?: (sceneIdOrName: string) => Promise<LoadedSceneBundle | null>
   /** Whether reverse-control actions (`issuingControl`) are permitted on the current publish link. */
   allowControl?: boolean
+  /** Runtime viewer page session id for control log correlation. */
+  sessionId?: string
   /** Invoked when the backend revokes or rejects the active runtime session (HTTP 401/403). */
   onUnauthorized?: (reason?: string) => void
 }

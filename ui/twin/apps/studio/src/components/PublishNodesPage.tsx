@@ -22,6 +22,7 @@ import {
   type PublishNode,
 } from '@/api/publish-node-api'
 import { StandardSelect } from '@/components/StandardSelect'
+import { PopoverMenu, anchorFromEvent, type PopoverAnchor } from '@/components/PopoverMenu'
 import { PublishHistoryDialog } from '@/components/PublishHistoryDialog'
 import { Pagination } from '@harns/core/pagination'
 import { IconActionButton } from '@/components/IconActionButton'
@@ -74,6 +75,7 @@ export function PublishNodesPage() {
   const [reloadToken, setReloadToken] = useState(0)
   const [loading, setLoading] = useState(false)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<PopoverAnchor | null>(null)
 
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState<NodeFormState>(EMPTY_FORM)
@@ -357,14 +359,16 @@ export function PublishNodesPage() {
                             icon={<MoreHorizontal className="size-3.5" />}
                             onClick={(e) => {
                               e.stopPropagation()
+                              setMenuAnchor(anchorFromEvent(e))
                               setOpenMenuId((cur) => (cur === node.id ? null : node.id))
                             }}
                           />
-                          {openMenuId === node.id ? (
-                            <div
-                              className="absolute top-full right-0 z-30 mt-1 w-28 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl"
-                              onClick={(e) => e.stopPropagation()}
-                            >
+                          <PopoverMenu
+                            open={openMenuId === node.id}
+                            anchor={menuAnchor}
+                            width={112}
+                            onClose={() => setOpenMenuId(null)}
+                          >
                               <button
                                 type="button"
                                 onClick={() => {
@@ -398,8 +402,7 @@ export function PublishNodesPage() {
                                 <Trash2 className="size-3" />
                                 <span>{L('删除', 'Delete')}</span>
                               </button>
-                            </div>
-                          ) : null}
+                                                      </PopoverMenu>
                         </div>
                       </td>
                     </tr>
@@ -555,7 +558,7 @@ export function PublishNodesPage() {
           >
             <div className="text-sm font-semibold">{L('删除发布节点', 'Delete publish node')}</div>
             <p className="mt-2 leading-relaxed text-muted">
-              {isEn ? `Delete publish node "${deleteTarget.name}"? This cannot be undone.` : `确定删除发布节点「${deleteTarget.name}」吗？删除后无法恢复。`}
+              {isEn ? `Delete publish node "${deleteTarget.name}"?` : `确定删除发布节点「${deleteTarget.name}」吗？`}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button

@@ -277,6 +277,7 @@ type KafkaQueryConfig struct {
 	SamplePayload   json.RawMessage `json:"samplePayload,omitempty"`
 	TransformScript string          `json:"transformScript,omitempty"`
 	PayloadTemplate string          `json:"payloadTemplate,omitempty"`
+	AutoSyncSchema  bool            `json:"autoSyncSchema,omitempty"`
 }
 
 // HarnsGatewayConfig defines query settings for harnsGateway datasets.
@@ -366,7 +367,8 @@ type ControlActionItem struct {
 
 // ControlRequest is the payload for dataset reverse control (via WS control frame or POST /api/v1/datasets/:id/control).
 type ControlRequest struct {
-	Actions []ControlActionItem `json:"actions"`
+	Actions   []ControlActionItem `json:"actions"`
+	SessionID string              `json:"sessionId,omitempty"`
 }
 
 // ControlResult describes the outcome of a reverse control execution.

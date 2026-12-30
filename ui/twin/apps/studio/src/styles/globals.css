@@ -593,3 +593,10 @@
 .modal-form-surface .modal-choice-card:not(:disabled) {
   background-color: var(--surface-2);
 }
+
+
+.app-content-footer {
+  height: var(--layout-footer-height, 20px);
+  font-size: 11.5px;
+  color: var(--faint);
+}

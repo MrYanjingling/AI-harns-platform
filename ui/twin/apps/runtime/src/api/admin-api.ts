@@ -223,7 +223,6 @@ export interface RuntimeSceneItem {
   mode: string
   nodeCount: number
   releaseVersion: string
-  releaseNote: string
   packageId: string
   thumbnailUrl: string
   referencedSceneIds: string[]
@@ -387,115 +386,6 @@ export async function deletePublishLink(linkId: string): Promise<void> {
   })
 }
 
-// ── Read-Only Data Management (Datasources & Datasets) ──
-
-export interface SceneRefBrief {
-  id: string
-  name: string
-  category: string
-}
-
-export interface ReadOnlyDatasourceItem {
-  id: string
-  name: string
-  type: string
-  dbType?: string
-  status: number
-  config: Record<string, unknown>
-  lastConnectStatus: number
-  lastConnectError?: string
-  lastConnectTime?: string | null
-  description?: string
-  datasetCount: number
-  sceneRefCount: number
-  sourceUpdatedAt?: string | null
-  updatedAt: string
-}
-
-export interface ReadOnlyDatasourceDetail extends ReadOnlyDatasourceItem {
-  referencingScenes: SceneRefBrief[]
-}
-
-export async function listRuntimeDatasources(params?: {
-  page?: number
-  pageSize?: number
-  type?: string
-  keyword?: string
-}): Promise<PageResult<ReadOnlyDatasourceItem>> {
-  const qs = new URLSearchParams()
-  if (params?.page) qs.set('page', String(params.page))
-  if (params?.pageSize) qs.set('pageSize', String(params.pageSize))
-  if (params?.type) qs.set('type', params.type)
-  if (params?.keyword?.trim()) qs.set('keyword', params.keyword.trim())
-  const suffix = qs.toString() ? `?${qs.toString()}` : ''
-  return requestAdmin<PageResult<ReadOnlyDatasourceItem>>(`/api/v1/datasources${suffix}`)
-}
-
-export async function getRuntimeDatasource(dsId: string): Promise<ReadOnlyDatasourceDetail> {
-  return requestAdmin<ReadOnlyDatasourceDetail>(
-    `/api/v1/datasources/${encodeURIComponent(dsId)}`,
-  )
-}
-
-export interface DatasetFieldSchema {
-  fieldKey: string
-  fieldName: string
-  valueType: string
-  rawDataType?: string
-  accessMode?: string
-  writable?: boolean
-  unit?: string
-  sampleValue?: unknown
-}
-
-export interface ReadOnlyDatasetItem {
-  id: string
-  datasourceId: string
-  datasourceName: string
-  name: string
-  type: string
-  purpose: number
-  dataShape: string
-  refreshIntervalMs: number
-  status: number
-  fieldCount: number
-  sceneRefCount: number
-  description?: string
-  sourceUpdatedAt?: string | null
-  updatedAt: string
-}
-
-export interface ReadOnlyDatasetDetail extends ReadOnlyDatasetItem {
-  queryConfig: Record<string, unknown>
-  fieldsSchema: DatasetFieldSchema[]
-  referencingScenes: SceneRefBrief[]
-}
-
-export async function listRuntimeDatasets(params?: {
-  page?: number
-  pageSize?: number
-  datasourceId?: string
-  type?: string
-  purpose?: string
-  keyword?: string
-}): Promise<PageResult<ReadOnlyDatasetItem>> {
-  const qs = new URLSearchParams()
-  if (params?.page) qs.set('page', String(params.page))
-  if (params?.pageSize) qs.set('pageSize', String(params.pageSize))
-  if (params?.datasourceId) qs.set('datasourceId', params.datasourceId)
-  if (params?.type) qs.set('type', params.type)
-  if (params?.purpose) qs.set('purpose', params.purpose)
-  if (params?.keyword?.trim()) qs.set('keyword', params.keyword.trim())
-  const suffix = qs.toString() ? `?${qs.toString()}` : ''
-  return requestAdmin<PageResult<ReadOnlyDatasetItem>>(`/api/v1/datasets${suffix}`)
-}
-
-export async function getRuntimeDataset(datasetId: string): Promise<ReadOnlyDatasetDetail> {
-  return requestAdmin<ReadOnlyDatasetDetail>(
-    `/api/v1/datasets/${encodeURIComponent(datasetId)}`,
-  )
-}
-
 // ── Admin Users ──
 
 export interface CreateUserPayload {
@@ -601,4 +491,108 @@ export async function importLicense(data: string): Promise<LicenseStatus> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data }),
   })
+}
+
+export interface ControlActionLogItem {
+  propertyKey: string
+  propertyName: string
+  targetKey: string
+  targetName: string
+  actionType?: string
+  value: unknown
+}
+
+export interface ControlLogItem {
+  id: string
+  sceneId: string
+  sceneName: string
+  datasourceId: string
+  datasourceName: string
+  datasetId: string
+  datasetName: string
+  actionCount: number
+  propertySummary: string
+  targetSummary: string
+  actions: ControlActionLogItem[]
+  resultStatus: string
+  errorMessage?: string
+  linkId: string
+  linkName: string
+  sessionId: string
+  clientIp: string
+  userAgent: string
+  createdTime: string
+  durationMs: number
+}
+
+export interface ControlLogListParams {
+  page?: number
+  pageSize?: number
+  sceneId?: string
+  datasourceId?: string
+  datasetId?: string
+  linkId?: string
+  sessionId?: string
+  resultStatus?: string
+  keyword?: string
+  startTime?: string
+  endTime?: string
+}
+
+export async function listControlLogs(
+  params: ControlLogListParams = {},
+): Promise<PageResult<ControlLogItem>> {
+  const qs = new URLSearchParams()
+  if (params.page) qs.set('page', String(params.page))
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize))
+  if (params.sceneId) qs.set('sceneId', params.sceneId)
+  if (params.datasourceId) qs.set('datasourceId', params.datasourceId)
+  if (params.datasetId) qs.set('datasetId', params.datasetId)
+  if (params.linkId) qs.set('linkId', params.linkId)
+  if (params.sessionId) qs.set('sessionId', params.sessionId)
+  if (params.resultStatus) qs.set('resultStatus', params.resultStatus)
+  if (params.keyword !== undefined) qs.set('keyword', params.keyword.trim())
+  if (params.startTime) qs.set('startTime', params.startTime)
+  if (params.endTime) qs.set('endTime', params.endTime)
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return requestAdmin<PageResult<ControlLogItem>>(`/api/v1/control-logs${suffix}`)
+}
+
+export async function subscribeControlLogs(
+  signal: AbortSignal,
+  onLog: (log: ControlLogItem) => void,
+): Promise<void> {
+  const headers = new Headers({ Accept: 'text/event-stream' })
+  const token = getAdminToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const resp = await fetch('/api/v1/control-logs/stream', { headers, signal })
+  if (!resp.ok || !resp.body) {
+    throw new AdminApiError(resp.status, resp.status, `Stream failed (${resp.status})`)
+  }
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const dispatch = (block: string) => {
+    let data = ''
+    for (const line of block.split('\n')) {
+      if (line.startsWith('data:')) data += line.slice(5).trimStart()
+    }
+    if (!data) return
+    try {
+      onLog(JSON.parse(data) as ControlLogItem)
+    } catch {
+      // ignore malformed event
+    }
+  }
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let idx = buffer.indexOf('\n\n')
+    while (idx >= 0) {
+      dispatch(buffer.slice(0, idx))
+      buffer = buffer.slice(idx + 2)
+      idx = buffer.indexOf('\n\n')
+    }
+  }
 }

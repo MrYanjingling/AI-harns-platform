@@ -54,7 +54,6 @@ func (h *Handler) GetSceneHandler(c *gin.Context) {
 		"mode":               sc.Mode,
 		"nodeCount":          sc.NodeCount,
 		"releaseVersion":     sc.ReleaseVersion,
-		"releaseNote":        sc.ReleaseNote,
 		"packageId":          sc.PackageID,
 		"thumbnailUrl":       sc.ThumbnailURL,
 		"referencedSceneIds": sc.ReferencedSceneIDs,

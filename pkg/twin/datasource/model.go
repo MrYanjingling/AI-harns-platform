@@ -100,37 +100,29 @@ type Datasource struct {
 // HTTPConfig defines connection settings for type == "http".
 // Authentication headers (e.g. Authorization, X-API-Key) are passed directly via Headers.
 type HTTPConfig struct {
-	BaseURL       string            `json:"baseUrl"`
-	HealthPath    string            `json:"healthPath,omitempty"`
-	TimeoutMs     int               `json:"timeoutMs,omitempty"`
-	SkipTLSVerify *bool             `json:"skipTlsVerify,omitempty"`
-	Headers       map[string]string `json:"headers,omitempty"`
-}
-
-// SkipTLSVerifyEnabled reports whether TLS certificate verification should be
-// skipped. When skipTlsVerify is not explicitly configured, https URLs default
-// to skipping verification (typically internal self-signed certificates).
-func (c HTTPConfig) SkipTLSVerifyEnabled() bool {
-	if c.SkipTLSVerify != nil {
-		return *c.SkipTLSVerify
-	}
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.BaseURL)), "https://")
+	BaseURL    string            `json:"baseUrl"`
+	HealthPath string            `json:"healthPath,omitempty"`
+	TimeoutMs  int               `json:"timeoutMs,omitempty"`
+	TLS        *TLSClientConfig  `json:"tls,omitempty"`
+	Headers    map[string]string `json:"headers,omitempty"`
 }
 
 // DatabaseConfig defines connection settings for type == "database".
 type DatabaseConfig struct {
-	Address      string `json:"address"`
-	Database     string `json:"database"`
-	Schema       string `json:"schema,omitempty"`
-	Username     string `json:"username"`
-	Password     string `json:"password,omitempty"`
-	Params       string `json:"params,omitempty"`
-	MaxOpenConns int    `json:"maxOpenConns,omitempty"`
+	Address      string           `json:"address"`
+	Database     string           `json:"database"`
+	Schema       string           `json:"schema,omitempty"`
+	Username     string           `json:"username"`
+	Password     string           `json:"password,omitempty"`
+	Params       string           `json:"params,omitempty"`
+	MaxOpenConns int              `json:"maxOpenConns,omitempty"`
+	TLS          *TLSClientConfig `json:"tls,omitempty"`
 }
 
 // WebSocketConfig defines connection settings for type == "websocket".
 type WebSocketConfig struct {
 	URL                 string            `json:"url"`
+	TLS                 *TLSClientConfig  `json:"tls,omitempty"`
 	Headers             map[string]string `json:"headers,omitempty"`
 	Token               string            `json:"token,omitempty"`
 	HeartbeatIntervalMs int               `json:"heartbeatIntervalMs,omitempty"`
@@ -139,15 +131,15 @@ type WebSocketConfig struct {
 
 // MQTTConfig defines connection settings for type == "mqtt".
 type MQTTConfig struct {
-	BrokerURL       string `json:"brokerUrl"`
-	ClientID        string `json:"clientId,omitempty"`
-	Username        string `json:"username,omitempty"`
-	Password        string `json:"password,omitempty"`
-	KeepAliveSec    int    `json:"keepAliveSec,omitempty"`
-	CleanSession    *bool  `json:"cleanSession,omitempty"`
-	QoS             int    `json:"qos,omitempty"`
-	SkipTLSVerify   *bool  `json:"skipTlsVerify,omitempty"`
-	AutoSyncDataset bool   `json:"autoSyncDataset,omitempty"`
+	BrokerURL       string           `json:"brokerUrl"`
+	ClientID        string           `json:"clientId,omitempty"`
+	Username        string           `json:"username,omitempty"`
+	Password        string           `json:"password,omitempty"`
+	KeepAliveSec    int              `json:"keepAliveSec,omitempty"`
+	CleanSession    *bool            `json:"cleanSession,omitempty"`
+	QoS             int              `json:"qos,omitempty"`
+	TLS             *TLSClientConfig `json:"tls,omitempty"`
+	AutoSyncDataset bool             `json:"autoSyncDataset,omitempty"`
 }
 
 // CleanSessionEnabled returns the configured CleanSession flag (default true, aligned with CDP mqtt.client.clean-session).
@@ -158,14 +150,6 @@ func (c MQTTConfig) CleanSessionEnabled() bool {
 	return true
 }
 
-// SkipTLSVerifyEnabled reports whether TLS certificate verification should be skipped for mqtts/ssl/wss connections.
-func (c MQTTConfig) SkipTLSVerifyEnabled() bool {
-	if c.SkipTLSVerify != nil {
-		return *c.SkipTLSVerify
-	}
-	return false
-}
-
 // RedisConfig defines connection settings for type == "redis".
 const (
 	RedisModeSingle   = "single"
@@ -174,15 +158,15 @@ const (
 )
 
 type RedisConfig struct {
-	Mode       string   `json:"mode,omitempty"`
-	Addresses  []string `json:"addresses,omitempty"`
-	MasterName string   `json:"masterName,omitempty"`
-	DB         int      `json:"db,omitempty"`
-	Username   string   `json:"username,omitempty"`
-	Password   string   `json:"password,omitempty"`
-	TLS        bool     `json:"tls,omitempty"`
-	MaxActive  int      `json:"maxActive,omitempty"`
-	TimeoutMs  int      `json:"timeoutMs,omitempty"`
+	Mode       string           `json:"mode,omitempty"`
+	Addresses  []string         `json:"addresses,omitempty"`
+	MasterName string           `json:"masterName,omitempty"`
+	DB         int              `json:"db,omitempty"`
+	Username   string           `json:"username,omitempty"`
+	Password   string           `json:"password,omitempty"`
+	TLS        *TLSClientConfig `json:"tls,omitempty"`
+	MaxActive  int              `json:"maxActive,omitempty"`
+	TimeoutMs  int              `json:"timeoutMs,omitempty"`
 }
 
 // Supported Kafka SASL mechanisms.
@@ -195,14 +179,13 @@ const (
 
 // KafkaConfig defines connection settings for type == "kafka".
 type KafkaConfig struct {
-	Brokers       []string `json:"brokers"`
-	ClientID      string   `json:"clientId,omitempty"`
-	GroupID       string   `json:"groupId,omitempty"`
-	SASLMechanism string   `json:"saslMechanism,omitempty"` // none / plain / scram-sha-256 / scram-sha-512
-	Username      string   `json:"username,omitempty"`
-	Password      string   `json:"password,omitempty"`
-	TLS           bool     `json:"tls,omitempty"`
-	SkipTLSVerify bool     `json:"skipTlsVerify,omitempty"`
+	Brokers       []string         `json:"brokers"`
+	ClientID      string           `json:"clientId,omitempty"`
+	GroupID       string           `json:"groupId,omitempty"`
+	SASLMechanism string           `json:"saslMechanism,omitempty"` // none / plain / scram-sha-256 / scram-sha-512
+	Username      string           `json:"username,omitempty"`
+	Password      string           `json:"password,omitempty"`
+	TLS           *TLSClientConfig `json:"tls,omitempty"`
 }
 
 // HarnsGatewayConfig defines connection settings for type == "harnsGateway".
@@ -213,7 +196,7 @@ type HarnsGatewayConfig struct {
 	HealthURL       string            `json:"healthUrl,omitempty"`
 	AutoSyncDataset bool              `json:"autoSyncDataset"`
 	TimeoutMs       int               `json:"timeoutMs,omitempty"`
-	SkipTLSVerify   bool              `json:"skipTlsVerify,omitempty"`
+	TLS             *TLSClientConfig  `json:"tls,omitempty"`
 	Headers         map[string]string `json:"headers,omitempty"`
 }
 
@@ -225,7 +208,7 @@ type HarnsIoTConfig struct {
 	HealthURL       string            `json:"healthUrl,omitempty"`
 	AutoSyncDataset bool              `json:"autoSyncDataset"`
 	TimeoutMs       int               `json:"timeoutMs,omitempty"`
-	SkipTLSVerify   bool              `json:"skipTlsVerify,omitempty"`
+	TLS             *TLSClientConfig  `json:"tls,omitempty"`
 	Headers         map[string]string `json:"headers,omitempty"`
 }
 
@@ -275,6 +258,7 @@ type UpdateStatusRequest struct {
 
 // TestRequest is the payload for POST /api/v1/datasources/test.
 type TestRequest struct {
+	ID     string          `json:"id,omitempty"`
 	Type   string          `json:"type"`
 	DBType string          `json:"dbType"`
 	Config json.RawMessage `json:"config"`

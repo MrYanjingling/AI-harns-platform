@@ -13,7 +13,9 @@ import { useEffect, useState } from 'react'
 
 import { AdminApiError, deleteRuntimeScene, listRuntimeScenes, updateRuntimeSceneStatus, type RuntimeSceneItem } from '@/api/admin-api'
 import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StandardSelect } from '@/components/StandardSelect'
+import { PopoverMenu, anchorFromEvent, type PopoverAnchor } from '@/components/PopoverMenu'
 import { Pagination } from '@harns/core/pagination'
 import { errorMessage, toast } from '@/components/Toast'
 import { formatDateTime } from '@/lib/date-format'
@@ -44,9 +46,16 @@ export function SceneManagePage({
   const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(false)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<PopoverAnchor | null>(null)
 
   const [importOpen, setImportOpen] = useState(false)
   const [linksScene, setLinksScene] = useState<RuntimeSceneItem | null>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    scene: RuntimeSceneItem
+    force: boolean
+    message?: string
+  } | null>(null)
+  const [deletingScene, setDeletingScene] = useState(false)
 
   const loadList = async () => {
     setLoading(true)
@@ -99,27 +108,36 @@ export function SceneManagePage({
     setPage(1)
   }
 
-  const handleDeleteScene = async (item: RuntimeSceneItem) => {
+  const handleDeleteScene = (scene: RuntimeSceneItem) => {
     setOpenMenuId(null)
-    if (!window.confirm(t('scenes.confirm.delete', { name: item.name }))) return
+    setDeleteConfirm({ scene, force: false })
+  }
+
+  const confirmDeleteScene = async () => {
+    if (!deleteConfirm || deletingScene) return
+    const { scene, force } = deleteConfirm
+    setDeletingScene(true)
     try {
-      await deleteRuntimeScene(item.id, false)
-      toast.success(t('scenes.toast.deleted', { name: item.name }))
+      await deleteRuntimeScene(scene.id, force)
+      toast.success(
+        t(force ? 'scenes.toast.forceDeleted' : 'scenes.toast.deleted', { name: scene.name }),
+      )
+      setDeleteConfirm(null)
       await loadList()
     } catch (err) {
-      if (err instanceof AdminApiError && err.status === 409) {
-        if (window.confirm(t('scenes.confirm.forceDelete', { message: err.message }))) {
-          try {
-            await deleteRuntimeScene(item.id, true)
-            toast.success(t('scenes.toast.forceDeleted', { name: item.name }))
-            await loadList()
-          } catch (forceErr) {
-            toast.error(errorMessage(forceErr, t('scenes.toast.forceDeleteFailed')))
-          }
-        }
+      if (!force && err instanceof AdminApiError && err.status === 409) {
+        setDeleteConfirm({ scene, force: true, message: err.message })
         return
       }
-      toast.error(errorMessage(err, t('scenes.toast.deleteFailed')))
+      toast.error(
+        errorMessage(
+          err,
+          t(force ? 'scenes.toast.forceDeleteFailed' : 'scenes.toast.deleteFailed'),
+        ),
+      )
+      if (force) setDeleteConfirm(null)
+    } finally {
+      setDeletingScene(false)
     }
   }
 
@@ -280,9 +298,11 @@ export function SceneManagePage({
                         <button
                           type="button"
                           title={L('更多', 'More')}
-                          onClick={() =>
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setMenuAnchor(anchorFromEvent(e))
                             setOpenMenuId((cur) => (cur === scene.id ? null : scene.id))
-                          }
+                          }}
                           className={`flex items-center justify-center rounded-md border px-1.5 py-1 text-muted transition ${
                             openMenuId === scene.id
                               ? 'border-primary/60 bg-surface-2 text-fg'
@@ -291,8 +311,13 @@ export function SceneManagePage({
                         >
                           <MoreHorizontal className="size-3.5" />
                         </button>
-                        {openMenuId === scene.id ? (
-                          <div className="absolute right-0 bottom-full z-20 mb-1.5 w-28 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl">
+                        <PopoverMenu
+                          open={openMenuId === scene.id}
+                          anchor={menuAnchor}
+                          width={112}
+                          onClose={() => setOpenMenuId(null)}
+                        >
+
                             <button
                               type="button"
                               onClick={() => {
@@ -322,14 +347,13 @@ export function SceneManagePage({
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteScene(scene)}
+                              onClick={() => handleDeleteScene(scene)}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
                             >
                               <Trash2 className="size-3" />
                               <span>{t('scenes.action.delete')}</span>
                             </button>
-                          </div>
-                        ) : null}
+                                                  </PopoverMenu>
                       </div>
                     </div>
                   </div>
@@ -356,6 +380,26 @@ export function SceneManagePage({
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteConfirm)}
+        loading={deletingScene}
+        title={t(
+          deleteConfirm?.force ? 'scenes.confirm.forceDeleteTitle' : 'scenes.confirm.deleteTitle',
+        )}
+        description={
+          deleteConfirm?.force
+            ? t('scenes.confirm.forceDelete', { message: deleteConfirm.message ?? '' })
+            : t('scenes.confirm.delete', { name: deleteConfirm?.scene.name ?? '' })
+        }
+        confirmText={t(
+          deleteConfirm?.force ? 'scenes.confirm.forceDeleteBtn' : 'scenes.confirm.deleteBtn',
+        )}
+        onConfirm={() => void confirmDeleteScene()}
+        onClose={() => {
+          if (!deletingScene) setDeleteConfirm(null)
+        }}
+      />
 
       <ImportBundleModal
         open={importOpen}

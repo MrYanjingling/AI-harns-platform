@@ -103,7 +103,7 @@ export function PublishHistoryDialog({
     const entries = Object.entries(options ?? {})
     if (entries.length === 0) return <span className="text-muted">—</span>
     const items = entries.map(([key, value]) => {
-      const isForceOverride = key === 'forceOverrideDatasets' || key === 'forceOverrideDatasources'
+      const isForceOverride = key === 'forceOverrideDatasets'
       const enabled = value === true || value === 'true' || value === 1 || value === '1'
       const label = isForceOverride
         ? `${L('强制覆盖数据集', 'Force override datasets')}：${enabled ? L('是', 'Yes') : L('否', 'No')}`

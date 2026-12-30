@@ -214,6 +214,7 @@ export class DatasetStreamManager {
     datasetId: string,
     actions: DatasetControlActionItem[],
     timeoutMs = 10000,
+    sessionId = '',
   ): Promise<DatasetControlResult> {
     const id = datasetId.trim()
     if (!id) throw new Error('未选择目标采集通道数据集')
@@ -236,6 +237,7 @@ export class DatasetStreamManager {
       type: 'control',
       requestId,
       actions,
+      sessionId: sessionId || undefined,
     })
 
     return new Promise<DatasetControlResult>((resolve, reject) => {

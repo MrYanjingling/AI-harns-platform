@@ -48,12 +48,18 @@ func (p *KafkaProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage
 	cfg.ClientID = strings.TrimSpace(cfg.ClientID)
 	cfg.GroupID = strings.TrimSpace(cfg.GroupID)
 	cfg.Username = strings.TrimSpace(cfg.Username)
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 
+	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	mech, ok := NormalizeKafkaSASLMechanism(cfg.SASLMechanism, cfg.Username, cfg.Password)
 	if !ok {
-		return "", nil, validation.New([]validation.FieldIssue{
-			{Field: "config.saslMechanism", MsgID: "validate.kafka_sasl_invalid"},
+		issues = append(issues, validation.FieldIssue{
+			Field: "config.saslMechanism", MsgID: "validate.kafka_sasl_invalid",
 		})
+	}
+	if err := validation.New(issues); err != nil {
+		return "", nil, err
 	}
 	cfg.SASLMechanism = mech
 
@@ -171,14 +177,11 @@ func BuildKafkaSASL(cfg KafkaConfig) (sasl.Mechanism, error) {
 }
 
 // BuildKafkaTLSConfig builds an optional *tls.Config for Kafka connections.
-func BuildKafkaTLSConfig(cfg KafkaConfig) *tls.Config {
-	if !cfg.TLS {
-		return nil
+func BuildKafkaTLSConfig(cfg KafkaConfig) (*tls.Config, error) {
+	if !cfg.TLSEnabled() {
+		return nil, nil
 	}
-	return &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: cfg.SkipTLSVerify, //nolint:gosec // controlled by explicit datasource skipTlsVerify option
-	}
+	return BuildTLSConfig(cfg.TLS)
 }
 
 // BuildKafkaDialer builds a *kafka.Dialer with SASL and TLS settings applied.
@@ -187,7 +190,10 @@ func BuildKafkaDialer(cfg KafkaConfig, clientID string, timeout time.Duration) (
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	tlsCfg := BuildKafkaTLSConfig(cfg)
+	tlsCfg, tlsErr := BuildKafkaTLSConfig(cfg)
+	if tlsErr != nil {
+		return nil, nil, nil, fmt.Errorf("Kafka TLS 配置无效: %w", tlsErr)
+	}
 	if strings.TrimSpace(clientID) == "" {
 		clientID = strings.TrimSpace(cfg.ClientID)
 	}

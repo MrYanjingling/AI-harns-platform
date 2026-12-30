@@ -341,23 +341,65 @@ func TestEndToEndAdminAndPublicRuntimeGateway(t *testing.T) {
 		t.Fatalf("expected old runtimeToken immediately revoked (403) after token reset, got %d", revokedRec.Code)
 	}
 
-	// 10. Read-only Data Management endpoints (/datasources & /datasets): readable via GET, write/delete forbidden!
+	// 10. Data Management endpoints expose Studio-parity CRUD behavior.
 	dsListRec := doJSON(t, srv.Router, http.MethodGet, "/api/v1/datasources", nil, adminHeaders)
-	if dsListRec.Code != http.StatusOK || !bytes.Contains(dsListRec.Body.Bytes(), []byte("ds-http")) {
-		t.Fatalf("expected read-only datasources list 200, got %d: %s", dsListRec.Code, dsListRec.Body.String())
+	if dsListRec.Code != http.StatusOK || !bytes.Contains(dsListRec.Body.Bytes(), []byte("ds-http")) || !bytes.Contains(dsListRec.Body.Bytes(), []byte("createdBy")) {
+		t.Fatalf("expected datasources list 200 with Studio shape, got %d: %s", dsListRec.Code, dsListRec.Body.String())
 	}
 	dsDetailRec := doJSON(t, srv.Router, http.MethodGet, "/api/v1/datasources/ds-http", nil, adminHeaders)
-	if dsDetailRec.Code != http.StatusOK || !bytes.Contains(dsDetailRec.Body.Bytes(), []byte("referencingScenes")) {
-		t.Fatalf("expected read-only datasource detail 200, got %d: %s", dsDetailRec.Code, dsDetailRec.Body.String())
+	if dsDetailRec.Code != http.StatusOK || !bytes.Contains(dsDetailRec.Body.Bytes(), []byte("createdAt")) {
+		t.Fatalf("expected datasource detail 200, got %d: %s", dsDetailRec.Code, dsDetailRec.Body.String())
 	}
 	dtListRec := doJSON(t, srv.Router, http.MethodGet, "/api/v1/datasets?datasourceId=ds-http", nil, adminHeaders)
 	if dtListRec.Code != http.StatusOK || !bytes.Contains(dtListRec.Body.Bytes(), []byte("dt-read")) {
-		t.Fatalf("expected read-only datasets list 200, got %d: %s", dtListRec.Code, dtListRec.Body.String())
+		t.Fatalf("expected datasets list 200, got %d: %s", dtListRec.Code, dtListRec.Body.String())
 	}
 	dtDetailRec := doJSON(t, srv.Router, http.MethodGet, "/api/v1/datasets/dt-read", nil, adminHeaders)
 	if dtDetailRec.Code != http.StatusOK || !bytes.Contains(dtDetailRec.Body.Bytes(), []byte("/telemetry")) {
-		t.Fatalf("expected read-only dataset detail 200, got %d: %s", dtDetailRec.Code, dtDetailRec.Body.String())
+		t.Fatalf("expected dataset detail 200, got %d: %s", dtDetailRec.Code, dtDetailRec.Body.String())
 	}
+
+	// CRUD parity: create datasource, create/update/status-toggle/delete dataset, delete datasource.
+	createDsRec := doJSON(t, srv.Router, http.MethodPost, "/api/v1/datasources", map[string]any{
+		"id":     "ds-crud",
+		"name":   "CRUD HTTP",
+		"type":   "http",
+		"status": 1,
+		"config": map[string]any{"baseUrl": upstream.URL, "timeoutMs": 3000},
+	}, adminHeaders)
+	if createDsRec.Code != http.StatusOK {
+		t.Fatalf("create datasource failed (%d): %s", createDsRec.Code, createDsRec.Body.String())
+	}
+	createDtRec := doJSON(t, srv.Router, http.MethodPost, "/api/v1/datasets", map[string]any{
+		"id":           "dt-crud",
+		"datasourceId": "ds-crud",
+		"name":         "CRUD Dataset",
+		"dataShape":    "object",
+		"queryConfig":  map[string]any{"method": "GET", "path": "/telemetry"},
+	}, adminHeaders)
+	if createDtRec.Code != http.StatusOK {
+		t.Fatalf("create dataset failed (%d): %s", createDtRec.Code, createDtRec.Body.String())
+	}
+	updateDtRec := doJSON(t, srv.Router, http.MethodPut, "/api/v1/datasets/dt-crud", map[string]any{
+		"name": "CRUD Dataset Updated",
+	}, adminHeaders)
+	if updateDtRec.Code != http.StatusOK || !bytes.Contains(updateDtRec.Body.Bytes(), []byte("CRUD Dataset Updated")) {
+		t.Fatalf("update dataset failed (%d): %s", updateDtRec.Code, updateDtRec.Body.String())
+	}
+	statusDtRec := doJSON(t, srv.Router, http.MethodPatch, "/api/v1/datasets/dt-crud/status", map[string]any{"status": 0}, adminHeaders)
+	if statusDtRec.Code != http.StatusOK {
+		t.Fatalf("toggle dataset status failed (%d): %s", statusDtRec.Code, statusDtRec.Body.String())
+	}
+	deleteDtRec := doJSON(t, srv.Router, http.MethodDelete, "/api/v1/datasets/dt-crud", nil, adminHeaders)
+	if deleteDtRec.Code != http.StatusOK {
+		t.Fatalf("delete dataset failed (%d): %s", deleteDtRec.Code, deleteDtRec.Body.String())
+	}
+	deleteDsRec := doJSON(t, srv.Router, http.MethodDelete, "/api/v1/datasources/ds-crud", nil, adminHeaders)
+	if deleteDsRec.Code != http.StatusOK {
+		t.Fatalf("delete datasource failed (%d): %s", deleteDsRec.Code, deleteDsRec.Body.String())
+	}
+
+	// Referenced entities still cannot be deleted.
 	delDsRec := doJSON(t, srv.Router, http.MethodDelete, "/api/v1/datasources/ds-http", nil, adminHeaders)
 	if delDsRec.Code == http.StatusOK {
 		t.Fatalf("expected DELETE /datasources/ds-http rejected, got 200")

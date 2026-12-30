@@ -1,0 +1,229 @@
+.hp-pagination {
+  display: flex;
+  height: 30px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hp-summary {
+  width: 155px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.hp-nav {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  transition: border-color 150ms ease, color 150ms ease;
+  cursor: pointer;
+}
+
+.hp-nav:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  color: var(--fg);
+}
+
+.hp-pages {
+  display: flex;
+  height: 30px;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.hp-page {
+  position: relative;
+  margin-left: -1px;
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+  cursor: pointer;
+}
+
+.hp-page:first-child {
+  margin-left: 0;
+}
+
+.hp-page:hover:not(:disabled) {
+  z-index: 1;
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  color: var(--fg);
+}
+
+.hp-page.is-active {
+  z-index: 1;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-fg);
+  font-weight: 500;
+}
+
+.hp-nav:disabled,
+.hp-page:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.hp-size {
+  position: relative;
+  width: 100px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.hp-size-input {
+  width: 100%;
+  height: 30px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--fg);
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+.hp-size-input:hover:not(:disabled),
+.hp-size-input:focus {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+.hp-size-input:focus {
+  border-color: var(--primary);
+}
+
+.hp-size-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.hp-size-chevron {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+
+.hp-size-chevron.is-open {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.hp-menu {
+  z-index: 9999;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 4px;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+
+.hp-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hp-option {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 24px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--fg);
+  transition: background-color 150ms ease;
+  cursor: pointer;
+}
+
+.hp-option:hover {
+  background: var(--surface-2);
+}
+
+.hp-option.is-selected {
+  background: var(--primary-soft);
+  font-weight: 500;
+  color: var(--primary);
+}
+
+.hp-check {
+  position: absolute;
+  right: 8px;
+}
+
+.hp-jump {
+  display: flex;
+  height: 30px;
+  width: 80px;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.hp-jump-label {
+  width: 32px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.hp-jump-input {
+  width: 40px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 4px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--fg);
+  outline: none;
+}
+
+.hp-jump-input:focus {
+  border-color: var(--primary);
+}
+
+.hp-jump-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.hp-icon {
+  width: 14px;
+  height: 14px;
+}

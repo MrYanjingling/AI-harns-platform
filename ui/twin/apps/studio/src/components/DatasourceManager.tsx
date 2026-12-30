@@ -19,8 +19,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StandardSelect } from '@/components/StandardSelect'
+import { TLSConfigFields, buildTLSConfigPayload, emptyTLSConfig, parseTLSConfig, validateTLSForm, type TLSFormValue } from '@/components/TLSConfigFields'
 import { Pagination } from '@harns/core/pagination'
 import { IconActionButton } from '@/components/IconActionButton'
+import { PopoverMenu, anchorFromEvent, type PopoverAnchor } from '@/components/PopoverMenu'
 import { TruncatedCell } from '@/components/TruncatedCell'
 import { toast } from '@/components/ToastHost'
 
@@ -162,30 +164,24 @@ function parseHTTPConfig(raw: Record<string, unknown> | undefined): {
   baseUrl: string
   healthPath: string
   timeoutMs: number
-  skipTlsVerify: boolean
   headers: HeaderRow[]
 } {
   const baseUrl = typeof raw?.baseUrl === 'string' ? raw.baseUrl : ''
   const healthPath = typeof raw?.healthPath === 'string' ? raw.healthPath : ''
   const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 10000
-  const skipTlsVerify =
-    typeof raw?.skipTlsVerify === 'boolean'
-      ? Boolean(raw.skipTlsVerify)
-      : /^https:\/\//i.test(baseUrl.trim())
   const rawHeaders = raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
   const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
     id: `hdr-${idx}-${key}`,
     key,
     value: typeof value === 'string' ? value : String(value ?? ''),
   }))
-  return { baseUrl, healthPath, timeoutMs, skipTlsVerify, headers }
+  return { baseUrl, healthPath, timeoutMs, headers }
 }
 
 function buildHTTPConfig(form: {
   baseUrl: string
   healthPath: string
   timeoutMs: number
-  skipTlsVerify: boolean
   headers: HeaderRow[]
 }): HTTPDatasourceConfig {
   const headers: Record<string, string> = {}
@@ -196,7 +192,6 @@ function buildHTTPConfig(form: {
   const cfg: HTTPDatasourceConfig = {
     baseUrl: form.baseUrl.trim(),
     timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
-    skipTlsVerify: form.skipTlsVerify,
   }
   if (form.healthPath.trim()) cfg.healthPath = form.healthPath.trim()
   if (Object.keys(headers).length > 0) cfg.headers = headers
@@ -210,7 +205,6 @@ function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
-  skipTlsVerify: boolean
   headers: HeaderRow[]
 } {
   const serverUrl = typeof raw?.serverUrl === 'string' ? raw.serverUrl : ''
@@ -222,7 +216,6 @@ function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
       : '/api/v1/health'
   const autoSyncDataset = Boolean(raw?.autoSyncDataset)
   const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 10000
-  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
   const rawHeaders =
     raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
   const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
@@ -230,7 +223,7 @@ function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
     key,
     value: typeof value === 'string' ? value : String(value ?? ''),
   }))
-  return { serverUrl, gatewayId, secret, healthUrl, autoSyncDataset, timeoutMs, skipTlsVerify, headers }
+  return { serverUrl, gatewayId, secret, healthUrl, autoSyncDataset, timeoutMs, headers }
 }
 
 function buildHarnsGatewayConfig(form: {
@@ -240,7 +233,6 @@ function buildHarnsGatewayConfig(form: {
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
-  skipTlsVerify: boolean
   headers: HeaderRow[]
 }): HarnsGatewayDatasourceConfig {
   const headers: Record<string, string> = {}
@@ -255,7 +247,6 @@ function buildHarnsGatewayConfig(form: {
     healthUrl: form.healthUrl.trim() || '/api/v1/health',
     autoSyncDataset: form.autoSyncDataset,
     timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
-    skipTlsVerify: form.skipTlsVerify,
   }
   if (Object.keys(headers).length > 0) cfg.headers = headers
   return cfg
@@ -268,7 +259,6 @@ function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
-  skipTlsVerify: boolean
   headers: HeaderRow[]
 } {
   const serverUrl = typeof raw?.serverUrl === 'string' ? raw.serverUrl : ''
@@ -280,7 +270,6 @@ function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
       : '/api/v1/health'
   const autoSyncDataset = raw?.autoSyncDataset !== false
   const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 10000
-  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
   const rawHeaders =
     raw?.headers && typeof raw.headers === 'object' ? (raw.headers as Record<string, unknown>) : {}
   const headers: HeaderRow[] = Object.entries(rawHeaders).map(([key, value], idx) => ({
@@ -288,7 +277,7 @@ function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
     key,
     value: typeof value === 'string' ? value : String(value ?? ''),
   }))
-  return { serverUrl, clientId, clientSecret, healthUrl, autoSyncDataset, timeoutMs, skipTlsVerify, headers }
+  return { serverUrl, clientId, clientSecret, healthUrl, autoSyncDataset, timeoutMs, headers }
 }
 
 function buildHarnsIoTConfig(form: {
@@ -298,7 +287,6 @@ function buildHarnsIoTConfig(form: {
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
-  skipTlsVerify: boolean
   headers: HeaderRow[]
 }): HarnsIoTDatasourceConfig {
   const headers: Record<string, string> = {}
@@ -313,7 +301,6 @@ function buildHarnsIoTConfig(form: {
     healthUrl: form.healthUrl.trim() || '/api/v1/health',
     autoSyncDataset: form.autoSyncDataset,
     timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
-    skipTlsVerify: form.skipTlsVerify,
   }
   if (Object.keys(headers).length > 0) cfg.headers = headers
   return cfg
@@ -327,7 +314,6 @@ function parseMQTTConfig(raw: Record<string, unknown> | undefined): {
   keepAliveSec: number
   cleanSession: boolean
   qos: number
-  skipTlsVerify: boolean
   autoSyncDataset: boolean
 } {
   const brokerUrl = typeof raw?.brokerUrl === 'string' ? raw.brokerUrl : ''
@@ -337,9 +323,8 @@ function parseMQTTConfig(raw: Record<string, unknown> | undefined): {
   const keepAliveSec = typeof raw?.keepAliveSec === 'number' && raw.keepAliveSec > 0 ? raw.keepAliveSec : 60
   const cleanSession = raw?.cleanSession !== false
   const qos = raw?.qos === 1 || raw?.qos === 2 ? raw.qos : 0
-  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
   const autoSyncDataset = Boolean(raw?.autoSyncDataset)
-  return { brokerUrl, clientId, username, password, keepAliveSec, cleanSession, qos, skipTlsVerify, autoSyncDataset }
+  return { brokerUrl, clientId, username, password, keepAliveSec, cleanSession, qos, autoSyncDataset }
 }
 
 function buildMQTTConfig(form: {
@@ -350,7 +335,6 @@ function buildMQTTConfig(form: {
   keepAliveSec: number
   cleanSession: boolean
   qos: number
-  skipTlsVerify: boolean
   autoSyncDataset: boolean
 }): Record<string, unknown> {
   const cfg: Record<string, unknown> = {
@@ -358,7 +342,6 @@ function buildMQTTConfig(form: {
     keepAliveSec: form.keepAliveSec > 0 ? form.keepAliveSec : 60,
     cleanSession: form.cleanSession,
     qos: form.qos,
-    skipTlsVerify: form.skipTlsVerify,
     autoSyncDataset: form.autoSyncDataset,
   }
   if (form.clientId.trim()) cfg.clientId = form.clientId.trim()
@@ -524,8 +507,6 @@ function parseKafkaConfig(raw: Record<string, unknown> | undefined): {
   saslMechanism: string
   username: string
   password: string
-  tls: boolean
-  skipTlsVerify: boolean
 } {
   const brokers = Array.isArray(raw?.brokers)
     ? raw.brokers.map((item) => String(item)).join(', ')
@@ -538,9 +519,7 @@ function parseKafkaConfig(raw: Record<string, unknown> | undefined): {
     typeof raw?.saslMechanism === 'string' && raw.saslMechanism ? raw.saslMechanism : 'none'
   const username = typeof raw?.username === 'string' ? raw.username : ''
   const password = typeof raw?.password === 'string' ? raw.password : ''
-  const tls = Boolean(raw?.tls)
-  const skipTlsVerify = Boolean(raw?.skipTlsVerify)
-  return { brokers, clientId, groupId, saslMechanism, username, password, tls, skipTlsVerify }
+  return { brokers, clientId, groupId, saslMechanism, username, password }
 }
 
 function buildKafkaConfig(form: {
@@ -550,8 +529,6 @@ function buildKafkaConfig(form: {
   saslMechanism: string
   username: string
   password: string
-  tls: boolean
-  skipTlsVerify: boolean
 }): Record<string, unknown> {
   const brokers = form.brokers
     .split(/[,\n;]+/)
@@ -560,8 +537,6 @@ function buildKafkaConfig(form: {
   const cfg: Record<string, unknown> = {
     brokers,
     saslMechanism: form.saslMechanism || 'none',
-    tls: form.tls,
-    skipTlsVerify: form.skipTlsVerify,
   }
   if (form.clientId.trim()) cfg.clientId = form.clientId.trim()
   if (form.groupId.trim()) cfg.groupId = form.groupId.trim()
@@ -594,6 +569,7 @@ export function DatasourceManager({
   const [syncingId, setSyncingId] = useState<string | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<PopoverAnchor | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<DatasourceItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -612,7 +588,6 @@ export function DatasourceManager({
   const [healthUrl, setHealthUrl] = useState('/api/v1/health')
   const [autoSyncDataset, setAutoSyncDataset] = useState(true)
   const [timeoutMs, setTimeoutMs] = useState(10000)
-  const [skipTlsVerify, setSkipTlsVerify] = useState(false)
   const [headers, setHeaders] = useState<HeaderRow[]>([])
   const [iotClientId, setIotClientId] = useState('')
   const [iotClientSecret, setIotClientSecret] = useState('')
@@ -623,7 +598,6 @@ export function DatasourceManager({
   const [mqttKeepAliveSec, setMqttKeepAliveSec] = useState(60)
   const [mqttCleanSession, setMqttCleanSession] = useState(true)
   const [mqttQos, setMqttQos] = useState(0)
-  const [mqttSkipTlsVerify, setMqttSkipTlsVerify] = useState(false)
   const [redisMode, setRedisMode] = useState<'single' | 'cluster' | 'sentinel'>('single')
   const [redisAddress, setRedisAddress] = useState('')
   const [redisAddresses, setRedisAddresses] = useState('')
@@ -651,8 +625,7 @@ export function DatasourceManager({
   const [kafkaSaslMechanism, setKafkaSaslMechanism] = useState('none')
   const [kafkaUsername, setKafkaUsername] = useState('')
   const [kafkaPassword, setKafkaPassword] = useState('')
-  const [kafkaTls, setKafkaTls] = useState(false)
-  const [kafkaSkipTlsVerify, setKafkaSkipTlsVerify] = useState(false)
+  const [tlsConfig, setTlsConfig] = useState<TLSFormValue>(() => emptyTLSConfig())
   const [saving, setSaving] = useState(false)
   const [testingForm, setTestingForm] = useState(false)
   const [testFeedback, setTestFeedback] = useState<DatasourceTestResult | null>(null)
@@ -717,7 +690,6 @@ export function DatasourceManager({
     setHealthUrl('/api/v1/health')
     setAutoSyncDataset(true)
     setTimeoutMs(10000)
-    setSkipTlsVerify(false)
     setHeaders([])
     setIotClientId('')
     setIotClientSecret('')
@@ -728,7 +700,6 @@ export function DatasourceManager({
     setMqttKeepAliveSec(60)
     setMqttCleanSession(true)
     setMqttQos(0)
-    setMqttSkipTlsVerify(false)
     setRedisMode('single')
     setRedisAddress('')
     setRedisAddresses('')
@@ -756,8 +727,7 @@ export function DatasourceManager({
     setKafkaSaslMechanism('none')
     setKafkaUsername('')
     setKafkaPassword('')
-    setKafkaTls(false)
-    setKafkaSkipTlsVerify(false)
+    setTlsConfig(emptyTLSConfig())
     setTestFeedback(null)
     setModalOpen(true)
   }
@@ -768,6 +738,7 @@ export function DatasourceManager({
     setName(item.name)
     setIdInput(item.id)
     setDescription(item.description ?? '')
+    setTlsConfig(parseTLSConfig(item.config ?? {}, item.type))
     if (item.type === 'database') {
       const parsed = parseDatabaseConfig(item.config)
       const nextDbType = item.dbType || 'mysql'
@@ -803,8 +774,6 @@ export function DatasourceManager({
       setKafkaSaslMechanism(parsed.saslMechanism)
       setKafkaUsername(parsed.username)
       setKafkaPassword(parsed.password)
-      setKafkaTls(parsed.tls)
-      setKafkaSkipTlsVerify(parsed.skipTlsVerify)
       setBaseUrl('')
       setHealthPath('')
       setServerUrl('')
@@ -819,14 +788,12 @@ export function DatasourceManager({
       setMqttKeepAliveSec(parsed.keepAliveSec)
       setMqttCleanSession(parsed.cleanSession)
       setMqttQos(parsed.qos)
-      setMqttSkipTlsVerify(parsed.skipTlsVerify)
       setAutoSyncDataset(parsed.autoSyncDataset)
       setBaseUrl('')
       setHealthPath('')
       setServerUrl('')
       setHealthUrl('/api/v1/health')
       setTimeoutMs(10000)
-      setSkipTlsVerify(false)
       setHeaders([])
     } else if (item.type === 'harnsGateway') {
       const parsed = parseHarnsGatewayConfig(item.config)
@@ -836,7 +803,6 @@ export function DatasourceManager({
       setHealthUrl(parsed.healthUrl)
       setAutoSyncDataset(parsed.autoSyncDataset)
       setTimeoutMs(parsed.timeoutMs)
-      setSkipTlsVerify(parsed.skipTlsVerify)
       setHeaders(parsed.headers)
       setBaseUrl('')
       setHealthPath('')
@@ -848,7 +814,6 @@ export function DatasourceManager({
       setHealthUrl(parsed.healthUrl)
       setAutoSyncDataset(parsed.autoSyncDataset)
       setTimeoutMs(parsed.timeoutMs)
-      setSkipTlsVerify(parsed.skipTlsVerify)
       setHeaders(parsed.headers)
       setBaseUrl('')
       setHealthPath('')
@@ -873,7 +838,6 @@ export function DatasourceManager({
       setBaseUrl(parsed.baseUrl)
       setHealthPath(parsed.healthPath)
       setTimeoutMs(parsed.timeoutMs)
-      setSkipTlsVerify(parsed.skipTlsVerify)
       setHeaders(parsed.headers)
       setServerUrl('')
       setHealthUrl('/api/v1/health')
@@ -899,6 +863,13 @@ export function DatasourceManager({
   }
 
   const buildCurrentConfig = (): Record<string, unknown> => {
+    const cfg = buildBaseConfig()
+    const tlsPayload = buildTLSConfigPayload(tlsConfig, dsType)
+    if (tlsPayload && !(dsType === 'database' && dbType === 'dm')) cfg.tls = tlsPayload
+    return cfg
+  }
+
+  const buildBaseConfig = (): Record<string, unknown> => {
     if (dsType === 'database') {
       return buildDatabaseConfig({
         address: dbAddress,
@@ -927,8 +898,6 @@ export function DatasourceManager({
         saslMechanism: kafkaSaslMechanism,
         username: kafkaUsername,
         password: kafkaPassword,
-        tls: kafkaTls,
-        skipTlsVerify: kafkaSkipTlsVerify,
       })
     }
     if (dsType === 'mqtt') {
@@ -940,7 +909,6 @@ export function DatasourceManager({
         keepAliveSec: mqttKeepAliveSec,
         cleanSession: mqttCleanSession,
         qos: mqttQos,
-        skipTlsVerify: mqttSkipTlsVerify,
         autoSyncDataset,
       })
     }
@@ -965,7 +933,6 @@ export function DatasourceManager({
         healthUrl,
         autoSyncDataset,
         timeoutMs,
-        skipTlsVerify,
         headers,
       }) as unknown as Record<string, unknown>
     }
@@ -977,7 +944,6 @@ export function DatasourceManager({
         healthUrl,
         autoSyncDataset,
         timeoutMs,
-        skipTlsVerify,
         headers,
       }) as unknown as Record<string, unknown>
     }
@@ -985,7 +951,6 @@ export function DatasourceManager({
       baseUrl,
       healthPath,
       timeoutMs,
-      skipTlsVerify,
       headers,
     }) as unknown as Record<string, unknown>
   }
@@ -1065,12 +1030,17 @@ export function DatasourceManager({
       toast.error('请填写 Kafka Broker 地址')
       return
     }
+    const tlsError = dsType === 'database' && dbType === 'dm' ? null : validateTLSForm(tlsConfig, isEn)
+    if (tlsError) {
+      toast.error(tlsError)
+      return
+    }
     setTestingForm(true)
     setTestFeedback(null)
     try {
       const cfg = buildCurrentConfig()
       const res = await testDatasourceConfig(
-        { type: dsType, dbType: dsType === 'database' ? dbType : undefined, config: cfg },
+        { id: editingItem?.id, type: dsType, dbType: dsType === 'database' ? dbType : undefined, config: cfg },
         apiLang,
       )
       setTestFeedback(res)
@@ -1164,6 +1134,11 @@ export function DatasourceManager({
     }
     if (dsType === 'kafka' && !kafkaBrokers.trim()) {
       toast.error('请填写 Kafka Broker 地址')
+      return
+    }
+    const tlsError = dsType === 'database' && dbType === 'dm' ? null : validateTLSForm(tlsConfig, isEn)
+    if (tlsError) {
+      toast.error(tlsError)
       return
     }
     setSaving(true)
@@ -1277,7 +1252,7 @@ export function DatasourceManager({
     'h-[46px] border-0 border-b border-border px-4 py-2.5 align-middle text-[13px] leading-[22px] font-normal text-fg'
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg p-5">
+    <div className="flex h-full flex-col overflow-hidden bg-bg px-5 pt-5 pb-0">
       {/* 顶部工具栏 */}
       <div className="mb-3.5 flex flex-wrap items-center gap-2">
         <div className="flex w-[280px]">
@@ -1461,14 +1436,16 @@ export function DatasourceManager({
                               icon={<MoreHorizontal className="size-3.5" />}
                               onClick={(e) => {
                                 e.stopPropagation()
+                                setMenuAnchor(anchorFromEvent(e))
                                 setOpenMenuId((cur) => (cur === item.id ? null : item.id))
                               }}
                             />
-                            {openMenuId === item.id ? (
-                              <div
-                                className="absolute right-0 top-full z-30 mt-1 w-32 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl"
-                                onClick={(e) => e.stopPropagation()}
-                              >
+                            <PopoverMenu
+                              open={openMenuId === item.id}
+                              anchor={menuAnchor}
+                              width={128}
+                              onClose={() => setOpenMenuId(null)}
+                            >
                                 <button
                                   type="button"
                                   disabled={testingId === item.id}
@@ -1525,8 +1502,7 @@ export function DatasourceManager({
                                   <Trash2 className="size-3" />
                                   <span>{L('删除', 'Delete')}</span>
                                 </button>
-                              </div>
-                            ) : null}
+                            </PopoverMenu>
                           </div>
                         </div>
                       </td>
@@ -1620,7 +1596,7 @@ export function DatasourceManager({
                     <input
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="例如：园区能耗接口服务"
+                      placeholder="园区能耗接口服务"
                       className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                     />
                   </div>
@@ -1653,8 +1629,6 @@ export function DatasourceManager({
                             const next = e.target.value
                             setBaseUrl(next)
                             setTestFeedback(null)
-                            if (/^https:\/\//i.test(next.trim())) setSkipTlsVerify(true)
-                            else if (/^http:\/\//i.test(next.trim())) setSkipTlsVerify(false)
                           }}
                           placeholder="https://api.example.com/v1"
                           className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
@@ -1685,16 +1659,6 @@ export function DatasourceManager({
                           />
                         </div>
                       </div>
-
-                      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
-                        <input
-                          type="checkbox"
-                          checked={skipTlsVerify}
-                          onChange={(e) => setSkipTlsVerify(e.target.checked)}
-                          className="accent-primary"
-                        />
-                        <span>忽略 HTTPS TLS 证书校验（内网自签证书时勾选）</span>
-                      </label>
 
                       {/* 公共请求头 */}
                       <div className="space-y-2 border-t border-border pt-3">
@@ -1762,6 +1726,7 @@ export function DatasourceManager({
                               const nextType = value
                               const current = parseHostPort(dbAddress, defaultDBPort(dbType))
                               setDbType(nextType)
+                              if (nextType === 'dm') setTlsConfig(emptyTLSConfig())
                               if (current.host) {
                                 setDbAddress(formatHostPort(current.host, defaultDBPort(nextType)))
                               }
@@ -1807,7 +1772,7 @@ export function DatasourceManager({
                           <input
                             value={dbParams}
                             onChange={(e) => setDbParams(e.target.value)}
-                            placeholder="例如：sslmode=disable&charset=utf8mb4"
+                            placeholder="sslmode=disable&charset=utf8mb4"
                             className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
@@ -2011,7 +1976,7 @@ export function DatasourceManager({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">SASL 认证</label>
                           <select
@@ -2024,30 +1989,6 @@ export function DatasourceManager({
                             <option value="scram-sha-256">SCRAM-SHA-256</option>
                             <option value="scram-sha-512">SCRAM-SHA-512</option>
                           </select>
-                        </div>
-                        <div className="flex flex-col justify-end gap-1.5 pb-1 text-[11px] text-fg">
-                          <label className="flex cursor-pointer items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={kafkaTls}
-                              onChange={(e) => {
-                                setKafkaTls(e.target.checked)
-                                if (!e.target.checked) setKafkaSkipTlsVerify(false)
-                              }}
-                              className="accent-primary"
-                            />
-                            <span>启用 TLS</span>
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={kafkaSkipTlsVerify}
-                              disabled={!kafkaTls}
-                              onChange={(e) => setKafkaSkipTlsVerify(e.target.checked)}
-                              className="accent-primary disabled:opacity-50"
-                            />
-                            <span>忽略 TLS 证书校验</span>
-                          </label>
                         </div>
                       </div>
 
@@ -2194,8 +2135,6 @@ export function DatasourceManager({
                             const next = e.target.value
                             setServerUrl(next)
                             setTestFeedback(null)
-                            if (/^https:\/\//i.test(next.trim())) setSkipTlsVerify(true)
-                            else if (/^http:\/\//i.test(next.trim())) setSkipTlsVerify(false)
                           }}
                           placeholder="http://127.0.0.1:32300"
                           className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
@@ -2263,15 +2202,6 @@ export function DatasourceManager({
                         </div>
                       </div>
 
-                      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
-                        <input
-                          type="checkbox"
-                          checked={skipTlsVerify}
-                          onChange={(e) => setSkipTlsVerify(e.target.checked)}
-                          className="accent-primary"
-                        />
-                        <span>忽略 HTTPS TLS 证书校验（内网自签证书时勾选）</span>
-                      </label>
 
                       <div className="relative inline-flex w-fit max-w-full items-center pr-5">
                         <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
@@ -2547,6 +2477,37 @@ export function DatasourceManager({
                     </div>
                   ) : null}
 
+                  {!(dsType === 'database' && dbType === 'dm') ? (
+                    <TLSConfigFields
+                      value={tlsConfig}
+                      onChange={setTlsConfig}
+                      isEn={isEn}
+                      dsType={dsType}
+                      linkedUrl={
+                        dsType === 'http'
+                          ? baseUrl
+                          : dsType === 'harnsGateway' || dsType === 'harnsIot'
+                            ? serverUrl
+                            : dsType === 'websocket'
+                              ? wsUrl
+                              : dsType === 'mqtt'
+                                ? mqttBrokerUrl
+                                : undefined
+                      }
+                      onLinkedUrlChange={
+                        dsType === 'http'
+                          ? setBaseUrl
+                          : dsType === 'harnsGateway' || dsType === 'harnsIot'
+                            ? setServerUrl
+                            : dsType === 'websocket'
+                              ? setWsUrl
+                              : dsType === 'mqtt'
+                                ? setMqttBrokerUrl
+                                : undefined
+                      }
+                    />
+                  ) : null}
+
                   {/* 描述 */}
                   <div className="space-y-1">
                     <label className="text-[11px] font-medium text-fg">{L('描述', 'Description')}</label>
@@ -2554,7 +2515,7 @@ export function DatasourceManager({
                       rows={2}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="可选，记录该数据源的用途或维护人"
+                      placeholder=""
                       className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
                     />
                   </div>
@@ -2627,7 +2588,7 @@ export function DatasourceManager({
         description={
           deleteTarget ? (
             <>
-              {isEn ? <>Delete datasource <span className="font-semibold text-fg">{deleteTarget.name}</span>? This cannot be undone.</> : <>确定要删除数据源 <span className="font-semibold text-fg">{deleteTarget.name}</span> 吗？删除后无法恢复。</>}
+              {isEn ? <>Delete datasource <span className="font-semibold text-fg">{deleteTarget.name}</span>?</> : <>确定要删除数据源 <span className="font-semibold text-fg">{deleteTarget.name}</span> 吗？</>}
             </>
           ) : null
         }

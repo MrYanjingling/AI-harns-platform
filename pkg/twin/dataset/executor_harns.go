@@ -38,6 +38,7 @@ func (e *HarnsGatewayExecutor) ValidateQuery(rawQuery json.RawMessage) (json.Raw
 }
 
 func (e *HarnsGatewayExecutor) Execute(ctx context.Context, ds *datasource.Datasource, qRaw json.RawMessage, _ map[string]string) (any, string, error) {
+	ctx = datasource.WithDatasourceID(ctx, ds.ID)
 	var dsCfg datasource.HarnsGatewayConfig
 	if err := json.Unmarshal(ds.Config, &dsCfg); err != nil {
 		return nil, "", fmt.Errorf("解析 Harns Gateway 数据源配置失败: %w", err)
@@ -91,6 +92,7 @@ func (e *HarnsIoTExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMess
 }
 
 func (e *HarnsIoTExecutor) Execute(ctx context.Context, ds *datasource.Datasource, qRaw json.RawMessage, params map[string]string) (any, string, error) {
+	ctx = datasource.WithDatasourceID(ctx, ds.ID)
 	var dsCfg datasource.HarnsIoTConfig
 	if err := json.Unmarshal(ds.Config, &dsCfg); err != nil {
 		return nil, "", fmt.Errorf("解析 Harns IoT 数据源配置失败: %w", err)

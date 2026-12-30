@@ -99,6 +99,7 @@ func (s *Service) SyncDatasourceDatasets(ctx context.Context, ds *datasource.Dat
 // SyncHarnsIoTThingModels fetches all ThingModels from a Harns IoT Platform datasource
 // and upserts one dataset per ThingModel (1 ThingModel = 1 Dataset, properties/features -> fieldsSchema).
 func (s *Service) SyncHarnsIoTThingModels(ctx context.Context, ds *datasource.Datasource, operator string) (datasource.SyncResult, error) {
+	ctx = datasource.WithDatasourceID(ctx, ds.ID)
 	defer logging.Trace("dataset.SyncHarnsIoTThingModels", "datasourceId", ds.ID, "operator", operator)()
 	var cfg datasource.HarnsIoTConfig
 	if err := json.Unmarshal(ds.Config, &cfg); err != nil {
@@ -415,12 +416,15 @@ func invalidateHarnsIoTToken(cfg datasource.HarnsIoTConfig) {
 
 func doHarnsIoTGet(ctx context.Context, cfg datasource.HarnsIoTConfig, subPath string, query url.Values) (json.RawMessage, error) {
 	httpCfg := datasource.HTTPConfig{
-		BaseURL:       cfg.ServerURL,
-		TimeoutMs:     cfg.TimeoutMs,
-		SkipTLSVerify: &cfg.SkipTLSVerify,
-		Headers:       cfg.Headers,
+		BaseURL:   cfg.ServerURL,
+		TimeoutMs: cfg.TimeoutMs,
+		TLS:       cfg.TLS,
+		Headers:   cfg.Headers,
 	}
-	client := datasource.BuildHTTPClient(httpCfg)
+	client, clientErr := datasource.BuildHTTPClientForContext(ctx, httpCfg)
+	if clientErr != nil {
+		return nil, fmt.Errorf("Harns IoT TLS 配置无效: %w", clientErr)
+	}
 	targetURL := datasource.ResolveHarnsGatewayURL(cfg.ServerURL, subPath)
 	if len(query) > 0 {
 		sep := "?"

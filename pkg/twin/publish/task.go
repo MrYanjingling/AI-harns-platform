@@ -555,7 +555,7 @@ func (s *Service) executeTask(parentCtx context.Context, task *PublishTask) {
 			relatedScenes = preview.RelatedScenes
 		}
 	}
-	zipBytes, _, err := s.BuildArchive(ctx, task.SceneID, task.ReleaseVersion, task.Options, task.Operator)
+	zipBytes, _, err := s.buildArchive(ctx, task.SceneID, task.ReleaseVersion, task.Options, task.Operator, true)
 	if err != nil {
 		fail(err)
 		return
@@ -566,8 +566,8 @@ func (s *Service) executeTask(parentCtx context.Context, task *PublishTask) {
 		fail(response.ErrBadRequest("生成运行态 API 令牌失败: " + err.Error()))
 		return
 	}
-	forceOverride := optionBool(task.Options, "forceOverrideDatasets", optionBool(task.Options, "forceOverrideDatasources", true))
-	importResult, _, pushErr := s.postBundle(ctx, node.Endpoint, token, task.Operator, zipBytes, forceOverride)
+	forceOverrideDatasets := optionBool(task.Options, "forceOverrideDatasets", true)
+	importResult, _, pushErr := s.postBundle(ctx, node.Endpoint, token, task.Operator, zipBytes, forceOverrideDatasets)
 	if pushErr != nil {
 		s.recordNodeConnect(ctx, node.ID, publishnode.ConnectStatusFailed)
 		fail(pushErr)

@@ -466,7 +466,7 @@ func (s *MySQLStore) Create(ctx context.Context, d *Dataset) error {
 func (s *MySQLStore) Update(ctx context.Context, d *Dataset) error {
 	res, err := s.db.ExecContext(
 		ctx,
-		"UPDATE `dataset` SET `datasource_id` = ?, `name` = ?, `purpose` = ?, `data_shape` = ?, `refresh_interval_ms` = ?, `status` = ?, `query_config` = ?, `description` = ?, `updated_by` = ? WHERE `id` = ?",
+		"UPDATE `dataset` SET `datasource_id` = ?, `name` = ?, `purpose` = ?, `data_shape` = ?, `refresh_interval_ms` = ?, `status` = ?, `query_config` = ?, `description` = ?, `updated_by` = ?, `updated_at` = CURRENT_TIMESTAMP WHERE `id` = ?",
 		d.DatasourceID, d.Name, d.Purpose, d.DataShape, d.RefreshIntervalMs, d.Status, string(d.QueryConfig), d.Description, d.UpdatedBy, d.ID,
 	)
 	if err != nil {
@@ -501,7 +501,7 @@ func (s *MySQLStore) exists(ctx context.Context, id string) (bool, error) {
 func (s *MySQLStore) UpdateStatus(ctx context.Context, id string, status int, updatedBy string) error {
 	res, err := s.db.ExecContext(
 		ctx,
-		"UPDATE `dataset` SET `status` = ?, `updated_by` = ? WHERE `id` = ?",
+		"UPDATE `dataset` SET `status` = ?, `updated_by` = ?, `updated_at` = CURRENT_TIMESTAMP WHERE `id` = ?",
 		status, updatedBy, id,
 	)
 	if err != nil {
@@ -520,7 +520,7 @@ func (s *MySQLStore) UpdateSchema(ctx context.Context, id, dataShape string, fie
 	}
 	if _, err := tx.ExecContext(
 		ctx,
-		"UPDATE `dataset` SET `data_shape` = ?, `updated_by` = ? WHERE `id` = ?",
+		"UPDATE `dataset` SET `data_shape` = ?, `updated_by` = ?, `updated_at` = CURRENT_TIMESTAMP WHERE `id` = ?",
 		dataShape, updatedBy, id,
 	); err != nil {
 		_ = tx.Rollback()

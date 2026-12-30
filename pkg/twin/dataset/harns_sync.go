@@ -63,6 +63,7 @@ func isGatewayVariableWritable(accessMode string, isCalculated bool) bool {
 // SyncHarnsGatewayCollections fetches all collection channels from a Harns Gateway
 // datasource and upserts one dataset per channel (with its variables mapped to fieldsSchema).
 func (s *Service) SyncHarnsGatewayCollections(ctx context.Context, ds *datasource.Datasource, operator string) (datasource.SyncResult, error) {
+	ctx = datasource.WithDatasourceID(ctx, ds.ID)
 	var cfg datasource.HarnsGatewayConfig
 	if err := json.Unmarshal(ds.Config, &cfg); err != nil {
 		return datasource.SyncResult{}, fmt.Errorf("解析 Harns Gateway 配置失败: %w", err)
@@ -274,12 +275,15 @@ func fetchGatewayCollectionVariables(ctx context.Context, cfg datasource.HarnsGa
 
 func doGatewayGet(ctx context.Context, cfg datasource.HarnsGatewayConfig, targetURL, token string) (json.RawMessage, error) {
 	httpCfg := datasource.HTTPConfig{
-		BaseURL:       cfg.ServerURL,
-		TimeoutMs:     cfg.TimeoutMs,
-		SkipTLSVerify: &cfg.SkipTLSVerify,
-		Headers:       cfg.Headers,
+		BaseURL:   cfg.ServerURL,
+		TimeoutMs: cfg.TimeoutMs,
+		TLS:       cfg.TLS,
+		Headers:   cfg.Headers,
 	}
-	client := datasource.BuildHTTPClient(httpCfg)
+	client, clientErr := datasource.BuildHTTPClientForContext(ctx, httpCfg)
+	if clientErr != nil {
+		return nil, fmt.Errorf("Harns Gateway TLS 配置无效: %w", clientErr)
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 		if err != nil {

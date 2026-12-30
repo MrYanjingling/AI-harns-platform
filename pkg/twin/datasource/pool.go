@@ -130,25 +130,32 @@ type kafkaClientEntry struct {
 	fingerprint string
 }
 
+type httpTransportEntry struct {
+	transport   *http.Transport
+	fingerprint string
+}
+
 // PoolManager caches and manages per-datasource SQL (*sql.DB), Redis (*redis.Client),
 // and multiplexed MQTT (*MultiplexedMQTTClient) / Kafka (*MultiplexedKafkaClient) instances,
 // automatically rebuilding instances if configuration changes and closing them on
 // datasource update/disable/delete or server shutdown.
 type PoolManager struct {
-	mu           sync.RWMutex
-	sqlPools     map[string]sqlPoolEntry
-	redisPools   map[string]redisPoolEntry
-	mqttClients  map[string]mqttClientEntry
-	kafkaClients map[string]kafkaClientEntry
+	mu             sync.RWMutex
+	sqlPools       map[string]sqlPoolEntry
+	redisPools     map[string]redisPoolEntry
+	mqttClients    map[string]mqttClientEntry
+	kafkaClients   map[string]kafkaClientEntry
+	httpTransports map[string]httpTransportEntry
 }
 
 // NewPoolManager creates an isolated PoolManager instance.
 func NewPoolManager() *PoolManager {
 	return &PoolManager{
-		sqlPools:     make(map[string]sqlPoolEntry),
-		redisPools:   make(map[string]redisPoolEntry),
-		mqttClients:  make(map[string]mqttClientEntry),
-		kafkaClients: make(map[string]kafkaClientEntry),
+		sqlPools:       make(map[string]sqlPoolEntry),
+		redisPools:     make(map[string]redisPoolEntry),
+		mqttClients:    make(map[string]mqttClientEntry),
+		kafkaClients:   make(map[string]kafkaClientEntry),
+		httpTransports: make(map[string]httpTransportEntry),
 	}
 }
 
@@ -192,6 +199,59 @@ func poolKeyAndFingerprint(id, subType string, rawCfg json.RawMessage) (string, 
 		return "anon:" + fp, fp
 	}
 	return trimmedID, fp
+}
+
+// GetOrCreateHTTPTransport returns the appropriate *http.Transport for cfg.
+// Datasources without custom TLS material reuse the shared transports; datasources with
+// custom CA/client certificates/serverName get a per-datasource cached transport keyed by
+// datasourceID and TLS fingerprint.
+func (m *PoolManager) GetOrCreateHTTPTransport(datasourceID string, cfg HTTPConfig) (*http.Transport, error) {
+	eff := cfg.EffectiveTLSClientConfig()
+	if eff == nil {
+		eff = &TLSClientConfig{}
+	}
+	if !HasCustomTLS(eff) {
+		return SharedHTTPTransport(eff.SkipTLSVerify), nil
+	}
+	tlsCfg, err := BuildTLSConfig(eff)
+	if err != nil {
+		return nil, err
+	}
+	fpRaw, _ := json.Marshal(eff)
+	sum := sha256.Sum256(fpRaw)
+	fp := hex.EncodeToString(sum[:])
+	key := strings.TrimSpace(datasourceID)
+	if key == "" {
+		tr := SharedHTTPTransport(false).Clone()
+		tr.TLSClientConfig = tlsCfg
+		tr.DisableKeepAlives = true
+		return tr, nil
+	}
+	m.mu.RLock()
+	if entry, ok := m.httpTransports[key]; ok && entry.fingerprint == fp {
+		m.mu.RUnlock()
+		return entry.transport, nil
+	}
+	m.mu.RUnlock()
+
+	m.mu.Lock()
+	if entry, ok := m.httpTransports[key]; ok && entry.fingerprint == fp {
+		m.mu.Unlock()
+		return entry.transport, nil
+	}
+	var stale *http.Transport
+	if prev, ok := m.httpTransports[key]; ok {
+		stale = prev.transport
+		delete(m.httpTransports, key)
+	}
+	tr := SharedHTTPTransport(false).Clone()
+	tr.TLSClientConfig = tlsCfg
+	m.httpTransports[key] = httpTransportEntry{transport: tr, fingerprint: fp}
+	m.mu.Unlock()
+	if stale != nil {
+		stale.CloseIdleConnections()
+	}
+	return tr, nil
 }
 
 // GetOrCreateSQLPool returns a pooled *sql.DB for ds, recreating it if ds.DBType or ds.Config changed.
@@ -285,8 +345,12 @@ func BuildRedisUniversalClient(cfg RedisConfig) (redis.UniversalClient, error) {
 		opTimeout = time.Duration(cfg.TimeoutMs) * time.Millisecond
 	}
 	var tlsConfig *tls.Config
-	if cfg.TLS {
-		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	if cfg.TLSEnabled() {
+		var tlsErr error
+		tlsConfig, tlsErr = BuildTLSConfig(cfg.TLS)
+		if tlsErr != nil {
+			return nil, fmt.Errorf("Redis TLS 配置无效: %w", tlsErr)
+		}
 	}
 	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
 	if mode == "" {
@@ -530,6 +594,7 @@ func (m *PoolManager) Evict(datasourceID string) {
 		staleClient redis.UniversalClient
 		staleMQTT   *MultiplexedMQTTClient
 		staleKafka  *MultiplexedKafkaClient
+		staleHTTP   *http.Transport
 	)
 	m.mu.Lock()
 	if sqlEntry, ok := m.sqlPools[key]; ok {
@@ -548,6 +613,10 @@ func (m *PoolManager) Evict(datasourceID string) {
 		staleKafka = kafkaEntry.client
 		delete(m.kafkaClients, key)
 	}
+	if httpEntry, ok := m.httpTransports[key]; ok {
+		staleHTTP = httpEntry.transport
+		delete(m.httpTransports, key)
+	}
 	m.mu.Unlock()
 
 	if staleDB != nil {
@@ -565,6 +634,9 @@ func (m *PoolManager) Evict(datasourceID string) {
 	if staleKafka != nil {
 		logging.V(1).InfoS("closing evicted multiplexed Kafka client", "datasourceId", key)
 		staleKafka.Close()
+	}
+	if staleHTTP != nil {
+		staleHTTP.CloseIdleConnections()
 	}
 }
 
@@ -605,6 +677,11 @@ func (m *PoolManager) CloseAll() {
 		kafkaList = append(kafkaList, v.client)
 		delete(m.kafkaClients, k)
 	}
+	httpList := make([]*http.Transport, 0, len(m.httpTransports))
+	for k, v := range m.httpTransports {
+		httpList = append(httpList, v.transport)
+		delete(m.httpTransports, k)
+	}
 	m.mu.Unlock()
 
 	for _, db := range sqlList {
@@ -618,5 +695,8 @@ func (m *PoolManager) CloseAll() {
 	}
 	for _, kc := range kafkaList {
 		kc.Close()
+	}
+	for _, tr := range httpList {
+		tr.CloseIdleConnections()
 	}
 }

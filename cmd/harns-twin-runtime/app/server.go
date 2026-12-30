@@ -78,19 +78,20 @@ func run(o *options.Options) error {
 	defer cfg.Close()
 
 	srv, err := web.NewServer(generic.DefaultEngine(), web.Dependencies{
-		Port:                 o.Port,
-		PublicURL:            o.PublicURL,
-		MaxBodyBytes:         o.MaxBodyBytes,
-		CORS:                 o.CORS,
-		Security:             o.Security.Config,
-		TrustedProxies:       o.Security.TrustedProxies,
-		UIDir:                o.UIDir,
-		DataDir:              o.DataDir,
-		FileDir:              o.FileDir,
-		StorageDriver:        cfg.Driver,
-		DB:                   cfg.DB,
-		Redis:                cfg.Redis,
-		LicensePublicKeyFile: o.License.PublicKeyFile,
+		Port:                    o.Port,
+		PublicURL:               o.PublicURL,
+		MaxBodyBytes:            o.MaxBodyBytes,
+		CORS:                    o.CORS,
+		Security:                o.Security.Config,
+		TrustedProxies:          o.Security.TrustedProxies,
+		UIDir:                   o.UIDir,
+		DataDir:                 o.DataDir,
+		FileDir:                 o.FileDir,
+		ControlLogRetentionDays: o.ControlLogRetentionDays,
+		StorageDriver:           cfg.Driver,
+		DB:                      cfg.DB,
+		Redis:                   cfg.Redis,
+		LicensePublicKeyFile:    o.License.PublicKeyFile,
 	})
 	if err != nil {
 		return err

@@ -28,6 +28,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 
 import { listRemoteAssets, mergeRemoteMetaToResourceAsset } from '@/api/resource-api'
+import { PopoverMenu, anchorFromEvent, type PopoverAnchor } from '@/components/PopoverMenu'
 import { DefaultCardThumbnail, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
 import { ImageCreateModal } from '@/components/ImageCreateModal'
 import { PluginDesignerModal, ThemeDesignerModal } from '@/components/PluginThemeDesigners'
@@ -110,6 +111,7 @@ export function ResourceHub({
   const [savingEdit, setSavingEdit] = useState(false)
   const [modalAsset, setModalAsset] = useState<ResourceAsset | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<PopoverAnchor | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
@@ -634,7 +636,11 @@ export function ResourceHub({
                         <button
                           type="button"
                           title="更多"
-                          onClick={() => setOpenMenuId((cur) => (cur === asset.id ? null : asset.id))}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setMenuAnchor(anchorFromEvent(e))
+                            setOpenMenuId((cur) => (cur === asset.id ? null : asset.id))
+                          }}
                           className={`flex items-center justify-center rounded-md border px-1.5 py-1 text-muted transition ${
                             openMenuId === asset.id
                               ? 'border-primary/60 bg-surface-2 text-fg'
@@ -643,8 +649,13 @@ export function ResourceHub({
                         >
                           <MoreHorizontal className="size-3.5" />
                         </button>
-                        {openMenuId === asset.id ? (
-                          <div className="absolute right-0 bottom-full z-20 mb-1.5 w-28 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl">
+                        <PopoverMenu
+                          open={openMenuId === asset.id}
+                          anchor={menuAnchor}
+                          width={112}
+                          onClose={() => setOpenMenuId(null)}
+                        >
+
                             {asset.kind === 'image' || asset.kind === 'plugin' || asset.kind === 'theme' || onPreviewAsset ? (
                               <button
                                 type="button"
@@ -727,8 +738,7 @@ export function ResourceHub({
                               <Trash2 className="size-3" />
                               <span>删除</span>
                             </button>
-                          </div>
-                        ) : null}
+                                                  </PopoverMenu>
                       </div>
                     </div>
                   </div>

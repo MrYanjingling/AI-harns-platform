@@ -165,7 +165,7 @@ func (s *MySQLStore) Update(ctx context.Context, ds *Datasource) error {
 	}
 	res, err := s.db.ExecContext(
 		ctx,
-		"UPDATE `datasource` SET `name` = ?, `db_type` = ?, `status` = ?, `config` = ?, `last_connect_status` = ?, `last_connect_error` = ?, `last_connect_time` = ?, `description` = ?, `updated_by` = ? WHERE `id` = ?",
+		"UPDATE `datasource` SET `name` = ?, `db_type` = ?, `status` = ?, `config` = ?, `last_connect_status` = ?, `last_connect_error` = ?, `last_connect_time` = ?, `description` = ?, `updated_by` = ?, `updated_at` = CURRENT_TIMESTAMP WHERE `id` = ?",
 		ds.Name, dbType, ds.Status, string(ds.Config), ds.LastConnectStatus, lastErr, ds.LastConnectTime, ds.Description, ds.UpdatedBy, ds.ID,
 	)
 	if err != nil {
@@ -200,7 +200,7 @@ func (s *MySQLStore) exists(ctx context.Context, id string) (bool, error) {
 func (s *MySQLStore) UpdateConfig(ctx context.Context, id string, config json.RawMessage) error {
 	res, err := s.db.ExecContext(
 		ctx,
-		"UPDATE `datasource` SET `config` = ? WHERE `id` = ?",
+		"UPDATE `datasource` SET `config` = ?, `updated_at` = CURRENT_TIMESTAMP WHERE `id` = ?",
 		string(config), id,
 	)
 	if err != nil {
@@ -221,7 +221,7 @@ func (s *MySQLStore) UpdateConfig(ctx context.Context, id string, config json.Ra
 func (s *MySQLStore) UpdateStatus(ctx context.Context, id string, status int, updatedBy string) error {
 	res, err := s.db.ExecContext(
 		ctx,
-		"UPDATE `datasource` SET `status` = ?, `updated_by` = ? WHERE `id` = ?",
+		"UPDATE `datasource` SET `status` = ?, `updated_by` = ?, `updated_at` = CURRENT_TIMESTAMP WHERE `id` = ?",
 		status, updatedBy, id,
 	)
 	if err != nil {

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { AdminUser } from '@/api/admin-api'
 import { TechBackdrop } from '@/components/TechBackdrop'
@@ -299,7 +300,7 @@ export function RuntimeAdminLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
   )
-  const [sidebarActualWidth, setSidebarActualWidth] = useState(172)
+  const [sidebarActualWidth, setSidebarActualWidth] = useState(171)
   const [sidebarResizing, setSidebarResizing] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -334,7 +335,7 @@ export function RuntimeAdminLayout({
   useEffect(() => {
     if (!sidebarResizing) return
     const handlePointerMove = (event: PointerEvent) => {
-      setSidebarActualWidth(Math.min(320, Math.max(172, event.clientX)))
+      setSidebarActualWidth(Math.min(320, Math.max(171, event.clientX)))
     }
     const handlePointerUp = () => setSidebarResizing(false)
     window.addEventListener('pointermove', handlePointerMove)
@@ -507,7 +508,7 @@ export function RuntimeAdminLayout({
                 ) : null}
               </div>
 
-              {/* 二级分组菜单：数据管理（数据源 / 数据集，只读） */}
+              {/* 二级分组菜单：数据管理（数据源 / 数据集） */}
               <div className="space-y-1 px-2 py-0.5">
                 {sidebarCollapsed ? null : (
                   <button
@@ -657,7 +658,7 @@ export function RuntimeAdminLayout({
               role="separator"
               aria-label={t('layout.resizeSidebar')}
               aria-orientation="vertical"
-              aria-valuemin={172}
+              aria-valuemin={171}
               aria-valuemax={320}
               aria-valuenow={Math.round(sidebarActualWidth)}
               tabIndex={0}
@@ -669,7 +670,7 @@ export function RuntimeAdminLayout({
                 if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
                 event.preventDefault()
                 const delta = event.key === 'ArrowLeft' ? -8 : 8
-                setSidebarActualWidth((width) => Math.min(320, Math.max(172, width + delta)))
+                setSidebarActualWidth((width) => Math.min(320, Math.max(171, width + delta)))
               }}
               className="group absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none"
             >
@@ -718,13 +719,15 @@ export function RuntimeAdminLayout({
             </nav>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto bg-surface-3">
+          <div className={`min-h-0 flex-1 bg-surface-3 ${isDataMenu ? 'overflow-hidden' : 'overflow-auto'}`}>
             <div
               key={activeMenu}
               className={
                 activeMenu === 'overview'
-                  ? 'animate-fade-up min-h-full p-4 sm:p-6'
-                  : 'animate-fade-up flex min-h-full flex-col px-4 pt-4 pb-4 sm:px-6 sm:pt-6 sm:pb-4'
+                  ? 'animate-fade-up min-h-full px-4 pt-4 sm:px-6 sm:pt-6'
+                  : isDataMenu
+                    ? 'animate-fade-up flex h-full flex-col'
+                    : 'animate-fade-up flex min-h-full flex-col px-4 pt-4 sm:px-6 sm:pt-6'
               }
             >
               {children}
@@ -738,9 +741,9 @@ export function RuntimeAdminLayout({
       </div>
 
       {/* 快捷菜单搜索弹框 (⌘K / Ctrl+K) */}
-      {searchOpen ? (
+      {searchOpen ? createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 p-4 pt-[14vh] backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4 pt-[14vh] backdrop-blur-xs dark:bg-slate-950/75"
           onClick={() => setSearchOpen(false)}
         >
           <div
@@ -795,7 +798,8 @@ export function RuntimeAdminLayout({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   )

@@ -54,6 +54,7 @@ type Server struct {
 	deps                 Dependencies
 	dsMonitor            *datasource.HealthMonitor
 	datasetSyncScheduler *datasource.DatasetSyncScheduler
+	kafkaSchemaSync      *dataset.KafkaDatasetSyncManager
 	publishSvc           *publish.Service
 	publishNodeMonitor   *publishnode.HealthMonitor
 }
@@ -65,6 +66,9 @@ func (s *Server) StartBackground(ctx context.Context) {
 	}
 	if s.datasetSyncScheduler != nil {
 		s.datasetSyncScheduler.Start(ctx)
+	}
+	if s.kafkaSchemaSync != nil {
+		s.kafkaSchemaSync.Start(ctx)
 	}
 	if s.publishSvc != nil {
 		s.publishSvc.StartWorker(ctx)
@@ -81,6 +85,9 @@ func (s *Server) StopBackground() {
 	}
 	if s.publishSvc != nil {
 		s.publishSvc.StopWorker()
+	}
+	if s.kafkaSchemaSync != nil {
+		s.kafkaSchemaSync.Stop()
 	}
 	if s.datasetSyncScheduler != nil {
 		s.datasetSyncScheduler.Stop()
@@ -261,6 +268,8 @@ func (s *Server) installHandlers() error {
 	datasource.InstallHandler(dsGroup, dsSvc)
 
 	dsetSvc := dataset.NewService(dataset.NewMySQLStore(s.deps.DB), dsSvc)
+	s.kafkaSchemaSync = dataset.NewKafkaDatasetSyncManager(dsetSvc, dataset.KafkaSyncOptions{SyncSchema: true})
+	dsetSvc.SetKafkaDatasetSyncManager(s.kafkaSchemaSync)
 	sceneSvc.SetDatasetValidator(dsetSvc)
 	dsetSvc.SetSceneReferenceProvider(sceneSvc)
 	dsSvc.SetDatasetSyncer(dsetSvc.SyncDatasourceDatasets)

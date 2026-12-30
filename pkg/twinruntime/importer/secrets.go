@@ -22,6 +22,7 @@ var sensitiveConfigKeys = map[string]bool{
 	"saslpassword":    true,
 	"authkey":         true,
 	"privatekey":      true,
+	"clientkey":       true,
 	"authorization":   true,
 }
 

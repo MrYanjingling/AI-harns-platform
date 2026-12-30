@@ -1,5 +1,16 @@
 import { requestJson, type RemotePageResult } from '@/api/resource-api'
 
+export interface TLSClientConfig {
+  enabled?: boolean
+  skipTlsVerify?: boolean
+  serverName?: string
+  caCert?: string
+  mutualTls?: boolean
+  clientCert?: string
+  clientKey?: string
+  clearClientKey?: boolean
+}
+
 export type DatasourceType =
   | 'http'
   | 'database'
@@ -14,7 +25,7 @@ export interface HTTPDatasourceConfig {
   baseUrl: string
   healthPath?: string
   timeoutMs?: number
-  skipTlsVerify?: boolean
+  tls?: TLSClientConfig
   headers?: Record<string, string>
 }
 
@@ -25,7 +36,7 @@ export interface HarnsGatewayDatasourceConfig {
   healthUrl?: string
   autoSyncDataset?: boolean
   timeoutMs?: number
-  skipTlsVerify?: boolean
+  tls?: TLSClientConfig
   headers?: Record<string, string>
 }
 
@@ -36,7 +47,7 @@ export interface HarnsIoTDatasourceConfig {
   healthUrl?: string
   autoSyncDataset?: boolean
   timeoutMs?: number
-  skipTlsVerify?: boolean
+  tls?: TLSClientConfig
   headers?: Record<string, string>
 }
 
@@ -49,6 +60,7 @@ export interface RedisDatasourceConfig {
   password?: string
   maxActive?: number
   timeoutMs?: number
+  tls?: TLSClientConfig
 }
 
 export interface DatasourceSyncResult {
@@ -110,6 +122,7 @@ export interface UpdateDatasourcePayload {
 }
 
 export interface TestDatasourcePayload {
+  id?: string
   type: DatasourceType
   dbType?: string
   config: Record<string, unknown>

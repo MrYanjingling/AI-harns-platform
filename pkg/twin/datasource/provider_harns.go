@@ -44,6 +44,7 @@ func (p *HarnsGatewayProvider) ValidateAndNormalize(_ string, rawConfig json.Raw
 	cfg.GatewayID = strings.TrimSpace(cfg.GatewayID)
 	cfg.Secret = strings.TrimSpace(cfg.Secret)
 	cfg.HealthURL = strings.TrimSpace(cfg.HealthURL)
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 	if cfg.HealthURL == "" {
 		cfg.HealthURL = defaultHarnsGatewayHealthPath
 	}
@@ -61,6 +62,7 @@ func (p *HarnsGatewayProvider) ValidateAndNormalize(_ string, rawConfig json.Raw
 	}
 
 	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	if cfg.ServerURL == "" {
 		issues = append(issues, validation.FieldIssue{Field: "config.serverUrl", MsgID: "validate.hg_server_url_required"})
 	} else {
@@ -111,12 +113,15 @@ func (p *HarnsGatewayProvider) TestConnection(ctx context.Context, _ string, raw
 	target := ResolveHarnsGatewayURL(cfg.ServerURL, healthTarget)
 
 	httpCfg := HTTPConfig{
-		BaseURL:       cfg.ServerURL,
-		TimeoutMs:     cfg.TimeoutMs,
-		SkipTLSVerify: &cfg.SkipTLSVerify,
-		Headers:       cfg.Headers,
+		BaseURL:   cfg.ServerURL,
+		TimeoutMs: cfg.TimeoutMs,
+		TLS:       cfg.TLS,
+		Headers:   cfg.Headers,
 	}
-	client := BuildHTTPClient(httpCfg)
+	client, clientErr := BuildHTTPClient(httpCfg)
+	if clientErr != nil {
+		return failResult(start, start, fmt.Sprintf("TLS 配置无效: %v", clientErr))
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return failResult(start, start, fmt.Sprintf("构造健康检查请求失败: %v", err))
@@ -201,6 +206,7 @@ func (p *HarnsIoTProvider) ValidateAndNormalize(_ string, rawConfig json.RawMess
 	cfg.ClientID = strings.TrimSpace(cfg.ClientID)
 	cfg.ClientSecret = strings.TrimSpace(cfg.ClientSecret)
 	cfg.HealthURL = strings.TrimSpace(cfg.HealthURL)
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 	if cfg.HealthURL == "" {
 		cfg.HealthURL = defaultHarnsIoTHealthPath
 	}
@@ -218,6 +224,7 @@ func (p *HarnsIoTProvider) ValidateAndNormalize(_ string, rawConfig json.RawMess
 	}
 
 	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	if cfg.ServerURL == "" {
 		issues = append(issues, validation.FieldIssue{Field: "config.serverUrl", MsgID: "validate.hiot_server_url_required"})
 	} else {
@@ -258,12 +265,15 @@ func (p *HarnsIoTProvider) TestConnection(ctx context.Context, _ string, rawConf
 	target := ResolveHarnsGatewayURL(cfg.ServerURL, healthTarget)
 
 	httpCfg := HTTPConfig{
-		BaseURL:       cfg.ServerURL,
-		TimeoutMs:     cfg.TimeoutMs,
-		SkipTLSVerify: &cfg.SkipTLSVerify,
-		Headers:       cfg.Headers,
+		BaseURL:   cfg.ServerURL,
+		TimeoutMs: cfg.TimeoutMs,
+		TLS:       cfg.TLS,
+		Headers:   cfg.Headers,
 	}
-	client := BuildHTTPClient(httpCfg)
+	client, clientErr := BuildHTTPClient(httpCfg)
+	if clientErr != nil {
+		return failResult(start, start, fmt.Sprintf("TLS 配置无效: %v", clientErr))
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return failResult(start, start, fmt.Sprintf("构造健康检查请求失败: %v", err))
@@ -301,4 +311,56 @@ func (p *HarnsIoTProvider) TestConnection(ctx context.Context, _ string, rawConf
 		return failResult(start, start, fmt.Sprintf("Harns IoT 认证失败，请检查 clientId 和 clientSecret (状态码 %d)", authResp.StatusCode))
 	}
 	return okResult(start, fmt.Sprintf("Harns IoT 连接与认证校验通过 (状态码 %d)", resp.StatusCode))
+}
+
+func (p *HarnsGatewayProvider) OnUpdated(_ context.Context, _, newDS *Datasource) error {
+	if newDS != nil {
+		EvictDatasourcePool(newDS.ID)
+	}
+	CloseIdleHTTPConnections()
+	return nil
+}
+
+func (p *HarnsGatewayProvider) OnStatusChanged(_ context.Context, ds *Datasource, status int) error {
+	if status == StatusDisabled {
+		if ds != nil {
+			EvictDatasourcePool(ds.ID)
+		}
+		CloseIdleHTTPConnections()
+	}
+	return nil
+}
+
+func (p *HarnsGatewayProvider) OnDeleted(_ context.Context, ds *Datasource) error {
+	if ds != nil {
+		EvictDatasourcePool(ds.ID)
+	}
+	CloseIdleHTTPConnections()
+	return nil
+}
+
+func (p *HarnsIoTProvider) OnUpdated(_ context.Context, _, newDS *Datasource) error {
+	if newDS != nil {
+		EvictDatasourcePool(newDS.ID)
+	}
+	CloseIdleHTTPConnections()
+	return nil
+}
+
+func (p *HarnsIoTProvider) OnStatusChanged(_ context.Context, ds *Datasource, status int) error {
+	if status == StatusDisabled {
+		if ds != nil {
+			EvictDatasourcePool(ds.ID)
+		}
+		CloseIdleHTTPConnections()
+	}
+	return nil
+}
+
+func (p *HarnsIoTProvider) OnDeleted(_ context.Context, ds *Datasource) error {
+	if ds != nil {
+		EvictDatasourcePool(ds.ID)
+	}
+	CloseIdleHTTPConnections()
+	return nil
 }

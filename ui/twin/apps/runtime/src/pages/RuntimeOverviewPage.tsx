@@ -1,50 +1,61 @@
 import {
-  Activity,
   ArrowRight,
-  Boxes,
   Check,
   CircleCheck,
-  CirclePause,
+  CircleX,
   Copy,
   Cpu,
   HardDrive,
   KeyRound,
-  Link2,
   MemoryStick,
-  MonitorPlay,
   Server,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
+  getLicense,
   getRuntimeCpu,
   getRuntimeDisk,
   getRuntimeMem,
   getRuntimeMeta,
+  listControlLogs,
   listRuntimeScenes,
+  subscribeControlLogs,
+  type ControlLogItem,
   type RuntimeCpuResponse,
   type RuntimeDiskResponse,
   type RuntimeMemResponse,
   type RuntimeMeta,
-  type RuntimeSceneItem,
 } from '@/api/admin-api'
+import { ControlLogsDialog } from '@/components/ControlLogsDialog'
 import { toast } from '@/components/Toast'
 import { copyText } from '@/lib/clipboard'
-import {
-  formatRuntimeDateTime,
-  formatRuntimeUptime,
-  useI18n,
-  type TranslateFn,
-} from '@/providers/I18nProvider'
+import { formatRuntimeDateTime, formatRuntimeUptime, useI18n, type TranslateFn } from '@/providers/I18nProvider'
 
 const overviewCardClass =
   'rounded-lg border-[1.5px] border-border-strong/75 bg-surface shadow-[0_1px_3px_rgba(28,47,76,0.06)]'
+
+const controlLogThClass =
+  "relative border-0 border-b border-border-strong px-4 py-3.5 text-[13px] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden"
+const controlLogTdClass =
+  'h-[46px] border-0 border-b border-border px-4 py-2.5 align-middle text-[13px] leading-[22px] font-normal text-fg'
 
 function categoryLabel(cat: string, t: TranslateFn): string {
   if (cat === 'dashboard') return t('category.dashboard')
   if (cat === 'scene3d') return t('category.scene3d')
   return t('category.scada')
+}
+
+const SCENE_CATEGORIES = ['dashboard', 'scada', 'scene3d'] as const
+
+type SceneCategoryKey = (typeof SCENE_CATEGORIES)[number]
+
+const LICENSE_MAX_KEY: Record<SceneCategoryKey, 'maxDashboard' | 'maxScada' | 'maxScene3D'> = {
+  dashboard: 'maxDashboard',
+  scada: 'maxScada',
+  scene3d: 'maxScene3D',
 }
 
 function percentValue(raw?: string): number {
@@ -104,11 +115,7 @@ function GaugeRing({
   )
 }
 
-export function RuntimeOverviewPage({
-  publicUrl,
-  storageDriver,
-  onOpenScenes,
-}: {
+export function RuntimeOverviewPage(_props: {
   publicUrl: string
   storageDriver: string
   onOpenScenes?: () => void
@@ -118,29 +125,65 @@ export function RuntimeOverviewPage({
   const [cpu, setCpu] = useState<RuntimeCpuResponse | null>(null)
   const [mem, setMem] = useState<RuntimeMemResponse | null>(null)
   const [disk, setDisk] = useState<RuntimeDiskResponse | null>(null)
-  const [scenes, setScenes] = useState<RuntimeSceneItem[]>([])
-  const [totalScenes, setTotalScenes] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [categoryStats, setCategoryStats] = useState<
+    Record<SceneCategoryKey, { total: number; online: number; authorized: number }>
+  >({
+    dashboard: { total: 0, online: 0, authorized: 0 },
+    scada: { total: 0, online: 0, authorized: 0 },
+    scene3d: { total: 0, online: 0, authorized: 0 },
+  })
+  const [controlLogs, setControlLogs] = useState<ControlLogItem[]>([])
+  const controlLogsScrollRef = useRef<HTMLDivElement>(null)
+  const [controlLogsDialogOpen, setControlLogsDialogOpen] = useState(false)
   const [secretOpen, setSecretOpen] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [metaRes, cpuRes, memRes, diskRes, sceneRes] = await Promise.allSettled([
+    const [metaRes, cpuRes, memRes, diskRes] = await Promise.allSettled([
       getRuntimeMeta(),
       getRuntimeCpu(),
       getRuntimeMem(),
       getRuntimeDisk(),
-      listRuntimeScenes({ page: 1, pageSize: 100 }),
     ])
     if (metaRes.status === 'fulfilled') setMeta(metaRes.value)
     if (cpuRes.status === 'fulfilled') setCpu(cpuRes.value)
     if (memRes.status === 'fulfilled') setMem(memRes.value)
     if (diskRes.status === 'fulfilled') setDisk(diskRes.value)
-    if (sceneRes.status === 'fulfilled') {
-      setScenes(sceneRes.value.list ?? [])
-      setTotalScenes(sceneRes.value.total ?? 0)
-    }
-    setLoading(false)
+
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString()
+    const [licenseValue, categoryValues, recentLogs] = await Promise.all([
+      getLicense().catch(() => null),
+      Promise.all(
+        SCENE_CATEGORIES.map(async (category) => {
+          const [allRes, onlineRes] = await Promise.all([
+            listRuntimeScenes({ category, page: 1, pageSize: 1 }),
+            listRuntimeScenes({ category, status: '1', page: 1, pageSize: 1 }),
+          ])
+          return {
+            category,
+            total: allRes?.total ?? 0,
+            online: onlineRes?.total ?? 0,
+          }
+        }),
+      ).catch(() => []),
+      listControlLogs({ page: 1, pageSize: 10, startTime: tenDaysAgo }).catch(() => null),
+    ])
+    if (recentLogs) setControlLogs(Array.isArray(recentLogs.list) ? recentLogs.list : [])
+
+    const licenseInfo = licenseValue?.license
+    setCategoryStats((prev) => {
+      const next = { ...prev }
+      for (const category of SCENE_CATEGORIES) {
+        const stat = categoryValues.find((item) => item.category === category)
+        const authorized = licenseInfo ? licenseInfo[LICENSE_MAX_KEY[category]] : 0
+        next[category] = {
+          total: stat?.total ?? 0,
+          online: stat?.online ?? 0,
+          authorized,
+        }
+      }
+      return next
+    })
   }, [])
 
   useEffect(() => {
@@ -149,19 +192,67 @@ export function RuntimeOverviewPage({
     return () => window.clearInterval(timer)
   }, [load])
 
-  const stats = useMemo(() => {
-    const online = scenes.filter((item) => item.status === 1).length
-    const links = scenes.reduce((sum, item) => sum + (item.linkCount ?? 0), 0)
-    return { total: totalScenes || scenes.length, online, offline: scenes.length - online, links }
-  }, [scenes, totalScenes])
+  useEffect(() => {
+    const controller = new AbortController()
+    let disposed = false
+    const connect = async () => {
+      while (!disposed && !controller.signal.aborted) {
+        try {
+          await subscribeControlLogs(controller.signal, (log) => {
+            setControlLogs((prev) => [log, ...prev.filter((item) => item.id !== log.id)].slice(0, 10))
+          })
+        } catch {
+          if (controller.signal.aborted) break
+          await new Promise((resolve) => window.setTimeout(resolve, 3000))
+        }
+        if (!controller.signal.aborted) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1500))
+        }
+      }
+    }
+    void connect()
+    return () => {
+      disposed = true
+      controller.abort()
+    }
+  }, [])
 
-  const recentScenes = useMemo(
-    () =>
-      [...scenes]
-        .sort((a, b) => new Date(b.importedAt).getTime() - new Date(a.importedAt).getTime())
-        .slice(0, 5),
-    [scenes],
-  )
+  useEffect(() => {
+    const el = controlLogsScrollRef.current
+    if (el) el.scrollTop = 0
+  }, [controlLogs[0]?.id])
+
+  useEffect(() => {
+    const el = controlLogsScrollRef.current
+    if (!el || controlLogs.length === 0) return
+    let raf = 0
+    let paused = false
+    let last = performance.now()
+    const loopHeight = controlLogs.length * 46
+    const tick = (now: number) => {
+      if (!paused && el.scrollHeight > el.clientHeight) {
+        el.scrollTop += (now - last) * 0.018
+        if (el.scrollTop >= loopHeight) el.scrollTop -= loopHeight
+      }
+      last = now
+      raf = requestAnimationFrame(tick)
+    }
+    const pause = () => {
+      paused = true
+    }
+    const resume = () => {
+      paused = false
+      last = performance.now()
+    }
+    el.addEventListener('mouseenter', pause)
+    el.addEventListener('mouseleave', resume)
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      el.removeEventListener('mouseenter', pause)
+      el.removeEventListener('mouseleave', resume)
+    }
+  }, [controlLogs.length])
 
   const copyValue = async (value: string, key: string) => {
     if (!(await copyText(value))) {
@@ -244,37 +335,130 @@ export function RuntimeOverviewPage({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button type="button" onClick={onOpenScenes} className="block text-left">
-          <StatCard
-            icon={<MonitorPlay className="size-4" />}
-            label={t('overview.stat.scenes')}
-            value={`${stats.total}/${stats.online}`}
-            hint={t('overview.stat.scenesHint')}
-            tone="primary"
-          />
-        </button>
-        <StatCard
-          icon={<Activity className="size-4" />}
-          label={t('overview.stat.onlineScenes')}
-          value={String(stats.online)}
-          hint={t('overview.stat.onlineScenesHint', { count: stats.offline })}
-          tone="success"
-        />
-        <StatCard
-          icon={<Link2 className="size-4" />}
-          label={t('overview.stat.links')}
-          value={String(stats.links)}
-          hint={t('overview.stat.linksHint')}
-          tone="success"
-        />
-        <StatCard
-          icon={<Boxes className="size-4" />}
-          label={t('overview.stat.storage')}
-          value={(storageDriver || '—').toUpperCase()}
-          hint={publicUrl || t('overview.stat.storageFallback')}
-          tone="neutral"
-        />
+      <div className={`p-4 ${overviewCardClass}`}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {SCENE_CATEGORIES.map((category) => {
+            const stat = categoryStats[category]
+            return (
+              <div key={category} className="rounded-lg border border-border bg-surface-2 p-3">
+                <div className="text-[13px] font-medium text-fg">{categoryLabel(category, t)}</div>
+                <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                  <div>
+                    <div className="text-[11px] text-muted">{t('overview.sceneStats.total')}</div>
+                    <div className="mt-0.5 text-xl font-semibold text-fg tabular">{stat.total}</div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-muted">{t('overview.sceneStats.online')}</div>
+                    <div className="mt-0.5 text-xl font-semibold text-success tabular">{stat.online}</div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-muted">{t('overview.sceneStats.authorized')}</div>
+                    <div className="mt-0.5 text-xl font-semibold text-primary tabular">{stat.authorized}</div>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className={`p-4 ${overviewCardClass}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[15px] leading-[22px] font-semibold text-fg">
+            {t('overview.controlLogs.title')}
+          </div>
+          <button
+            type="button"
+            onClick={() => setControlLogsDialogOpen(true)}
+            className="inline-flex items-center gap-1 text-[13px] leading-relaxed text-muted transition-colors hover:text-fg"
+          >
+            {t('overview.controlLogs.viewMore')}
+            <ArrowRight className="size-3" />
+          </button>
+        </div>
+        <div className="mt-3 overflow-x-auto">
+          <div ref={controlLogsScrollRef} className="max-h-[276px] overflow-y-auto">
+            <table className="w-full min-w-[1125px] table-fixed border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-[3] bg-surface-2">
+                <tr>
+                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.time')}</th>
+                  <th className={`${controlLogThClass} w-[150px]`}>{t('controlLogs.col.scene')}</th>
+                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.clientIp')}</th>
+                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.sessionId')}</th>
+                  <th className={`${controlLogThClass} w-[160px]`}>{t('controlLogs.col.dataset')}</th>
+                  <th className={`${controlLogThClass} w-[150px]`}>{t('controlLogs.col.property')}</th>
+                  <th className={`${controlLogThClass} w-[150px]`}>{t('controlLogs.col.target')}</th>
+                  <th className={`${controlLogThClass} w-[95px]`}>{t('controlLogs.col.result')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {controlLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className={`${controlLogTdClass} h-[120px] text-center text-muted`}>
+                      {t('common.empty')}
+                    </td>
+                  </tr>
+                ) : (
+                  [...controlLogs, ...controlLogs].map((log, index) => {
+                    const cycle = Math.floor(index / controlLogs.length)
+                    const ok = log.resultStatus === 'success'
+                    return (
+                      <tr key={`${log.id}-${cycle}`} className="transition-colors hover:bg-surface-2">
+                        <td className={`${controlLogTdClass} whitespace-nowrap text-muted`}>
+                          {formatRuntimeDateTime(log.createdTime, locale)}
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span className="block min-w-0 truncate font-medium" title={log.sceneName || log.sceneId}>
+                            {log.sceneName || log.sceneId || '—'}
+                          </span>
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span className="block min-w-0 truncate font-mono text-muted" title={log.clientIp}>
+                            {log.clientIp || '—'}
+                          </span>
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span className="block min-w-0 truncate font-mono text-muted" title={log.sessionId}>
+                            {log.sessionId || '—'}
+                          </span>
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span className="block min-w-0 truncate" title={log.datasetName || log.datasetId}>
+                            {log.datasetName || log.datasetId || '—'}
+                          </span>
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span className="block min-w-0 truncate" title={log.propertySummary}>
+                            {log.propertySummary || '—'}
+                          </span>
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span className="block min-w-0 truncate" title={log.targetSummary}>
+                            {log.targetSummary || '—'}
+                          </span>
+                        </td>
+                        <td className={controlLogTdClass}>
+                          <span
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {ok ? <CircleCheck className="size-3.5" /> : <CircleX className="size-3.5" />}
+                            {ok
+                              ? t('controlLogs.status.success')
+                              : log.resultStatus === 'denied'
+                                ? t('controlLogs.status.denied')
+                                : t('controlLogs.status.failed')}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -364,98 +548,12 @@ export function RuntimeOverviewPage({
         </div>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className={`p-4 ${overviewCardClass}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[15px] leading-[22px] font-semibold text-fg">
-              {t('overview.recentScenes')}
-            </div>
-            {onOpenScenes ? (
-              <button
-                type="button"
-                onClick={onOpenScenes}
-                className="inline-flex items-center gap-1 text-[13px] leading-relaxed text-muted transition-colors hover:text-fg"
-              >
-                {t('overview.viewAll')}
-                <ArrowRight className="size-3" />
-              </button>
-            ) : null}
-          </div>
-          <div className="mt-3 min-h-[260px] space-y-1.5">
-            {loading ? (
-              <div className="space-y-2">
-                {Array.from({ length: 3 }).map((_, index) => (
-                  <div key={index} className="h-11 animate-pulse rounded bg-surface-2" />
-                ))}
-              </div>
-            ) : recentScenes.length === 0 ? (
-              <div className="flex h-[240px] items-center justify-center text-sm text-muted">
-                {t('common.empty')}
-              </div>
-            ) : (
-              recentScenes.map((scene) => (
-                <button
-                  key={scene.id}
-                  type="button"
-                  onClick={onOpenScenes}
-                  className="flex w-full items-center justify-between gap-2 rounded border border-border px-3 py-2.5 text-left transition-colors hover:border-border-strong hover:bg-surface-2"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="min-w-0 truncate text-[14.5px] leading-[22px] font-medium font-table text-fg">
-                      {scene.name}
-                    </span>
-                    <span className="min-w-0 truncate text-[13px] leading-5 font-normal font-table text-muted">
-                      {categoryLabel(scene.category, t)} · {scene.releaseVersion}
-                    </span>
-                  </div>
-                  <span
-                    className={`status-badge shrink-0 ${
-                      scene.status === 1 ? 'status-badge-success' : 'status-badge-warning'
-                    }`}
-                  >
-                    {scene.status === 1 ? <CircleCheck /> : <CirclePause />}
-                    <span>
-                      {scene.status === 1
-                        ? t('scenes.status.online')
-                        : t('scenes.status.offline')}
-                    </span>
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        </div>
+      <ControlLogsDialog
+        open={controlLogsDialogOpen}
+        onClose={() => setControlLogsDialogOpen(false)}
+      />
 
-        <div className={`p-4 ${overviewCardClass}`}>
-          <div className="text-[15px] leading-[22px] font-semibold text-fg">
-            {t('overview.nodeInfo')}
-          </div>
-          <div className="mt-3 min-h-[260px] space-y-2.5 text-[13.5px]">
-            <InfoRow label={t('overview.field.runtimeId')} value={meta?.id || '—'} mono />
-            <InfoRow label={t('overview.field.nodeName')} value={meta?.name || '—'} />
-            <InfoRow
-              label={t('overview.field.instanceVersion')}
-              value={meta?.version || '—'}
-              mono
-            />
-            <InfoRow
-              label={t('overview.field.initTime')}
-              value={formatRuntimeDateTime(meta?.initTime, locale)}
-            />
-            <InfoRow
-              label={t('overview.field.storageDriver')}
-              value={(storageDriver || '—').toUpperCase()}
-            />
-            <InfoRow
-              label={t('overview.field.publicUrl')}
-              value={publicUrl || t('overview.field.followOrigin')}
-              mono
-            />
-          </div>
-        </div>
-      </div>
-
-      {secretOpen ? (
+      {secretOpen ? createPortal(
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center p-4"
           onClick={() => setSecretOpen(false)}
@@ -508,53 +606,9 @@ export function RuntimeOverviewPage({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
-    </div>
-  )
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: ReactNode
-  label: string
-  value: string
-  hint: string
-  tone: 'primary' | 'success' | 'neutral'
-}) {
-  const iconTone =
-    tone === 'success'
-      ? 'bg-success/10 text-success'
-      : tone === 'neutral'
-        ? 'bg-surface-2 text-muted'
-        : 'bg-primary-soft text-primary'
-
-  return (
-    <div className={`p-4 transition-colors hover:border-border-strong ${overviewCardClass}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-muted">{label}</span>
-        <span className={`flex size-8 items-center justify-center rounded ${iconTone}`}>
-          {icon}
-        </span>
-      </div>
-      <div className="mt-2 truncate text-2xl font-semibold text-fg tabular">{value}</div>
-      <div className="mt-1 truncate text-[13px] leading-5 text-muted">{hint}</div>
-    </div>
-  )
-}
-
-function InfoRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-border pb-2.5 last:border-b-0 last:pb-0">
-      <span className="shrink-0 text-muted">{label}</span>
-      <span className={`min-w-0 truncate text-right text-fg ${mono ? 'font-mono' : ''}`} title={value}>
-        {value}
-      </span>
     </div>
   )
 }

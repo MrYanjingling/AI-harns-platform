@@ -19,7 +19,7 @@ import (
 const runtimeDatasourceCols = `
 	id, name, type, COALESCE(db_type, ''), status, config,
 	last_connect_status, COALESCE(last_connect_error, ''), last_connect_time,
-	COALESCE(description, ''), local_override, source_updated_at,
+	COALESCE(description, ''), source_updated_at,
 	created_by, updated_by, created_at, updated_at
 `
 
@@ -27,13 +27,12 @@ func scanRuntimeDatasource(scanner interface{ Scan(dest ...any) error }) (*Runti
 	var (
 		ds                                                datasource.Datasource
 		rawCfg                                            string
-		localOverride                                     int
 		rawLastTime, rawSourceUpd, rawCreated, rawUpdated any
 	)
 	if err := scanner.Scan(
 		&ds.ID, &ds.Name, &ds.Type, &ds.DBType, &ds.Status, &rawCfg,
 		&ds.LastConnectStatus, &ds.LastConnectError, &rawLastTime,
-		&ds.Description, &localOverride, &rawSourceUpd,
+		&ds.Description, &rawSourceUpd,
 		&ds.CreatedBy, &ds.UpdatedBy, &rawCreated, &rawUpdated,
 	); err != nil {
 		return nil, err
@@ -52,17 +51,14 @@ func scanRuntimeDatasource(scanner interface{ Scan(dest ...any) error }) (*Runti
 	if t, err := sqlcompat.ParseTime(rawUpdated); err == nil {
 		ds.UpdatedAt = t
 	}
-	out := &RuntimeDatasource{
-		Datasource:    &ds,
-		LocalOverride: localOverride != 0,
-	}
+	out := &RuntimeDatasource{Datasource: &ds}
 	if t, err := sqlcompat.ParseNullTime(rawSourceUpd); err == nil {
 		out.SourceUpdatedAt = t
 	}
 	return out, nil
 }
 
-// GetRuntimeDatasourceQ fetches a datasource together with `local_override` and `source_updated_at`.
+// GetRuntimeDatasourceQ fetches a datasource together with `source_updated_at`.
 func (s *Store) GetRuntimeDatasourceQ(ctx context.Context, q QueryExec, id string) (*RuntimeDatasource, error) {
 	row := q.QueryRowContext(ctx, "SELECT "+runtimeDatasourceCols+" FROM datasource WHERE id = ?", id)
 	rds, err := scanRuntimeDatasource(row)
@@ -144,9 +140,9 @@ func (s *Store) InsertRuntimeDatasourceQ(
 		`INSERT INTO datasource (
 			id, name, type, db_type, status, config,
 			last_connect_status, last_connect_error, last_connect_time,
-			description, local_override, source_updated_at,
+			description, source_updated_at,
 			created_by, updated_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, 0, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
 		ds.ID, ds.Name, ds.Type, dbType, status, cfg,
 		ds.Description, srcTime,
 		operator, operator, now, now,
@@ -154,7 +150,7 @@ func (s *Store) InsertRuntimeDatasourceQ(
 	return err
 }
 
-// UpdateRuntimeDatasourceFromBundleQ updates a datasource from an imported bundle and clears `local_override`.
+// UpdateRuntimeDatasourceFromBundleQ updates a datasource from an imported bundle.
 func (s *Store) UpdateRuntimeDatasourceFromBundleQ(
 	ctx context.Context,
 	q QueryExec,
@@ -175,7 +171,7 @@ func (s *Store) UpdateRuntimeDatasourceFromBundleQ(
 		ctx,
 		`UPDATE datasource SET
 			name = ?, type = ?, db_type = ?, status = ?, config = ?,
-			description = ?, local_override = 0, source_updated_at = ?,
+			description = ?, source_updated_at = ?,
 			updated_by = ?, updated_at = ?
 		 WHERE id = ?`,
 		ds.Name, ds.Type, dbType, ds.Status, string(ds.Config),
@@ -183,68 +179,6 @@ func (s *Store) UpdateRuntimeDatasourceFromBundleQ(
 		operator, now, ds.ID,
 	)
 	return err
-}
-
-// UpdateRuntimeDatasourceMetaOnlyQ updates only name/description while preserving on-site `config` (`local_override = 1`).
-func (s *Store) UpdateRuntimeDatasourceMetaOnlyQ(
-	ctx context.Context,
-	q QueryExec,
-	id, name, description, operator string,
-) error {
-	_, err := q.ExecContext(
-		ctx,
-		`UPDATE datasource SET name = ?, description = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
-		name, description, operator, time.Now().UTC(), id,
-	)
-	return err
-}
-
-// OverrideDatasourceConnection updates on-site datasource `config` and sets `local_override = 1`.
-func (s *Store) OverrideDatasourceConnection(
-	ctx context.Context,
-	id, dbType string,
-	cfg json.RawMessage,
-	operator string,
-) (*RuntimeDatasource, error) {
-	var dbTypeVal any
-	if strings.TrimSpace(dbType) != "" {
-		dbTypeVal = dbType
-	}
-	res, err := s.db.ExecContext(
-		ctx,
-		`UPDATE datasource SET
-			db_type = ?, config = ?, local_override = 1,
-			updated_by = ?, updated_at = ?
-		 WHERE id = ?`,
-		dbTypeVal, string(cfg), operator, time.Now().UTC(), id,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, getErr := s.GetRuntimeDatasource(ctx, id); getErr != nil {
-			return nil, getErr
-		}
-	}
-	return s.GetRuntimeDatasource(ctx, id)
-}
-
-// ClearDatasourceOverride resets `local_override = 0` so future bundle imports can update the datasource.
-func (s *Store) ClearDatasourceOverride(ctx context.Context, id, operator string) (*RuntimeDatasource, error) {
-	res, err := s.db.ExecContext(
-		ctx,
-		`UPDATE datasource SET local_override = 0, updated_by = ?, updated_at = ? WHERE id = ?`,
-		operator, time.Now().UTC(), id,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, getErr := s.GetRuntimeDatasource(ctx, id); getErr != nil {
-			return nil, getErr
-		}
-	}
-	return s.GetRuntimeDatasource(ctx, id)
 }
 
 // DeleteDatasourceQ deletes a zero-reference orphan datasource inside q.

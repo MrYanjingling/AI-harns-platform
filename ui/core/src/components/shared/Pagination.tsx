@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { PAGE_SIZES } from '../../lib/constants'
+import './Pagination.css'
 
 function PageSizeSelect({
   value,
@@ -67,7 +68,7 @@ function PageSizeSelect({
   }, [open])
 
   return (
-    <div ref={rootRef} style={{ width: 100 }} className="relative h-[30px] w-[100px] shrink-0">
+    <div ref={rootRef} className="hp-size">
       <input
         readOnly
         value={display}
@@ -84,14 +85,9 @@ function PageSizeSelect({
             toggleOpen()
           }
         }}
-        style={{ width: '100%' }}
-        className="h-[30px] w-full cursor-pointer rounded border border-border bg-surface px-6 text-center text-[12px] text-fg outline-none transition-colors hover:border-primary/60 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+        className="hp-size-input"
       />
-      <ChevronDown
-        className={`pointer-events-none absolute top-1/2 right-1.5 size-3.5 -translate-y-1/2 text-muted transition-transform ${
-          open ? 'rotate-180' : ''
-        }`}
-      />
+      <ChevronDown className={`hp-size-chevron ${open ? 'is-open' : ''}`} />
       {open && typeof document !== 'undefined'
         ? createPortal(
             <div
@@ -104,9 +100,9 @@ function PageSizeSelect({
                 left: panelPos.left,
                 width: panelPos.width,
               }}
-              className="z-[9999] rounded border border-border bg-surface p-1 shadow-xl"
+              className="hp-menu"
             >
-              <div className="space-y-0.5">
+              <div className="hp-menu-list">
                 {PAGE_SIZES.map((option) => {
                   const selected = option === value
                   return (
@@ -119,14 +115,10 @@ function PageSizeSelect({
                         onChange(option)
                         setOpen(false)
                       }}
-                      className={`relative flex h-7 w-full items-center justify-center rounded px-6 text-center text-[11px] transition-colors ${
-                        selected
-                          ? 'bg-primary-soft font-medium text-primary'
-                          : 'text-fg hover:bg-surface-2'
-                      }`}
+                      className={`hp-option ${selected ? 'is-selected' : ''}`}
                     >
                       <span>{t('common.pagination.pageSize', { size: option })}</span>
-                      {selected ? <span aria-hidden="true" className="absolute right-2">✓</span> : null}
+                      {selected ? <span aria-hidden="true" className="hp-check">✓</span> : null}
                     </button>
                   )
                 })}
@@ -139,18 +131,28 @@ function PageSizeSelect({
   )
 }
 
-function buildPaginationItems(page: number, totalPages: number): Array<number | 'ellipsis'> {
-  if (totalPages <= 6) return Array.from({ length: totalPages }, (_, i) => i + 1)
-  const pages = new Set<number>()
-  for (let p = 1; p <= Math.min(3, totalPages); p += 1) pages.add(p)
-  for (let p = Math.max(1, totalPages - 1); p <= totalPages; p += 1) pages.add(p)
-  if (page > 3 && page < totalPages - 1) pages.add(page)
+type PaginationItem = { type: 'page'; page: number } | { type: 'ellipsis'; target: number }
+
+function buildPaginationItems(page: number, totalPages: number): PaginationItem[] {
+  if (totalPages <= 6) {
+    return Array.from({ length: totalPages }, (_, i) => ({ type: 'page' as const, page: i + 1 }))
+  }
+  const pages = new Set<number>([1, 2, 3])
+  const tailStart = page <= 3 ? totalPages - 1 : Math.min(page, totalPages - 1)
+  pages.add(tailStart)
+  pages.add(Math.min(totalPages, tailStart + 1))
   const sorted = Array.from(pages).sort((a, b) => a - b)
-  const items: Array<number | 'ellipsis'> = []
+  const items: PaginationItem[] = []
   let prev = 0
   for (const p of sorted) {
-    if (prev > 0 && p - prev > 1) items.push('ellipsis')
-    items.push(p)
+    if (prev > 0 && p - prev > 1) {
+      const target = page >= p ? p - 1 : prev + 1
+      items.push({
+        type: 'ellipsis',
+        target: Math.min(totalPages, Math.max(1, target)),
+      })
+    }
+    items.push({ type: 'page', page: p })
     prev = p
   }
   return items
@@ -193,19 +195,10 @@ export function Pagination({
     }
     onPageChange(Math.min(totalPages, Math.max(1, Math.trunc(parsed))))
   }
-  const navButtonClass =
-    'flex size-[30px] items-center justify-center rounded border border-border bg-surface text-muted transition hover:border-primary/60 hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
-  const pageButtonClass = (active: boolean) =>
-    `relative -ml-px flex h-[30px] min-w-9 items-center justify-center border px-1.5 text-[12px] tabular-nums transition first:ml-0 ${
-      active
-        ? 'z-[1] border-primary bg-primary font-medium text-primary-fg'
-        : 'border-border bg-surface text-muted hover:z-[1] hover:border-primary/60 hover:text-fg'
-    }`
-
   return (
-    <div className="flex h-[30px] shrink-0 items-center gap-2 text-[12px] text-muted">
+    <div className="hp-pagination">
       <span
-        className="w-[155px] shrink-0 truncate text-right"
+        className="hp-summary"
         title={t('common.pagination.summary', { total, page: safePage, pages: totalPages })}
       >
         {t('common.pagination.summary', { total, page: safePage, pages: totalPages })}
@@ -216,9 +209,9 @@ export function Pagination({
         aria-label={t('common.pagination.first')}
         disabled={disabled || safePage <= 1}
         onClick={() => onPageChange(1)}
-        className={navButtonClass}
+        className="hp-nav"
       >
-        <ChevronsLeft className="size-3.5" />
+        <ChevronsLeft className="hp-icon" />
       </button>
       <button
         type="button"
@@ -226,29 +219,34 @@ export function Pagination({
         aria-label={t('common.pagination.prev')}
         disabled={disabled || safePage <= 1}
         onClick={() => onPageChange(Math.max(1, safePage - 1))}
-        className={navButtonClass}
+        className="hp-nav"
       >
-        <ChevronLeft className="size-3.5" />
+        <ChevronLeft className="hp-icon" />
       </button>
-      <div className="flex h-[30px] items-stretch overflow-hidden rounded">
+      <div className="hp-pages">
         {items.map((item, index) =>
-          item === 'ellipsis' ? (
-            <span
+          item.type === 'ellipsis' ? (
+            <button
               key={`ellipsis-${index}`}
-              className="relative -ml-px flex h-[30px] min-w-9 items-center justify-center border border-border bg-surface px-1.5 text-[12px] text-muted first:ml-0"
+              type="button"
+              disabled={disabled}
+              title={t('common.pagination.jumpToPage', { page: item.target })}
+              aria-label={t('common.pagination.jumpToPage', { page: item.target })}
+              onClick={() => onPageChange(item.target)}
+              className="hp-page"
             >
               …
-            </span>
+            </button>
           ) : (
             <button
-              key={item}
+              key={item.page}
               type="button"
-              aria-current={item === safePage ? 'page' : undefined}
+              aria-current={item.page === safePage ? 'page' : undefined}
               disabled={disabled}
-              onClick={() => onPageChange(item)}
-              className={pageButtonClass(item === safePage)}
+              onClick={() => onPageChange(item.page)}
+              className={`hp-page ${item.page === safePage ? 'is-active' : ''}`}
             >
-              {item}
+              {item.page}
             </button>
           ),
         )}
@@ -259,9 +257,9 @@ export function Pagination({
         aria-label={t('common.pagination.next')}
         disabled={disabled || safePage >= totalPages}
         onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
-        className={navButtonClass}
+        className="hp-nav"
       >
-        <ChevronRight className="size-3.5" />
+        <ChevronRight className="hp-icon" />
       </button>
       <button
         type="button"
@@ -269,17 +267,17 @@ export function Pagination({
         aria-label={t('common.pagination.last')}
         disabled={disabled || safePage >= totalPages}
         onClick={() => onPageChange(totalPages)}
-        className={navButtonClass}
+        className="hp-nav"
       >
-        <ChevronsRight className="size-3.5" />
+        <ChevronsRight className="hp-icon" />
       </button>
       <PageSizeSelect
         value={pageSize}
         disabled={disabled}
         onChange={onPageSizeChange}
       />
-      <div className="flex h-[30px] w-20 shrink-0 items-center">
-        <span className="w-8 shrink-0 text-[11px] text-muted">{t('common.pagination.goTo')}</span>
+      <div className="hp-jump">
+        <span className="hp-jump-label">{t('common.pagination.goTo')}</span>
         <input
           type="text"
           inputMode="numeric"
@@ -294,7 +292,7 @@ export function Pagination({
               commitJump()
             }
           }}
-          className="h-[30px] w-10 rounded border border-border bg-surface px-1 text-center text-[12px] text-fg outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+          className="hp-jump-input"
         />
       </div>
       {actions}

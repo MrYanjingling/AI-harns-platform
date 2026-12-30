@@ -210,7 +210,11 @@ func (c *MultiplexedMQTTClient) ensureConnected(ctx context.Context) (mqtt.Clien
 		logging.WarnS("multiplexed MQTT connection lost", "datasourceId", c.datasourceID, "broker", c.brokerURL, "err", err)
 	})
 	if c.isTLS {
-		opts.SetTLSConfig(BuildMQTTTLSConfig(c.cfg.SkipTLSVerifyEnabled()))
+		tlsCfg, tlsErr := BuildMQTTTLSConfig(c.cfg)
+		if tlsErr != nil {
+			return nil, fmt.Errorf("MQTT TLS 配置无效: %w", tlsErr)
+		}
+		opts.SetTLSConfig(tlsCfg)
 	}
 
 	cl := mqtt.NewClient(opts)
@@ -751,7 +755,11 @@ func probeMQTTTopicIsolated(ctx context.Context, rawCfg json.RawMessage, filter 
 	opts.SetWriteTimeout(timeout)
 	opts.SetKeepAlive(time.Duration(DefaultMQTTKeepAliveSec) * time.Second)
 	if isTLS {
-		opts.SetTLSConfig(BuildMQTTTLSConfig(cfg.SkipTLSVerifyEnabled()))
+		tlsCfg, tlsErr := BuildMQTTTLSConfig(cfg)
+		if tlsErr != nil {
+			return nil, fmt.Errorf("MQTT TLS 配置无效: %w", tlsErr)
+		}
+		opts.SetTLSConfig(tlsCfg)
 	}
 
 	cl := mqtt.NewClient(opts)

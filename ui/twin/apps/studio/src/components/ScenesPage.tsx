@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
 import { StandardSelect } from '@/components/StandardSelect'
+import { PopoverMenu, anchorFromEvent, type PopoverAnchor } from '@/components/PopoverMenu'
 import { Pagination } from '@harns/core/pagination'
 import { toast } from '@/components/ToastHost'
 import { createBatchPublishTasks, downloadSceneBundle, downloadSceneBundles, getPublishTask } from '@/api/publish-api'
@@ -75,6 +76,7 @@ export function ScenesPage({
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [menuAnchor, setMenuAnchor] = useState<PopoverAnchor | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -650,7 +652,11 @@ export function ScenesPage({
                         <button
                           type="button"
                           title="更多"
-                          onClick={() => setOpenMenuId((cur) => (cur === scene.id ? null : scene.id))}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setMenuAnchor(anchorFromEvent(e))
+                            setOpenMenuId((cur) => (cur === scene.id ? null : scene.id))
+                          }}
                           className={`flex items-center justify-center rounded-md border px-1.5 py-1 text-muted transition ${
                             openMenuId === scene.id
                               ? 'border-primary/60 bg-surface-2 text-fg'
@@ -659,8 +665,13 @@ export function ScenesPage({
                         >
                           <MoreHorizontal className="size-3.5" />
                         </button>
-                        {openMenuId === scene.id ? (
-                          <div className="absolute right-0 bottom-full z-20 mb-1.5 w-28 rounded-lg border border-border bg-surface p-1 text-xs shadow-xl">
+                        <PopoverMenu
+                          open={openMenuId === scene.id}
+                          anchor={menuAnchor}
+                          width={112}
+                          onClose={() => setOpenMenuId(null)}
+                        >
+
                             <button
                               type="button"
                               onClick={() => {
@@ -753,8 +764,8 @@ export function ScenesPage({
                               <Trash2 className="size-3" />
                               <span>{L('删除', 'Delete')}</span>
                             </button>
-                          </div>
-                        ) : null}
+                        </PopoverMenu>
+
                       </div>
                     </div>
                   </div>
@@ -791,7 +802,7 @@ export function ScenesPage({
         title={L(`确认删除选中的 ${selectedIds.length} 个场景？`, `Delete ${selectedIds.length} selected scene(s)?`)}
         description={
           <>
-            {L('删除后不可恢复，已发布到运行态的场景不会自动下线。', 'Deletion is irreversible. Published scenes will not be removed from runtime automatically.')}
+            {L('已发布到运行态的场景不会自动下线。', 'Published scenes will not be removed from runtime automatically.')}
             <br />
             {selectedIds
               .slice(0, 5)
@@ -812,8 +823,8 @@ export function ScenesPage({
         loading={deletingSingle}
         title={L(`确认删除场景「${deleteTarget?.name ?? ''}」？`, `Delete scene "${deleteTarget?.name ?? ''}"?`)}
         description={L(
-          '删除后不可恢复，已发布到运行态的场景不会自动下线。',
-          'Deletion is irreversible. Published scenes will not be removed from runtime automatically.',
+          '已发布到运行态的场景不会自动下线。',
+          'Published scenes will not be removed from runtime automatically.',
         )}
         confirmText={L('确认删除', 'Confirm delete')}
         onConfirm={() => void handleSingleDelete()}

@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import {
@@ -26,6 +26,7 @@ import {
   type RuntimeSceneItem,
   type UpsertPublishLinkPayload,
 } from '@/api/admin-api'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DateTimePicker } from '@/components/DateTimePicker'
 import { IconActionButton } from '@/components/IconActionButton'
 import { StandardSelect } from '@/components/StandardSelect'
@@ -60,6 +61,76 @@ function toDatetimeLocalValue(iso?: string | null): string {
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
 }
 
+function IpWhitelistBadge({ whitelist }: { whitelist: string }) {
+  const { t } = useI18n()
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, left: 0, maxHeight: 220 })
+  const items = whitelist
+    .split(/[,\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+
+  const show = () => {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const width = 280
+    const padding = 8
+    const left = Math.min(
+      Math.max(padding, rect.left),
+      Math.max(padding, window.innerWidth - width - padding),
+    )
+    setPos({
+      top: rect.top - 8,
+      left,
+      maxHeight: Math.min(220, Math.max(60, rect.top - 16)),
+    })
+    setOpen(true)
+  }
+
+  return (
+    <span
+      className="relative inline-flex"
+      onMouseEnter={show}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        onFocus={show}
+        onBlur={() => setOpen(false)}
+        className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-muted transition-colors hover:border-primary/50 hover:text-fg focus:outline-none focus-visible:border-primary"
+      >
+        {t('links.meta.ipCount', { count: items.length })}
+      </button>
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                transform: 'translateY(-100%)',
+                width: 280,
+                maxHeight: pos.maxHeight,
+              }}
+              className="pointer-events-none z-[10000] overflow-y-auto rounded border border-border bg-surface p-2 text-[11px] leading-5 text-fg shadow-2xl"
+            >
+              <div className="space-y-0.5">
+                {items.map((item) => (
+                  <div key={item} className="break-all font-mono">
+                    {item}
+                  </div>
+                ))}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </span>
+  )
+}
+
 export function PublishLinksDrawer({
   scene,
   publicUrl,
@@ -82,6 +153,9 @@ export function PublishLinksDrawer({
     return Math.min(480, Math.max(280, window.innerWidth - 48))
   })
   const [resizing, setResizing] = useState(false)
+  const [resetConfirm, setResetConfirm] = useState<PublishLinkItem | null>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<PublishLinkItem | null>(null)
+  const [confirmLoading, setConfirmLoading] = useState(false)
 
   const baseOrigin = (publicUrl.trim() || window.location.origin).replace(/\/+$/, '')
 
@@ -225,28 +299,42 @@ export function PublishLinksDrawer({
     }
   }
 
-  const handleResetToken = async (link: PublishLinkItem) => {
-    if (!window.confirm(t('links.confirm.resetToken', { name: link.name }))) {
-      return
-    }
+  const handleResetToken = (link: PublishLinkItem) => {
+    setResetConfirm(link)
+  }
+
+  const confirmResetToken = async () => {
+    if (!resetConfirm || confirmLoading) return
+    setConfirmLoading(true)
     try {
-      await resetPublishLinkToken(link.id)
+      await resetPublishLinkToken(resetConfirm.id)
       toast.success(t('links.toast.tokenReset'))
+      setResetConfirm(null)
       await loadLinks()
     } catch (err) {
       toast.error(errorMessage(err, t('links.toast.resetFailed')))
+    } finally {
+      setConfirmLoading(false)
     }
   }
 
-  const handleDelete = async (link: PublishLinkItem) => {
-    if (!window.confirm(t('links.confirm.delete', { name: link.name }))) return
+  const handleDelete = (link: PublishLinkItem) => {
+    setDeleteConfirm(link)
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteConfirm || confirmLoading) return
+    setConfirmLoading(true)
     try {
-      await deletePublishLink(link.id)
+      await deletePublishLink(deleteConfirm.id)
       toast.success(t('links.toast.deleted'))
+      setDeleteConfirm(null)
       await loadLinks()
       onChanged()
     } catch (err) {
       toast.error(errorMessage(err, t('links.toast.deleteFailed')))
+    } finally {
+      setConfirmLoading(false)
     }
   }
 
@@ -392,17 +480,15 @@ export function PublishLinksDrawer({
                           </a>
                         </div>
 
-                        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                           <span>{t('links.meta.expires', { value: expiresDisplay })}</span>
-                          <span>
-                            {t('links.meta.ip', {
-                              value: link.ipWhitelist || t('common.unlimited'),
-                            })}
-                          </span>
-                          <span>{t('links.meta.visits', { count: link.visitCount })}</span>
-                          {link.lastVisitIp ? (
-                            <span>{t('links.meta.lastIp', { ip: link.lastVisitIp })}</span>
-                          ) : null}
+                          {link.ipWhitelist ? (
+                            <IpWhitelistBadge whitelist={link.ipWhitelist} />
+                          ) : (
+                            <span>
+                              {t('links.meta.ip', { value: t('common.unlimited') })}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -451,6 +537,29 @@ export function PublishLinksDrawer({
         </aside>,
         document.body,
       )}
+
+      <ConfirmDialog
+        open={Boolean(resetConfirm)}
+        loading={confirmLoading}
+        title={t('links.confirm.resetTokenTitle')}
+        description={t('links.confirm.resetToken', { name: resetConfirm?.name ?? '' })}
+        confirmText={t('links.confirm.resetTokenBtn')}
+        onConfirm={() => void confirmResetToken()}
+        onClose={() => {
+          if (!confirmLoading) setResetConfirm(null)
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteConfirm)}
+        loading={confirmLoading}
+        title={t('links.confirm.deleteTitle')}
+        description={t('links.confirm.delete', { name: deleteConfirm?.name ?? '' })}
+        confirmText={t('links.confirm.deleteBtn')}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => {
+          if (!confirmLoading) setDeleteConfirm(null)
+        }}
+      />
 
       {formOpen
         ? createPortal(

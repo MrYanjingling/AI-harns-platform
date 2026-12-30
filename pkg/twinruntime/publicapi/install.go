@@ -6,15 +6,17 @@ import (
 	"harns-platform/pkg/twin/dataset"
 	"harns-platform/pkg/twin/generic"
 	"harns-platform/pkg/twinruntime/cache"
+	"harns-platform/pkg/twinruntime/controllog"
 	"harns-platform/pkg/twinruntime/guard"
 )
 
 // Dependencies groups services required by `/api/runtime/v1/*` visitor endpoints.
 type Dependencies struct {
-	Cache       *cache.RuntimeCache
-	DatasetSvc  *dataset.Service
-	TokenSecret string
-	FileDir     string
+	Cache         *cache.RuntimeCache
+	DatasetSvc    *dataset.Service
+	TokenSecret   string
+	FileDir       string
+	ControlLogSvc *controllog.Service
 }
 
 // Handler serves `/api/runtime/v1` visitor bootstrap, scene snapshot, dataset execution/stream, and CAS static files.

@@ -50,7 +50,7 @@ function stripTokenFromAddressBar(): void {
 }
 
 export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const initialUrlState = useMemo(() => extractInitialUrlState(), [])
   const [phase, setPhase] = useState<'loading' | 'ready' | 'denied'>('loading')
   const [deniedReason, setDeniedReason] = useState<string>('')
@@ -59,6 +59,17 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
 
   const runtimeTokenRef = useRef<string>('')
   const allowControlRef = useRef<boolean>(false)
+  const sessionId = useMemo(
+    () =>
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    [],
+  )
+
+  useEffect(() => {
+    console.info('[harns-twin-runtime] sessionId:', sessionId)
+  }, [sessionId])
 
   const handleRevoked = useMemo(
     () => (reason?: string) => {
@@ -138,6 +149,7 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
   const adapter = useMemo<SceneRuntimeAdapter>(
     () => ({
       allowControl,
+      sessionId,
       onUnauthorized: handleRevoked,
       getDatasetMeta: async (datasetId) => {
         try {
@@ -156,6 +168,7 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
             runtimeTokenRef.current,
             params,
             isControl,
+            sessionId,
           )
         } catch (err) {
           if (err instanceof RuntimeHttpError && err.status === 401) {
@@ -167,13 +180,13 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
       buildStreamUrl: (datasetId, deviceKeys) =>
         buildRuntimeDatasetStreamUrl(datasetId, runtimeTokenRef.current, deviceKeys),
       controlDatasetHttpFallback: (datasetId, actions) =>
-        controlRuntimeDatasetHttp(datasetId, actions, runtimeTokenRef.current),
+        controlRuntimeDatasetHttp(datasetId, actions, runtimeTokenRef.current, sessionId),
       loadScene: async (sceneIdOrName) => {
         const res = await fetchReachableScene(sceneIdOrName, runtimeTokenRef.current)
         return res
       },
     }),
-    [allowControl, handleRevoked],
+    [allowControl, handleRevoked, sessionId],
   )
 
   if (phase === 'denied') {
@@ -197,6 +210,7 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
       initialVariables={initialUrlState.variables}
       adapter={adapter}
       resolution={initialUrlState.resolution}
+      locale={locale}
     />
   )
 }

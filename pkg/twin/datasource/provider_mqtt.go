@@ -38,16 +38,20 @@ func (p *MQTTProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage)
 	cfg.BrokerURL = strings.TrimSpace(cfg.BrokerURL)
 	cfg.ClientID = strings.TrimSpace(cfg.ClientID)
 	cfg.Username = strings.TrimSpace(cfg.Username)
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 	if cfg.KeepAliveSec <= 0 {
 		cfg.KeepAliveSec = DefaultMQTTKeepAliveSec
 	}
 	if cfg.QoS < 0 || cfg.QoS > 2 {
 		cfg.QoS = 0
 	}
+	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	if cfg.BrokerURL == "" {
-		return "", nil, validation.New([]validation.FieldIssue{
-			{Field: "config.brokerUrl", MsgID: "validate.mqtt_broker_required"},
-		})
+		issues = append(issues, validation.FieldIssue{Field: "config.brokerUrl", MsgID: "validate.mqtt_broker_required"})
+	}
+	if err := validation.New(issues); err != nil {
+		return "", nil, err
 	}
 	normalizedURL, _, err := NormalizeMQTTBrokerURL(cfg.BrokerURL)
 	if err != nil {
@@ -154,12 +158,9 @@ func NormalizeMQTTBrokerURL(rawURL string) (string, bool, error) {
 	return out.String(), isTLS, nil
 }
 
-// BuildMQTTTLSConfig builds a *tls.Config for SSL/WSS MQTT brokers.
-func BuildMQTTTLSConfig(skipVerify bool) *tls.Config {
-	return &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: skipVerify, //nolint:gosec // controlled by explicit datasource skipTlsVerify option
-	}
+// BuildMQTTTLSConfig builds a *tls.Config for SSL/WSS MQTT brokers from the unified TLS config.
+func BuildMQTTTLSConfig(cfg MQTTConfig) (*tls.Config, error) {
+	return BuildTLSConfig(cfg.EffectiveTLSClientConfig())
 }
 
 // ProbeMQTTConnection performs an isolated, short-lived MQTT CONNECT/CONNACK check with a unique ephemeral ClientID.
@@ -188,7 +189,11 @@ func ProbeMQTTConnection(ctx context.Context, cfg MQTTConfig) (string, error) {
 	opts.SetWriteTimeout(timeout)
 	opts.SetKeepAlive(time.Duration(DefaultMQTTKeepAliveSec) * time.Second)
 	if isTLS {
-		opts.SetTLSConfig(BuildMQTTTLSConfig(cfg.SkipTLSVerifyEnabled()))
+		tlsCfg, tlsErr := BuildMQTTTLSConfig(cfg)
+		if tlsErr != nil {
+			return "", fmt.Errorf("MQTT TLS 配置无效: %w", tlsErr)
+		}
+		opts.SetTLSConfig(tlsCfg)
 	}
 
 	client := mqtt.NewClient(opts)

@@ -32,10 +32,7 @@ func (p *HTTPProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage)
 	}
 	cfg.BaseURL = strings.TrimSpace(cfg.BaseURL)
 	cfg.HealthPath = strings.TrimSpace(cfg.HealthPath)
-	if cfg.SkipTLSVerify == nil {
-		skip := strings.HasPrefix(strings.ToLower(cfg.BaseURL), "https://")
-		cfg.SkipTLSVerify = &skip
-	}
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 	if cfg.TimeoutMs <= 0 {
 		cfg.TimeoutMs = 10000
 	}
@@ -50,6 +47,7 @@ func (p *HTTPProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage)
 	}
 
 	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	if cfg.BaseURL == "" {
 		issues = append(issues, validation.FieldIssue{Field: "config.baseUrl", MsgID: "validate.http_base_url_required"})
 	} else {
@@ -89,7 +87,10 @@ func (p *HTTPProvider) TestConnection(ctx context.Context, _ string, rawConfig j
 		}
 	}
 
-	client := BuildHTTPClient(cfg)
+	client, clientErr := BuildHTTPClient(cfg)
+	if clientErr != nil {
+		return failResult(start, start, fmt.Sprintf("HTTP TLS 配置无效: %v", clientErr))
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, target, nil)
 	if err != nil {
 		return failResult(start, start, fmt.Sprintf("构造 HTTP 请求失败: %v", err))
@@ -121,26 +122,34 @@ func (p *HTTPProvider) TestConnection(ctx context.Context, _ string, rawConfig j
 	return okResult(start, fmt.Sprintf("HTTP 连接成功 (状态码 %d)", resp.StatusCode))
 }
 
-func (p *HTTPProvider) OnUpdated(_ context.Context, _, _ *Datasource) error {
+func (p *HTTPProvider) OnUpdated(_ context.Context, _, newDS *Datasource) error {
+	if newDS != nil {
+		EvictDatasourcePool(newDS.ID)
+	}
 	CloseIdleHTTPConnections()
 	return nil
 }
 
-func (p *HTTPProvider) OnStatusChanged(_ context.Context, _ *Datasource, status int) error {
+func (p *HTTPProvider) OnStatusChanged(_ context.Context, ds *Datasource, status int) error {
 	if status == StatusDisabled {
+		if ds != nil {
+			EvictDatasourcePool(ds.ID)
+		}
 		CloseIdleHTTPConnections()
 	}
 	return nil
 }
 
-func (p *HTTPProvider) OnDeleted(_ context.Context, _ *Datasource) error {
+func (p *HTTPProvider) OnDeleted(_ context.Context, ds *Datasource) error {
+	if ds != nil {
+		EvictDatasourcePool(ds.ID)
+	}
 	CloseIdleHTTPConnections()
 	return nil
 }
 
-// BuildHTTPClient builds an HTTP client honoring timeout and TLS settings in HTTPConfig
-// while sharing the global pooled HTTP Transport across requests.
-func BuildHTTPClient(cfg HTTPConfig) *http.Client {
+// httpClientTimeout clamps datasource HTTP client timeout.
+func httpClientTimeout(cfg HTTPConfig) time.Duration {
 	timeout := DefaultHTTPRequestTimeout
 	if cfg.TimeoutMs > 0 {
 		timeout = time.Duration(cfg.TimeoutMs) * time.Millisecond
@@ -148,7 +157,47 @@ func BuildHTTPClient(cfg HTTPConfig) *http.Client {
 			timeout = 60 * time.Second
 		}
 	}
-	return SharedHTTPClient(timeout, cfg.SkipTLSVerifyEnabled())
+	return timeout
+}
+
+// BuildHTTPClient builds an HTTP client honoring timeout and TLS settings in HTTPConfig.
+// When custom TLS material is configured a dedicated transport is created/built; otherwise
+// the process-wide pooled transport is shared.
+func BuildHTTPClient(cfg HTTPConfig) (*http.Client, error) {
+	return BuildHTTPClientForDatasource("", cfg)
+}
+
+// BuildHTTPClientForDatasource builds a client whose custom TLS transport is cached per datasourceID.
+func BuildHTTPClientForDatasource(datasourceID string, cfg HTTPConfig) (*http.Client, error) {
+	tr, err := defaultPoolMgr.GetOrCreateHTTPTransport(datasourceID, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Timeout: httpClientTimeout(cfg), Transport: tr}, nil
+}
+
+type datasourceIDContextKey struct{}
+
+// WithDatasourceID attaches the datasource ID for per-datasource HTTP transport reuse.
+func WithDatasourceID(ctx context.Context, id string) context.Context {
+	if strings.TrimSpace(id) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, datasourceIDContextKey{}, strings.TrimSpace(id))
+}
+
+// DatasourceIDFromContext returns the datasource ID attached to ctx (if any).
+func DatasourceIDFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(datasourceIDContextKey{}).(string)
+	return id
+}
+
+// BuildHTTPClientForContext builds an HTTP client using the datasource ID carried by ctx.
+func BuildHTTPClientForContext(ctx context.Context, cfg HTTPConfig) (*http.Client, error) {
+	return BuildHTTPClientForDatasource(DatasourceIDFromContext(ctx), cfg)
 }
 
 // ApplyHTTPAuth attaches configured headers (including any auth headers) to an outgoing HTTP request.

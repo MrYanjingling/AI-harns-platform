@@ -1,5 +1,6 @@
 import { CircleAlert, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { getLicense, type LicenseStatus } from '@/api/admin-api'
 import { formatRuntimeDateTime, useI18n } from '@/providers/I18nProvider'
@@ -45,8 +46,8 @@ export function LicenseExpiryGuard() {
   }, [license?.license?.softwareRunDeadline])
 
   if (!open) return null
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75">
       <div className="animate-pop w-full max-w-md rounded-lg border border-warning/40 bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-base font-semibold text-fg">
@@ -78,6 +79,7 @@ export function LicenseExpiryGuard() {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

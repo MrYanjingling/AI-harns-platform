@@ -31,7 +31,6 @@ type RuntimeScene struct {
 	Mode                  string                 `json:"mode"`
 	NodeCount             int                    `json:"nodeCount"`
 	ReleaseVersion        string                 `json:"releaseVersion"`
-	ReleaseNote           string                 `json:"releaseNote"`
 	PackageID             string                 `json:"packageId"`
 	ThumbnailURL          string                 `json:"thumbnailUrl"`
 	SceneJSON             json.RawMessage        `json:"scene,omitempty"`
@@ -54,7 +53,6 @@ type SceneListItem struct {
 	Mode               string    `json:"mode"`
 	NodeCount          int       `json:"nodeCount"`
 	ReleaseVersion     string    `json:"releaseVersion"`
-	ReleaseNote        string    `json:"releaseNote"`
 	PackageID          string    `json:"packageId"`
 	ThumbnailURL       string    `json:"thumbnailUrl"`
 	ReferencedSceneIDs []string  `json:"referencedSceneIds"`
@@ -107,7 +105,6 @@ type PublishLink struct {
 // RuntimeDatasource wraps a standard Datasource with runtime override metadata.
 type RuntimeDatasource struct {
 	Datasource      *datasource.Datasource `json:"datasource"`
-	LocalOverride   bool                   `json:"localOverride"`
 	SourceUpdatedAt *time.Time             `json:"sourceUpdatedAt,omitempty"`
 }
 

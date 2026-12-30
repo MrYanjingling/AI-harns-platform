@@ -183,6 +183,18 @@ func (s *Service) BuildArchive(
 	options map[string]any,
 	operator string,
 ) ([]byte, string, error) {
+	includeCredentials := optionBool(options, "includeCredentials", false)
+	return s.buildArchive(ctx, sceneID, releaseVersion, options, operator, includeCredentials)
+}
+
+func (s *Service) buildArchive(
+	ctx context.Context,
+	sceneID string,
+	releaseVersion string,
+	options map[string]any,
+	operator string,
+	includeCredentials bool,
+) ([]byte, string, error) {
 	defer logging.Trace("publish.BuildArchive", "sceneId", sceneID, "operator", operator)()
 	ver := normalizeReleaseVersion(releaseVersion)
 	if ver == "" {
@@ -191,9 +203,8 @@ func (s *Service) BuildArchive(
 	built, err := s.scanner.Build(ctx, bundle.BuildOptions{
 		EntrySceneID:         strings.TrimSpace(sceneID),
 		IncludeRelatedScenes: true,
-		IncludeCredentials:   true,
+		IncludeCredentials:   includeCredentials,
 		ReleaseVersion:       ver,
-		ReleaseNote:          "",
 		Operator:             operator,
 		Options:              options,
 	})
@@ -239,7 +250,7 @@ func (s *Service) pushToNodes(
 	if s.nodes == nil {
 		return nil, response.ErrBadRequest("发布节点服务未初始化")
 	}
-	zipBytes, _, err := s.BuildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator)
+	zipBytes, _, err := s.buildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator, true)
 	if err != nil {
 		return nil, err
 	}
@@ -278,8 +289,8 @@ func (s *Service) pushToNodes(
 			results = append(results, result)
 			continue
 		}
-		forceOverride := optionBool(req.Options, "forceOverrideDatasets", optionBool(req.Options, "forceOverrideDatasources", true))
-		importResult, adminURL, pushErr := s.postBundle(ctx, node.Endpoint, token, operator, zipBytes, forceOverride)
+		forceOverrideDatasets := optionBool(req.Options, "forceOverrideDatasets", true)
+		importResult, adminURL, pushErr := s.postBundle(ctx, node.Endpoint, token, operator, zipBytes, forceOverrideDatasets)
 		if pushErr != nil {
 			result.Error = pushErr.Error()
 			s.recordNodeConnect(ctx, node.ID, publishnode.ConnectStatusFailed)
@@ -328,18 +339,13 @@ func (s *Service) postBundle(
 	ctx context.Context,
 	endpoint, token, operator string,
 	zipBytes []byte,
-	forceOverride bool,
+	forceOverrideDatasets bool,
 ) (json.RawMessage, string, error) {
 	ep := strings.TrimRight(strings.TrimSpace(endpoint), "/")
 	if ep == "" {
 		return nil, "", fmt.Errorf("运行态地址为空")
 	}
-	targetURL := ep + "/api/v1/bundles/import"
-	if forceOverride {
-		targetURL += "?forceOverrideDatasources=true&forceOverrideDatasets=true"
-	} else {
-		targetURL += "?forceOverrideDatasources=false&forceOverrideDatasets=false"
-	}
+	targetURL := fmt.Sprintf("%s/api/v1/bundles/import?forceOverrideDatasets=%t", ep, forceOverrideDatasets)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(zipBytes))
 	if err != nil {
 		return nil, "", fmt.Errorf("无效的运行态服务地址: %w", err)
@@ -390,12 +396,12 @@ func (s *Service) pushToLegacyRuntime(
 	if err != nil {
 		return nil, response.ErrBadRequest("生成运行态 API 令牌失败: " + err.Error())
 	}
-	zipBytes, _, err := s.BuildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator)
+	zipBytes, _, err := s.buildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator, true)
 	if err != nil {
 		return nil, err
 	}
-	forceOverride := optionBool(req.Options, "forceOverrideDatasets", optionBool(req.Options, "forceOverrideDatasources", true))
-	importResult, adminURL, err := s.postBundle(ctx, ep, token, operator, zipBytes, forceOverride)
+	forceOverrideDatasets := optionBool(req.Options, "forceOverrideDatasets", true)
+	importResult, adminURL, err := s.postBundle(ctx, ep, token, operator, zipBytes, forceOverrideDatasets)
 	if err != nil {
 		return nil, response.ErrBadRequest(err.Error())
 	}

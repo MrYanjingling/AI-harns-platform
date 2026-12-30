@@ -273,6 +273,15 @@ export function ModbusSimulatorPage() {
         >
           {t('gateway.simulator.refresh')}
         </Button>
+        <Button
+          variant="primary"
+          className="ml-auto h-9"
+          loading={savePoints.isPending}
+          disabled={!dirty || simulator.isLoading}
+          onClick={() => void save()}
+        >
+          {t('common.action.save')}
+        </Button>
       </div>
 
       <ListTableCard
@@ -287,17 +296,6 @@ export function ModbusSimulatorPage() {
               setPage(1)
             }}
             disabled={simulator.isFetching || savePoints.isPending}
-            actions={
-              <Button
-                size="sm"
-                variant="primary"
-                loading={savePoints.isPending}
-                disabled={!dirty || simulator.isLoading}
-                onClick={() => void save()}
-              >
-                {t('common.action.save')}
-              </Button>
-            }
           />
         }
       >

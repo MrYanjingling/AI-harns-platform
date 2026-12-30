@@ -375,7 +375,6 @@ func (s *Scanner) scanInternal(ctx context.Context, opts BuildOptions, collectFi
 		BuiltAt:              time.Now().UTC(),
 		BuiltBy:              operator,
 		ReleaseVersion:       releaseVer,
-		ReleaseNote:          strings.TrimSpace(opts.ReleaseNote),
 		Options:              cloneOptionMap(opts.Options),
 		CredentialsIncluded:  opts.IncludeCredentials,
 		IncludeRelatedScenes: opts.IncludeRelatedScenes,
@@ -893,6 +892,7 @@ var sensitiveDatasourceKeys = map[string]bool{
 	"saslpassword":    true,
 	"authkey":         true,
 	"privatekey":      true,
+	"clientkey":       true,
 	"authorization":   true,
 }
 

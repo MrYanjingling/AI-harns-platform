@@ -4,6 +4,14 @@
 
 本文件是 twin 2D/3D 编辑器子项目的统一约定；改动 `ui/twin` 前先阅读本文件，并同时遵守仓库根 `AGENTS.md`。
 
+## Studio / Runtime 数据源与数据集一致性
+
+- Studio 与 Runtime 的数据源、数据集管理功能必须保持一致，前端样式、交互、接口封装与后端行为统一维护；任何一处修改，另一处必须同步修改，禁止只改单边。
+- 前端对应实现保持对齐：`apps/studio/src/components/DatasourceManager.tsx`、`DatasetManager.tsx`、`TLSConfigFields.tsx`、`apps/runtime/src/components/` 下同名组件，以及各自的 `src/api/datasource-api.ts`、`dataset-api.ts`。
+- 后端 Runtime 必须复用 Studio 的数据源与数据集处理器（`datasource.InstallHandler`、`dataset.InstallHandler`）及共享 Service 逻辑，不得在 Runtime 单独维护只读或分叉 CRUD 接口。
+- 修改数据源/数据集的字段、校验、TLS、测试连接、同步 Schema、反控、导入导出、发布覆盖（`forceOverrideDatasets`）等能力时，同步检查 Studio、Runtime、Go 服务与相关测试，确保两边行为一致。
+- 完成改动后同时验证 Studio 与 Runtime 相关前端构建及 Go 测试。
+
 ## 属性面板规范
 
 - 属性面板中，所有文本样式的「加粗」「倾斜」统一使用 WPS 风格的 **B** / *I* 图标按钮，不要使用下拉框或复选框。

@@ -143,7 +143,10 @@ func (e *HTTPExecutor) Execute(ctx context.Context, ds *datasource.Datasource, q
 		}
 	}
 
-	client := datasource.BuildHTTPClient(dsCfg)
+	client, clientErr := datasource.BuildHTTPClientForDatasource(ds.ID, dsCfg)
+	if clientErr != nil {
+		return nil, "", fmt.Errorf("HTTP TLS 配置无效: %w", clientErr)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, "", fmt.Errorf("HTTP 请求失败: %w", err)

@@ -103,6 +103,21 @@ function jsonInputError(text: string, requireObject: boolean): string | undefine
   return undefined
 }
 
+const KAFKA_DEFAULT_TRANSFORM_BODY = [
+  "const productKey = String(data.productKey ?? '')",
+  "const deviceKey = String(data.deviceKey ?? '')",
+  "const payload = data.payload && typeof data.payload === 'object' ? data.payload : {}",
+  'const result = {}',
+  'for (const [property, value] of Object.entries(payload)) {',
+  '  result[`${productKey}.${deviceKey}.${property}`] = value',
+  '}',
+  'return result',
+].join('\n')
+
+function defaultTransformBody(datasetType: string): string {
+  return datasetType === 'kafka' ? KAFKA_DEFAULT_TRANSFORM_BODY : 'return data;'
+}
+
 function unwrapTransformScript(script: string): string {
   const trimmed = script.trim()
   if (!trimmed) return ''
@@ -526,7 +541,7 @@ export function DatasetManager({
             mode: 'sql',
             sql: (c.sql ?? '').trim(),
             dynamicTestData: dynamic,
-            limit: num(c.limit),
+            limit: num(c.limit) > 0 ? num(c.limit) : 10,
             transformScript: transform,
             samplePayload: sample,
           }
@@ -534,7 +549,7 @@ export function DatasetManager({
         return {
           mode: 'table',
           table: (c.table ?? '').trim(),
-          limit: num(c.limit),
+          limit: num(c.limit) > 0 ? num(c.limit) : 10,
           transformScript: transform,
           samplePayload: sample,
         }
@@ -1543,7 +1558,7 @@ export function DatasetManager({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg p-5">
+    <div className="flex h-full flex-col overflow-hidden bg-bg px-5 pt-5 pb-0">
       {/* 顶部工具栏 */}
       <div className="mb-3.5 flex flex-wrap items-center gap-2">
         <div className="flex w-[280px]">
@@ -1995,9 +2010,9 @@ export function DatasetManager({
                               <label className="text-[11px] font-medium text-fg">返回行数</label>
                               <NumberInput
                                 min={0}
-                                value={typeConfig.limit ?? ''}
+                                value={typeConfig.limit ?? '10'}
                                 onChange={(e) => setTypeField('limit', e.target.value)}
-                                placeholder="0"
+                                placeholder="10"
                                 className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
@@ -2123,7 +2138,6 @@ export function DatasetManager({
                                 className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
-                            {datasetType === 'mqtt' ? (
                               <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
                                 <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
                                   <input
@@ -2134,7 +2148,7 @@ export function DatasetManager({
                                       setMqttTransformEnabled(checked)
                                       if (checked) {
                                         const body = unwrapTransformScript(typeConfig.transformScript ?? '').trim()
-                                        if (!body) setTypeField('transformScript', 'return data;')
+                                        if (!body) setTypeField('transformScript', defaultTransformBody(datasetType))
                                       } else {
                                         setTypeField('transformScript', '')
                                       }
@@ -2160,7 +2174,7 @@ export function DatasetManager({
                                         mqttTransformEnabled &&
                                         !unwrapTransformScript(typeConfig.transformScript ?? '').trim()
                                       ) {
-                                        setTypeField('transformScript', 'return data;')
+                                        setTypeField('transformScript', defaultTransformBody(datasetType))
                                       }
                                     }}
                                     placeholder="return data;"
@@ -2169,20 +2183,7 @@ export function DatasetManager({
                                   <div className="font-mono text-[10px] text-muted">{'}'}</div>
                                 </div>
                               </div>
-                            ) : (
-                              <div className="col-span-2 space-y-1">
-                                <label className="text-[11px] font-medium text-fg">
-                                  {isEn ? 'transformScript' : '转换脚本'}
-                                </label>
-                                <textarea
-                                  rows={2}
-                                  value={typeConfig.transformScript ?? ''}
-                                  onChange={(e) => setTypeField('transformScript', e.target.value)}
-                                  placeholder="可选"
-                                  className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                                />
-                              </div>
-                            )}
+
                             
                               </>
                             )}
@@ -3355,7 +3356,7 @@ export function DatasetManager({
           deleteTarget ? (
             <>
               确定要删除数据集 <span className="font-semibold text-fg">{deleteTarget.name}</span>{' '}
-              吗？删除后无法恢复。
+              吗？
             </>
           ) : null
         }
@@ -3372,7 +3373,7 @@ export function DatasetManager({
         description={
           <>
             确定要删除选中的 <span className="font-semibold text-fg">{selectedIds.length}</span>{' '}
-            个数据集吗？删除后无法恢复。
+            个数据集吗？
           </>
         }
         loading={batchDeleting}

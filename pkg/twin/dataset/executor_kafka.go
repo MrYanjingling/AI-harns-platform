@@ -60,6 +60,11 @@ func (e *KafkaExecutor) Execute(ctx context.Context, ds *datasource.Datasource, 
 		return execSamplePayload(qRaw, "topic", "Kafka")
 	}
 
+	snapshotKey := kafkaSnapshotKey(ds.ID, topic, cfg.ResponsePath, cfg.TransformScript)
+	if snapshot, ok := kafkaSnapshotCache.Get(snapshotKey); ok {
+		return snapshot, "Kafka 最新快照缓存", nil
+	}
+
 	msg, err := datasource.FetchKafkaTopicSample(ctx, ds, topic, datasource.DefaultKafkaProbeWait)
 	if err != nil {
 		return nil, "", err

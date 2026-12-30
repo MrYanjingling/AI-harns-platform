@@ -14,6 +14,8 @@ ui-dir: "ui/twin/apps/runtime/dist"
 data-dir: "data/harns-twin-runtime"
 file-dir: "file/harns-twin-runtime"
 log-dir: "logs/harns-twin-runtime"
+# 反控操作记录保留天数（默认 30 天），后端定时轮转清理过期记录。
+control-log-retention-days: 30
 
 storage:
   # "sqlite" (default, zero external dependency) or "mysql"

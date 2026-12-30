@@ -34,6 +34,7 @@ type datasetStreamInbound struct {
 	Type       string              `json:"type"`
 	RequestID  string              `json:"requestId"`
 	Actions    []ControlActionItem `json:"actions"`
+	SessionID  string              `json:"sessionId,omitempty"`
 	DeviceKeys []string            `json:"deviceKeys,omitempty"`
 	Data       json.RawMessage     `json:"data,omitempty"`
 }
@@ -75,6 +76,8 @@ type StreamGuardOptions struct {
 	// CheckSession is evaluated before downstream writes/controls and periodically;
 	// returning an error immediately terminates the WebSocket session (e.g. policyVersion revoked).
 	CheckSession func() error
+	// OnControlResult receives every control attempt outcome (including denied attempts).
+	OnControlResult func(actions []ControlActionItem, sessionID string, accepted int, err error)
 }
 
 // StreamHandler handles GET /api/v1/datasets/:id/stream and provides a full-duplex WebSocket
@@ -186,9 +189,13 @@ func (s *Service) ServeStreamWithGuard(c *gin.Context, rawID string, guard Strea
 			case "control":
 				reqID := strings.TrimSpace(inbound.RequestID)
 				actions := inbound.Actions
+				sessionID := strings.TrimSpace(inbound.SessionID)
 				go func() {
 					if guard.CheckSession != nil {
 						if sessErr := guard.CheckSession(); sessErr != nil {
+							if guard.OnControlResult != nil {
+								guard.OnControlResult(actions, sessionID, 0, sessErr)
+							}
 							okVal := false
 							writeFrame(datasetStreamMessage{
 								Type:      "control_ack",
@@ -202,6 +209,9 @@ func (s *Service) ServeStreamWithGuard(c *gin.Context, rawID string, guard Strea
 					}
 					if guard.CheckControl != nil {
 						if guardErr := guard.CheckControl(actions, false); guardErr != nil {
+							if guard.OnControlResult != nil {
+								guard.OnControlResult(actions, sessionID, 0, guardErr)
+							}
 							okVal := false
 							writeFrame(datasetStreamMessage{
 								Type:      "control_ack",
@@ -214,7 +224,14 @@ func (s *Service) ServeStreamWithGuard(c *gin.Context, rawID string, guard Strea
 					}
 					ctrlCtx, ctrlCancel := context.WithTimeout(ctx, 15*time.Second)
 					defer ctrlCancel()
-					res, ctrlErr := s.ControlByID(ctrlCtx, d.ID, ControlRequest{Actions: actions}, operator)
+					res, ctrlErr := s.ControlByID(ctrlCtx, d.ID, ControlRequest{Actions: actions, SessionID: sessionID}, operator)
+					if guard.OnControlResult != nil {
+						accepted := 0
+						if res != nil {
+							accepted = res.Accepted
+						}
+						guard.OnControlResult(actions, sessionID, accepted, ctrlErr)
+					}
 					if ctrlErr != nil {
 						okVal := false
 						writeFrame(datasetStreamMessage{
@@ -310,8 +327,19 @@ func (s *Service) ServeStreamWithGuard(c *gin.Context, rawID string, guard Strea
 			return
 		}
 		defer sub.Close()
+		snapshotKey := kafkaSnapshotKey(ds.ID, strings.TrimSpace(q.Topic), q.ResponsePath, q.TransformScript)
+		writeKafkaPayload := func(raw []byte) {
+			data, decodeErr := decodeDatasetStreamPayload(d, raw)
+			if decodeErr != nil {
+				write("error", nil, decodeErr.Error())
+				return
+			}
+			kafkaSnapshotCache.Merge(snapshotKey, data)
+			merged, _ := kafkaSnapshotCache.Get(snapshotKey)
+			write("data", merged, "")
+		}
 		if latest := sub.Latest(); latest != nil {
-			writePayload(latest.Payload)
+			writeKafkaPayload(latest.Payload)
 		}
 		for {
 			select {
@@ -319,7 +347,7 @@ func (s *Service) ServeStreamWithGuard(c *gin.Context, rawID string, guard Strea
 				if !ok {
 					return
 				}
-				writePayload(msg.Payload)
+				writeKafkaPayload(msg.Payload)
 			case <-ctx.Done():
 				return
 			}
@@ -599,6 +627,13 @@ func runUpstreamWebSocket(
 			headers.Set("Authorization", "Bearer "+token)
 		}
 		dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.URL)), "wss://") {
+			tlsCfg, tlsErr := datasource.BuildTLSConfig(cfg.EffectiveTLSClientConfig())
+			if tlsErr != nil {
+				return
+			}
+			dialer.TLSClientConfig = tlsCfg
+		}
 		conn, resp, err := dialer.DialContext(ctx, cfg.URL, headers)
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()

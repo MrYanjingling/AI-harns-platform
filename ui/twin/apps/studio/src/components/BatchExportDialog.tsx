@@ -20,9 +20,13 @@ export function BatchExportDialog({
   const isEn = locale === 'en-US'
   const L = (zh: string, en: string) => (isEn ? en : zh)
   const [forceOverrideDatasets, setForceOverrideDatasets] = useState(true)
+  const [includeCredentials, setIncludeCredentials] = useState(false)
 
   useEffect(() => {
-    if (open) setForceOverrideDatasets(true)
+    if (open) {
+      setForceOverrideDatasets(true)
+      setIncludeCredentials(false)
+    }
   }, [open])
 
   if (!open) return null
@@ -72,6 +76,25 @@ export function BatchExportDialog({
               <div className="font-medium text-fg">{L('强制覆盖数据集', 'Force override datasets')}</div>
             </div>
           </label>
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface-2 p-3">
+            <input
+              type="checkbox"
+              checked={includeCredentials}
+              onChange={(e) => setIncludeCredentials(e.target.checked)}
+              className="mt-0.5 size-3.5 accent-primary"
+            />
+            <div>
+              <div className="font-medium text-fg">
+                {L('包含凭证（含客户端私钥）', 'Include credentials (including client private key)')}
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted">
+                {L(
+                  '默认不含密码、Token 和 TLS 客户端私钥，防止离线包泄露。',
+                  'Excludes passwords, tokens, and TLS client private keys by default.',
+                )}
+              </div>
+            </div>
+          </label>
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3.5">
@@ -86,7 +109,7 @@ export function BatchExportDialog({
           <button
             type="button"
             disabled={loading}
-            onClick={() => onConfirm({ forceOverrideDatasets })}
+            onClick={() => onConfirm({ forceOverrideDatasets, includeCredentials })}
             className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-4 font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}

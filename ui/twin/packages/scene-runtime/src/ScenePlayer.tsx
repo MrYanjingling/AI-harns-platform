@@ -19,6 +19,7 @@ import {
   type SceneDocument,
   type SceneLayer,
 } from '@twin-studio/schema'
+import { CircleAlert } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { create, useStore, type StoreApi } from 'zustand'
 
@@ -422,7 +423,7 @@ function createStandaloneController(
         }
         const ids = resolveConnOrDatasetIds(get(), datasetIdOrName)
         const targetId = ids[0] || datasetIdOrName.trim()
-        return streamManager.sendControl(targetId, actions)
+        return streamManager.sendControl(targetId, actions, 10000, adapterRef.current.sessionId)
       },
       rollbackNodeControlValue: (nodeId, eventObj) => get().rollbackNodeControlValue(nodeId, eventObj),
       schedulePreviewTimeout: (fn, delayMs) => previewSession.registerTimeout(fn, delayMs),
@@ -831,8 +832,8 @@ function createStandaloneController(
         return new Promise<boolean>((resolve) => {
           set({
             runtimeConfirm: {
-              title: title.trim() || '二次确认',
-              message: message.trim() || '确定执行该操作吗？',
+              title: title.trim(),
+              message: message.trim(),
               resolve,
             },
           })
@@ -1189,6 +1190,7 @@ export interface ScenePlayerProps {
   resolution?: string
   theme?: 'dark' | 'light'
   maskText?: boolean
+  locale?: 'zh-CN' | 'en-US'
 }
 
 /**
@@ -1204,7 +1206,9 @@ export function ScenePlayer({
   resolution = 'fit',
   theme = 'dark',
   maskText = false,
+  locale = 'zh-CN',
 }: ScenePlayerProps) {
+  const isEn = locale === 'en-US'
   const adapterRef = useRef<SceneRuntimeAdapter>(adapter)
   adapterRef.current = adapter
 
@@ -1462,30 +1466,47 @@ export function ScenePlayer({
       </PreviewStageFrame>
 
       {toastMessage ? (
-        <div className="pointer-events-none fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-slate-700/80 bg-slate-900/95 px-4 py-2 text-xs text-slate-100 shadow-2xl backdrop-blur">
+        <div className="pointer-events-none fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border bg-surface/95 px-4 py-2 text-xs text-fg shadow-2xl backdrop-blur">
           {toastMessage}
         </div>
       ) : null}
 
       {runtimeConfirm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-            <h3 className="text-sm font-semibold text-slate-100">{runtimeConfirm.title}</h3>
-            <p className="mt-2 text-xs leading-5 text-slate-300">{runtimeConfirm.message}</p>
-            <div className="mt-5 flex justify-end gap-2">
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75"
+          onClick={() => controller.store.getState().resolveRuntimeConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-[420px] overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 px-7 pt-4 pb-0">
+              <CircleAlert className="size-7 shrink-0 text-danger" />
+              <span className="text-base font-medium text-fg">
+                {runtimeConfirm.title || (isEn ? 'Confirmation' : '二次确认')}
+              </span>
+            </div>
+            {runtimeConfirm.message ? (
+              <p className="px-7 pt-2 pb-4 text-[13.5px] leading-relaxed text-muted">
+                {runtimeConfirm.message}
+              </p>
+            ) : null}
+            <div className="flex items-center justify-end gap-3 px-7 pt-0 pb-5">
               <button
                 type="button"
                 onClick={() => controller.store.getState().resolveRuntimeConfirm(false)}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs text-slate-200 transition-colors hover:bg-slate-700"
+                className="inline-flex h-7 items-center justify-center rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
               >
-                取消
+                {isEn ? 'Cancel' : '取消'}
               </button>
               <button
                 type="button"
                 onClick={() => controller.store.getState().resolveRuntimeConfirm(true)}
-                className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-sky-400"
+                className="inline-flex h-7 items-center justify-center gap-1 rounded-lg bg-danger px-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
               >
-                确认
+                {isEn ? 'Confirm' : '确认'}
               </button>
             </div>
           </div>

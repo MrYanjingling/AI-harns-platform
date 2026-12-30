@@ -1095,8 +1095,8 @@ export async function executeCanvas2DActions(
 
     // 3. 二次确认 dbCheck
     if (action.dbCheck) {
-      const title = action.dbCheckTitle?.trim() || '二次确认'
-      const msg = action.dbCheckMessage?.trim() || '确定执行该操作吗？'
+      const title = action.dbCheckTitle?.trim() || ''
+      const msg = action.dbCheckMessage?.trim() || ''
       let confirmed = true
       if (host.requestConfirm) {
         confirmed = await host.requestConfirm(title, msg)

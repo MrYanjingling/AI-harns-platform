@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -25,6 +26,7 @@ import (
 	"harns-platform/pkg/twin/user"
 	"harns-platform/pkg/twinruntime/adminapi"
 	"harns-platform/pkg/twinruntime/cache"
+	"harns-platform/pkg/twinruntime/controllog"
 	"harns-platform/pkg/twinruntime/importer"
 	"harns-platform/pkg/twinruntime/licensemgr"
 	"harns-platform/pkg/twinruntime/migrate"
@@ -35,19 +37,20 @@ import (
 
 // Dependencies holds the runtime infrastructure wired into harns-twin-runtime.
 type Dependencies struct {
-	Port                 string
-	PublicURL            string
-	MaxBodyBytes         int64
-	CORS                 generic.CORSConfig
-	Security             auth.Config
-	TrustedProxies       []string
-	UIDir                string
-	DataDir              string
-	LicensePublicKeyFile string
-	FileDir              string
-	StorageDriver        string
-	DB                   *sql.DB
-	Redis                redis.UniversalClient
+	Port                    string
+	PublicURL               string
+	MaxBodyBytes            int64
+	CORS                    generic.CORSConfig
+	Security                auth.Config
+	TrustedProxies          []string
+	UIDir                   string
+	DataDir                 string
+	LicensePublicKeyFile    string
+	FileDir                 string
+	ControlLogRetentionDays int
+	StorageDriver           string
+	DB                      *sql.DB
+	Redis                   redis.UniversalClient
 	// RouteInstallers allows modular admin/public sub-packages to mount routes cleanly.
 	ExtraInstallers []func(s *Server) error
 }
@@ -55,17 +58,22 @@ type Dependencies struct {
 // Server wraps the generic HTTP server and Harns Twin Runtime routes.
 type Server struct {
 	*generic.Server
-	deps        Dependencies
-	rtStore     *store.Store
-	rtCache     *cache.RuntimeCache
-	importer    *importer.Importer
-	authSvc     *auth.Service
-	userSvc     *user.Service
-	dsSvc       *datasource.Service
-	dsetSvc     *dataset.Service
-	dsMonitor   *datasource.HealthMonitor
-	runtimeMeta *store.RuntimeMeta
-	licenseSvc  *licensemgr.Service
+	deps                    Dependencies
+	rtStore                 *store.Store
+	rtCache                 *cache.RuntimeCache
+	importer                *importer.Importer
+	authSvc                 *auth.Service
+	userSvc                 *user.Service
+	dsSvc                   *datasource.Service
+	dsetSvc                 *dataset.Service
+	kafkaSchemaSync         *dataset.KafkaDatasetSyncManager
+	dsMonitor               *datasource.HealthMonitor
+	runtimeMeta             *store.RuntimeMeta
+	licenseSvc              *licensemgr.Service
+	controlLogSvc           *controllog.Service
+	controlLogRetentionDays int
+	bgCancel                context.CancelFunc
+	bgWG                    sync.WaitGroup
 }
 
 func NewServer(router *gin.Engine, deps Dependencies) (*Server, error) {
@@ -83,10 +91,14 @@ func NewServer(router *gin.Engine, deps Dependencies) (*Server, error) {
 	if deps.MaxBodyBytes <= 0 {
 		deps.MaxBodyBytes = 256 * 1024 * 1024
 	}
+	if deps.ControlLogRetentionDays <= 0 {
+		deps.ControlLogRetentionDays = 30
+	}
 
 	s := &Server{
-		Server: &generic.Server{Router: router, Port: deps.Port},
-		deps:   deps,
+		Server:                  &generic.Server{Router: router, Port: deps.Port},
+		deps:                    deps,
+		controlLogRetentionDays: deps.ControlLogRetentionDays,
 	}
 
 	router.GET("/healthz", s.healthHandler)
@@ -110,24 +122,71 @@ func (s *Server) DatasetService() *dataset.Service       { return s.dsetSvc }
 func (s *Server) Dependencies() Dependencies             { return s.deps }
 func (s *Server) RuntimeMeta() *store.RuntimeMeta        { return s.runtimeMeta }
 
-// StartBackground starts visit counter flushing and datasource health checks.
+// StartBackground starts visit counter flushing, datasource health checks, and control log rotation.
 func (s *Server) StartBackground(ctx context.Context) {
+	bgCtx, cancel := context.WithCancel(ctx)
+	s.bgCancel = cancel
+	s.bgWG.Add(1)
+	go s.runControlLogRetention(bgCtx)
 	if s.rtCache != nil {
-		s.rtCache.Visits().Start(ctx)
+		s.rtCache.Visits().Start(bgCtx)
 	}
 	if s.dsMonitor != nil {
-		s.dsMonitor.Start(ctx)
+		s.dsMonitor.Start(bgCtx)
+	}
+	if s.kafkaSchemaSync != nil {
+		s.kafkaSchemaSync.Start(bgCtx)
 	}
 }
 
-// StopBackground flushes visit stats, stops health monitors, and closes all datasource pools.
+func (s *Server) runControlLogRetention(ctx context.Context) {
+	defer s.bgWG.Done()
+	if s.controlLogSvc == nil {
+		return
+	}
+	days := s.controlLogRetentionDays
+	if days <= 0 {
+		days = 30
+	}
+	cleanup := func() {
+		cutoff := time.Now().UTC().AddDate(0, 0, -days)
+		n, err := s.controlLogSvc.DeleteBefore(ctx, cutoff)
+		if err != nil {
+			logging.WarnS("rotate runtime control logs failed", "err", err)
+			return
+		}
+		if n > 0 {
+			logging.InfoS("rotated runtime control logs", "deleted", n, "retentionDays", days)
+		}
+	}
+	cleanup()
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cleanup()
+		}
+	}
+}
+
+// StopBackground flushes visit stats, stops health monitors, stops rotation, and closes all datasource pools.
 func (s *Server) StopBackground() {
+	if s.bgCancel != nil {
+		s.bgCancel()
+	}
+	if s.kafkaSchemaSync != nil {
+		s.kafkaSchemaSync.Stop()
+	}
 	if s.dsMonitor != nil {
 		s.dsMonitor.Stop()
 	}
 	if s.rtCache != nil {
 		s.rtCache.Visits().Stop()
 	}
+	s.bgWG.Wait()
 	datasource.CloseAllPools()
 }
 
@@ -144,6 +203,7 @@ func (s *Server) installCoreHandlers() error {
 
 	driver := migrate.NormalizeDialect(s.deps.StorageDriver)
 	s.rtStore = store.New(s.deps.DB, driver)
+	s.controlLogSvc = controllog.NewService(s.rtStore)
 	runtimeMeta, err := s.rtStore.LoadOrCreateRuntimeMeta(context.Background())
 	if err != nil {
 		return fmt.Errorf("init runtime meta: %w", err)
@@ -201,6 +261,8 @@ func (s *Server) installCoreHandlers() error {
 		dsetStore = dataset.NewMySQLStore(s.deps.DB)
 	}
 	s.dsetSvc = dataset.NewService(dsetStore, s.dsSvc)
+	s.kafkaSchemaSync = dataset.NewKafkaDatasetSyncManager(s.dsetSvc, dataset.KafkaSyncOptions{UpdateSnapshot: true})
+	s.dsetSvc.SetKafkaDatasetSyncManager(s.kafkaSchemaSync)
 	s.dsetSvc.SetSceneReferenceProvider(runtimeDatasetSceneRefProvider{db: s.deps.DB})
 	s.dsSvc.SetDatasetSyncer(s.dsetSvc.SyncDatasourceDatasets)
 	s.dsetSvc.SetDataQueryGuard(func() error {
@@ -257,45 +319,29 @@ func (s *Server) installCoreHandlers() error {
 		Cache:         s.rtCache,
 		Importer:      s.importer,
 		AuthSvc:       s.authSvc,
-		DatasourceSvc: s.dsSvc,
-		DatasetSvc:    s.dsetSvc,
 		RuntimeID:     s.runtimeMeta.ID,
 		Secret:        s.runtimeMeta.Secret,
 		LicenseSvc:    s.licenseSvc,
+		ControlLogSvc: s.controlLogSvc,
 		MaxBodyBytes:  s.deps.MaxBodyBytes,
 	})
 
-	// Data management mutations (datasources & datasets).
+	// Data management: use the same handlers as Studio for full CRUD parity.
 	dsAdminGroup := adminV1.Group("/datasources", adminBodyLimit, s.authSvc.Auth())
-	dsAdminGroup.POST("/test", s.dsSvc.TestConfigHandler)
-	dsAdminGroup.POST("", s.dsSvc.CreateHandler)
-	dsAdminGroup.PUT("/:id", s.dsSvc.UpdateHandler)
-	dsAdminGroup.PATCH("/:id/status", s.dsSvc.UpdateStatusHandler)
-	dsAdminGroup.POST("/:id/test", s.dsSvc.TestByIDHandler)
-	dsAdminGroup.POST("/:id/sync-datasets", s.dsSvc.SyncDatasetsHandler)
-	dsAdminGroup.DELETE("/:id", s.dsSvc.DeleteHandler)
+	datasource.InstallHandler(dsAdminGroup, s.dsSvc)
 
 	dsetAdminGroup := adminV1.Group("/datasets", adminBodyLimit, s.authSvc.Auth())
-	dsetAdminGroup.POST("/test", s.dsetSvc.TestConfigHandler)
-	dsetAdminGroup.POST("/sync-mqtt-schema", s.dsetSvc.SyncMQTTSchemaHandler)
-	dsetAdminGroup.POST("/sync-websocket-schema", s.dsetSvc.SyncWebSocketSchemaHandler)
-	dsetAdminGroup.POST("/test-control", s.dsetSvc.TestControlByConfigHandler)
-	dsetAdminGroup.POST("/batch-delete", s.dsetSvc.BatchDeleteHandler)
-	dsetAdminGroup.POST("", s.dsetSvc.CreateHandler)
-	dsetAdminGroup.GET("/:id/devices", s.dsetSvc.ListDevicesHandler)
-	dsetAdminGroup.PUT("/:id", s.dsetSvc.UpdateHandler)
-	dsetAdminGroup.PATCH("/:id/status", s.dsetSvc.UpdateStatusHandler)
-	dsetAdminGroup.POST("/:id/test", s.dsetSvc.TestByIDHandler)
-	dsetAdminGroup.POST("/:id/control", s.dsetSvc.ControlByIDHandler)
-	dsetAdminGroup.DELETE("/:id", s.dsetSvc.DeleteHandler)
+	dataset.InstallHandler(dsetAdminGroup, s.dsetSvc)
+	dsetAdminGroup.GET("/:id/stream", s.dsetSvc.StreamHandler)
 
 	// Install visitor screen gateway endpoints (/api/runtime/v1/*).
 	publicV1 := s.Router.Group("/api/runtime/v1")
 	if err := publicapi.Install(publicV1, publicapi.Dependencies{
-		Cache:       s.rtCache,
-		DatasetSvc:  s.dsetSvc,
-		TokenSecret: s.deps.Security.TokenSecret,
-		FileDir:     s.deps.FileDir,
+		Cache:         s.rtCache,
+		DatasetSvc:    s.dsetSvc,
+		TokenSecret:   s.deps.Security.TokenSecret,
+		FileDir:       s.deps.FileDir,
+		ControlLogSvc: s.controlLogSvc,
 	}); err != nil {
 		return fmt.Errorf("install runtime public api: %w", err)
 	}

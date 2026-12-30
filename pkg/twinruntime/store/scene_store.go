@@ -16,13 +16,13 @@ import (
 
 const sceneSummaryCols = `
 	id, category, name, description, mode, node_count,
-	release_version, release_note, package_id, thumbnail_url,
+	release_version, package_id, thumbnail_url,
 	referenced_scene_ids, status, source_updated_at, imported_by, imported_at
 `
 
 const sceneFullCols = `
 	id, category, name, description, mode, node_count,
-	release_version, release_note, package_id, thumbnail_url,
+	release_version, package_id, thumbnail_url,
 	scene_json, resources_json, referenced_scene_ids,
 	allowed_dataset_ids, allowed_control_targets,
 	status, source_updated_at, imported_by, imported_at
@@ -37,7 +37,7 @@ func scanRuntimeSceneFull(scanner interface{ Scan(dest ...any) error }) (*Runtim
 	)
 	if err := scanner.Scan(
 		&sc.ID, &sc.Category, &sc.Name, &sc.Description, &sc.Mode, &sc.NodeCount,
-		&sc.ReleaseVersion, &sc.ReleaseNote, &sc.PackageID, &sc.ThumbnailURL,
+		&sc.ReleaseVersion, &sc.PackageID, &sc.ThumbnailURL,
 		&rawScene, &rawResources, &rawRefs,
 		&rawDatasets, &rawControls,
 		&sc.Status, &rawSourceUpdatedAt, &sc.ImportedBy, &rawImportedAt,
@@ -166,7 +166,7 @@ func (s *Store) ListScenes(ctx context.Context, q SceneListQuery) ([]*SceneListI
 		)
 		if err := rows.Scan(
 			&item.ID, &item.Category, &item.Name, &item.Description, &item.Mode, &item.NodeCount,
-			&item.ReleaseVersion, &item.ReleaseNote, &item.PackageID, &item.ThumbnailURL,
+			&item.ReleaseVersion, &item.PackageID, &item.ThumbnailURL,
 			&rawRefs, &item.Status, &rawSourceUpdatedAt, &item.ImportedBy, &rawImported,
 			&item.LinkCount, &item.ReferencedByCount, &item.DatasourceCount,
 		); err != nil {
@@ -220,11 +220,11 @@ func (s *Store) UpsertSceneQ(ctx context.Context, q QueryExec, sc *RuntimeScene)
 	if s.dialect == migrate.DialectMySQL {
 		stmt = `INSERT INTO runtime_scene (
 			id, category, name, description, mode, node_count,
-			release_version, release_note, package_id, thumbnail_url,
+			release_version, package_id, thumbnail_url,
 			scene_json, resources_json, referenced_scene_ids,
 			allowed_dataset_ids, allowed_control_targets,
 			status, source_updated_at, imported_by, imported_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE
 			category = VALUES(category),
 			name = VALUES(name),
@@ -232,7 +232,6 @@ func (s *Store) UpsertSceneQ(ctx context.Context, q QueryExec, sc *RuntimeScene)
 			mode = VALUES(mode),
 			node_count = VALUES(node_count),
 			release_version = VALUES(release_version),
-			release_note = VALUES(release_note),
 			package_id = VALUES(package_id),
 			thumbnail_url = VALUES(thumbnail_url),
 			scene_json = VALUES(scene_json),
@@ -246,11 +245,11 @@ func (s *Store) UpsertSceneQ(ctx context.Context, q QueryExec, sc *RuntimeScene)
 	} else {
 		stmt = `INSERT INTO runtime_scene (
 			id, category, name, description, mode, node_count,
-			release_version, release_note, package_id, thumbnail_url,
+			release_version, package_id, thumbnail_url,
 			scene_json, resources_json, referenced_scene_ids,
 			allowed_dataset_ids, allowed_control_targets,
 			status, source_updated_at, imported_by, imported_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			category = excluded.category,
 			name = excluded.name,
@@ -258,7 +257,6 @@ func (s *Store) UpsertSceneQ(ctx context.Context, q QueryExec, sc *RuntimeScene)
 			mode = excluded.mode,
 			node_count = excluded.node_count,
 			release_version = excluded.release_version,
-			release_note = excluded.release_note,
 			package_id = excluded.package_id,
 			thumbnail_url = excluded.thumbnail_url,
 			scene_json = excluded.scene_json,
@@ -275,7 +273,7 @@ func (s *Store) UpsertSceneQ(ctx context.Context, q QueryExec, sc *RuntimeScene)
 		ctx,
 		stmt,
 		sc.ID, sc.Category, sc.Name, sc.Description, sc.Mode, sc.NodeCount,
-		sc.ReleaseVersion, sc.ReleaseNote, sc.PackageID, sc.ThumbnailURL,
+		sc.ReleaseVersion, sc.PackageID, sc.ThumbnailURL,
 		string(sceneBytes), string(resourcesBytes), string(refsBytes),
 		string(datasetsBytes), string(controlsBytes),
 		sc.Status, sc.SourceUpdatedAt.UTC(), sc.ImportedBy, sc.ImportedAt.UTC(),

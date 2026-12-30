@@ -35,6 +35,7 @@ type Service struct {
 	dsSvc          DatasourceProvider
 	dataQueryGuard func() error
 	sceneRefs      SceneReferenceProvider
+	kafkaSync      *KafkaDatasetSyncManager
 }
 
 func NewService(store Store, dsSvc DatasourceProvider) *Service {
@@ -47,6 +48,16 @@ func (s *Service) SetDataQueryGuard(guard func() error) {
 
 func (s *Service) SetSceneReferenceProvider(provider SceneReferenceProvider) {
 	s.sceneRefs = provider
+}
+
+func (s *Service) SetKafkaDatasetSyncManager(m *KafkaDatasetSyncManager) {
+	s.kafkaSync = m
+}
+
+func (s *Service) notifyKafkaDatasetSync() {
+	if s != nil && s.kafkaSync != nil {
+		s.kafkaSync.Notify()
+	}
 }
 
 func (s *Service) checkDataQueryGuard() error {
@@ -178,6 +189,7 @@ func normalizeKafkaControlConfig(dsType string, purpose int, qCfg json.RawMessag
 	cfg.ResponsePath = ""
 	cfg.SamplePayload = nil
 	cfg.TransformScript = ""
+	cfg.AutoSyncSchema = false
 	normalized, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, response.ErrBadRequest("序列化 Kafka 数据集配置失败")
@@ -479,6 +491,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, operator string
 			logging.ErrorS(hookErr, "dataset OnCreated hook failed", "id", created.ID, "type", created.Type)
 		}
 	}
+	s.notifyKafkaDatasetSync()
 	logging.InfoS("dataset created", "id", created.ID, "name", created.Name, "type", created.Type, "datasourceId", created.DatasourceID, "operator", operator)
 	return created, nil
 }
@@ -628,6 +641,7 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 			logging.ErrorS(hookErr, "dataset OnUpdated hook failed", "id", id, "type", updated.Type)
 		}
 	}
+	s.notifyKafkaDatasetSync()
 	logging.InfoS("dataset updated", "id", id, "type", updated.Type, "operator", operator)
 	return updated, nil
 }
@@ -651,6 +665,7 @@ func (s *Service) UpdateStatus(ctx context.Context, id string, status int, opera
 			logging.ErrorS(hookErr, "dataset OnStatusChanged hook failed", "id", id, "type", d.Type)
 		}
 	}
+	s.notifyKafkaDatasetSync()
 	logging.InfoS("dataset status updated", "id", id, "status", status, "operator", operator)
 	return nil
 }
@@ -678,6 +693,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 			logging.ErrorS(hookErr, "dataset OnDeleted hook failed", "id", id, "type", d.Type)
 		}
 	}
+	s.notifyKafkaDatasetSync()
 	logging.InfoS("dataset deleted", "id", id, "type", d.Type)
 	return nil
 }
@@ -741,6 +757,7 @@ func (s *Service) BatchDelete(ctx context.Context, ids []string, operator string
 			}
 		}
 	}
+	s.notifyKafkaDatasetSync()
 	logging.InfoS("datasets deleted", "count", deleted, "operator", operator)
 	return deleted, nil
 }

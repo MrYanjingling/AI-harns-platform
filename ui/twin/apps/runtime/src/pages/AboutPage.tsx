@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import {
   getLicense,
@@ -281,9 +282,9 @@ export function AboutPage() {
         </section>
       </div>
 
-      {open ? (
+      {open ? createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75"
           onClick={() => !saving && setOpen(false)}
         >
           <div
@@ -330,7 +331,8 @@ export function AboutPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   )

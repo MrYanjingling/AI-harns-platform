@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"harns-platform/pkg/twin/datasource"
 )
@@ -50,15 +51,19 @@ func (e *DatabaseExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMess
 		cfg.DynamicTestData = nil
 	} else {
 		cfg.Table = ""
+		if err := ValidateReadOnlySQL(cfg.SQL); err != nil {
+			return nil, err
+		}
 	}
 	if cfg.Limit <= 0 {
-		cfg.Limit = maxPreviewRows
+		cfg.Limit = defaultDatabaseQueryLimit
 	}
 	normalized, _ := json.Marshal(cfg)
 	return normalized, nil
 }
 
 func (e *DatabaseExecutor) Execute(ctx context.Context, ds *datasource.Datasource, qRaw json.RawMessage, params map[string]string) (any, string, error) {
+	ctx = datasource.WithDatasourceID(ctx, ds.ID)
 	dbType := strings.ToLower(strings.TrimSpace(ds.DBType))
 	if dbType == "" {
 		dbType = datasource.DBTypeMySQL
@@ -77,8 +82,8 @@ func (e *DatabaseExecutor) Execute(ctx context.Context, ds *datasource.Datasourc
 	}
 
 	limit := qCfg.Limit
-	if limit <= 0 || limit > maxPreviewRows {
-		limit = maxPreviewRows
+	if limit <= 0 {
+		limit = defaultDatabaseQueryLimit
 	}
 
 	querySQL, err := buildDatabaseQuerySQL(dbType, dsCfg, qCfg, params, limit)
@@ -395,8 +400,11 @@ func executeRelationalSQL(ctx context.Context, ds *datasource.Datasource, queryS
 	return result, nil
 }
 
-func resolveDBHTTPScheme(params string) string {
-	if q, err := url.ParseQuery(strings.TrimSpace(params)); err == nil {
+func resolveDBHTTPScheme(cfg datasource.DatabaseConfig) string {
+	if cfg.TLSEnabled() {
+		return "https"
+	}
+	if q, err := url.ParseQuery(strings.TrimSpace(cfg.Params)); err == nil {
 		if strings.EqualFold(q.Get("scheme"), "https") ||
 			strings.EqualFold(q.Get("tls"), "true") ||
 			strings.EqualFold(q.Get("ssl"), "true") {
@@ -406,8 +414,15 @@ func resolveDBHTTPScheme(params string) string {
 	return "http"
 }
 
-func newDBHTTPClient() *http.Client {
-	return datasource.SharedHTTPClient(defaultExecTimeout, false)
+func newDBHTTPClient(ctx context.Context, cfg datasource.DatabaseConfig) (*http.Client, error) {
+	client, err := datasource.BuildHTTPClientForContext(ctx, datasource.HTTPConfig{
+		TimeoutMs: int(defaultExecTimeout / time.Millisecond),
+		TLS:       cfg.TLS,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("数据库 HTTP TLS 配置无效: %w", err)
+	}
+	return client, nil
 }
 
 func executeClickHouseHTTP(ctx context.Context, cfg datasource.DatabaseConfig, querySQL string, limit int) ([]map[string]any, error) {
@@ -415,7 +430,7 @@ func executeClickHouseHTTP(ctx context.Context, cfg datasource.DatabaseConfig, q
 	if parseErr != nil {
 		return nil, fmt.Errorf("ClickHouse address 无效: %v", parseErr)
 	}
-	scheme := resolveDBHTTPScheme(cfg.Params)
+	scheme := resolveDBHTTPScheme(cfg)
 	qv := url.Values{}
 	if db := strings.TrimSpace(cfg.Database); db != "" {
 		qv.Set("database", db)
@@ -436,7 +451,11 @@ func executeClickHouseHTTP(ctx context.Context, cfg datasource.DatabaseConfig, q
 		req.Header.Set("X-ClickHouse-Key", cfg.Password)
 	}
 
-	resp, err := newDBHTTPClient().Do(req)
+	client, clientErr := newDBHTTPClient(ctx, cfg)
+	if clientErr != nil {
+		return nil, clientErr
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("ClickHouse 请求失败: %w", err)
 	}
@@ -489,7 +508,7 @@ func executeTDengineHTTP(ctx context.Context, cfg datasource.DatabaseConfig, que
 }
 
 func doTDengineRESTQuery(ctx context.Context, host string, cfg datasource.DatabaseConfig, port int, querySQL string, limit int) ([]map[string]any, error) {
-	scheme := resolveDBHTTPScheme(cfg.Params)
+	scheme := resolveDBHTTPScheme(cfg)
 	dbPath := url.PathEscape(strings.TrimSpace(cfg.Database))
 	endpoint := fmt.Sprintf("%s://%s/rest/sql/%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)), dbPath)
 
@@ -504,7 +523,11 @@ func doTDengineRESTQuery(ctx context.Context, host string, cfg datasource.Databa
 		req.Header.Set("Authorization", "Taosd "+cfg.Password)
 	}
 
-	resp, err := newDBHTTPClient().Do(req)
+	client, clientErr := newDBHTTPClient(ctx, cfg)
+	if clientErr != nil {
+		return nil, clientErr
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("TDengine REST 请求失败: %w", err)
 	}
@@ -567,9 +590,12 @@ func executeInfluxDBHTTP(ctx context.Context, cfg datasource.DatabaseConfig, que
 	if parseErr != nil {
 		return nil, fmt.Errorf("InfluxDB address 无效: %v", parseErr)
 	}
-	scheme := resolveDBHTTPScheme(cfg.Params)
+	scheme := resolveDBHTTPScheme(cfg)
 	baseURL := fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)))
-	client := newDBHTTPClient()
+	client, clientErr := newDBHTTPClient(ctx, cfg)
+	if clientErr != nil {
+		return nil, clientErr
+	}
 
 	// 1. Try InfluxDB v3 /api/v3/query_sql first.
 	v3Body, _ := json.Marshal(map[string]string{

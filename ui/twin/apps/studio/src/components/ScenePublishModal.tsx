@@ -31,6 +31,11 @@ export function ScenePublishModal({
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [previewData, setPreviewData] = useState<ScenePublishPreviewResponse | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [includeCredentials, setIncludeCredentials] = useState(false)
+
+  useEffect(() => {
+    setIncludeCredentials(false)
+  }, [scene?.id])
   const [pushing, setPushing] = useState(false)
   const [pushResult, setPushResult] = useState<PushToRuntimeResponse | null>(null)
 
@@ -65,7 +70,7 @@ export function ScenePublishModal({
     setExporting(true)
     try {
       await downloadSceneBundle(scene.id, scene.name, {
-        options: { forceOverrideDatasets: true },
+        options: { forceOverrideDatasets: true, includeCredentials },
       })
       toast.success('已导出 .twinpkg 离线运行包')
     } catch (err) {
@@ -202,6 +207,19 @@ export function ScenePublishModal({
               </div>
             </div>
           ) : null}
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface-2 p-3 text-[11px]">
+            <input
+              type="checkbox"
+              checked={includeCredentials}
+              onChange={(e) => setIncludeCredentials(e.target.checked)}
+              className="mt-0.5 size-3.5 accent-primary"
+            />
+            <div>
+              <div className="font-medium text-fg">离线包包含凭证（含客户端私钥）</div>
+              <div className="mt-0.5 text-muted">默认不包含密码、Token 和 TLS 客户端私钥，防止离线包泄露。</div>
+            </div>
+          </label>
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3.5">

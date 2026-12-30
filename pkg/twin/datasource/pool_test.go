@@ -14,8 +14,14 @@ import (
 )
 
 func TestSharedHTTPTransportReuseAndDefaults(t *testing.T) {
-	c1 := BuildHTTPClient(HTTPConfig{BaseURL: "http://127.0.0.1:8080", TimeoutMs: 5000})
-	c2 := BuildHTTPClient(HTTPConfig{BaseURL: "http://127.0.0.1:8081", TimeoutMs: 12000})
+	c1, err := BuildHTTPClient(HTTPConfig{BaseURL: "http://127.0.0.1:8080", TimeoutMs: 5000})
+	if err != nil {
+		t.Fatalf("BuildHTTPClient c1: %v", err)
+	}
+	c2, err := BuildHTTPClient(HTTPConfig{BaseURL: "http://127.0.0.1:8081", TimeoutMs: 12000})
+	if err != nil {
+		t.Fatalf("BuildHTTPClient c2: %v", err)
+	}
 	if c1.Transport != c2.Transport {
 		t.Fatalf("expected standard HTTP clients to share the same pooled *http.Transport")
 	}
@@ -23,8 +29,14 @@ func TestSharedHTTPTransportReuseAndDefaults(t *testing.T) {
 		t.Fatalf("unexpected client timeouts: c1=%v c2=%v", c1.Timeout, c2.Timeout)
 	}
 
-	cInsecure1 := BuildHTTPClient(HTTPConfig{BaseURL: "https://127.0.0.1:8443", SkipTLSVerify: boolPtr(true)})
-	cInsecure2 := BuildHTTPClient(HTTPConfig{BaseURL: "https://127.0.0.1:9443", SkipTLSVerify: boolPtr(true)})
+	cInsecure1, err := BuildHTTPClient(HTTPConfig{BaseURL: "https://127.0.0.1:8443", TLS: &TLSClientConfig{SkipTLSVerify: true}})
+	if err != nil {
+		t.Fatalf("BuildHTTPClient insecure 1: %v", err)
+	}
+	cInsecure2, err := BuildHTTPClient(HTTPConfig{BaseURL: "https://127.0.0.1:9443", TLS: &TLSClientConfig{SkipTLSVerify: true}})
+	if err != nil {
+		t.Fatalf("BuildHTTPClient insecure 2: %v", err)
+	}
 	if cInsecure1.Transport != cInsecure2.Transport {
 		t.Fatalf("expected insecure HTTP clients to share the same insecure pooled *http.Transport")
 	}
@@ -231,5 +243,3 @@ func TestServiceLifecycleEvictsRedisPool(t *testing.T) {
 		t.Fatalf("expected Redis pool evicted on delete, got %d", rdsCnt)
 	}
 }
-
-func boolPtr(v bool) *bool { return &v }

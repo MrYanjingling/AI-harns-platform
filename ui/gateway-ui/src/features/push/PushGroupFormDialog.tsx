@@ -200,19 +200,14 @@ export function PushGroupFormDialog({
       open={open}
       onClose={onClose}
       title={group ? t('gateway.push.group.editTitle') : t('gateway.push.group.createTitle')}
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            {t('common.action.cancel')}
-          </Button>
-          <Button
-            variant="primary"
-            loading={create.isPending || update.isPending}
-            onClick={() => void submit()}
-          >
-            {t('common.action.save')}
-          </Button>
-        </>
+      headerActions={
+        <Button
+          variant="primary"
+          loading={create.isPending || update.isPending}
+          onClick={() => void submit()}
+        >
+          {t('common.action.save')}
+        </Button>
       }
     >
       <Card>
@@ -429,18 +424,20 @@ export function PushGroupFormDialog({
                   </Table>
                 )}
               </div>
-              <Pagination
-                page={collectionPage}
-                pageSize={collectionPageSize}
-                total={collectionTotal}
-                onPageChange={setCollectionPage}
-                onPageSizeChange={(size) => {
-                  setCollectionPageSize(size)
-                  setCollectionPage(1)
-                }}
-                disabled={collections.isFetching}
-              />
               <p className="app-dialog-error">{errors.collectionIds}</p>
+              <div className="flex justify-end">
+                <Pagination
+                  page={collectionPage}
+                  pageSize={collectionPageSize}
+                  total={collectionTotal}
+                  onPageChange={setCollectionPage}
+                  onPageSizeChange={(size) => {
+                    setCollectionPageSize(size)
+                    setCollectionPage(1)
+                  }}
+                  disabled={collections.isFetching}
+                />
+              </div>
             </div>
           ) : null}
         </CardContent>

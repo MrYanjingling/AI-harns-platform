@@ -50,5 +50,10 @@ func (h *Handler) StreamDatasetHandler(c *gin.Context) {
 			}
 			return nil
 		},
+		OnControlResult: func(actions []dataset.ControlActionItem, sessionID string, accepted int, err error) {
+			_ = accepted
+			h.recordControlAttempt(c.Request.Context(), claims, datasetID, sessionID, clientIP,
+				c.GetHeader("User-Agent"), actions, err, 0)
+		},
 	})
 }

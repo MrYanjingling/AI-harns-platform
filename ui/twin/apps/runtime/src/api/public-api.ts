@@ -173,6 +173,7 @@ export async function executeRuntimeDataset(
   runtimeToken: string,
   params?: Record<string, string>,
   isControl?: boolean,
+  sessionId?: string,
 ): Promise<RuntimeDatasetExecuteResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (isControl) {
@@ -186,6 +187,7 @@ export async function executeRuntimeDataset(
       body: JSON.stringify({
         params: params && Object.keys(params).length > 0 ? params : undefined,
         isControl: Boolean(isControl),
+        sessionId: sessionId || undefined,
       }),
     },
     runtimeToken,
@@ -196,13 +198,14 @@ export async function controlRuntimeDatasetHttp(
   datasetId: string,
   actions: DatasetControlActionItem[],
   runtimeToken: string,
+  sessionId?: string,
 ): Promise<DatasetControlResult> {
   return requestPublic<DatasetControlResult>(
     `/api/runtime/v1/datasets/${encodeURIComponent(datasetId)}/control`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actions }),
+      body: JSON.stringify({ actions, sessionId: sessionId || undefined }),
     },
     runtimeToken,
   )

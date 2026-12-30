@@ -9,12 +9,11 @@ import (
 
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/auth"
-	"harns-platform/pkg/twin/dataset"
-	"harns-platform/pkg/twin/datasource"
 	"harns-platform/pkg/twin/generic"
 	"harns-platform/pkg/twin/rttoken"
 	"harns-platform/pkg/twin/user"
 	"harns-platform/pkg/twinruntime/cache"
+	"harns-platform/pkg/twinruntime/controllog"
 	"harns-platform/pkg/twinruntime/importer"
 	"harns-platform/pkg/twinruntime/licensemgr"
 	"harns-platform/pkg/twinruntime/store"
@@ -26,11 +25,10 @@ type Dependencies struct {
 	Cache         *cache.RuntimeCache
 	Importer      *importer.Importer
 	AuthSvc       *auth.Service
-	DatasourceSvc *datasource.Service
-	DatasetSvc    *dataset.Service
 	RuntimeID     string
 	Secret        string
 	LicenseSvc    *licensemgr.Service
+	ControlLogSvc *controllog.Service
 	MaxBodyBytes  int64
 }
 
@@ -73,11 +71,10 @@ func Install(group *gin.RouterGroup, deps Dependencies) {
 	authed.POST("/links/:linkId/reset-token", h.ResetLinkTokenHandler)
 	authed.DELETE("/links/:linkId", h.DeleteLinkHandler)
 
-	// Strictly read-only Data Management endpoints (populated via .twinpkg import, GC'd with scenes).
-	authed.GET("/datasources", h.ListDatasourcesHandler)
-	authed.GET("/datasources/:id", h.GetDatasourceHandler)
-	authed.GET("/datasets", h.ListDatasetsHandler)
-	authed.GET("/datasets/:id", h.GetDatasetHandler)
+	// Control operation logs: batch create + query/stream only (rotation is internal, no delete API).
+	authed.POST("/control-logs/batch", h.BatchCreateControlLogsHandler)
+	authed.GET("/control-logs", h.ListControlLogsHandler)
+	authed.GET("/control-logs/stream", h.StreamControlLogsHandler)
 }
 
 func (h *Handler) adminOrDeployAuth() gin.HandlerFunc {

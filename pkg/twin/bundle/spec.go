@@ -25,7 +25,6 @@ type BuildOptions struct {
 	IncludeRelatedScenes bool
 	IncludeCredentials   bool
 	ReleaseVersion       string
-	ReleaseNote          string
 	Operator             string
 	Options              map[string]any
 }
@@ -37,7 +36,6 @@ type Manifest struct {
 	BuiltAt              time.Time            `json:"builtAt"`
 	BuiltBy              string               `json:"builtBy"`
 	ReleaseVersion       string               `json:"releaseVersion"`
-	ReleaseNote          string               `json:"releaseNote,omitempty"`
 	Options              map[string]any       `json:"options,omitempty"`
 	CredentialsIncluded  bool                 `json:"credentialsIncluded"`
 	IncludeRelatedScenes bool                 `json:"includeRelatedScenes"`

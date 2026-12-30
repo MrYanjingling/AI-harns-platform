@@ -43,38 +43,40 @@ type ServerSection struct {
 
 // Options holds all configuration fields for harns-twin-runtime.
 type Options struct {
-	ConfigFile      string              `json:"-" yaml:"-"`
-	ConfigExplicit  bool                `json:"-" yaml:"-"`
-	Port            string              `json:"port" yaml:"port"`
-	PublicURL       string              `json:"public-url" yaml:"public-url"`
-	GracefulTimeout string              `json:"graceful-timeout" yaml:"graceful-timeout"`
-	MaxBodyBytes    int64               `json:"max-body-bytes" yaml:"max-body-bytes"`
-	Migrate         bool                `json:"migrate" yaml:"migrate"`
-	UIDir           string              `json:"ui-dir" yaml:"ui-dir"`
-	DataDir         string              `json:"data-dir" yaml:"data-dir"`
-	FileDir         string              `json:"file-dir" yaml:"file-dir"`
-	LogDir          string              `json:"log-dir" yaml:"log-dir"`
-	Server          ServerSection       `json:"server" yaml:"server"`
-	Storage         StorageOptions      `json:"storage" yaml:"storage"`
-	MySQL           storage.MySQLConfig `json:"mysql" yaml:"mysql"`
-	Redis           storage.RedisConfig `json:"redis" yaml:"redis"`
-	Security        SecurityOptions     `json:"security" yaml:"security"`
-	License         LicenseOptions      `json:"license" yaml:"license"`
-	CORS            generic.CORSConfig  `json:"cors" yaml:"cors"`
+	ConfigFile              string              `json:"-" yaml:"-"`
+	ConfigExplicit          bool                `json:"-" yaml:"-"`
+	Port                    string              `json:"port" yaml:"port"`
+	PublicURL               string              `json:"public-url" yaml:"public-url"`
+	GracefulTimeout         string              `json:"graceful-timeout" yaml:"graceful-timeout"`
+	MaxBodyBytes            int64               `json:"max-body-bytes" yaml:"max-body-bytes"`
+	Migrate                 bool                `json:"migrate" yaml:"migrate"`
+	UIDir                   string              `json:"ui-dir" yaml:"ui-dir"`
+	DataDir                 string              `json:"data-dir" yaml:"data-dir"`
+	FileDir                 string              `json:"file-dir" yaml:"file-dir"`
+	LogDir                  string              `json:"log-dir" yaml:"log-dir"`
+	ControlLogRetentionDays int                 `json:"control-log-retention-days" yaml:"control-log-retention-days"`
+	Server                  ServerSection       `json:"server" yaml:"server"`
+	Storage                 StorageOptions      `json:"storage" yaml:"storage"`
+	MySQL                   storage.MySQLConfig `json:"mysql" yaml:"mysql"`
+	Redis                   storage.RedisConfig `json:"redis" yaml:"redis"`
+	Security                SecurityOptions     `json:"security" yaml:"security"`
+	License                 LicenseOptions      `json:"license" yaml:"license"`
+	CORS                    generic.CORSConfig  `json:"cors" yaml:"cors"`
 }
 
 func NewDefaultOptions() *Options {
 	return &Options{
-		ConfigFile:      defaultConfigFile(),
-		Port:            "32410",
-		PublicURL:       "",
-		GracefulTimeout: "15s",
-		MaxBodyBytes:    256 * 1024 * 1024,
-		Migrate:         true,
-		UIDir:           "front",
-		DataDir:         "data/harns-twin-runtime",
-		FileDir:         "file/harns-twin-runtime",
-		LogDir:          "logs/harns-twin-runtime",
+		ConfigFile:              defaultConfigFile(),
+		Port:                    "32410",
+		PublicURL:               "",
+		GracefulTimeout:         "15s",
+		MaxBodyBytes:            256 * 1024 * 1024,
+		Migrate:                 true,
+		UIDir:                   "front",
+		DataDir:                 "data/harns-twin-runtime",
+		FileDir:                 "file/harns-twin-runtime",
+		LogDir:                  "logs/harns-twin-runtime",
+		ControlLogRetentionDays: 30,
 		Storage: StorageOptions{
 			Driver: "sqlite",
 		},
@@ -99,6 +101,7 @@ func (o *Options) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVar(&o.PublicURL, "public-url", o.PublicURL, "External public base URL for generated publish links")
 	fs.StringVar(&o.Storage.Driver, "storage-driver", o.Storage.Driver, "Database driver: sqlite or mysql")
 	fs.StringVar(&o.License.PublicKeyFile, "license-public-key-file", o.License.PublicKeyFile, "License verification public key PEM file")
+	fs.IntVar(&o.ControlLogRetentionDays, "control-log-retention-days", o.ControlLogRetentionDays, "Control log retention days (default 30)")
 }
 
 func (o *Options) LoadFromFile() error {
@@ -140,6 +143,9 @@ func (o *Options) normalize() {
 	o.PublicURL = strings.TrimRight(strings.TrimSpace(o.PublicURL), "/")
 	if strings.TrimSpace(o.Storage.Driver) == "" {
 		o.Storage.Driver = "sqlite"
+	}
+	if o.ControlLogRetentionDays <= 0 {
+		o.ControlLogRetentionDays = 30
 	}
 }
 

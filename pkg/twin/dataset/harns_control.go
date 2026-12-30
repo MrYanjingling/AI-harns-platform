@@ -69,6 +69,7 @@ func (s *Service) ControlByID(ctx context.Context, id string, req ControlRequest
 	if ds.Status != datasource.StatusEnabled {
 		return nil, response.ErrBadRequest("所属数据源未启用或连接异常，无法下发控制")
 	}
+	ctx = datasource.WithDatasourceID(ctx, ds.ID)
 
 	switch d.Type {
 	case datasource.TypeHarnsGateway:
@@ -627,12 +628,15 @@ func doGatewayActionPut(
 	payload []byte,
 ) (*ControlResult, int, error) {
 	httpCfg := datasource.HTTPConfig{
-		BaseURL:       cfg.ServerURL,
-		TimeoutMs:     cfg.TimeoutMs,
-		SkipTLSVerify: &cfg.SkipTLSVerify,
-		Headers:       cfg.Headers,
+		BaseURL:   cfg.ServerURL,
+		TimeoutMs: cfg.TimeoutMs,
+		TLS:       cfg.TLS,
+		Headers:   cfg.Headers,
 	}
-	client := datasource.BuildHTTPClient(httpCfg)
+	client, clientErr := datasource.BuildHTTPClientForContext(ctx, httpCfg)
+	if clientErr != nil {
+		return nil, 0, fmt.Errorf("Harns Gateway TLS 配置无效: %w", clientErr)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, targetURL, bytes.NewReader(payload))
 	if err != nil {
 		return nil, 0, err

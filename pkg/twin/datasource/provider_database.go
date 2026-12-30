@@ -2,19 +2,25 @@ package datasource
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	_ "gitee.com/chunanyong/dm"
 	mysqldrv "github.com/go-sql-driver/mysql"
-	_ "github.com/jackc/pgx/v5/stdlib"
-	_ "github.com/microsoft/go-mssqldb"
+	"github.com/jackc/pgx/v5"
+	pgxstdlib "github.com/jackc/pgx/v5/stdlib"
+	mssql "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 	go_ora "github.com/sijms/go-ora/v2"
 
 	"harns-platform/pkg/twin/validation"
@@ -46,11 +52,13 @@ func (p *DatabaseProvider) ValidateAndNormalize(dbType string, rawConfig json.Ra
 	cfg.Address = strings.TrimSpace(cfg.Address)
 	cfg.Database = strings.TrimSpace(cfg.Database)
 	cfg.Username = strings.TrimSpace(cfg.Username)
+	cfg.TLS = NormalizeTLSClientConfig(cfg.TLS)
 	if cfg.MaxOpenConns <= 0 {
 		cfg.MaxOpenConns = DefaultSQLMaxOpenConns
 	}
 
 	issues := make([]validation.FieldIssue, 0)
+	issues = append(issues, ValidateTLSClientConfig(cfg.TLS)...)
 	if !IsValidDBType(dt) {
 		issues = append(issues, validation.FieldIssue{Field: "dbType", MsgID: "validate.datasource_db_type_invalid"})
 	}
@@ -66,6 +74,9 @@ func (p *DatabaseProvider) ValidateAndNormalize(dbType string, rawConfig json.Ra
 	}
 	if dt == DBTypeMySQL && cfg.Username == "" {
 		issues = append(issues, validation.FieldIssue{Field: "config.username", MsgID: "validate.db_username_required"})
+	}
+	if dt == DBTypeDM && cfg.TLSEnabled() {
+		issues = append(issues, validation.FieldIssue{Field: "config.tls", MsgID: "validate.datasource_tls_unsupported"})
 	}
 	if err := validation.New(issues); err != nil {
 		return "", nil, err
@@ -191,7 +202,62 @@ func OpenSQLDatabase(dbType string, cfg DatabaseConfig) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open(driverName, dsn)
+	var db *sql.DB
+	var tlsCfg *tls.Config
+	if cfg.TLSEnabled() {
+		var tlsErr error
+		tlsCfg, tlsErr = BuildTLSConfig(cfg.TLS)
+		if tlsErr != nil {
+			return nil, fmt.Errorf("%s TLS 配置无效: %w", dt, tlsErr)
+		}
+	}
+	switch dt {
+	case DBTypePostgreSQL, DBTypeKingbase:
+		if tlsCfg != nil {
+			connCfg, parseErr := pgx.ParseConfig(dsn)
+			if parseErr != nil {
+				return nil, fmt.Errorf("解析 %s 连接配置失败: %w", dt, parseErr)
+			}
+			connCfg.TLSConfig = tlsCfg
+			connCfg.Fallbacks = nil
+			db = pgxstdlib.OpenDB(*connCfg)
+		} else {
+			db, err = sql.Open(driverName, dsn)
+		}
+	case DBTypeSQLServer:
+		if tlsCfg != nil {
+			params, parseErr := msdsn.Parse(dsn)
+			if parseErr != nil {
+				return nil, fmt.Errorf("解析 SQL Server 连接配置失败: %w", parseErr)
+			}
+			params.Encryption = msdsn.EncryptionRequired
+			params.TLSConfig = tlsCfg
+			params.HostInCertificateProvided = strings.TrimSpace(cfg.TLS.ServerName) != ""
+			db = sql.OpenDB(mssql.NewConnectorConfig(params))
+		} else {
+			db, err = sql.Open(driverName, dsn)
+		}
+	case DBTypeOracle:
+		if tlsCfg != nil {
+			connector, connErr := go_ora.NewDriver().OpenConnector(dsn)
+			if connErr != nil {
+				return nil, fmt.Errorf("创建 Oracle 连接器失败: %w", connErr)
+			}
+			if oracleConn, ok := connector.(*go_ora.OracleConnector); ok {
+				oracleConn.WithTLSConfig(tlsCfg)
+			}
+			db = sql.OpenDB(connector)
+		} else {
+			db, err = sql.Open(driverName, dsn)
+		}
+	case DBTypeDM:
+		if tlsCfg != nil {
+			return nil, fmt.Errorf("达梦数据库暂不支持内联 TLS 证书配置")
+		}
+		db, err = sql.Open(driverName, dsn)
+	default:
+		db, err = sql.Open(driverName, dsn)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("打开 %s 连接失败: %w", dt, err)
 	}
@@ -272,6 +338,10 @@ func BuildOracleDSN(cfg DatabaseConfig) (string, error) {
 	opts := map[string]string{
 		"CONNECTION TIMEOUT": "5",
 	}
+	if cfg.TLSEnabled() {
+		opts["SSL"] = "true"
+		opts["SSL VERIFY"] = "true"
+	}
 	if p := strings.TrimSpace(cfg.Params); p != "" {
 		if q, err := url.ParseQuery(p); err == nil {
 			for k, vals := range q {
@@ -350,6 +420,17 @@ func BuildMySQLDSN(cfg DatabaseConfig) (string, error) {
 	mc.WriteTimeout = 10 * time.Second
 	mc.ParseTime = true
 	mc.Params = map[string]string{"charset": "utf8mb4"}
+	if cfg.TLSEnabled() {
+		tlsCfg, tlsErr := BuildTLSConfig(cfg.TLS)
+		if tlsErr != nil {
+			return "", fmt.Errorf("MySQL TLS 配置无效: %w", tlsErr)
+		}
+		name, regErr := registerMySQLTLSConfig(tlsCfg, cfg.TLS)
+		if regErr != nil {
+			return "", regErr
+		}
+		mc.TLSConfig = name
+	}
 
 	if p := strings.TrimSpace(cfg.Params); p != "" {
 		if q, err := url.ParseQuery(p); err == nil {
@@ -361,6 +442,27 @@ func BuildMySQLDSN(cfg DatabaseConfig) (string, error) {
 		}
 	}
 	return mc.FormatDSN(), nil
+}
+
+var (
+	mysqlTLSMu       sync.Mutex
+	mysqlTLSRegistry = map[string]bool{}
+)
+
+func registerMySQLTLSConfig(tlsCfg *tls.Config, cfg *TLSClientConfig) (string, error) {
+	raw, _ := json.Marshal(cfg)
+	sum := sha256.Sum256(raw)
+	name := "twin-" + hex.EncodeToString(sum[:12])
+	mysqlTLSMu.Lock()
+	defer mysqlTLSMu.Unlock()
+	if mysqlTLSRegistry[name] {
+		return name, nil
+	}
+	if err := mysqldrv.RegisterTLSConfig(name, tlsCfg); err != nil {
+		return "", fmt.Errorf("注册 MySQL TLS 配置失败: %w", err)
+	}
+	mysqlTLSRegistry[name] = true
+	return name, nil
 }
 
 func defaultPortForDBType(dbType string) int {

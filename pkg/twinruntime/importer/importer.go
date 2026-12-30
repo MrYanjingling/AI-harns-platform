@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,6 @@ import (
 
 // ImportOptions controls how an incoming `.twinpkg` merges with existing runtime state.
 type ImportOptions struct {
-	ForceOverrideDatasources bool
 	ForceOverrideDatasets    bool
 	ForceOverrideDatasetsSet bool
 	Operator                 string
@@ -100,6 +100,118 @@ func (imp *Importer) checkSceneQuota(ctx context.Context, parsed *bundle.ParsedB
 	return imp.sceneQuota(counts)
 }
 
+func parseReleaseVersion(raw string) ([]int, string, bool) {
+	v := strings.TrimSpace(raw)
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "v"), "V")
+	if v == "" {
+		v = "1.0.0"
+	}
+	prerelease := ""
+	if idx := strings.IndexAny(v, "-+"); idx >= 0 {
+		if v[idx] == '-' {
+			prerelease = strings.ToLower(strings.TrimSpace(v[idx+1:]))
+		}
+		v = v[:idx]
+	}
+	parts := strings.Split(v, ".")
+	nums := make([]int, 0, len(parts))
+	for _, p := range parts {
+		n, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil {
+			return nil, "", false
+		}
+		nums = append(nums, n)
+	}
+	if len(nums) == 0 {
+		return nil, "", false
+	}
+	return nums, prerelease, true
+}
+
+func compareReleaseVersions(a, b string) (int, bool) {
+	an, ap, aok := parseReleaseVersion(a)
+	bn, bp, bok := parseReleaseVersion(b)
+	if !aok || !bok {
+		return 0, false
+	}
+	maxLen := len(an)
+	if len(bn) > maxLen {
+		maxLen = len(bn)
+	}
+	for i := 0; i < maxLen; i++ {
+		var av, bv int
+		if i < len(an) {
+			av = an[i]
+		}
+		if i < len(bn) {
+			bv = bn[i]
+		}
+		if av != bv {
+			if av < bv {
+				return -1, true
+			}
+			return 1, true
+		}
+	}
+	if ap == bp {
+		return 0, true
+	}
+	if ap == "" {
+		return 1, true
+	}
+	if bp == "" {
+		return -1, true
+	}
+	return strings.Compare(ap, bp), true
+}
+
+func (imp *Importer) validateEntrySceneVersion(ctx context.Context, parsed *bundle.ParsedBundle) error {
+	if imp == nil || parsed == nil {
+		return nil
+	}
+	entryID := strings.TrimSpace(parsed.Manifest.EntrySceneID)
+	if entryID == "" {
+		return nil
+	}
+	incoming := strings.TrimSpace(parsed.Manifest.ReleaseVersion)
+	if incoming == "" {
+		incoming = "v1"
+	}
+	entryName := entryID
+	found := false
+	for _, unit := range parsed.Scenes {
+		if unit != nil && strings.TrimSpace(unit.ID) == entryID {
+			found = true
+			if strings.TrimSpace(unit.Name) != "" {
+				entryName = strings.TrimSpace(unit.Name)
+			}
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	existing, err := imp.st.GetScene(ctx, entryID)
+	if err != nil {
+		var apiErr *response.APIError
+		if errors.As(err, &apiErr) && apiErr.HTTPStatus == 404 {
+			return nil
+		}
+		return err
+	}
+	if existing == nil || strings.TrimSpace(existing.ReleaseVersion) == "" {
+		return nil
+	}
+	cmp, ok := compareReleaseVersions(incoming, existing.ReleaseVersion)
+	if ok && cmp < 0 {
+		return response.ErrBadRequest(fmt.Sprintf(
+			"场景 [%s] 当前版本 %s 高于导入版本 %s，禁止降级导入",
+			entryName, existing.ReleaseVersion, incoming,
+		))
+	}
+	return nil
+}
+
 // ImportZip verifies and imports a `.twinpkg` archive from r.
 func (imp *Importer) ImportZip(
 	ctx context.Context,
@@ -138,6 +250,9 @@ func (imp *Importer) ImportParsed(
 	if err := imp.checkSceneQuota(ctx, parsed); err != nil {
 		return nil, err
 	}
+	if err := imp.validateEntrySceneVersion(ctx, parsed); err != nil {
+		return nil, err
+	}
 
 	res := &ImportResult{
 		PackageID:          parsed.Manifest.PackageID,
@@ -167,7 +282,7 @@ func (imp *Importer) ImportParsed(
 
 	// Step 2: Single transactional merge across datasources, datasets, scenes, and runtime_scene_dep.
 	err = imp.st.WithTx(ctx, func(tx *sql.Tx) error {
-		// 2a. Merge datasources respecting `local_override` and `source_updated_at`.
+		// 2a. Merge datasources: forceOverrideDatasets=true overwrites existing IDs, false keeps them.
 		for _, ds := range parsed.Datasources {
 			if ds == nil || strings.TrimSpace(ds.ID) == "" {
 				continue
@@ -184,18 +299,7 @@ func (imp *Importer) ImportParsed(
 				res.DatasourcesAdded++
 				continue
 			}
-			if existing.LocalOverride && !opts.ForceOverrideDatasources {
-				if metaErr := imp.st.UpdateRuntimeDatasourceMetaOnlyQ(ctx, tx, ds.ID, ds.Name, ds.Description, operator); metaErr != nil {
-					return metaErr
-				}
-				res.DatasourcesKept++
-				continue
-			}
-			shouldUpdate := opts.ForceOverrideDatasources ||
-				existing.SourceUpdatedAt == nil ||
-				pkgUpd.IsZero() ||
-				!pkgUpd.Before(*existing.SourceUpdatedAt)
-			if !shouldUpdate {
+			if !opts.ForceOverrideDatasets {
 				res.DatasourcesKept++
 				continue
 			}
@@ -210,17 +314,16 @@ func (imp *Importer) ImportParsed(
 			res.DatasourcesUpdated++
 		}
 
-		// 2b. Merge datasets respecting `source_updated_at`.
+		// 2b. Merge datasets: forceOverrideDatasets=true overwrites existing IDs, false keeps them.
 		for _, dt := range parsed.Datasets {
 			if dt == nil || strings.TrimSpace(dt.ID) == "" {
 				continue
 			}
-			exists, existingSrcUpd, checkErr := imp.st.GetDatasetSourceUpdatedAtQ(ctx, tx, dt.ID)
+			exists, _, checkErr := imp.st.GetDatasetSourceUpdatedAtQ(ctx, tx, dt.ID)
 			if checkErr != nil {
 				return checkErr
 			}
-			dtUpd := dt.UpdatedAt.UTC()
-			if exists && !opts.ForceOverrideDatasets && existingSrcUpd != nil && !dtUpd.IsZero() && dtUpd.Before(*existingSrcUpd) {
+			if exists && !opts.ForceOverrideDatasets {
 				continue
 			}
 			if upsErr := imp.st.UpsertRuntimeDatasetQ(ctx, tx, dt, exists, operator); upsErr != nil {
@@ -274,7 +377,6 @@ func (imp *Importer) ImportParsed(
 				Mode:                  unit.Mode,
 				NodeCount:             unit.NodeCount,
 				ReleaseVersion:        relVer,
-				ReleaseNote:           parsed.Manifest.ReleaseNote,
 				PackageID:             parsed.Manifest.PackageID,
 				ThumbnailURL:          unit.ThumbnailURL,
 				SceneJSON:             unit.Scene,

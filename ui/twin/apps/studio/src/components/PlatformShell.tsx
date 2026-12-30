@@ -237,7 +237,7 @@ export function PlatformShell({
   const activeLibrary = useResourceStore((s) => s.activeLibrary)
   const setActiveLibrary = useResourceStore((s) => s.setActiveLibrary)
   const [collapsed, setCollapsed] = useState(false)
-  const [sidebarWidth, setSidebarWidth] = useState(208)
+  const [sidebarWidth, setSidebarWidth] = useState(171)
   const [resizing, setResizing] = useState(false)
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
     if (activeMenu === 'dashboard' || activeMenu === 'scada' || activeMenu === 'scene3d') return 'scene'
@@ -251,7 +251,7 @@ export function PlatformShell({
   useEffect(() => {
     if (!resizing) return
     const onMove = (event: PointerEvent) => {
-      setSidebarWidth(Math.min(320, Math.max(172, event.clientX)))
+      setSidebarWidth(Math.min(320, Math.max(171, event.clientX)))
     }
     const onUp = () => setResizing(false)
     window.addEventListener('pointermove', onMove)
@@ -657,6 +657,9 @@ export function PlatformShell({
             </nav>
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+          <div className="app-content-footer flex shrink-0 items-center justify-center bg-surface-3 px-4 sm:px-6">
+            <span>Copyright © 2026-2027 成都xx科技有限公司版权</span>
+          </div>
         </main>
       </div>
     </div>

@@ -155,8 +155,8 @@ func TestImportMergeOverrideHotUpdateAndGC(t *testing.T) {
 	if err := st.CreateLink(ctx, manualLink); err != nil {
 		t.Fatalf("CreateLink: %v", err)
 	}
-	if _, err := st.OverrideDatasourceConnection(ctx, "ds-1", "", json.RawMessage(`{"baseUrl":"http://onsite-prod:8080","token":"prod-secret"}`), "admin"); err != nil {
-		t.Fatalf("OverrideDatasourceConnection: %v", err)
+	if _, err := st.DB().ExecContext(ctx, "UPDATE datasource SET config = ? WHERE id = ?", `{"baseUrl":"http://onsite-prod:8080","token":"prod-secret"}`, "ds-1"); err != nil {
+		t.Fatalf("simulate local datasource edit: %v", err)
 	}
 
 	// Hot-update shared `scene-popup` alone at t2 (`t2 > t1`).
@@ -229,7 +229,7 @@ func TestImportMergeOverrideHotUpdateAndGC(t *testing.T) {
 			},
 		},
 	}
-	res2, err := imp.ImportParsed(ctx, reimportMain, ImportOptions{ForceOverrideDatasources: false, Operator: "admin"})
+	res2, err := imp.ImportParsed(ctx, reimportMain, ImportOptions{ForceOverrideDatasets: false, Operator: "admin"})
 	if err != nil {
 		t.Fatalf("ImportParsed reimportMain: %v", err)
 	}
@@ -242,10 +242,10 @@ func TestImportMergeOverrideHotUpdateAndGC(t *testing.T) {
 	if len(linksAfter) != 1 || linksAfter[0].PublishCode != manualLink.PublishCode {
 		t.Fatalf("expected existing publish link preserved, got %+v", linksAfter)
 	}
-	// Verify local_override config was preserved!
+	// Verify existing datasource config was preserved when forceOverrideDatasets=false!
 	rds, _ := st.GetRuntimeDatasource(ctx, "ds-1")
 	if !bytes.Contains(rds.Datasource.Config, []byte("onsite-prod:8080")) {
-		t.Fatalf("expected local override config preserved, got %s", string(rds.Datasource.Config))
+		t.Fatalf("expected existing datasource config preserved, got %s", string(rds.Datasource.Config))
 	}
 	// Verify popup was NOT downgraded from V2!
 	popupSc := rtCache.GetScene("scene-popup")

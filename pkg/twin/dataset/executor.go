@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	defaultExecTimeout = 15 * time.Second
-	maxPreviewRows     = 100
-	maxHTTPBodyBytes   = 4 << 20 // 4 MiB
+	defaultExecTimeout        = 15 * time.Second
+	maxPreviewRows            = 100
+	defaultDatabaseQueryLimit = 10
+	maxHTTPBodyBytes          = 4 << 20 // 4 MiB
 )
 
 var (
@@ -118,11 +119,15 @@ func ExecuteDataset(ctx context.Context, ds *datasource.Datasource, rawQuery jso
 	if msg == "" {
 		msg = "执行成功"
 	}
+	responseData := data
+	if ds.Type != datasource.TypeDatabase {
+		responseData = truncatePreview(data)
+	}
 	return TestResult{
 		OK:        true,
 		DataShape: shape,
 		Fields:    fields,
-		Data:      truncatePreview(data),
+		Data:      responseData,
 		RowCount:  rowCount,
 		LatencyMs: time.Since(start).Milliseconds(),
 		Message:   msg,

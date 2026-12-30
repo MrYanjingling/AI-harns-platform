@@ -50,6 +50,13 @@ func (s *Service) SyncWebSocketSchema(ctx context.Context, req WebSocketSchemaSy
 	dialCtx, cancelDial := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelDial()
 	dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
+	if strings.HasPrefix(strings.ToLower(rawURL), "wss://") {
+		tlsCfg, tlsErr := datasource.BuildTLSConfig(dsCfg.EffectiveTLSClientConfig())
+		if tlsErr != nil {
+			return nil, response.ErrBadRequest(fmt.Sprintf("WebSocket TLS 配置无效: %v", tlsErr))
+		}
+		dialer.TLSClientConfig = tlsCfg
+	}
 	conn, resp, dialErr := dialer.DialContext(dialCtx, rawURL, headers)
 	if resp != nil && resp.Body != nil {
 		_ = resp.Body.Close()
