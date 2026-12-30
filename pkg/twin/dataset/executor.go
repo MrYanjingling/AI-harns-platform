@@ -227,10 +227,6 @@ func InferSchema(data any) (string, []FieldSchema, int) {
 	}
 }
 
-func fieldsFromObject(obj map[string]any) []FieldSchema {
-	return fieldsFromObjects([]map[string]any{obj})
-}
-
 func fieldsFromObjects(objects []map[string]any) []FieldSchema {
 	keySet := make(map[string]struct{})
 	for _, obj := range objects {

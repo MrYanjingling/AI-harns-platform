@@ -11,27 +11,25 @@ import (
 
 	"harns-platform/pkg/twin/auth"
 	"harns-platform/pkg/twin/generic"
-	"harns-platform/pkg/twin/publish"
 	"harns-platform/pkg/twin/storage"
 )
 
 // Options holds all configuration fields loaded from YAML and CLI flags.
 type Options struct {
-	ConfigFile      string                      `json:"-" yaml:"-"`
-	Port            string                      `json:"port" yaml:"port"`
-	GracefulTimeout string                      `json:"graceful-timeout" yaml:"graceful-timeout"`
-	MaxBodyBytes    int64                       `json:"max-body-bytes" yaml:"max-body-bytes"`
-	Migrate         bool                        `json:"migrate" yaml:"migrate"`
-	UIDir           string                      `json:"ui-dir" yaml:"ui-dir"`
-	DataDir         string                      `json:"data-dir" yaml:"data-dir"`
-	FileDir         string                      `json:"file-dir" yaml:"file-dir"`
-	LogDir          string                      `json:"log-dir" yaml:"log-dir"`
-	MySQL           storage.MySQLConfig         `json:"mysql" yaml:"mysql"`
-	Redis           storage.RedisConfig         `json:"redis" yaml:"redis"`
-	MinIO           storage.MinIOConfig         `json:"minio" yaml:"minio"`
-	Security        auth.Config                 `json:"security" yaml:"security"`
-	CORS            generic.CORSConfig          `json:"cors" yaml:"cors"`
-	Runtime         publish.RuntimeTargetConfig `json:"runtime" yaml:"runtime"`
+	ConfigFile      string              `json:"-" yaml:"-"`
+	Port            string              `json:"port" yaml:"port"`
+	GracefulTimeout string              `json:"graceful-timeout" yaml:"graceful-timeout"`
+	MaxBodyBytes    int64               `json:"max-body-bytes" yaml:"max-body-bytes"`
+	Migrate         bool                `json:"migrate" yaml:"migrate"`
+	UIDir           string              `json:"ui-dir" yaml:"ui-dir"`
+	DataDir         string              `json:"data-dir" yaml:"data-dir"`
+	FileDir         string              `json:"file-dir" yaml:"file-dir"`
+	LogDir          string              `json:"log-dir" yaml:"log-dir"`
+	MySQL           storage.MySQLConfig `json:"mysql" yaml:"mysql"`
+	Redis           storage.RedisConfig `json:"redis" yaml:"redis"`
+	MinIO           storage.MinIOConfig `json:"minio" yaml:"minio"`
+	Security        auth.Config         `json:"security" yaml:"security"`
+	CORS            generic.CORSConfig  `json:"cors" yaml:"cors"`
 }
 
 func NewDefaultOptions() *Options {

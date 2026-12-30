@@ -29,9 +29,6 @@ const (
 	HTTPBodyTypeJSON           = "json"
 	HTTPBodyTypeFormURLEncoded = "x-www-form-urlencoded"
 	HTTPBodyTypeFormData       = "form-data"
-
-	RedisParamTypeFixed   = "fixed"
-	RedisParamTypeDynamic = "dynamic"
 )
 
 // ErrInvalidDynamicTestData indicates dynamicTestData is not a valid JSON object.
@@ -251,8 +248,7 @@ type WebSocketQueryConfig struct {
 // RedisQueryConfig defines key query settings for Redis datasets.
 type RedisQueryConfig struct {
 	DataType        string          `json:"dataType,omitempty"`        // string / hash / list / zset
-	ParamType       string          `json:"paramType,omitempty"`       // fixed / dynamic (also accepts "1" / "2")
-	Key             string          `json:"key,omitempty"`             // single key or template (backward-compatible)
+	Key             string          `json:"key,omitempty"`             // single key or template
 	Keys            StringList      `json:"keys,omitempty"`            // batch keys (e.g. ["key1", "key2"])
 	Fields          StringList      `json:"fields,omitempty"`          // hash fields (optional; empty = all fields)
 	DynamicTestData DynamicParams   `json:"dynamicTestData,omitempty"` // default/test dynamic params

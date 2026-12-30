@@ -1,37 +1,5 @@
 import { getAuthToken, requestJson } from '@/api/resource-api'
 
-export interface PublishSceneEntry {
-  id: string
-  name: string
-  category: string
-  mode: string
-  nodeCount: number
-  updatedAt: string
-  archivePath: string
-}
-
-export interface PublishPreviewDatasource {
-  id: string
-  name: string
-  type: string
-}
-
-export interface PublishPreviewSummary {
-  entryScene: PublishSceneEntry
-  relatedScenes: PublishSceneEntry[]
-  datasourceIds: string[]
-  datasources: PublishPreviewDatasource[]
-  datasetCount: number
-  resourceCount: number
-}
-
-export interface ScenePublishPreviewResponse {
-  preview: PublishPreviewSummary
-  runtimeConfigured: boolean
-  runtimeEndpoint?: string
-  runtimeAdminUrl?: string
-}
-
 export interface ExportBundleOptions {
   options?: Record<string, unknown>
 }
@@ -40,36 +8,6 @@ export interface PushToRuntimeOptions {
   nodeIds?: string[]
   options?: Record<string, unknown>
   nodeOptions?: Record<string, Record<string, unknown>>
-}
-
-export interface NodePushResult {
-  nodeId: string
-  nodeName: string
-  endpoint: string
-  success: boolean
-  error?: string
-  importResult?: {
-    packageId: string
-    entrySceneId: string
-    entrySceneName: string
-    releaseVersion: string
-    importedScenes: string[]
-    skippedOlderScenes: string[]
-    datasourcesAdded: number
-    datasourcesUpdated: number
-    datasourcesKept: number
-    datasetsUpserted: number
-    filesWritten: number
-  }
-  runtimeAdminUrl?: string
-}
-
-export interface PushToRuntimeResponse {
-  importResult?: NodePushResult['importResult']
-  runtimeAdminUrl?: string
-  results?: NodePushResult[]
-  succeeded?: number
-  failed?: number
 }
 
 export interface PublishTask {
@@ -140,28 +78,6 @@ export async function listPublishTasks(
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
   return requestJson<{ list: PublishTask[]; total: number; page: number; pageSize: number }>(
     `/api/v1/tasks${suffix}`,
-  )
-}
-
-export async function getScenePublishPreview(
-  sceneId: string,
-): Promise<ScenePublishPreviewResponse> {
-  return requestJson<ScenePublishPreviewResponse>(
-    `/api/v1/scenes/${encodeURIComponent(sceneId)}/publish-preview`,
-  )
-}
-
-export async function pushSceneToRuntime(
-  sceneId: string,
-  options: PushToRuntimeOptions,
-): Promise<PushToRuntimeResponse> {
-  return requestJson<PushToRuntimeResponse>(
-    `/api/v1/scenes/${encodeURIComponent(sceneId)}/publish`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(options),
-    },
   )
 }
 

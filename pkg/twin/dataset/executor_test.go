@@ -362,7 +362,7 @@ func TestHTTPBasedDatabaseDriversClickHouseTDengineInfluxDB(t *testing.T) {
 	}
 }
 
-func TestRedisBatchKeysAndDynamicParamType(t *testing.T) {
+func TestRedisBatchKeysAndDynamicParams(t *testing.T) {
 	addr, closeSrv := startMiniRESPServer(t, map[string]string{
 		"dev:1:temp": "23.5",
 		"dev:2:temp": "24.8",
@@ -379,9 +379,8 @@ func TestRedisBatchKeysAndDynamicParamType(t *testing.T) {
 
 	// 1. Batch string keys (fixed mode)
 	q1, _ := json.Marshal(RedisQueryConfig{
-		DataType:  "string",
-		ParamType: RedisParamTypeFixed,
-		Keys:      StringList{"dev:1:temp", "dev:2:temp"},
+		DataType: "string",
+		Keys:     StringList{"dev:1:temp", "dev:2:temp"},
 	})
 	res1 := ExecuteDataset(context.Background(), ds, q1, nil)
 	if !res1.OK || res1.DataShape != DataShapeArray || res1.RowCount != 2 {
@@ -392,7 +391,6 @@ func TestRedisBatchKeysAndDynamicParamType(t *testing.T) {
 	exec := &RedisExecutor{}
 	normQ2, err := exec.ValidateQuery(json.RawMessage(`{
 		"dataType": "hash",
-		"paramType": "dynamic",
 		"keys": ["{{targetKeys}}"],
 		"fields": ["{{targetFields}}"],
 		"dynamicTestData": {
@@ -416,12 +414,9 @@ func TestRedisBatchKeysAndDynamicParamType(t *testing.T) {
 		t.Fatalf("expected 2 hash rows after runtime override, got: %+v", res2Override)
 	}
 
-	// 3. Validation errors for fixed without keys and invalid paramType
-	if _, err := exec.ValidateQuery(json.RawMessage(`{"dataType":"string","paramType":"fixed"}`)); err == nil {
-		t.Fatalf("expected missing key in fixed mode to fail validation")
-	}
-	if _, err := exec.ValidateQuery(json.RawMessage(`{"dataType":"string","paramType":"invalid","keys":["a"]}`)); err == nil {
-		t.Fatalf("expected invalid paramType to fail validation")
+	// 3. Validation error when no key/keys is provided
+	if _, err := exec.ValidateQuery(json.RawMessage(`{"dataType":"string"}`)); err == nil {
+		t.Fatalf("expected missing key to fail validation")
 	}
 }
 
@@ -478,7 +473,7 @@ func TestRedisDatasetReusesPooledTCPConnection(t *testing.T) {
 		Type:   datasource.TypeRedis,
 		Config: dsCfg,
 	}
-	qCfg := json.RawMessage(`{"dataType":"string","paramType":"fixed","keys":["metric:cpu"]}`)
+	qCfg := json.RawMessage(`{"dataType":"string","keys":["metric:cpu"]}`)
 
 	for i := 0; i < 5; i++ {
 		res := ExecuteDataset(context.Background(), ds, qCfg, nil)

@@ -21,22 +21,6 @@ import (
 	"harns-platform/pkg/twin/rttoken"
 )
 
-// RuntimeTargetConfig configures optional one-click HTTP push from Twin Studio to harns-twin-runtime.
-type RuntimeTargetConfig struct {
-	Endpoint  string `json:"endpoint" yaml:"endpoint"`
-	AdminURL  string `json:"admin-url" yaml:"admin-url"`
-	RuntimeID string `json:"runtime-id" yaml:"runtime-id"`
-	Secret    string `json:"secret" yaml:"secret"`
-}
-
-// PreviewResponse combines the dependency scan summary with Studio's configured runtime push target.
-type PreviewResponse struct {
-	Preview           *bundle.PreviewSummary `json:"preview"`
-	RuntimeConfigured bool                   `json:"runtimeConfigured"`
-	RuntimeEndpoint   string                 `json:"runtimeEndpoint,omitempty"`
-	RuntimeAdminURL   string                 `json:"runtimeAdminUrl,omitempty"`
-}
-
 // ExportRequest configures offline `.twinpkg` generation.
 type ExportRequest struct {
 	Options map[string]any `json:"options,omitempty"`
@@ -84,7 +68,6 @@ type PublishedNode struct {
 // Service coordinates scene dependency preview, `.twinpkg` export, and online runtime deployment.
 type Service struct {
 	scanner             *bundle.Scanner
-	runtimeCfg          RuntimeTargetConfig
 	httpClient          *http.Client
 	markPublished       func(ctx context.Context, sceneID, operator string) error
 	recordPublished     func(ctx context.Context, sceneID, operator string, nodes []PublishedNode) error
@@ -98,10 +81,9 @@ type Service struct {
 	resolveSceneVersion func(ctx context.Context, sceneID string) (string, error)
 }
 
-func NewService(scanner *bundle.Scanner, runtimeCfg RuntimeTargetConfig) *Service {
+func NewService(scanner *bundle.Scanner) *Service {
 	return &Service{
 		scanner:    scanner,
-		runtimeCfg: runtimeCfg,
 		httpClient: &http.Client{Timeout: 90 * time.Second},
 	}
 }
@@ -146,26 +128,6 @@ func (s *Service) SetPublishNodeService(svc *publishnode.Service) {
 	s.nodes = svc
 }
 
-// Preview scans the entry scene and its transitive dependencies for the Studio publish modal.
-func (s *Service) Preview(ctx context.Context, sceneID string) (*PreviewResponse, error) {
-	defer logging.Trace("publish.Preview", "sceneId", sceneID)()
-	summary, err := s.scanner.Preview(ctx, strings.TrimSpace(sceneID))
-	if err != nil {
-		return nil, err
-	}
-	ep := strings.TrimRight(strings.TrimSpace(s.runtimeCfg.Endpoint), "/")
-	adminURL := strings.TrimRight(strings.TrimSpace(s.runtimeCfg.AdminURL), "/")
-	if adminURL == "" && ep != "" {
-		adminURL = ep
-	}
-	return &PreviewResponse{
-		Preview:           summary,
-		RuntimeConfigured: ep != "" && strings.TrimSpace(s.runtimeCfg.RuntimeID) != "" && strings.TrimSpace(s.runtimeCfg.Secret) != "",
-		RuntimeEndpoint:   ep,
-		RuntimeAdminURL:   adminURL,
-	}, nil
-}
-
 func (s *Service) resolveArchiveVersion(ctx context.Context, sceneID string) string {
 	if s.resolveSceneVersion != nil {
 		if version, err := s.resolveSceneVersion(ctx, sceneID); err == nil && strings.TrimSpace(version) != "" {
@@ -201,12 +163,11 @@ func (s *Service) buildArchive(
 		ver = "1.0.0"
 	}
 	built, err := s.scanner.Build(ctx, bundle.BuildOptions{
-		EntrySceneID:         strings.TrimSpace(sceneID),
-		IncludeRelatedScenes: true,
-		IncludeCredentials:   includeCredentials,
-		ReleaseVersion:       ver,
-		Operator:             operator,
-		Options:              options,
+		EntrySceneID:       strings.TrimSpace(sceneID),
+		IncludeCredentials: includeCredentials,
+		ReleaseVersion:     ver,
+		Operator:           operator,
+		Options:            options,
 	})
 	if err != nil {
 		return nil, "", err
@@ -234,10 +195,10 @@ func (s *Service) PushToRuntime(
 	req PushRequest,
 	operator string,
 ) (*PushResponse, error) {
-	if len(req.NodeIDs) > 0 {
-		return s.pushToNodes(ctx, sceneID, req, operator)
+	if len(req.NodeIDs) == 0 {
+		return nil, response.ErrBadRequest("请选择要发布的运行态节点")
 	}
-	return s.pushToLegacyRuntime(ctx, sceneID, req, operator)
+	return s.pushToNodes(ctx, sceneID, req, operator)
 }
 
 func (s *Service) pushToNodes(
@@ -377,43 +338,6 @@ func (s *Service) postBundle(
 		return nil, "", fmt.Errorf("推送到运行态失败: %s", msg)
 	}
 	return env.Data, ep, nil
-}
-
-func (s *Service) pushToLegacyRuntime(
-	ctx context.Context,
-	sceneID string,
-	req PushRequest,
-	operator string,
-) (*PushResponse, error) {
-	defer logging.Trace("publish.PushToRuntime", "sceneId", sceneID, "operator", operator)()
-	ep := strings.TrimRight(strings.TrimSpace(s.runtimeCfg.Endpoint), "/")
-	runtimeID := strings.TrimSpace(s.runtimeCfg.RuntimeID)
-	secret := strings.TrimSpace(s.runtimeCfg.Secret)
-	if ep == "" || runtimeID == "" || secret == "" {
-		return nil, response.ErrBadRequest("未配置运行态直推地址、Runtime ID 或密钥，请使用离线包导出或配置发布节点")
-	}
-	token, err := rttoken.Sign(runtimeID, secret)
-	if err != nil {
-		return nil, response.ErrBadRequest("生成运行态 API 令牌失败: " + err.Error())
-	}
-	zipBytes, _, err := s.buildArchive(ctx, sceneID, s.resolveArchiveVersion(ctx, sceneID), req.Options, operator, true)
-	if err != nil {
-		return nil, err
-	}
-	forceOverrideDatasets := optionBool(req.Options, "forceOverrideDatasets", true)
-	importResult, adminURL, err := s.postBundle(ctx, ep, token, operator, zipBytes, forceOverrideDatasets)
-	if err != nil {
-		return nil, response.ErrBadRequest(err.Error())
-	}
-	if configuredAdmin := strings.TrimRight(strings.TrimSpace(s.runtimeCfg.AdminURL), "/"); configuredAdmin != "" {
-		adminURL = configuredAdmin
-	}
-	if s.markPublished != nil {
-		if markErr := s.markPublished(ctx, strings.TrimSpace(sceneID), operator); markErr != nil {
-			logging.WarnS("mark scene publish status failed", "sceneId", sceneID, "err", markErr)
-		}
-	}
-	return &PushResponse{ImportResult: importResult, RuntimeAdminURL: adminURL}, nil
 }
 
 var unsafeFilenameChars = regexp.MustCompile(`[^\p{L}\p{N}._-]+`)

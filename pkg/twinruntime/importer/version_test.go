@@ -18,11 +18,10 @@ func TestImportRejectsLowerEntrySceneVersion(t *testing.T) {
 	makeBundle := func(version string, updatedAt time.Time) *bundle.ParsedBundle {
 		return &bundle.ParsedBundle{
 			Manifest: bundle.Manifest{
-				FormatVersion:        bundle.FormatVersion,
-				PackageID:            "pkg-" + strings.ReplaceAll(version, ".", "-"),
-				ReleaseVersion:       version,
-				IncludeRelatedScenes: false,
-				EntrySceneID:         "scene-ver",
+				FormatVersion:  bundle.FormatVersion,
+				PackageID:      "pkg-" + strings.ReplaceAll(version, ".", "-"),
+				ReleaseVersion: version,
+				EntrySceneID:   "scene-ver",
 			},
 			Scenes: []*bundle.BundleSceneUnit{{
 				ID:        "scene-ver",

@@ -75,7 +75,3 @@ type Status struct {
 	Status  string `json:"status"`
 	License *Info  `json:"license,omitempty"`
 }
-
-type ImportRequest struct {
-	Data string `json:"data"`
-}

@@ -17,7 +17,6 @@ import (
 
 // InstallHandler mounts scene publish/export endpoints onto `/api/v1/scenes`.
 func InstallHandler(sceneGroup *gin.RouterGroup, svc *Service) {
-	sceneGroup.GET("/:id/publish-preview", svc.PreviewHandler)
 	sceneGroup.POST("/batch-export-bundle", svc.BatchExportBundleHandler)
 	sceneGroup.POST("/:id/export-bundle", svc.ExportBundleHandler)
 	sceneGroup.POST("/:id/publish", svc.PushHandler)
@@ -30,15 +29,6 @@ func InstallTaskHandler(taskGroup *gin.RouterGroup, svc *Service) {
 	taskGroup.GET("/:id", svc.GetTaskHandler)
 	taskGroup.POST("/batch", svc.CreateBatchTasksHandler)
 	taskGroup.POST("/:id/cancel", svc.CancelTaskHandler)
-}
-
-func (s *Service) PreviewHandler(c *gin.Context) {
-	res, err := s.Preview(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		response.WriteError(c, err)
-		return
-	}
-	response.WriteOK(c, res)
 }
 
 func (s *Service) ExportBundleHandler(c *gin.Context) {

@@ -31,13 +31,6 @@ func (e *RedisExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMessage
 	}
 
 	cfg.DataType = normalizeRedisDataType(cfg.DataType)
-	paramType, ok := normalizeRedisParamType(cfg.ParamType)
-	if !ok {
-		return nil, validation.New([]validation.FieldIssue{
-			{Field: "queryConfig.paramType", MsgID: "validate.dataset_redis_param_type_invalid"},
-		})
-	}
-	cfg.ParamType = paramType
 
 	cfg.Key = strings.TrimSpace(cfg.Key)
 	if cfg.Key != "" && len(cfg.Keys) == 0 {
@@ -52,7 +45,7 @@ func (e *RedisExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMessage
 	cfg.Keys = cleanStringList(cfg.Keys)
 	cfg.Fields = cleanStringList(cfg.Fields)
 
-	if cfg.ParamType == RedisParamTypeFixed && cfg.Key == "" && len(cfg.Keys) == 0 {
+	if cfg.Key == "" && len(cfg.Keys) == 0 {
 		return nil, validation.New([]validation.FieldIssue{
 			{Field: "queryConfig.keys", MsgID: "validate.dataset_redis_key_required"},
 		})
@@ -64,9 +57,9 @@ func (e *RedisExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMessage
 
 func normalizeRedisDataType(dt string) string {
 	switch strings.ToLower(strings.TrimSpace(dt)) {
-	case "", "1", "string":
+	case "", "string":
 		return "string"
-	case "2", "hash":
+	case "hash":
 		return "hash"
 	case "list":
 		return "list"
@@ -74,17 +67,6 @@ func normalizeRedisDataType(dt string) string {
 		return "zset"
 	default:
 		return strings.ToLower(strings.TrimSpace(dt))
-	}
-}
-
-func normalizeRedisParamType(pt string) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(pt)) {
-	case "", "1", RedisParamTypeFixed:
-		return RedisParamTypeFixed, true
-	case "2", RedisParamTypeDynamic:
-		return RedisParamTypeDynamic, true
-	default:
-		return "", false
 	}
 }
 
@@ -141,8 +123,7 @@ func tryUnpackCompoundRedisKey(raw string) (StringList, StringList, bool) {
 func resolveRedisKeysAndFields(qCfg RedisQueryConfig, params map[string]string) ([]string, []string, bool, error) {
 	tplParams := mergeStringParams(qCfg.DynamicTestData, params)
 	typedParams := mergeTypedParams(qCfg.DynamicTestData, params)
-	paramType, _ := normalizeRedisParamType(qCfg.ParamType)
-	isBatchMode := len(qCfg.Keys) > 0 || paramType == RedisParamTypeDynamic
+	isBatchMode := len(qCfg.Keys) > 0
 
 	rawCandidates := make([]string, 0, len(qCfg.Keys)+1)
 	if len(qCfg.Keys) > 0 {

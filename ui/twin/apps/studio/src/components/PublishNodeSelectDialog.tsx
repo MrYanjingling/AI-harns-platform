@@ -162,6 +162,22 @@ export function PublishNodeSelectDialog({
           >
             {L('重置', 'Reset')}
           </button>
+          <button
+            type="button"
+            disabled={submitting || selectedIds.length === 0}
+            onClick={() =>
+              onConfirm(
+                selectedIds.map((nodeId) => ({
+                  nodeId,
+                  options: { forceOverrideDatasets: forceOverrideById[nodeId] !== false },
+                })),
+              )
+            }
+            className="flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {submitting ? L('发布中…', 'Publishing…') : L('确认发布', 'Confirm publish')}
+          </button>
           <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted">
             <CheckCircle2 className="size-3.5 text-primary" />
             {L(`已选择 ${selectedIds.length} 个节点`, `${selectedIds.length} node(s) selected`)}
@@ -272,7 +288,7 @@ export function PublishNodeSelectDialog({
           </table>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-5 py-3">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-surface px-5 py-3">
           <div className="min-w-0 overflow-x-auto">
             <Pagination
               page={safePage}
@@ -285,32 +301,6 @@ export function PublishNodeSelectDialog({
                 setPage(1)
               }}
             />
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onClose}
-              className="h-8 rounded-lg border border-border bg-surface-2 px-3.5 font-medium text-muted hover:text-fg disabled:opacity-50"
-            >
-              {L('取消', 'Cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={submitting || selectedIds.length === 0}
-              onClick={() =>
-                onConfirm(
-                  selectedIds.map((nodeId) => ({
-                    nodeId,
-                    options: { forceOverrideDatasets: forceOverrideById[nodeId] !== false },
-                  })),
-                )
-              }
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-4 font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {submitting ? L('发布中…', 'Publishing…') : L('确认发布', 'Confirm publish')}
-            </button>
           </div>
         </div>
       </div>

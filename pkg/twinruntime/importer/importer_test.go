@@ -53,14 +53,13 @@ func TestImportMergeOverrideHotUpdateAndGC(t *testing.T) {
 
 	built1 := &bundle.BuiltBundle{
 		Manifest: bundle.Manifest{
-			FormatVersion:        bundle.FormatVersion,
-			PackageID:            "pkg-1",
-			BuiltAt:              t0,
-			BuiltBy:              "admin",
-			ReleaseVersion:       "v1.0.0",
-			CredentialsIncluded:  true,
-			IncludeRelatedScenes: true,
-			EntrySceneID:         "scene-main",
+			FormatVersion:       bundle.FormatVersion,
+			PackageID:           "pkg-1",
+			BuiltAt:             t0,
+			BuiltBy:             "admin",
+			ReleaseVersion:      "v1.0.0",
+			CredentialsIncluded: true,
+			EntrySceneID:        "scene-main",
 			Scenes: []bundle.ManifestSceneEntry{
 				{ID: "scene-main", Name: "主监控", Category: "scene2d", Mode: "2d", UpdatedAt: t0, ArchivePath: "scenes/scene-main.json"},
 				{ID: "scene-popup", Name: "详情弹窗", Category: "scene2d", Mode: "2d", UpdatedAt: t0, ArchivePath: "scenes/scene-popup.json"},
@@ -189,12 +188,11 @@ func TestImportMergeOverrideHotUpdateAndGC(t *testing.T) {
 	// Re-import `scene-main` built at t1 (carrying older `scene-popup` at t1 < t2 and scrubbed ds-1 credentials).
 	reimportMain := &bundle.ParsedBundle{
 		Manifest: bundle.Manifest{
-			FormatVersion:        bundle.FormatVersion,
-			PackageID:            "pkg-2",
-			ReleaseVersion:       "v1.0.5",
-			CredentialsIncluded:  false,
-			IncludeRelatedScenes: true,
-			EntrySceneID:         "scene-main",
+			FormatVersion:       bundle.FormatVersion,
+			PackageID:           "pkg-2",
+			ReleaseVersion:      "v1.0.5",
+			CredentialsIncluded: false,
+			EntrySceneID:        "scene-main",
 		},
 		Scenes: []*bundle.BundleSceneUnit{
 			{

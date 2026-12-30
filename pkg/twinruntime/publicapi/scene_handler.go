@@ -26,7 +26,7 @@ func (h *Handler) GetReachableSceneHandler(c *gin.Context) {
 		return
 	}
 
-	target, ok := h.deps.Cache.ResolveSceneByIDOrName(claims.EntrySceneID, targetKey)
+	target, ok := h.deps.Cache.ResolveSceneByID(claims.EntrySceneID, targetKey)
 	if !ok || target == nil {
 		response.WriteError(c, response.ErrForbidden("目标场景未导入或不在当前发布链接的可达授权范围内"))
 		return

@@ -69,14 +69,6 @@ func (ec *EntryClosure) AllowsControl(datasetID string, variableNames []string, 
 	return true
 }
 
-// IsControlTargetDataset reports whether datasetID is registered as an HTTP/gateway/ws control target.
-func (ec *EntryClosure) IsControlTargetDataset(datasetID string) bool {
-	if ec == nil {
-		return false
-	}
-	return len(ec.ControlTargetsMap[strings.TrimSpace(datasetID)]) > 0
-}
-
 // HasHTTPControlTarget reports whether datasetID is registered specifically as an HTTP reverse-control query.
 func (ec *EntryClosure) HasHTTPControlTarget(datasetID string) bool {
 	if ec == nil {
@@ -135,19 +127,13 @@ func (c *RuntimeCache) Reload(ctx context.Context) error {
 	}
 
 	scenesByID := make(map[string]*store.RuntimeScene, len(scenes))
-	scenesByName := make(map[string]string, len(scenes))
 	for _, sc := range scenes {
 		scenesByID[sc.ID] = sc
-		if name := strings.TrimSpace(sc.Name); name != "" {
-			if _, exists := scenesByName[name]; !exists {
-				scenesByName[name] = sc.ID
-			}
-		}
 	}
 
 	closuresByID := make(map[string]*EntryClosure, len(scenes))
 	for _, sc := range scenes {
-		closuresByID[sc.ID] = computeClosure(sc.ID, scenesByID, scenesByName)
+		closuresByID[sc.ID] = computeClosure(sc.ID, scenesByID)
 	}
 
 	linksByID := make(map[string]*store.PublishLink, len(links))
@@ -169,7 +155,6 @@ func (c *RuntimeCache) Reload(ctx context.Context) error {
 func computeClosure(
 	entryID string,
 	scenesByID map[string]*store.RuntimeScene,
-	scenesByName map[string]string,
 ) *EntryClosure {
 	ec := &EntryClosure{
 		ReachableSet:      make(map[string]bool),
@@ -214,9 +199,7 @@ func computeClosure(
 				continue
 			}
 			if _, ok := scenesByID[ref]; !ok {
-				if byName, okName := scenesByName[ref]; okName {
-					ref = byName
-				}
+				continue
 			}
 			if !ec.ReachableSet[ref] {
 				queue = append(queue, ref)
@@ -241,24 +224,19 @@ func (c *RuntimeCache) GetScene(sceneID string) *store.RuntimeScene {
 	return c.snap.Load().scenesByID[strings.TrimSpace(sceneID)]
 }
 
-// ResolveSceneByIDOrName finds a scene inside an entry closure by ID or exact Name.
-func (c *RuntimeCache) ResolveSceneByIDOrName(entrySceneID, targetIDOrName string) (*store.RuntimeScene, bool) {
+// ResolveSceneByID finds a scene inside an entry closure by exact scene ID.
+func (c *RuntimeCache) ResolveSceneByID(entrySceneID, targetSceneID string) (*store.RuntimeScene, bool) {
 	s := c.snap.Load()
 	closure := s.closuresByID[strings.TrimSpace(entrySceneID)]
 	if closure == nil {
 		return nil, false
 	}
-	key := strings.TrimSpace(targetIDOrName)
-	if closure.ReachableSet[key] {
-		sc := s.scenesByID[key]
-		return sc, sc != nil
+	key := strings.TrimSpace(targetSceneID)
+	if !closure.ReachableSet[key] {
+		return nil, false
 	}
-	for id := range closure.ReachableSet {
-		if sc := s.scenesByID[id]; sc != nil && sc.Name == key {
-			return sc, true
-		}
-	}
-	return nil, false
+	sc := s.scenesByID[key]
+	return sc, sc != nil
 }
 
 func (c *RuntimeCache) GetClosure(entrySceneID string) *EntryClosure {

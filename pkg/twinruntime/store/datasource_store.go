@@ -19,20 +19,20 @@ import (
 const runtimeDatasourceCols = `
 	id, name, type, COALESCE(db_type, ''), status, config,
 	last_connect_status, COALESCE(last_connect_error, ''), last_connect_time,
-	COALESCE(description, ''), source_updated_at,
+	COALESCE(description, ''),
 	created_by, updated_by, created_at, updated_at
 `
 
 func scanRuntimeDatasource(scanner interface{ Scan(dest ...any) error }) (*RuntimeDatasource, error) {
 	var (
-		ds                                                datasource.Datasource
-		rawCfg                                            string
-		rawLastTime, rawSourceUpd, rawCreated, rawUpdated any
+		ds                                  datasource.Datasource
+		rawCfg                              string
+		rawLastTime, rawCreated, rawUpdated any
 	)
 	if err := scanner.Scan(
 		&ds.ID, &ds.Name, &ds.Type, &ds.DBType, &ds.Status, &rawCfg,
 		&ds.LastConnectStatus, &ds.LastConnectError, &rawLastTime,
-		&ds.Description, &rawSourceUpd,
+		&ds.Description,
 		&ds.CreatedBy, &ds.UpdatedBy, &rawCreated, &rawUpdated,
 	); err != nil {
 		return nil, err
@@ -51,14 +51,10 @@ func scanRuntimeDatasource(scanner interface{ Scan(dest ...any) error }) (*Runti
 	if t, err := sqlcompat.ParseTime(rawUpdated); err == nil {
 		ds.UpdatedAt = t
 	}
-	out := &RuntimeDatasource{Datasource: &ds}
-	if t, err := sqlcompat.ParseNullTime(rawSourceUpd); err == nil {
-		out.SourceUpdatedAt = t
-	}
-	return out, nil
+	return &RuntimeDatasource{Datasource: &ds}, nil
 }
 
-// GetRuntimeDatasourceQ fetches a datasource together with `source_updated_at`.
+// GetRuntimeDatasourceQ fetches a datasource by ID.
 func (s *Store) GetRuntimeDatasourceQ(ctx context.Context, q QueryExec, id string) (*RuntimeDatasource, error) {
 	row := q.QueryRowContext(ctx, "SELECT "+runtimeDatasourceCols+" FROM datasource WHERE id = ?", id)
 	rds, err := scanRuntimeDatasource(row)
@@ -115,7 +111,6 @@ func (s *Store) InsertRuntimeDatasourceQ(
 	ctx context.Context,
 	q QueryExec,
 	ds *datasource.Datasource,
-	sourceUpdatedAt time.Time,
 	operator string,
 ) error {
 	now := time.Now().UTC()
@@ -127,10 +122,6 @@ func (s *Store) InsertRuntimeDatasourceQ(
 	if strings.TrimSpace(cfg) == "" {
 		cfg = "{}"
 	}
-	var srcTime any
-	if !sourceUpdatedAt.IsZero() {
-		srcTime = sourceUpdatedAt.UTC()
-	}
 	status := ds.Status
 	if status == 0 {
 		status = datasource.StatusEnabled
@@ -140,12 +131,10 @@ func (s *Store) InsertRuntimeDatasourceQ(
 		`INSERT INTO datasource (
 			id, name, type, db_type, status, config,
 			last_connect_status, last_connect_error, last_connect_time,
-			description, source_updated_at,
-			created_by, updated_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
+			description, created_by, updated_by, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?)`,
 		ds.ID, ds.Name, ds.Type, dbType, status, cfg,
-		ds.Description, srcTime,
-		operator, operator, now, now,
+		ds.Description, operator, operator, now, now,
 	)
 	return err
 }
@@ -155,7 +144,6 @@ func (s *Store) UpdateRuntimeDatasourceFromBundleQ(
 	ctx context.Context,
 	q QueryExec,
 	ds *datasource.Datasource,
-	sourceUpdatedAt time.Time,
 	operator string,
 ) error {
 	now := time.Now().UTC()
@@ -163,20 +151,14 @@ func (s *Store) UpdateRuntimeDatasourceFromBundleQ(
 	if strings.TrimSpace(ds.DBType) != "" {
 		dbType = ds.DBType
 	}
-	var srcTime any
-	if !sourceUpdatedAt.IsZero() {
-		srcTime = sourceUpdatedAt.UTC()
-	}
 	_, err := q.ExecContext(
 		ctx,
 		`UPDATE datasource SET
 			name = ?, type = ?, db_type = ?, status = ?, config = ?,
-			description = ?, source_updated_at = ?,
-			updated_by = ?, updated_at = ?
+			description = ?, updated_by = ?, updated_at = ?
 		 WHERE id = ?`,
 		ds.Name, ds.Type, dbType, ds.Status, string(ds.Config),
-		ds.Description, srcTime,
-		operator, now, ds.ID,
+		ds.Description, operator, now, ds.ID,
 	)
 	return err
 }
@@ -185,20 +167,6 @@ func (s *Store) UpdateRuntimeDatasourceFromBundleQ(
 func (s *Store) DeleteDatasourceQ(ctx context.Context, q QueryExec, id string) error {
 	_, err := q.ExecContext(ctx, "DELETE FROM datasource WHERE id = ?", id)
 	return err
-}
-
-// GetDatasetSourceUpdatedAtQ checks if a dataset exists in runtime and returns its `source_updated_at`.
-func (s *Store) GetDatasetSourceUpdatedAtQ(ctx context.Context, q QueryExec, id string) (exists bool, sourceUpdatedAt *time.Time, err error) {
-	var rawSourceUpd any
-	scanErr := q.QueryRowContext(ctx, "SELECT source_updated_at FROM dataset WHERE id = ?", id).Scan(&rawSourceUpd)
-	if errors.Is(scanErr, sql.ErrNoRows) {
-		return false, nil, nil
-	}
-	if scanErr != nil {
-		return false, nil, scanErr
-	}
-	t, _ := sqlcompat.ParseNullTime(rawSourceUpd)
-	return true, t, nil
 }
 
 // UpsertRuntimeDatasetQ inserts or updates a Dataset and replaces its `dataset_field` rows inside q.
@@ -210,10 +178,6 @@ func (s *Store) UpsertRuntimeDatasetQ(
 	operator string,
 ) error {
 	now := time.Now().UTC()
-	var srcTime any
-	if !dt.UpdatedAt.IsZero() {
-		srcTime = dt.UpdatedAt.UTC()
-	}
 	qCfg := string(dt.QueryConfig)
 	if strings.TrimSpace(qCfg) == "" {
 		qCfg = "{}"
@@ -236,11 +200,11 @@ func (s *Store) UpsertRuntimeDatasetQ(
 			ctx,
 			`INSERT INTO dataset (
 				id, datasource_id, name, type, purpose, data_shape, refresh_interval_ms,
-				status, query_config, description, source_updated_at,
+				status, query_config, description,
 				created_by, updated_by, created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			dt.ID, dt.DatasourceID, dt.Name, dt.Type, purpose, shape, dt.RefreshIntervalMs,
-			status, qCfg, dt.Description, srcTime,
+			status, qCfg, dt.Description,
 			operator, operator, now, now,
 		); err != nil {
 			return err
@@ -251,11 +215,11 @@ func (s *Store) UpsertRuntimeDatasetQ(
 			`UPDATE dataset SET
 				datasource_id = ?, name = ?, type = ?, purpose = ?, data_shape = ?,
 				refresh_interval_ms = ?, status = ?, query_config = ?,
-				description = ?, source_updated_at = ?, updated_by = ?, updated_at = ?
+				description = ?, updated_by = ?, updated_at = ?
 			 WHERE id = ?`,
 			dt.DatasourceID, dt.Name, dt.Type, purpose, shape,
 			dt.RefreshIntervalMs, status, qCfg,
-			dt.Description, srcTime, operator, now, dt.ID,
+			dt.Description, operator, now, dt.ID,
 		); err != nil {
 			return err
 		}
@@ -301,6 +265,19 @@ func (s *Store) UpsertRuntimeDatasetQ(
 		sortOrder++
 	}
 	return nil
+}
+
+// RuntimeDatasetExistsQ reports whether a dataset exists in Runtime.
+func (s *Store) RuntimeDatasetExistsQ(ctx context.Context, q QueryExec, id string) (bool, error) {
+	var one int
+	err := q.QueryRowContext(ctx, "SELECT 1 FROM dataset WHERE id = ?", id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // DeleteDatasetQ deletes a zero-reference orphan dataset and its fields inside q.

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -73,7 +72,7 @@ func computeSceneETag(sc *store.RuntimeScene, allowControl bool) string {
 	if allowControl {
 		ctrlFlag = "1"
 	}
-	raw := sc.ID + "|" + sc.PackageID + "|" + sc.SourceUpdatedAt.UTC().Format(time.RFC3339Nano) + "|" + ctrlFlag
+	raw := sc.ID + "|" + sc.ReleaseVersion + "|" + sc.PackageID + "|" + ctrlFlag
 	sum := sha256.Sum256([]byte(raw))
 	return `"` + hex.EncodeToString(sum[:12]) + `"`
 }

@@ -45,7 +45,6 @@ type Dependencies struct {
 	Redis        redis.UniversalClient
 	MinIO        *minio.Client
 	MinIOBucket  string
-	Runtime      publish.RuntimeTargetConfig
 }
 
 // Server wraps the generic HTTP server and Twin backend routes.
@@ -280,7 +279,7 @@ func (s *Server) installHandlers() error {
 	dsetGroup.GET("/:id/stream", dsetSvc.StreamHandler)
 
 	scanner := bundle.NewScanner(sceneSvc, resSvc, dsetSvc, dsSvc, objStore)
-	publishSvc := publish.NewService(scanner, s.deps.Runtime)
+	publishSvc := publish.NewService(scanner)
 	publishSvc.SetPublishMarker(sceneSvc.MarkPublished)
 	publishSvc.SetPublishedNodesRecorder(func(ctx context.Context, sceneID, operator string, nodes []publish.PublishedNode) error {
 		sceneNodes := make([]scene.ScenePublishNode, 0, len(nodes))

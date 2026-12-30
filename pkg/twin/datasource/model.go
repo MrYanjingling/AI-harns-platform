@@ -212,16 +212,6 @@ type HarnsIoTConfig struct {
 	Headers         map[string]string `json:"headers,omitempty"`
 }
 
-// HarnsCustomConfig defines legacy extensible settings.
-type HarnsCustomConfig struct {
-	BaseURL  string         `json:"baseUrl,omitempty"`
-	Endpoint string         `json:"endpoint,omitempty"`
-	Host     string         `json:"host,omitempty"`
-	Port     int            `json:"port,omitempty"`
-	Token    string         `json:"token,omitempty"`
-	Extra    map[string]any `json:"extra,omitempty"`
-}
-
 // ListQuery filters GET /api/v1/datasources.
 type ListQuery struct {
 	apis.PageQuery

@@ -344,13 +344,12 @@ func TestBundleRoundTrip_CycleRelatedScenes_And_SingleSceneHotUpdate(t *testing.
 
 	scanner := NewScanner(scenes, resources, datasets, datasources, files)
 
-	// 1. Build with IncludeRelatedScenes=true and IncludeCredentials=false (verify cycle handling & credential scrubbing).
+	// 1. Build with IncludeCredentials=false (verify cycle handling & credential scrubbing).
 	built, err := scanner.Build(ctx, BuildOptions{
-		EntrySceneID:         "scene_a",
-		IncludeRelatedScenes: true,
-		IncludeCredentials:   false,
-		ReleaseVersion:       "v2",
-		Operator:             "admin",
+		EntrySceneID:       "scene_a",
+		IncludeCredentials: false,
+		ReleaseVersion:     "v2",
+		Operator:           "admin",
 	})
 	if err != nil {
 		t.Fatalf("Build failed: %v", err)
@@ -414,12 +413,11 @@ func TestBundleRoundTrip_CycleRelatedScenes_And_SingleSceneHotUpdate(t *testing.
 		t.Fatalf("unexpected control target whitelist: %+v", unitA.AllowedControlTargets)
 	}
 
-	// 2. Build single-scene hot-update package for popup C only (IncludeRelatedScenes=false).
+	// 2. Build package for popup C (it has no related scenes).
 	onlyC, err := scanner.Build(ctx, BuildOptions{
-		EntrySceneID:         "scene_c",
-		IncludeRelatedScenes: false,
-		IncludeCredentials:   true,
-		ReleaseVersion:       "v3",
+		EntrySceneID:       "scene_c",
+		IncludeCredentials: true,
+		ReleaseVersion:     "v3",
 	})
 	if err != nil {
 		t.Fatalf("Build single scene C failed: %v", err)

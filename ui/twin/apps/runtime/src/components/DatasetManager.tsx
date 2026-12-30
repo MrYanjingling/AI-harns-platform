@@ -483,6 +483,7 @@ export function DatasetManager({
       case 'kafka':
       case 'websocket':
         ;['topic', 'qos', 'groupId', 'responsePath', 'channel', 'subscribeMessage', 'transformScript', 'payloadTemplate'].forEach(put)
+        if (type === 'kafka') put('autoSyncSchema')
         putJSON('samplePayload')
         break
       case 'redis':
@@ -582,6 +583,7 @@ export function DatasetManager({
           responsePath: (c.responsePath ?? '').trim(),
           samplePayload: sample,
           transformScript: transform,
+          ...(c.autoSyncSchema === 'true' ? { autoSyncSchema: true } : {}),
         }
       case 'redis': {
         const redisType = c.dataType || 'string'
@@ -775,7 +777,7 @@ export function DatasetManager({
       }
       const out: Record<string, string> = {}
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-        out[k] = v === null || v === undefined ? '' : String(v)
+        out[k] = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
       }
       return out
     } catch {
@@ -1499,7 +1501,7 @@ export function DatasetManager({
               setRefreshIntervalMs(0)
               setDataShape('object')
               setMqttTransformEnabled(false)
-              setTypeConfig((prev) => ({ ...prev, transformScript: '', responsePath: '', samplePayload: '' }))
+              setTypeConfig((prev) => ({ ...prev, transformScript: '', responsePath: '', samplePayload: '', autoSyncSchema: '' }))
               setFieldsSchema([])
             } else {
               if (refreshIntervalMs <= 0) setRefreshIntervalMs(1000)
@@ -2127,6 +2129,19 @@ export function DatasetManager({
                               </div>
                             ) : (
                               <>
+                            {datasetType === 'kafka' ? (
+                              <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
+                                <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
+                                  <input
+                                    type="checkbox"
+                                    checked={typeConfig.autoSyncSchema === 'true'}
+                                    onChange={(e) => setTypeField('autoSyncSchema', e.target.checked ? 'true' : '')}
+                                    className="accent-primary"
+                                  />
+                                  {L('自动同步 Schema', 'Auto Sync Schema')}
+                                </label>
+                              </div>
+                            ) : null}
                             <div className="col-span-2 space-y-1">
                               <label className="text-[11px] font-medium text-fg">
                                 {isEn ? 'Extraction Path' : '提取路径'}

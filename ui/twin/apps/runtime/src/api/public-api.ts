@@ -133,16 +133,43 @@ export async function refreshRuntimeSession(
   )
 }
 
+export interface EntryBundleFetchResult {
+  bundle: EntryBundleResponse | null
+  etag: string
+}
+
 export async function fetchEntryBundle(
   runtimeToken: string,
   onUnauthorized?: (reason?: string) => void,
-): Promise<EntryBundleResponse> {
-  return requestPublic<EntryBundleResponse>(
-    '/api/runtime/v1/bundle',
-    { method: 'GET' },
-    runtimeToken,
-    onUnauthorized,
-  )
+  etag?: string,
+): Promise<EntryBundleFetchResult> {
+  const headers = new Headers()
+  headers.set('X-Runtime-Token', runtimeToken)
+  headers.set('Accept-Language', getCurrentLocale())
+  if (etag) headers.set('If-None-Match', etag)
+  const resp = await fetch('/api/runtime/v1/bundle', { method: 'GET', headers })
+  const responseEtag = resp.headers.get('ETag') || etag || ''
+  if (resp.status === 304) {
+    return { bundle: null, etag: responseEtag }
+  }
+  let payload: ApiEnvelope<EntryBundleResponse> | null = null
+  try {
+    payload = (await resp.json()) as ApiEnvelope<EntryBundleResponse>
+  } catch {
+    payload = null
+  }
+  const errMsg =
+    payload?.errors?.[0]?.message ||
+    payload?.message ||
+    translateRuntime('common.requestFailed', { status: resp.status })
+  if (resp.status === 401 || resp.status === 403) {
+    onUnauthorized?.(errMsg)
+    throw new RuntimeHttpError(resp.status, payload?.code ?? resp.status, errMsg)
+  }
+  if (!resp.ok || !payload || payload.code !== 200) {
+    throw new RuntimeHttpError(resp.status, payload?.code ?? resp.status, errMsg)
+  }
+  return { bundle: payload.data as EntryBundleResponse, etag: responseEtag }
 }
 
 export async function fetchReachableScene(

@@ -21,30 +21,28 @@ const (
 
 // BuildOptions configures how a .twinpkg bundle is scanned and built from Twin Studio.
 type BuildOptions struct {
-	EntrySceneID         string
-	IncludeRelatedScenes bool
-	IncludeCredentials   bool
-	ReleaseVersion       string
-	Operator             string
-	Options              map[string]any
+	EntrySceneID       string
+	IncludeCredentials bool
+	ReleaseVersion     string
+	Operator           string
+	Options            map[string]any
 }
 
 // Manifest is serialized as `manifest.json` at the root of a `.twinpkg` archive.
 type Manifest struct {
-	FormatVersion        string               `json:"formatVersion"`
-	PackageID            string               `json:"packageId"`
-	BuiltAt              time.Time            `json:"builtAt"`
-	BuiltBy              string               `json:"builtBy"`
-	ReleaseVersion       string               `json:"releaseVersion"`
-	Options              map[string]any       `json:"options,omitempty"`
-	CredentialsIncluded  bool                 `json:"credentialsIncluded"`
-	IncludeRelatedScenes bool                 `json:"includeRelatedScenes"`
-	EntrySceneID         string               `json:"entrySceneId"`
-	Scenes               []ManifestSceneEntry `json:"scenes"`
-	DatasourceIDs        []string             `json:"datasourceIds"`
-	DatasetIDs           []string             `json:"datasetIds"`
-	FileMappings         []FileMapping        `json:"fileMappings"`
-	Checksums            map[string]string    `json:"checksums"`
+	FormatVersion       string               `json:"formatVersion"`
+	PackageID           string               `json:"packageId"`
+	BuiltAt             time.Time            `json:"builtAt"`
+	BuiltBy             string               `json:"builtBy"`
+	ReleaseVersion      string               `json:"releaseVersion"`
+	Options             map[string]any       `json:"options,omitempty"`
+	CredentialsIncluded bool                 `json:"credentialsIncluded"`
+	EntrySceneID        string               `json:"entrySceneId"`
+	Scenes              []ManifestSceneEntry `json:"scenes"`
+	DatasourceIDs       []string             `json:"datasourceIds"`
+	DatasetIDs          []string             `json:"datasetIds"`
+	FileMappings        []FileMapping        `json:"fileMappings"`
+	Checksums           map[string]string    `json:"checksums"`
 }
 
 // ManifestSceneEntry summarizes one flat scene unit stored under `scenes/<id>.json`.
@@ -127,8 +125,8 @@ type BuiltBundle struct {
 // ParsedBundle aliases BuiltBundle for clarity on the reader/importer side.
 type ParsedBundle = BuiltBundle
 
-// PreviewSummary is returned by Studio's publish-preview endpoint so the user
-// can see related scenes and dependencies before exporting or pushing.
+// PreviewSummary describes related scenes and dependencies discovered while
+// scanning an entry scene.
 type PreviewSummary struct {
 	EntryScene    ManifestSceneEntry   `json:"entryScene"`
 	RelatedScenes []ManifestSceneEntry `json:"relatedScenes"`

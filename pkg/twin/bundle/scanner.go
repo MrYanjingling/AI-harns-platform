@@ -144,9 +144,8 @@ func (s *Scanner) buildLookups(ctx context.Context) lookupTables {
 func (s *Scanner) Preview(ctx context.Context, entrySceneID string) (*PreviewSummary, error) {
 	defer logging.Trace("bundle.Preview", "entrySceneId", entrySceneID)()
 	built, err := s.scanInternal(ctx, BuildOptions{
-		EntrySceneID:         entrySceneID,
-		IncludeRelatedScenes: true,
-		IncludeCredentials:   false,
+		EntrySceneID:       entrySceneID,
+		IncludeCredentials: false,
 	}, false)
 	if err != nil {
 		return nil, err
@@ -191,7 +190,6 @@ func (s *Scanner) Preview(ctx context.Context, entrySceneID string) (*PreviewSum
 func (s *Scanner) Build(ctx context.Context, opts BuildOptions) (*BuiltBundle, error) {
 	defer logging.Trace("bundle.Build",
 		"entrySceneId", opts.EntrySceneID,
-		"includeRelatedScenes", opts.IncludeRelatedScenes,
 		"includeCredentials", opts.IncludeCredentials,
 	)()
 	return s.scanInternal(ctx, opts, true)
@@ -286,11 +284,9 @@ func (s *Scanner) scanInternal(ctx context.Context, opts BuildOptions, collectFi
 		for _, dsID := range unit.AllowedDatasetIDs {
 			allDatasetIDs[dsID] = struct{}{}
 		}
-		if opts.IncludeRelatedScenes {
-			for _, refID := range unit.ReferencedSceneIDs {
-				if !visitedScenes[refID] {
-					queue = append(queue, refID)
-				}
+		for _, refID := range unit.ReferencedSceneIDs {
+			if !visitedScenes[refID] {
+				queue = append(queue, refID)
 			}
 		}
 	}
@@ -370,20 +366,19 @@ func (s *Scanner) scanInternal(ctx context.Context, opts BuildOptions, collectFi
 	}
 
 	manifest := Manifest{
-		FormatVersion:        FormatVersion,
-		PackageID:            apis.NewID(),
-		BuiltAt:              time.Now().UTC(),
-		BuiltBy:              operator,
-		ReleaseVersion:       releaseVer,
-		Options:              cloneOptionMap(opts.Options),
-		CredentialsIncluded:  opts.IncludeCredentials,
-		IncludeRelatedScenes: opts.IncludeRelatedScenes,
-		EntrySceneID:         entryID,
-		Scenes:               manifestScenes,
-		DatasourceIDs:        actualDatasourceIDs,
-		DatasetIDs:           actualDatasetIDs,
-		FileMappings:         fileMappings,
-		Checksums:            make(map[string]string),
+		FormatVersion:       FormatVersion,
+		PackageID:           apis.NewID(),
+		BuiltAt:             time.Now().UTC(),
+		BuiltBy:             operator,
+		ReleaseVersion:      releaseVer,
+		Options:             cloneOptionMap(opts.Options),
+		CredentialsIncluded: opts.IncludeCredentials,
+		EntrySceneID:        entryID,
+		Scenes:              manifestScenes,
+		DatasourceIDs:       actualDatasourceIDs,
+		DatasetIDs:          actualDatasetIDs,
+		FileMappings:        fileMappings,
+		Checksums:           make(map[string]string),
 	}
 
 	return &BuiltBundle{

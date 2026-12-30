@@ -37,17 +37,15 @@ func (c UploadCategory) Dir() string {
 	}
 }
 
-// ParseUploadCategory maps API and legacy upload type values to an UploadCategory.
+// ParseUploadCategory maps API upload type values to an UploadCategory.
 func ParseUploadCategory(raw string) UploadCategory {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case string(UploadCategoryIcon), "symbol", "symbols":
+	case string(UploadCategoryIcon):
 		return UploadCategoryIcon
-	case string(UploadCategoryImage), "images", "texture", "textures":
+	case string(UploadCategoryImage):
 		return UploadCategoryImage
-	case string(UploadCategoryScene), "scenes":
+	case string(UploadCategoryScene):
 		return UploadCategoryScene
-	case string(UploadCategoryResource), "resources", "file", "files", "asset", "assets", "model", "models":
-		return UploadCategoryResource
 	default:
 		return UploadCategoryResource
 	}

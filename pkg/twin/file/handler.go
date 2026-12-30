@@ -194,7 +194,7 @@ func sanitizeObjectKey(raw string) (string, bool) {
 		return "", false
 	}
 	switch parts[0] {
-	case storageDirFiles, storageDirImages, storageDirSymbols, storageDirScenes, "assets":
+	case storageDirFiles, storageDirImages, storageDirSymbols, storageDirScenes:
 		return cleaned, true
 	default:
 		return "", false

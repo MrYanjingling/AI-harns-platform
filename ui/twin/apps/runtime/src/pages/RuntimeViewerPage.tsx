@@ -18,6 +18,7 @@ import { RuntimeAccessDenied } from '@/pages/RuntimeAccessDenied'
 import { translateRuntime, useI18n } from '@/providers/I18nProvider'
 
 const REFRESH_INTERVAL_MS = 90 * 60 * 1000
+const BUNDLE_POLL_INTERVAL_MS = 60000
 
 const RESERVED_QUERY_KEYS = new Set(['token', 'resolution'])
 
@@ -55,9 +56,12 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'denied'>('loading')
   const [deniedReason, setDeniedReason] = useState<string>('')
   const [bundle, setBundle] = useState<EntryBundleResponse | null>(null)
+  const [bundleEtag, setBundleEtag] = useState('')
   const [allowControl, setAllowControl] = useState<boolean>(false)
 
   const runtimeTokenRef = useRef<string>('')
+  const bundleEtagRef = useRef<string>('')
+  const bundlePollingRef = useRef(false)
   const allowControlRef = useRef<boolean>(false)
   const sessionId = useMemo(
     () =>
@@ -103,8 +107,14 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
         allowControlRef.current = bootRes.allowControl
         setAllowControl(bootRes.allowControl)
 
-        const entryBundle = await fetchEntryBundle(bootRes.runtimeToken, handleRevoked)
+        const entryResult = await fetchEntryBundle(bootRes.runtimeToken, handleRevoked)
         if (cancelled) return
+        if (!entryResult.bundle) {
+          throw new Error(translateRuntime('viewer.deniedDefault'))
+        }
+        const entryBundle = entryResult.bundle
+        bundleEtagRef.current = entryResult.etag
+        setBundleEtag(entryResult.etag)
         if (entryBundle.name) {
           document.title = entryBundle.name
         }
@@ -144,6 +154,40 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
         })
     }, REFRESH_INTERVAL_MS)
     return () => window.clearInterval(timer)
+  }, [handleRevoked, phase])
+
+  // Poll the entry bundle with ETag; update the open screen automatically after a new publish/import.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const poll = () => {
+      if (document.visibilityState === 'hidden' || bundlePollingRef.current) return
+      const token = runtimeTokenRef.current
+      if (!token) return
+      bundlePollingRef.current = true
+      void fetchEntryBundle(token, handleRevoked, bundleEtagRef.current)
+        .then((result) => {
+          if (!result.bundle) return
+          bundleEtagRef.current = result.etag
+          setBundleEtag(result.etag)
+          if (result.bundle.name) document.title = result.bundle.name
+          setBundle(result.bundle)
+        })
+        .catch(() => {
+          // 401/403 already routed to handleRevoked
+        })
+        .finally(() => {
+          bundlePollingRef.current = false
+        })
+    }
+    const timer = window.setInterval(poll, BUNDLE_POLL_INTERVAL_MS)
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') poll()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
   }, [handleRevoked, phase])
 
   const adapter = useMemo<SceneRuntimeAdapter>(
@@ -204,7 +248,7 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
 
   return (
     <ScenePlayer
-      key={bundle.id}
+      key={`${bundle.id}:${bundle.releaseVersion}:${bundleEtag}`}
       initialScene={bundle.scene}
       initialResources={bundle.resources ?? []}
       initialVariables={initialUrlState.variables}

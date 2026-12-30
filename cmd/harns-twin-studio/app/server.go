@@ -79,7 +79,6 @@ func run(o *options.Options) error {
 		Redis:        cfg.Redis,
 		MinIO:        cfg.MinIO,
 		MinIOBucket:  cfg.MinIOBucket,
-		Runtime:      o.Runtime,
 	})
 	if err != nil {
 		return err

@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS `scene_publish_task` (
   `node_name` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '目标发布节点名称快照',
   `endpoint` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '目标发布节点地址快照',
   `relate_scene_id` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '本次发布的主场景 ID',
-  `options` JSON NOT NULL COMMENT '发布扩展参数 JSON，例如 forceOverrideDatasources / forceOverrideDatasets',
+  `options` JSON NOT NULL COMMENT '发布扩展参数 JSON，例如 forceOverrideDatasets',
   `release_version` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '发布版本号',
   `status` VARCHAR(24) NOT NULL DEFAULT 'pending' COMMENT '任务状态: pending/running/success/failed/canceled',
   `error_message` VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '失败原因',

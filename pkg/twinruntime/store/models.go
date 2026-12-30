@@ -102,10 +102,9 @@ type PublishLink struct {
 	UpdatedAt     time.Time  `json:"updatedAt"`
 }
 
-// RuntimeDatasource wraps a standard Datasource with runtime override metadata.
+// RuntimeDatasource wraps a standard Datasource row.
 type RuntimeDatasource struct {
-	Datasource      *datasource.Datasource `json:"datasource"`
-	SourceUpdatedAt *time.Time             `json:"sourceUpdatedAt,omitempty"`
+	Datasource *datasource.Datasource `json:"datasource"`
 }
 
 // VisitDelta accumulates in-memory visit statistics before periodic DB flush.

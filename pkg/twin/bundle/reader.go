@@ -127,9 +127,6 @@ func ReadZip(r io.ReaderAt, size int64) (*ParsedBundle, error) {
 	entryFound := false
 	for _, sm := range manifest.Scenes {
 		archivePath := sm.ArchivePath
-		if archivePath == "" {
-			archivePath = "scenes/" + sm.ID + ".json"
-		}
 		rawUnit, exists := entries[archivePath]
 		if !exists {
 			return nil, fmt.Errorf("missing scene archive entry %q", archivePath)

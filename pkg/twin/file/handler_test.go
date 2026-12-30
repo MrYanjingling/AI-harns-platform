@@ -113,7 +113,7 @@ func TestBatchUploadPreservesOrder(t *testing.T) {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
-	_ = w.WriteField("type", "assets")
+	_ = w.WriteField("type", "resource")
 	_ = w.Close()
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/files/batch-upload", &body)
@@ -177,11 +177,8 @@ func TestUploadCategories(t *testing.T) {
 		wantDir    string
 	}{
 		{name: "icon", uploadType: "icon", wantDir: "symbols"},
-		{name: "legacy symbols", uploadType: "symbols", wantDir: "symbols"},
 		{name: "image", uploadType: "image", wantDir: "images"},
-		{name: "legacy images", uploadType: "images", wantDir: "images"},
 		{name: "resource", uploadType: "resource", wantDir: "files"},
-		{name: "legacy assets", uploadType: "assets", wantDir: "files"},
 		{name: "default", uploadType: "", wantDir: "files"},
 		{name: "scene", uploadType: "scene", wantDir: "scenes"},
 	}

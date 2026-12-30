@@ -287,13 +287,12 @@ func (imp *Importer) ImportParsed(
 			if ds == nil || strings.TrimSpace(ds.ID) == "" {
 				continue
 			}
-			pkgUpd := ds.UpdatedAt.UTC()
 			existing, getErr := imp.st.GetRuntimeDatasourceQ(ctx, tx, ds.ID)
 			if getErr != nil {
 				return getErr
 			}
 			if existing == nil {
-				if insErr := imp.st.InsertRuntimeDatasourceQ(ctx, tx, ds, pkgUpd, operator); insErr != nil {
+				if insErr := imp.st.InsertRuntimeDatasourceQ(ctx, tx, ds, operator); insErr != nil {
 					return insErr
 				}
 				res.DatasourcesAdded++
@@ -307,7 +306,7 @@ func (imp *Importer) ImportParsed(
 			if !parsed.Manifest.CredentialsIncluded {
 				dsCopy.Config = MergeRetainedSecrets(existing.Datasource.Config, ds.Config, true)
 			}
-			if updErr := imp.st.UpdateRuntimeDatasourceFromBundleQ(ctx, tx, &dsCopy, pkgUpd, operator); updErr != nil {
+			if updErr := imp.st.UpdateRuntimeDatasourceFromBundleQ(ctx, tx, &dsCopy, operator); updErr != nil {
 				return updErr
 			}
 			evictPoolIDs = append(evictPoolIDs, ds.ID)
@@ -319,7 +318,7 @@ func (imp *Importer) ImportParsed(
 			if dt == nil || strings.TrimSpace(dt.ID) == "" {
 				continue
 			}
-			exists, _, checkErr := imp.st.GetDatasetSourceUpdatedAtQ(ctx, tx, dt.ID)
+			exists, checkErr := imp.st.RuntimeDatasetExistsQ(ctx, tx, dt.ID)
 			if checkErr != nil {
 				return checkErr
 			}

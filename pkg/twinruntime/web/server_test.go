@@ -118,14 +118,13 @@ func TestEndToEndAdminAndPublicRuntimeGateway(t *testing.T) {
 
 	pkgMain, err := bundle.MarshalZip(&bundle.BuiltBundle{
 		Manifest: bundle.Manifest{
-			FormatVersion:        bundle.FormatVersion,
-			PackageID:            "pkg-e2e-1",
-			BuiltAt:              now,
-			BuiltBy:              "studio",
-			ReleaseVersion:       "v1.0.0",
-			CredentialsIncluded:  true,
-			IncludeRelatedScenes: true,
-			EntrySceneID:         "sc-a",
+			FormatVersion:       bundle.FormatVersion,
+			PackageID:           "pkg-e2e-1",
+			BuiltAt:             now,
+			BuiltBy:             "studio",
+			ReleaseVersion:      "v1.0.0",
+			CredentialsIncluded: true,
+			EntrySceneID:        "sc-a",
 			Scenes: []bundle.ManifestSceneEntry{
 				{ID: "sc-a", Name: "主控大屏", Category: "scene2d", Mode: "2d", UpdatedAt: now, ArchivePath: "scenes/sc-a.json"},
 				{ID: "sc-b", Name: "子机弹窗", Category: "scene2d", Mode: "2d", UpdatedAt: now, ArchivePath: "scenes/sc-b.json"},
