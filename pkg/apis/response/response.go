@@ -426,6 +426,18 @@ func ErrFileUploadFailed(err error) *responseError {
 	return generateErrorWrapper(ErrCodeFileUploadFailed, err)
 }
 
+func ErrAPIClientNotFound(id string) *responseError {
+	return generateError(ErrCodeAPIClientNotFound, id)
+}
+
+func ErrAPIClientIDExists(clientID string) *responseError {
+	return generateError(ErrCodeAPIClientIDExists, clientID)
+}
+
+func ErrAPIClientInvalid(reason string) *responseError {
+	return generateError(ErrCodeAPIClientInvalid, reason)
+}
+
 // ErrDriverNotFound reports that a driver does not exist.
 func ErrDriverNotFound(id string) *responseError {
 	return generateError(ErrCodeDriverNotFound, id)

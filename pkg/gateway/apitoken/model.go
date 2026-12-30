@@ -21,7 +21,7 @@ var (
 )
 
 // Claims is the signed JWT payload of a third-party API token. The token is
-// signed with the gateway RSA private key and verified with the public key.
+// signed and verified with a key derived from the gateway communication secret.
 type Claims struct {
 	jwt.RegisteredClaims
 	// Name is an optional human readable caller name.

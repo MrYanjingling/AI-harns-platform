@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 
 	"harns-platform/pkg/twin/datasource"
+	"harns-platform/pkg/twin/iottoken"
 )
 
 type stubDatasourceProvider struct {
@@ -28,40 +30,24 @@ func (s *stubDatasourceProvider) RecordConnectResult(_ context.Context, _ string
 
 func newMockHarnsIoTPlatform(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
-	var loginCount atomic.Int32
-	currentToken := "jwt-token-v1"
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"status":"ok"}}`))
-	})
-	mux.HandleFunc("/api/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		w.Header().Set("Content-Type", "application/json")
-		if req.Username != "admin" || req.Password != "secret123" {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"code":10004,"message":"用户名或密码错误"}`))
-			return
-		}
-		n := loginCount.Add(1)
-		if n > 1 {
-			currentToken = "jwt-token-v2"
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"code":    200,
-			"message": "success",
-			"data":    map[string]any{"token": currentToken},
-		})
-	})
+	var authCount atomic.Int32
+	const clientSecret = "secret123"
 
 	checkAuth := func(w http.ResponseWriter, r *http.Request) bool {
-		auth := r.Header.Get("Authorization")
-		if auth != "Bearer "+currentToken {
+		raw := r.Header.Get(iottoken.HeaderName)
+		if raw == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"code":401,"message":"unauthorized"}`))
+			return false
+		}
+		claims := &jwt.RegisteredClaims{}
+		token, err := jwt.ParseWithClaims(raw, claims, func(token *jwt.Token) (any, error) {
+			if token.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+				return nil, jwt.ErrSignatureInvalid
+			}
+			return iottoken.SigningKey(clientSecret), nil
+		}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithAudience(iottoken.DefaultAudience), jwt.WithIssuer(iottoken.DefaultIssuer))
+		if err != nil || token == nil || !token.Valid || claims.Subject != "client-1" {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"code":401,"message":"unauthorized"}`))
 			return false
@@ -69,12 +55,18 @@ func newMockHarnsIoTPlatform(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		return true
 	}
 
-	mux.HandleFunc("/api/v1/auth/index", func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"status":"ok"}}`))
+	})
+	mux.HandleFunc("/api/v1/iot/openapi/me", func(w http.ResponseWriter, r *http.Request) {
 		if !checkAuth(w, r) {
 			return
 		}
+		authCount.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"userName":"admin"}}`))
+		_, _ = w.Write([]byte(`{"code":200,"message":"success","data":{"clientId":"client-1"}}`))
 	})
 	mux.HandleFunc("/api/v1/iot/thingModels", func(w http.ResponseWriter, r *http.Request) {
 		if !checkAuth(w, r) {
@@ -207,7 +199,7 @@ func newMockHarnsIoTPlatform(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		}`))
 	})
 
-	return httptest.NewServer(mux), &loginCount
+	return httptest.NewServer(mux), &authCount
 }
 
 func TestHarnsIoTEndToEndSyncDevicesExecuteAndStream(t *testing.T) {
@@ -217,8 +209,8 @@ func TestHarnsIoTEndToEndSyncDevicesExecuteAndStream(t *testing.T) {
 
 	cfgBytes, _ := json.Marshal(datasource.HarnsIoTConfig{
 		ServerURL:       iotSrv.URL,
-		Username:        "admin",
-		Password:        "secret123",
+		ClientID:        "client-1",
+		ClientSecret:    "secret123",
 		AutoSyncDataset: true,
 	})
 
@@ -236,7 +228,7 @@ func TestHarnsIoTEndToEndSyncDevicesExecuteAndStream(t *testing.T) {
 		t.Fatalf("TestConnection expected connected=true, got false: %s", testRes.Message)
 	}
 	if loginCount.Load() != 1 {
-		t.Fatalf("expected 1 login call, got %d", loginCount.Load())
+		t.Fatalf("expected 1 auth call, got %d", loginCount.Load())
 	}
 
 	// 2. Sync ThingModels -> 1 ThingModel = 1 Dataset
@@ -264,6 +256,9 @@ func TestHarnsIoTEndToEndSyncDevicesExecuteAndStream(t *testing.T) {
 		t.Fatalf("expected 1 synced dataset, got err=%v len=%d", err, len(listRes.List))
 	}
 	synced := listRes.List[0]
+	if synced.RefreshIntervalMs != DefaultDatasetRefreshIntervalMs {
+		t.Fatalf("expected new dataset refresh interval %d, got %d", DefaultDatasetRefreshIntervalMs, synced.RefreshIntervalMs)
+	}
 	if synced.Name != "离心式冷水机组" || len(synced.FieldsSchema) != 3 {
 		t.Fatalf("unexpected synced dataset: name=%q fields=%+v", synced.Name, synced.FieldsSchema)
 	}
@@ -274,10 +269,18 @@ func TestHarnsIoTEndToEndSyncDevicesExecuteAndStream(t *testing.T) {
 		t.Fatalf("unexpected writable flags: prop1=%v feat2=%v", synced.FieldsSchema[1].Writable, synced.FieldsSchema[2].Writable)
 	}
 
-	// Re-sync is idempotent (Updates existing dataset instead of duplicating)
+	synced.RefreshIntervalMs = 5000
+	if err := store.Update(context.Background(), synced); err != nil {
+		t.Fatalf("update manual interval failed: %v", err)
+	}
+	// Re-sync is idempotent (Updates existing dataset instead of duplicating) and preserves interval.
 	syncRes2, err := svc.SyncDatasourceDatasets(context.Background(), ds, "admin")
 	if err != nil || syncRes2.Updated != 1 || syncRes2.Created != 0 {
 		t.Fatalf("expected idempotent update=1 created=0, got err=%v res=%+v", err, syncRes2)
+	}
+	afterSync, err := store.GetByID(context.Background(), synced.ID)
+	if err != nil || afterSync.RefreshIntervalMs != 5000 {
+		t.Fatalf("expected refresh interval preserved as 5000, got %+v (err=%v)", afterSync, err)
 	}
 
 	// 3. Live device list lookup under ThingModel

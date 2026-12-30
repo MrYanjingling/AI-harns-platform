@@ -61,6 +61,9 @@ const (
 	ErrCodeFileTooLarge                       // 10055
 	ErrCodeFileTypeInvalid                    // 10056
 	ErrCodeFileUploadFailed                   // 10057
+	ErrCodeAPIClientNotFound                  // 10058
+	ErrCodeAPIClientIDExists                  // 10059
+	ErrCodeAPIClientInvalid                   // 10060
 )
 
 // Gateway error codes use the 20000 range.

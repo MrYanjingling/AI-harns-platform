@@ -1,5 +1,11 @@
 import { isDataDrivenNodeAnimation, Viewport2D } from '@twin-studio/engine-2d'
 import { Viewport3D, type PerfStats3D } from '@twin-studio/engine-3d'
+import {
+  collectBoundDatasetIds,
+  collectBoundIoTDevicesByDataset,
+  computeBoundDatasetSessionKey,
+  ScenePreviewStage,
+} from '@twin-studio/scene-runtime'
 import { createDefaultMaterial, DEFAULT_ICON_CANVAS, type SceneDocument, type Vec3 } from '@twin-studio/schema'
 import { Layers, Package, PanelLeft, PanelRight, SlidersHorizontal, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -39,6 +45,7 @@ import { RightInspector } from '@/components/RightInspector'
 import { ScenesPage } from '@/components/ScenesPage'
 import { AppToaster, toast } from '@/components/ToastHost'
 import { TopToolbar } from '@/components/TopToolbar'
+import { PublishNodesPage } from '@/components/PublishNodesPage'
 import { UserManagementPage } from '@/components/UserManagementPage'
 import { WorldOutliner } from '@/components/WorldOutliner'
 import { useI18n } from '@/providers/I18nProvider'
@@ -98,6 +105,7 @@ const PLATFORM_MENU_KEYS: readonly PlatformMenuKey[] = [
   'datasets',
   'ai',
   'users',
+  'publishNodes',
 ]
 
 function loadInitialActiveMenu(): PlatformMenuKey {
@@ -192,6 +200,7 @@ export function App() {
   const registerKnownDatasets = useStudioStore((s) => s.registerKnownDatasets)
 
   const assetOriginRef = useRef<'platform' | 'designer'>(loadAssetDesignSession()?.origin ?? 'platform')
+  const previewOriginRef = useRef<'platform' | 'designer'>('designer')
   const assetDesignRestoredRef = useRef(false)
 
   const captureRef = useRef<CaptureFn | null>(null)
@@ -457,92 +466,18 @@ export function App() {
   const closeRuntimePanel2D = useStudioStore((s) => s.closeRuntimePanel2D)
 
   const boundIoTDevicesByDataset = useMemo(() => {
-    const byDataset = new Map<string, Set<string>>()
-    if (studioMode !== 'preview') return byDataset
-
-    const resolveKey = (rawKey?: string): string => {
-      const trimmed = (rawKey ?? '').trim()
-      if (!trimmed) return ''
-      const match = /^\{\{\s*([^{}\s]+)\s*\}\}$/.exec(trimmed)
-      if (!match) return trimmed
-      const varName = match[1]!
-      const resolved = runtimeVariables[varName]
-      return resolved === undefined || resolved === null ? '' : String(resolved).trim()
-    }
-    const recordItem = (datasetId?: string, deviceKey?: string) => {
-      if (!datasetId) return
-      const resolved = resolveKey(deviceKey)
-      if (!resolved) return
-      let set = byDataset.get(datasetId)
-      if (!set) {
-        set = new Set<string>()
-        byDataset.set(datasetId, set)
-      }
-      set.add(resolved)
-    }
-
-    for (const node of doc.nodes2d ?? []) {
-      for (const binding of node.bindings ?? []) {
-        if (binding.sourceType !== 'dataset' || !binding.datasetConfig) continue
-        for (const item of binding.datasetConfig.items) {
-          recordItem(item.datasetId, item.deviceKey)
-        }
-      }
-      if (node.chartData?.sourceMode === 'datasource' && node.chartData.bindingSlot?.datasetConfig) {
-        for (const item of node.chartData.bindingSlot.datasetConfig.items) {
-          recordItem(item.datasetId, item.deviceKey)
-        }
-      }
-    }
-    return byDataset
-  }, [doc.nodes2d, runtimeVariables, studioMode])
+    if (studioMode !== 'preview') return new Map<string, Set<string>>()
+    return collectBoundIoTDevicesByDataset(doc, runtimeVariables)
+  }, [doc, runtimeVariables, studioMode])
 
   const boundDatasetIds = useMemo(() => {
     if (studioMode !== 'preview') return []
-    const ids = new Set<string>()
-    const connections = doc.connections ?? []
-    const resolveConnKeyToId = (rawKey: string): string => {
-      const trimmed = rawKey.trim()
-      if (!trimmed) return ''
-      const hit = connections.find(
-        (c) => c.id === trimmed || c.name === trimmed || c.datasetId === trimmed,
-      )
-      return hit?.datasetId || trimmed
-    }
-
-    for (const node of doc.nodes2d ?? []) {
-      for (const binding of node.bindings ?? []) {
-        if (binding.sourceType !== 'dataset' || !binding.datasetConfig) continue
-        for (const item of binding.datasetConfig.items) {
-          if (item.datasetId) ids.add(item.datasetId)
-        }
-      }
-      if (node.chartData?.sourceMode === 'datasource' && node.chartData.bindingSlot?.datasetConfig) {
-        for (const item of node.chartData.bindingSlot.datasetConfig.items) {
-          if (item.datasetId) ids.add(item.datasetId)
-        }
-      }
-      for (const list of Object.values(node.interactiveActions ?? {})) {
-        for (const act of list ?? []) {
-          if (act.type === 'issuingControl') {
-            const rawTarget = String(act.params?.datasetId ?? act.params?.dataset ?? '')
-            const dsId = resolveConnKeyToId(rawTarget)
-            if (dsId) ids.add(dsId)
-          }
-        }
-      }
-    }
-    for (const connection of connections) {
-      if (connection.datasetId) ids.add(connection.datasetId)
-    }
-    return Array.from(ids).sort()
-  }, [doc.nodes2d, doc.connections, studioMode])
-  const boundDatasetKey = useMemo(() => {
-    const connManualSignature = (doc.connections ?? [])
-      .map((c) => `${c.id}:${c.datasetId ?? ''}:${c.manual ? 1 : 0}`)
-      .join('|')
-    return `${boundDatasetIds.join(',')}::${connManualSignature}`
-  }, [boundDatasetIds, doc.connections])
+    return collectBoundDatasetIds(doc)
+  }, [doc, studioMode])
+  const boundDatasetKey = useMemo(
+    () => computeBoundDatasetSessionKey(doc, boundDatasetIds),
+    [boundDatasetIds, doc],
+  )
 
   useEffect(() => {
     if (studioMode !== 'preview') {
@@ -599,9 +534,15 @@ export function App() {
         boundDatasetIds.map(async (id) => {
           try {
             const dataset = await getDataset(id)
-            return { id, name: dataset.name, type: dataset.type, interval: dataset.refreshIntervalMs ?? 1000 }
+            return {
+              id,
+              name: dataset.name,
+              type: dataset.type,
+              purpose: Number(dataset.purpose) || 0,
+              interval: dataset.refreshIntervalMs ?? 1000,
+            }
           } catch {
-            return { id, name: '', type: '', interval: 1000 }
+            return { id, name: '', type: '', purpose: 0, interval: 1000 }
           }
         }),
       )
@@ -617,6 +558,7 @@ export function App() {
           }
           continue
         }
+        if (meta.purpose === 2) continue
         void loadOne(meta.id)
         const interval = meta.interval > 0 ? Math.max(50, meta.interval) : 0
         if (interval > 0) {
@@ -1173,6 +1115,7 @@ export function App() {
               }}
               onPreviewAsset={(asset) => {
                 assetOriginRef.current = 'platform'
+                previewOriginRef.current = 'platform'
                 const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
                 if (designDoc) {
                   replaceDocument(designDoc)
@@ -1203,12 +1146,20 @@ export function App() {
             <AIModelsPage />
           ) : activeMenu === 'users' ? (
             <UserManagementPage />
+          ) : activeMenu === 'publishNodes' ? (
+            <PublishNodesPage />
           ) : (
             <ScenesPage
               category={activeMenu}
               onDesignScene={(scene) => {
                 replaceDocument(structuredClone(scene))
                 setWorkspaceView('designer')
+              }}
+              onPreviewScene={(scene) => {
+                previewOriginRef.current = 'platform'
+                replaceDocument(structuredClone(scene))
+                setWorkspaceView('designer')
+                useStudioStore.getState().setStudioMode('preview')
               }}
             />
           )}
@@ -1256,6 +1207,17 @@ export function App() {
       <TopToolbar
         onSnapshot={handleSnapshot}
         onOpenAssistant={aiAssistantEnabled ? () => setAssistantOpen(true) : undefined}
+        onPreviewEnter={() => {
+          previewOriginRef.current = 'designer'
+        }}
+        onPreviewBack={() => {
+          setAssistantOpen(false)
+          useStudioStore.getState().setStudioMode('edit')
+          if (previewOriginRef.current === 'platform') {
+            previewOriginRef.current = 'designer'
+            setWorkspaceView('platform')
+          }
+        }}
         onBackToPlatform={() => {
           setAssistantOpen(false)
           if (editingAsset) {
@@ -1342,6 +1304,7 @@ export function App() {
         onPreviewAsset={(asset) => {
           setAssistantOpen(false)
           assetOriginRef.current = 'designer'
+          previewOriginRef.current = 'designer'
           const designDoc = beginAssetDesign(asset.id, doc, assetOriginRef.current)
           if (designDoc) {
             replaceDocument(designDoc)
@@ -1358,7 +1321,45 @@ export function App() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <main ref={previewAreaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
             <PreviewStageFrame enabled={studioMode === 'preview'} resolution={getPreviewResolution(previewResolution)} onScaleChange={setPreviewScale}>
-            {doc.mode === '3d' ? (
+            {studioMode === 'preview' && !isIconDesign && doc.mode !== 'report' ? (
+              <ScenePreviewStage
+                document={doc}
+                nodes2d={viewportNodes}
+                selectedId={selectedId}
+                selectedIds={selectedIds}
+                resourceAssets={resourceAssets}
+                embeddedScenes={embeddedScenes}
+                sceneDetailErrors={sceneDetailErrors}
+                datasetData={mergedDatasetRuntimeData}
+                optimisticNodePatches={optimisticNodePatches}
+                runtimePanels2D={runtimePanels2D}
+                onCloseRuntimePanel2D={closeRuntimePanel2D}
+                runtimeDialog={runtimeDialog}
+                onCloseRuntimeDialog={closeRuntimeDialog}
+                previewingNodeAnim={previewingNodeAnim}
+                runtimeNodeAnims={runtimeNodeAnims}
+                theme={theme}
+                maskText={maskPreviewText}
+                aloneShowIds={aloneShowIds}
+                animationPlaying={animationPlaying}
+                animationTime={animationTime}
+                transformMode={transformMode}
+                transformSpace={transformSpace}
+                snapEnabled={snapEnabled}
+                roamActive={roamActive}
+                firstPerson={firstPerson}
+                activeBookmark={activeBookmark}
+                onSelect={setSelectedId}
+                onSelectMany={setSelectedIds}
+                onUpdateNode2D={updateNode2D}
+                onTransformChange3D={updateNodeTransform}
+                onNodeEvent={triggerNodeEvents}
+                onCanvas2DEvent={triggerCanvas2DEvent}
+                onCaptureReady={handleCaptureReady}
+                onCameraQueryReady={handleCameraQueryReady}
+                onPerfStats={setPerfStats}
+              />
+            ) : doc.mode === '3d' ? (
               <>
                 <Viewport3D
                   nodes={doc.nodes3d}
@@ -1541,7 +1542,7 @@ export function App() {
                 </div>
               </div>
             ) : null}
-            {studioMode === 'preview' && runtimeDialog?.open ? (() => {
+            {studioMode === 'preview' && (isIconDesign || doc.mode === 'report') && runtimeDialog?.open ? (() => {
               const dialogScene = runtimeDialog.sceneId ? embeddedScenes[runtimeDialog.sceneId] : undefined
               const panelAsset = runtimeDialog.panelAssetId
                 ? resourceAssets.find((a) => a.id === runtimeDialog.panelAssetId)

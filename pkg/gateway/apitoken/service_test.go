@@ -1,12 +1,6 @@
 package apitoken
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,25 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestService(t *testing.T, audience string) (*Service, *rsa.PrivateKey) {
+func newTestService(t *testing.T, audience string) *Service {
 	t.Helper()
-	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	service, err := NewService(Options{Secret: "gateway-secret", Audience: audience})
 	require.NoError(t, err)
-	der, err := x509.MarshalPKIXPublicKey(&privateKey.PublicKey)
-	require.NoError(t, err)
-	publicPath := filepath.Join(t.TempDir(), "api-public.pem")
-	require.NoError(t, os.WriteFile(publicPath, pem.EncodeToMemory(&pem.Block{
-		Type:  "PUBLIC KEY",
-		Bytes: der,
-	}), 0o600))
-	service, err := NewService(Options{PublicKeyFile: publicPath, Audience: audience})
-	require.NoError(t, err)
-	return service, privateKey
+	return service
 }
 
-func signClaims(t *testing.T, key *rsa.PrivateKey, claims *Claims) string {
+func signClaims(t *testing.T, secret string, claims *Claims) string {
 	t.Helper()
-	token, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(signingKey(secret))
 	require.NoError(t, err)
 	return token
 }
@@ -52,47 +37,60 @@ func validClaims(audience string) *Claims {
 }
 
 func TestVerifyAcceptsValidToken(t *testing.T) {
-	service, key := newTestService(t, "gateway-1")
-	token := signClaims(t, key, validClaims("gateway-1"))
+	service := newTestService(t, "gateway-1")
+	token := signClaims(t, "gateway-secret", validClaims("gateway-1"))
 
 	claims, err := service.Verify(token)
 	require.NoError(t, err)
 	assert.Equal(t, "partner-1", claims.Subject)
 }
 
+func TestVerifyRejectsWrongSecret(t *testing.T) {
+	service := newTestService(t, "gateway-1")
+	token := signClaims(t, "other-secret", validClaims("gateway-1"))
+
+	_, err := service.Verify(token)
+	require.ErrorIs(t, err, ErrInvalid)
+}
+
 func TestVerifyRejectsWrongAudience(t *testing.T) {
-	service, key := newTestService(t, "gateway-1")
-	token := signClaims(t, key, validClaims("gateway-2"))
+	service := newTestService(t, "gateway-1")
+	token := signClaims(t, "gateway-secret", validClaims("gateway-2"))
 
 	_, err := service.Verify(token)
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
 func TestVerifyRejectsExpiredToken(t *testing.T) {
-	service, key := newTestService(t, "gateway-1")
+	service := newTestService(t, "gateway-1")
 	claims := validClaims("gateway-1")
 	claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-time.Minute))
 	claims.NotBefore = nil
-	token := signClaims(t, key, claims)
+	token := signClaims(t, "gateway-secret", claims)
 
 	_, err := service.Verify(token)
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
 func TestVerifyRejectsTamperedToken(t *testing.T) {
-	service, key := newTestService(t, "gateway-1")
-	token := signClaims(t, key, validClaims("gateway-1"))
+	service := newTestService(t, "gateway-1")
+	token := signClaims(t, "gateway-secret", validClaims("gateway-1"))
 
 	_, err := service.Verify(token + "x")
 	require.Error(t, err)
 }
 
 func TestVerifyRejectsMissingSubject(t *testing.T) {
-	service, key := newTestService(t, "gateway-1")
+	service := newTestService(t, "gateway-1")
 	claims := validClaims("gateway-1")
 	claims.Subject = ""
-	token := signClaims(t, key, claims)
+	token := signClaims(t, "gateway-secret", claims)
 
 	_, err := service.Verify(token)
 	require.ErrorIs(t, err, ErrInvalid)
+}
+
+func TestNewServiceRequiresSecret(t *testing.T) {
+	_, err := NewService(Options{Audience: "gateway-1"})
+	require.Error(t, err)
 }

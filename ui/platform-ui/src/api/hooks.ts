@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCurrentUser, login, logout } from './auth'
+import {
+  createAPIClient,
+  deleteAPIClient,
+  listAPIClients,
+  rotateAPIClientSecret,
+  updateAPIClient,
+} from './apiclients'
 import { listAuditLogs } from './audit'
 import { uploadImage } from './files'
 import { getGatewayCpu, getGatewayDisk, getGatewayMem, getGatewayMeta } from './gateway'
@@ -43,6 +50,7 @@ import {
 } from './things'
 import type {
   AuditQuery,
+  CreateAPIClientRequest,
   CreateOrgRequest,
   CreateRoleRequest,
   CreateThingModelRequest,
@@ -56,6 +64,7 @@ import type {
   UpdateThingModelRequest,
   UpdateThingRequest,
   UpdateUserRequest,
+  UpdateAPIClientRequest,
 } from './types'
 
 const RESOURCE_POLL_MS = 10_000
@@ -410,4 +419,46 @@ export function useDeleteThings() {
 
 export function useUploadImage() {
   return useMutation({ mutationFn: (file: File) => uploadImage(file) })
+}
+
+/* ---------------- 平台:API 开放 ---------------- */
+
+export function useAPIClients(query: IdentityQuery) {
+  return useQuery({
+    queryKey: queryKeys.platform.apiClients.list(query),
+    queryFn: () => listAPIClients(query),
+  })
+}
+
+export function useCreateAPIClient() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: CreateAPIClientRequest) => createAPIClient(payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.platform.apiClients.all }),
+  })
+}
+
+export function useUpdateAPIClient() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { id: string; payload: UpdateAPIClientRequest }) =>
+      updateAPIClient(vars.id, vars.payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.platform.apiClients.all }),
+  })
+}
+
+export function useDeleteAPIClient() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteAPIClient(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.platform.apiClients.all }),
+  })
+}
+
+export function useRotateAPIClientSecret() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => rotateAPIClientSecret(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.platform.apiClients.all }),
+  })
 }

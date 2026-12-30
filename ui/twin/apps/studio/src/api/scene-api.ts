@@ -2,9 +2,17 @@ import type { SceneCategory, SceneDocument } from '@twin-studio/schema'
 
 import { requestJson } from '@/api/resource-api'
 
+export interface ScenePublishNode {
+  nodeId: string
+  nodeName: string
+  publishedAt?: string
+}
+
 export interface SceneSummary {
   id: string
   version: string
+  publishStatus: number
+  publishNodes?: ScenePublishNode[]
   sceneCategory: SceneCategory
   name: string
   description: string
@@ -26,12 +34,14 @@ export interface RemoteScenePage {
 export async function listRemoteScenes(params: {
   category?: SceneCategory
   keyword?: string
+  publishStatus?: string
   page?: number
   pageSize?: number
 } = {}): Promise<RemoteScenePage> {
   const qs = new URLSearchParams()
   if (params.category) qs.set('category', params.category)
   if (params.keyword !== undefined) qs.set('keyword', params.keyword.trim())
+  if (params.publishStatus) qs.set('publishStatus', params.publishStatus)
   if (params.page) qs.set('page', String(params.page))
   if (params.pageSize) qs.set('pageSize', String(params.pageSize))
   const suffix = qs.toString() ? `?${qs.toString()}` : ''

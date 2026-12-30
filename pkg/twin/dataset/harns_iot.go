@@ -3,6 +3,7 @@ package dataset
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,11 +13,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/datasource"
+	"harns-platform/pkg/twin/iottoken"
 	"harns-platform/pkg/twin/logging"
 )
 
@@ -86,6 +89,8 @@ func (s *Service) SyncDatasourceDatasets(ctx context.Context, ds *datasource.Dat
 		return s.SyncHarnsGatewayCollections(ctx, ds, operator)
 	case datasource.TypeHarnsIoT:
 		return s.SyncHarnsIoTThingModels(ctx, ds, operator)
+	case datasource.TypeMQTT:
+		return s.SyncMQTTDatasourceSchemas(ctx, ds, operator)
 	default:
 		return datasource.SyncResult{}, response.ErrBadRequestI18n("datasource.sync_not_supported")
 	}
@@ -116,20 +121,20 @@ func (s *Service) SyncHarnsIoTThingModels(ctx context.Context, ds *datasource.Da
 			logging.WarnS("fetch harnsIot thingModel detail failed",
 				"datasourceId", ds.ID, "thingModelId", tmID, "err", dErr)
 		}
-		var fields []FieldSchema
-		if detail != nil {
-			fields = buildIoTThingModelFields(detail)
-			if strings.TrimSpace(tm.Name) == "" {
-				tm.Name = detail.Name
-			}
-			if strings.TrimSpace(tm.ThingModelKey) == "" {
-				tm.ThingModelKey = detail.ThingModelKey
-			}
-			if strings.TrimSpace(tm.Description) == "" {
-				tm.Description = detail.Description
-			}
-		} else {
-			fields = make([]FieldSchema, 0)
+		if detail == nil {
+			logging.WarnS("skip harnsIot thingModel sync because detail fetch failed",
+				"datasourceId", ds.ID, "thingModelId", tmID, "err", dErr)
+			continue
+		}
+		fields := buildIoTThingModelFields(detail)
+		if strings.TrimSpace(tm.Name) == "" {
+			tm.Name = detail.Name
+		}
+		if strings.TrimSpace(tm.ThingModelKey) == "" {
+			tm.ThingModelKey = detail.ThingModelKey
+		}
+		if strings.TrimSpace(tm.Description) == "" {
+			tm.Description = detail.Description
 		}
 
 		dsName := strings.TrimSpace(tm.Name)
@@ -165,17 +170,27 @@ func (s *Service) SyncHarnsIoTThingModels(ctx context.Context, ds *datasource.Da
 		qCfgBytes, _ := json.Marshal(qCfg)
 
 		if existing != nil {
-			existing.Name = dsName
-			existing.DataShape = DataShapeObject
-			if existing.RefreshIntervalMs <= 0 {
-				existing.RefreshIntervalMs = 2000
+			metadataChanged := existing.Name != dsName ||
+				existing.Purpose != PurposeBoth ||
+				existing.DataShape != DataShapeObject ||
+				string(existing.QueryConfig) != string(qCfgBytes) ||
+				existing.Description != desc
+			fieldsChanged := !fieldSchemasEqual(existing.FieldsSchema, fields)
+			if metadataChanged {
+				existing.Name = dsName
+				existing.Purpose = PurposeBoth
+				existing.DataShape = DataShapeObject
+				existing.QueryConfig = qCfgBytes
+				existing.Description = desc
+				existing.UpdatedBy = operator
+				if err := s.store.Update(ctx, existing); err != nil {
+					return res, err
+				}
 			}
-			existing.QueryConfig = qCfgBytes
-			existing.FieldsSchema = fields
-			existing.Description = desc
-			existing.UpdatedBy = operator
-			if err := s.store.Update(ctx, existing); err != nil {
-				return res, err
+			if fieldsChanged {
+				if err := s.store.ReplaceFields(ctx, existing.ID, fields); err != nil {
+					return res, err
+				}
 			}
 			res.Updated++
 		} else {
@@ -184,8 +199,9 @@ func (s *Service) SyncHarnsIoTThingModels(ctx context.Context, ds *datasource.Da
 				DatasourceID:      ds.ID,
 				Name:              dsName,
 				Type:              datasource.TypeHarnsIoT,
+				Purpose:           PurposeBoth,
 				DataShape:         DataShapeObject,
-				RefreshIntervalMs: 2000,
+				RefreshIntervalMs: DefaultDatasetRefreshIntervalMs,
 				Status:            StatusEnabled,
 				QueryConfig:       qCfgBytes,
 				FieldsSchema:      fields,
@@ -207,6 +223,9 @@ func (s *Service) SyncHarnsIoTThingModels(ctx context.Context, ds *datasource.Da
 // ListDatasetDevices returns the live IoT devices belonging to a harnsIot dataset's ThingModel.
 func (s *Service) ListDatasetDevices(ctx context.Context, datasetID, keyword string) ([]IoTDeviceItem, error) {
 	defer logging.Trace("dataset.ListDatasetDevices", "datasetId", datasetID, "keyword", keyword)()
+	if err := s.checkDataQueryGuard(); err != nil {
+		return nil, err
+	}
 	id := strings.TrimSpace(datasetID)
 	if id == "" {
 		return nil, response.ErrBadRequestI18n("dataset.id_required")
@@ -330,6 +349,70 @@ func mapIoTDataType(dt string) string {
 	}
 }
 
+const hiotTokenCacheTTL = 58 * time.Minute
+
+type hiotTokenCacheEntry struct {
+	token     string
+	expiresAt time.Time
+}
+
+var (
+	hiotTokenMu    sync.Mutex
+	hiotTokenCache = make(map[string]hiotTokenCacheEntry)
+)
+
+func hiotTokenCacheKey(cfg datasource.HarnsIoTConfig) string {
+	base := strings.TrimRight(strings.TrimSpace(cfg.ServerURL), "/")
+	clientID := strings.TrimSpace(cfg.ClientID)
+	secret := strings.TrimSpace(cfg.ClientSecret)
+	if base == "" || clientID == "" || secret == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s|%s|%x", base, clientID, sha256.Sum256([]byte(secret)))
+}
+
+func harnsIoTToken(cfg datasource.HarnsIoTConfig) (string, error) {
+	clientID := strings.TrimSpace(cfg.ClientID)
+	secret := strings.TrimSpace(cfg.ClientSecret)
+	if clientID == "" || secret == "" {
+		return "", fmt.Errorf("Harns IoT 未配置 clientId 或 clientSecret")
+	}
+	key := hiotTokenCacheKey(cfg)
+	now := time.Now()
+	if key != "" {
+		hiotTokenMu.Lock()
+		entry, ok := hiotTokenCache[key]
+		hiotTokenMu.Unlock()
+		if ok && now.Before(entry.expiresAt) {
+			return entry.token, nil
+		}
+	}
+	token, err := iottoken.Sign(clientID, secret)
+	if err != nil {
+		return "", fmt.Errorf("生成 Harns IoT API Token 失败: %w", err)
+	}
+	ttl := iottoken.DefaultTTL
+	if ttl > hiotTokenCacheTTL {
+		ttl = hiotTokenCacheTTL
+	}
+	if ttl > 0 && key != "" {
+		hiotTokenMu.Lock()
+		hiotTokenCache[key] = hiotTokenCacheEntry{token: token, expiresAt: now.Add(ttl)}
+		hiotTokenMu.Unlock()
+	}
+	return token, nil
+}
+
+func invalidateHarnsIoTToken(cfg datasource.HarnsIoTConfig) {
+	key := hiotTokenCacheKey(cfg)
+	if key == "" {
+		return
+	}
+	hiotTokenMu.Lock()
+	delete(hiotTokenCache, key)
+	hiotTokenMu.Unlock()
+}
+
 func doHarnsIoTGet(ctx context.Context, cfg datasource.HarnsIoTConfig, subPath string, query url.Values) (json.RawMessage, error) {
 	httpCfg := datasource.HTTPConfig{
 		BaseURL:       cfg.ServerURL,
@@ -348,7 +431,7 @@ func doHarnsIoTGet(ctx context.Context, cfg datasource.HarnsIoTConfig, subPath s
 	}
 
 	for attempt := 0; attempt < 2; attempt++ {
-		token, err := datasource.ObtainHarnsIoTToken(ctx, cfg)
+		token, err := harnsIoTToken(cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -358,7 +441,7 @@ func doHarnsIoTGet(ctx context.Context, cfg datasource.HarnsIoTConfig, subPath s
 		}
 		datasource.ApplyHTTPAuth(req, httpCfg)
 		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set(iottoken.HeaderName, token)
 		}
 		resp, err := client.Do(req)
 		if err != nil {
@@ -370,8 +453,8 @@ func doHarnsIoTGet(ctx context.Context, cfg datasource.HarnsIoTConfig, subPath s
 			return nil, readErr
 		}
 
-		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 && strings.TrimSpace(cfg.Token) == "" {
-			datasource.InvalidateHarnsIoTToken(cfg)
+		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
+			invalidateHarnsIoTToken(cfg)
 			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {

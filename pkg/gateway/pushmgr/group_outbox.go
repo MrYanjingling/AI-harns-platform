@@ -178,7 +178,7 @@ func (o *groupOutbox) recover(ctx context.Context) error {
 		if connector.getStatus() != ConnectorStatusRunning {
 			return errPushConnectorUnavailable
 		}
-		if err := o.sink.publishStored(ctx, o.runtime, row.ConnectorID, row.Topic, row.Payload); err != nil {
+		if err := o.sink.publishStored(ctx, o.runtime, row.ConnectorID, row.Topic, ensureReplayPayload(row.Payload)); err != nil {
 			if errors.Is(err, errPushConnectorUnavailable) {
 				return err
 			}

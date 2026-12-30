@@ -15,6 +15,52 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  apps/runtime:
+    dependencies:
+      '@twin-studio/engine-2d':
+        specifier: workspace:*
+        version: link:../../packages/engine-2d
+      '@twin-studio/engine-3d':
+        specifier: workspace:*
+        version: link:../../packages/engine-3d
+      '@twin-studio/scene-runtime':
+        specifier: workspace:*
+        version: link:../../packages/scene-runtime
+      '@twin-studio/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      lucide-react:
+        specifier: ^0.552.0
+        version: 0.552.0(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@7.3.8(@types/node@24.19.4)(jiti@2.7.0)(lightningcss@1.33.0))
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.2
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.2
+        version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: ^5.2.0
+        version: 5.2.0(vite@7.3.8(@types/node@24.19.4)(jiti@2.7.0)(lightningcss@1.33.0))
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      vite:
+        specifier: ^7.3.8
+        version: 7.3.8(@types/node@24.19.4)(jiti@2.7.0)(lightningcss@1.33.0)
+
   apps/studio:
     dependencies:
       '@twin-studio/engine-2d':
@@ -26,6 +72,9 @@ importers:
       '@twin-studio/importers':
         specifier: workspace:*
         version: link:../../packages/importers
+      '@twin-studio/scene-runtime':
+        specifier: workspace:*
+        version: link:../../packages/scene-runtime
       '@twin-studio/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -174,6 +223,37 @@ importers:
       '@types/three':
         specifier: ^0.175.0
         version: 0.175.0
+
+  packages/scene-runtime:
+    dependencies:
+      '@twin-studio/engine-2d':
+        specifier: workspace:*
+        version: link:../engine-2d
+      '@twin-studio/engine-3d':
+        specifier: workspace:*
+        version: link:../engine-3d
+      '@twin-studio/schema':
+        specifier: workspace:*
+        version: link:../schema
+      lucide-react:
+        specifier: ^0.552.0
+        version: 0.552.0(react@19.3.1)
+      react-dom:
+        specifier: '>=19'
+        version: 19.3.1(react@19.3.1)
+      zustand:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.2
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.2
+        version: 19.3.0(@types/react@19.3.3)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
 
   packages/schema:
     dependencies:

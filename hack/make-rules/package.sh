@@ -9,7 +9,7 @@ source "${HARNSGATEWAY_ROOT}/hack/lib/init.sh"
 
 # Package name and the module directories laid out inside the archive.
 PACKAGE_NAME="${PACKAGE_NAME:-AI-harns-platform}"
-GO_MODULES=("gateway" "platform" "twin" "eam" "ems")
+GO_MODULES=("gateway" "platform" "harns-twin-studio" "harns-twin-runtime" "eam" "ems")
 # 前端工作区以 host 为主应用发布；platform-ui / gateway-ui 如需单独打包，可用
 # UI_MODULES="platform-ui gateway-ui" 覆盖。
 UI_MODULES="${UI_MODULES:-host gateway-ui}"
@@ -38,7 +38,7 @@ mkdir -p "${staging_dir}"
 # Go services keep the bin/etc/log layout.
 for module in "${GO_MODULES[@]}"; do
   log_dir="log"
-  if [[ "${module}" == "gateway" || "${module}" == "twin" ]]; then
+  if [[ "${module}" == "gateway" || "${module}" == "harns-twin-studio" || "${module}" == "harns-twin-runtime" ]]; then
     log_dir="logs"
   fi
   mkdir -p "${staging_dir}/${module}/bin" "${staging_dir}/${module}/etc" "${staging_dir}/${module}/${log_dir}"
@@ -63,34 +63,47 @@ for module in "${GO_MODULES[@]}"; do
         echo "Warning: API token public key not found at keys/api-token/api-token-public.pem"
       fi
     fi
-    if [[ "${module}" == "twin" && -f "${HARNSGATEWAY_ROOT}/etc/twin/config.package.yaml" ]]; then
-      cp -p "${HARNSGATEWAY_ROOT}/etc/twin/config.package.yaml" "${staging_dir}/twin/etc/config.yaml"
-      rm -f "${staging_dir}/twin/etc/config.package.yaml"
-      mkdir -p "${staging_dir}/twin/data" "${staging_dir}/twin/file" "${staging_dir}/twin/front" "${staging_dir}/twin/logs"
+    if [[ "${module}" == "harns-twin-studio" && -f "${HARNSGATEWAY_ROOT}/etc/harns-twin-studio/config.package.yaml" ]]; then
+      cp -p "${HARNSGATEWAY_ROOT}/etc/harns-twin-studio/config.package.yaml" "${staging_dir}/harns-twin-studio/etc/config.yaml"
+      rm -f "${staging_dir}/harns-twin-studio/etc/config.package.yaml"
+      mkdir -p "${staging_dir}/harns-twin-studio/data" "${staging_dir}/harns-twin-studio/file" "${staging_dir}/harns-twin-studio/front" "${staging_dir}/harns-twin-studio/logs"
+    fi
+    if [[ "${module}" == "harns-twin-runtime" && -f "${HARNSGATEWAY_ROOT}/etc/harns-twin-runtime/config.package.yaml" ]]; then
+      cp -p "${HARNSGATEWAY_ROOT}/etc/harns-twin-runtime/config.package.yaml" "${staging_dir}/harns-twin-runtime/etc/config.yaml"
+      rm -f "${staging_dir}/harns-twin-runtime/etc/config.package.yaml"
+      mkdir -p "${staging_dir}/harns-twin-runtime/data" "${staging_dir}/harns-twin-runtime/file" "${staging_dir}/harns-twin-runtime/front" "${staging_dir}/harns-twin-runtime/logs"
     fi
   fi
 done
 
-# Twin UI lives in its own pnpm workspace under ui/twin and is served as front/.
+# Twin UI lives in its own pnpm workspace under ui/twin and builds both studio and runtime SPAs.
 twin_ui_src="${HARNSGATEWAY_ROOT}/ui/twin"
 twin_ui_dist="${twin_ui_src}/apps/studio/dist"
+twin_rt_dist="${twin_ui_src}/apps/runtime/dist"
 if [[ "${UI_BUILD}" != "0" ]]; then
   if ! command -v pnpm >/dev/null 2>&1; then
     echo "Error: pnpm is required to build twin-ui (set UI_BUILD=0 to skip)" >&2
     exit 1
   fi
-  echo "Building UI module 'twin-ui'"
+  echo "Building UI modules 'twin-studio' and 'twin-runtime'"
   (
     cd "${twin_ui_src}"
     pnpm install --frozen-lockfile
     pnpm --filter @twin-studio/studio build
+    pnpm --filter @twin-studio/runtime build
   )
 fi
 if [[ -d "${twin_ui_dist}" ]]; then
-  mkdir -p "${staging_dir}/twin/front"
-  cp -Rp "${twin_ui_dist}/." "${staging_dir}/twin/front/"
+  mkdir -p "${staging_dir}/harns-twin-studio/front"
+  cp -Rp "${twin_ui_dist}/." "${staging_dir}/harns-twin-studio/front/"
 else
-  echo "Warning: no twin frontend dist found at ${twin_ui_dist}"
+  echo "Warning: no harns-twin-studio frontend dist found at ${twin_ui_dist}"
+fi
+if [[ -d "${twin_rt_dist}" ]]; then
+  mkdir -p "${staging_dir}/harns-twin-runtime/front"
+  cp -Rp "${twin_rt_dist}/." "${staging_dir}/harns-twin-runtime/front/"
+else
+  echo "Warning: no harns-twin-runtime frontend dist found at ${twin_rt_dist}"
 fi
 
 # Custom driver plugins are resolved relative to the gateway process working

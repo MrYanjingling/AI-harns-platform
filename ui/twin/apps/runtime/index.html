@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#070d18" />
+    <title>HarnsTwin Runtime</title>
+    <script>
+      // 首屏渲染前同步应用主题与语言，默认暗黑工业大屏，与 HarnsGateway 一致避免闪烁。
+      ;(() => {
+        try {
+          const savedTheme =
+            localStorage.getItem('harns-twin-runtime:theme') ??
+            localStorage.getItem('harns-theme')
+          const dark = savedTheme !== 'light'
+          document.documentElement.classList.toggle('dark', dark)
+          const meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? '#070d18' : '#f3f5f8')
+
+          const savedLocale =
+            localStorage.getItem('harns-twin-runtime:locale') ??
+            localStorage.getItem('harns-locale')
+          if (savedLocale === 'zh-CN' || savedLocale === 'en-US') {
+            document.documentElement.lang = savedLocale
+          }
+        } catch {
+          document.documentElement.classList.add('dark')
+        }
+      })()
+    </script>
+  </head>
+  <body class="h-full">
+    <div id="root" class="min-h-full"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

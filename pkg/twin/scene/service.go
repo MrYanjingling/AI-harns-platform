@@ -10,13 +10,44 @@ import (
 	"harns-platform/pkg/twin/apis/response"
 )
 
+// DatasetValidator checks whether a dataset referenced by a scene exists.
+type DatasetValidator interface {
+	Exists(ctx context.Context, id string) (bool, error)
+}
+
 // Service implements scene business logic backed by Store.
 type Service struct {
-	store Store
+	store            Store
+	datasetValidator DatasetValidator
 }
 
 func NewService(store Store) *Service {
 	return &Service{store: store}
+}
+
+func (s *Service) SetDatasetValidator(v DatasetValidator) {
+	s.datasetValidator = v
+}
+
+func (s *Service) validateDatasetRefs(ctx context.Context, ids []string) error {
+	if s.datasetValidator == nil {
+		return nil
+	}
+	for _, id := range ids {
+		ok, err := s.datasetValidator.Exists(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return response.ErrBadRequestI18n("validate.scene_dataset_missing", id)
+		}
+	}
+	return nil
+}
+
+// ListDatasetSceneNames returns scene names currently referencing the dataset.
+func (s *Service) ListDatasetSceneNames(ctx context.Context, datasetID string) ([]string, error) {
+	return s.store.ListSceneNamesByDataset(ctx, datasetID)
 }
 
 type sceneMeta struct {
@@ -161,6 +192,8 @@ func toSceneSummary(item *Scene) *SceneSummary {
 	return &SceneSummary{
 		ID:            item.ID,
 		Version:       version,
+		PublishStatus: item.PublishStatus,
+		PublishNodes:  item.PublishNodes,
 		SceneCategory: item.Category,
 		Name:          item.Name,
 		Description:   item.Description,
@@ -181,6 +214,22 @@ func (s *Service) Get(ctx context.Context, id string) (json.RawMessage, error) {
 	return renderScene(item)
 }
 
+// GetRecord returns both the persisted Scene metadata and its normalized JSON payload.
+func (s *Service) GetRecord(ctx context.Context, id string) (*Scene, json.RawMessage, error) {
+	item, err := s.store.GetByID(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.TrimSpace(item.Mode) == "" {
+		item.Mode = sceneModeForCategory(item.Category)
+	}
+	raw, err := renderScene(item)
+	if err != nil {
+		return nil, nil, err
+	}
+	return item, raw, nil
+}
+
 func (s *Service) Create(ctx context.Context, raw []byte, operator string) (json.RawMessage, error) {
 	meta, err := parseSceneMeta(raw)
 	if err != nil {
@@ -190,6 +239,10 @@ func (s *Service) Create(ctx context.Context, raw []byte, operator string) (json
 	id := apis.NewID()
 	content, err := injectSceneMeta(raw, id, meta.SceneCategory, meta.Name, meta.Description, now)
 	if err != nil {
+		return nil, err
+	}
+	datasetIDs := ExtractDatasetIDs(content)
+	if err := s.validateDatasetRefs(ctx, datasetIDs); err != nil {
 		return nil, err
 	}
 	item := &Scene{
@@ -202,6 +255,7 @@ func (s *Service) Create(ctx context.Context, raw []byte, operator string) (json
 		ThumbnailURL: meta.ThumbnailURL,
 		Content:      content,
 		NodeCount:    countSceneNodes(content),
+		DatasetIDs:   datasetIDs,
 		CreatedBy:    operator,
 		UpdatedBy:    operator,
 		CreatedAt:    now,
@@ -227,6 +281,10 @@ func (s *Service) Update(ctx context.Context, id string, raw []byte, operator st
 	if err != nil {
 		return nil, err
 	}
+	datasetIDs := ExtractDatasetIDs(content)
+	if err := s.validateDatasetRefs(ctx, datasetIDs); err != nil {
+		return nil, err
+	}
 	existing.Category = meta.SceneCategory
 	existing.Name = meta.Name
 	existing.Description = meta.Description
@@ -235,12 +293,52 @@ func (s *Service) Update(ctx context.Context, id string, raw []byte, operator st
 	existing.ThumbnailURL = meta.ThumbnailURL
 	existing.Content = content
 	existing.NodeCount = countSceneNodes(content)
+	existing.DatasetIDs = datasetIDs
 	existing.UpdatedBy = operator
 	existing.UpdatedAt = now
 	if err := s.store.Update(ctx, existing); err != nil {
 		return nil, err
 	}
 	return renderScene(existing)
+}
+
+func (s *Service) MarkPublished(ctx context.Context, id string, operator string) error {
+	_ = operator
+	return s.store.UpdatePublishStatus(ctx, id, 1)
+}
+
+func (s *Service) GetName(ctx context.Context, id string) (string, error) {
+	item, err := s.store.GetByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return item.Name, nil
+}
+
+func (s *Service) GetVersion(ctx context.Context, id string) (string, error) {
+	item, err := s.store.GetByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(item.Version), nil
+}
+
+func (s *Service) UpdateReleaseVersion(ctx context.Context, id string, version string) error {
+	version = strings.TrimSpace(version)
+	if version == "" {
+		return nil
+	}
+	return s.store.UpdateVersion(ctx, id, version)
+}
+
+func (s *Service) RecordPublishedNodes(
+	ctx context.Context,
+	id string,
+	nodes []ScenePublishNode,
+	operator string,
+) error {
+	_ = operator
+	return s.store.RecordPublished(ctx, id, nodes, time.Now().UTC())
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -280,6 +378,7 @@ func (s *Service) Duplicate(ctx context.Context, id string, name string, operato
 		ThumbnailURL: source.ThumbnailURL,
 		Content:      raw,
 		NodeCount:    countSceneNodes(raw),
+		DatasetIDs:   ExtractDatasetIDs(raw),
 		CreatedBy:    operator,
 		UpdatedBy:    operator,
 		CreatedAt:    now,

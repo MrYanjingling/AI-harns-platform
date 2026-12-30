@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router-dom'
 import { NotFoundPage, PagePad } from '@harns/core'
+import { APIClientsPage } from '@/features/apiclient/APIClientsPage'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { OrgsPage } from '@/features/identity/OrgsPage'
@@ -70,6 +71,11 @@ export const platformRoutes: RouteObject[] = [
         path: 'audit-logs',
         element: <AuditLogsPage />,
         handle: { titleKey: 'layout.title.audit' },
+      },
+      {
+        path: 'api-clients',
+        element: <APIClientsPage />,
+        handle: { titleKey: 'layout.title.apiClients' },
       },
       { path: '*', element: <NotFoundPage homeTo="/platform" /> },
     ],

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -71,22 +70,32 @@ type claims struct {
 	jwt.RegisteredClaims
 }
 
-// Service provides login, logout, JWT verification, and Redis-backed sessions.
+// Service provides login, logout, JWT verification, and pluggable session persistence.
 type Service struct {
-	users *user.Service
-	rdb   redis.UniversalClient
-	cfg   Config
+	users    *user.Service
+	sessions SessionStore
+	cfg      Config
 }
 
 func NewService(users *user.Service, rdb redis.UniversalClient, cfg Config) (*Service, error) {
+	var store SessionStore
+	if rdb != nil {
+		store = NewRedisSessionStore(rdb)
+	}
+	return NewServiceWithSessionStore(users, store, cfg)
+}
+
+// NewServiceWithSessionStore constructs an auth Service backed by any SessionStore
+// (e.g. RedisSessionStore or SQLSessionStore; nil falls back to stateless JWT).
+func NewServiceWithSessionStore(users *user.Service, sessions SessionStore, cfg Config) (*Service, error) {
 	cfg.normalize()
 	if len(cfg.TokenSecret) < 16 {
 		return nil, fmt.Errorf("security.token-secret must be at least 16 characters")
 	}
 	return &Service{
-		users: users,
-		rdb:   rdb,
-		cfg:   cfg,
+		users:    users,
+		sessions: sessions,
+		cfg:      cfg,
 	}, nil
 }
 
@@ -235,67 +244,43 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 	return token, u, nil
 }
 
-// Verify parses the JWT and checks that the session still exists in Redis.
+// Verify parses the JWT and checks that the session still exists in the SessionStore.
 func (s *Service) Verify(ctx context.Context, rawToken string) (*Session, error) {
 	cl, err := s.parseJWT(rawToken)
 	if err != nil {
 		return nil, response.ErrLoginExpired()
 	}
-	if s.rdb == nil {
+	if s.sessions == nil {
 		return &Session{SessionID: cl.SessionID, UserID: cl.UserID, UserName: cl.UserName}, nil
 	}
-	key := sessionKeyPrefix + cl.SessionID
-	data, err := s.rdb.Get(ctx, key).Bytes()
-	if errors.Is(err, redis.Nil) {
+	refreshThreshold := time.Duration(s.cfg.RefreshMinutes) * time.Minute
+	fullTTL := time.Duration(s.cfg.ExpireMinutes) * time.Minute
+	sess, err := s.sessions.Get(ctx, cl.SessionID, refreshThreshold, fullTTL)
+	if errors.Is(err, ErrSessionNotFound) {
 		return nil, response.ErrLoginExpired()
 	}
 	if err != nil {
 		logging.ErrorS(err, "AI-harns-twin session verification failed")
 		return nil, response.ErrInternalI18n("common.internal_error")
 	}
-	var sess Session
-	if err := json.Unmarshal(data, &sess); err != nil {
-		return nil, response.ErrLoginExpired()
-	}
-	// Sliding TTL refresh when remaining lifetime drops below refresh-minutes.
-	if rem, err := s.rdb.TTL(ctx, key).Result(); err == nil && rem > 0 {
-		refreshThreshold := time.Duration(s.cfg.RefreshMinutes) * time.Minute
-		if rem < refreshThreshold {
-			_ = s.rdb.Expire(ctx, key, time.Duration(s.cfg.ExpireMinutes)*time.Minute)
-		}
-	}
-	return &sess, nil
+	return sess, nil
 }
 
-// Logout removes the active session from Redis.
+// Logout removes the active session from the SessionStore.
 func (s *Service) Logout(ctx context.Context, rawToken string) error {
 	cl, err := s.parseJWT(rawToken)
-	if err != nil || s.rdb == nil {
+	if err != nil || s.sessions == nil {
 		return nil
 	}
-	pipe := s.rdb.Pipeline()
-	pipe.Del(ctx, sessionKeyPrefix+cl.SessionID)
-	pipe.SRem(ctx, userSessionsPrefix+cl.UserID, cl.SessionID)
-	_, err = pipe.Exec(ctx)
-	return err
+	return s.sessions.Delete(ctx, cl.UserID, cl.SessionID)
 }
 
 // InvalidateUserSessions revokes every active session belonging to userID.
 func (s *Service) InvalidateUserSessions(ctx context.Context, userID string) {
-	if s.rdb == nil {
+	if s.sessions == nil {
 		return
 	}
-	setKey := userSessionsPrefix + userID
-	sids, err := s.rdb.SMembers(ctx, setKey).Result()
-	if err != nil || len(sids) == 0 {
-		return
-	}
-	keys := make([]string, 0, len(sids)+1)
-	for _, sid := range sids {
-		keys = append(keys, sessionKeyPrefix+sid)
-	}
-	keys = append(keys, setKey)
-	_ = s.rdb.Del(ctx, keys...).Err()
+	_ = s.sessions.DeleteByUser(ctx, userID)
 }
 
 func (s *Service) sessionTTL(u *user.User) time.Duration {
@@ -310,21 +295,10 @@ func (s *Service) sessionTTL(u *user.User) time.Duration {
 }
 
 func (s *Service) saveSession(ctx context.Context, sess *Session, ttl time.Duration) error {
-	if s.rdb == nil {
+	if s.sessions == nil {
 		return nil
 	}
-	raw, err := json.Marshal(sess)
-	if err != nil {
-		return err
-	}
-	pipe := s.rdb.Pipeline()
-	pipe.Set(ctx, sessionKeyPrefix+sess.SessionID, raw, ttl)
-	pipe.SAdd(ctx, userSessionsPrefix+sess.UserID, sess.SessionID)
-	if ttl > 0 {
-		pipe.Expire(ctx, userSessionsPrefix+sess.UserID, ttl)
-	}
-	_, err = pipe.Exec(ctx)
-	return err
+	return s.sessions.Save(ctx, sess, ttl)
 }
 
 func (s *Service) signJWT(sess *Session) (string, error) {

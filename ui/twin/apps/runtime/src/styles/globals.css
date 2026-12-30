@@ -1,0 +1,709 @@
+@import 'tailwindcss';
+@source "../../../../packages";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-fg: var(--fg);
+  --color-table-fg: var(--table-fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-header: var(--header);
+  --color-header-fg: var(--header-fg);
+  --color-header-muted: var(--header-muted);
+  --color-header-hover: var(--header-hover);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
+    Consolas, "Liberation Mono", monospace;
+  --font-table: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-3: #edf1f6;
+  --fg: #1c2434;
+  --table-fg: #303133;
+  --muted: #5a667a;
+  --faint: #8c98ab;
+  --border: #dce3ed;
+  --border-strong: #c5d0e0;
+  --primary: #1d63ed;
+  --primary-hover: #1553cf;
+  --primary-fg: #f8fbff;
+  --primary-soft: rgba(29, 99, 237, 0.1);
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #e11d48;
+  --info: #0284c7;
+  --header: #0d1626;
+  --header-fg: #eef3fb;
+  --header-muted: #9eb0cc;
+  --header-hover: #162238;
+
+  --layout-header-height: 56px;
+  --layout-breadcrumb-height: 53px;
+  --layout-footer-height: 20px;
+  --nav-item-height: 45px;
+  --nav-font-size: 14px;
+  --nav-icon-size: 16px;
+  --nav-gap: 10px;
+  --nav-indent: 44px;
+  --nav-radius: 4px;
+  --motion-fast: 150ms;
+  --motion-menu: 240ms;
+  --table-head-font-size: 14px;
+  --table-data-font-size: 14.5px;
+  --table-row-height: 48px;
+  --table-cell-padding-x: 16px;
+  --table-action-size: 28px;
+  --table-actions-gap: 8px;
+  --enum-badge-font-size: 13px;
+  --enum-badge-line-height: 18px;
+  --enum-badge-padding-x: 8px;
+  --enum-badge-padding-y: 2px;
+  --status-badge-font-size: 13px;
+  --status-badge-line-height: 18px;
+  --status-badge-padding-x: 6px;
+  --status-badge-padding-y: 2px;
+  --status-badge-gap: 4px;
+  --status-badge-icon-size: 13.5px;
+  --status-badge-radius: 4px;
+  --tooltip-font-size: 12px;
+  --tooltip-line-height: 18px;
+  --tooltip-padding-x: 8px;
+  --tooltip-padding-y: 4px;
+  --tooltip-arrow-size: 8px;
+  --tooltip-radius: 4px;
+  --tooltip-z-index: 400;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+  color-scheme: light;
+}
+
+.dark {
+  /* 1:1 对齐 HarnsGateway 工业大屏深空蓝黑底色 */
+  --bg: #070d18;
+  --surface: #0d1626;
+  --surface-2: #121e33;
+  --surface-3: #172640;
+  --fg: #eef4ff;
+  --table-fg: #d2def0;
+  --muted: #8fa3c4;
+  --faint: #5c7194;
+  --border: #1d2d4a;
+  --border-strong: #2b426b;
+  --primary: #2b7fff;
+  --primary-hover: #4d94ff;
+  --primary-fg: #f8fbff;
+  --primary-soft: rgba(43, 127, 255, 0.16);
+  --success: #22c57e;
+  --warning: #f59e0b;
+  --danger: #f43f5e;
+  --info: #38bdf8;
+  --header: #091120;
+  --header-fg: #eaf1fd;
+  --header-muted: #9bb0d1;
+  --header-hover: #132038;
+  --card-shadow: inset 0 1px 0 rgba(148, 197, 255, 0.06), 0 8px 24px -12px rgba(2, 6, 23, 0.65);
+
+  --backdrop-grid: rgba(56, 189, 248, 0.045);
+  --backdrop-grid-major: rgba(43, 127, 255, 0.08);
+  --backdrop-glow: rgba(37, 99, 235, 0.18);
+  --backdrop-glow-accent: rgba(6, 182, 212, 0.12);
+  --backdrop-trace: rgba(56, 189, 248, 0.15);
+  --backdrop-trace-pulse: rgba(103, 232, 249, 0.55);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: 0.005em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "tnum" 1;
+}
+
+* {
+  border-color: var(--border);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@utility animate-fade-up {
+  animation: fade-up 240ms ease-out both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@utility animate-pop {
+  animation: pop-in 150ms ease-out both;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+   应用级通用布局与侧边栏菜单（1:1 对齐 @harns/core & gateway-ui）
+--------------------------------------------------------------------------- */
+.app-header {
+  height: var(--layout-header-height);
+}
+
+.app-breadcrumb-bar {
+  height: var(--layout-breadcrumb-height);
+}
+
+.app-content-footer {
+  height: var(--layout-footer-height);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+.app-page-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.app-page-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.app-card {
+  box-shadow: var(--card-shadow);
+}
+
+.app-nav-item {
+  display: flex;
+  height: var(--nav-item-height);
+  align-items: center;
+  border-radius: var(--nav-radius);
+  font-size: var(--nav-font-size);
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    transform var(--motion-fast) ease;
+}
+
+.app-nav-item--icon-only {
+  justify-content: center;
+  padding: 0;
+}
+
+.app-nav-leaf {
+  gap: var(--nav-gap);
+  padding: 0 12px;
+  color: var(--muted);
+}
+
+.app-nav-leaf--nested {
+  gap: var(--nav-gap);
+  padding-right: 12px;
+  padding-left: var(--nav-indent);
+}
+
+.app-nav-leaf--active {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--primary) 16%, transparent) 0%,
+    color-mix(in oklab, var(--primary) 5%, transparent) 100%
+  );
+  color: var(--primary);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.app-nav-leaf.app-nav-item--icon-only {
+  gap: 0;
+  justify-content: center;
+  padding: 0;
+}
+
+.app-nav-leaf:not(.app-nav-leaf--active):hover,
+.app-nav-group:not(.app-nav-group--active):hover {
+  background: color-mix(in oklab, var(--primary) 7%, transparent);
+  color: var(--fg);
+}
+
+.app-nav-group {
+  gap: var(--nav-gap);
+  padding: 0 12px;
+  color: var(--muted);
+}
+
+.app-nav-group--active {
+  color: var(--primary);
+}
+
+.app-nav-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transition: transform var(--motion-fast) ease;
+}
+
+.app-nav-chevron--collapsed {
+  transform: rotate(-90deg);
+}
+
+/* ---------------------------------------------------------------------------
+   网关风格表格、枚举标签、状态徽章与操作图标按钮
+--------------------------------------------------------------------------- */
+.rt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.rt-thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: var(--surface-2);
+  text-align: left;
+  font-size: var(--table-head-font-size);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.rt-th {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  padding: 14px var(--table-cell-padding-x);
+  font-size: var(--table-head-font-size);
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.rt-th:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  height: 1.6em;
+  width: 1px;
+  transform: translateY(-50%);
+  background-color: var(--border);
+}
+
+.rt-tr {
+  transition: background-color var(--motion-fast) ease;
+}
+
+.rt-tr:hover {
+  background-color: var(--surface-2);
+}
+
+.rt-td {
+  height: var(--table-row-height);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 10px var(--table-cell-padding-x);
+  vertical-align: middle;
+  font-family: var(--font-table);
+  font-size: var(--table-data-font-size);
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--table-fg);
+}
+
+.enum-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--enum-badge-padding-y) var(--enum-badge-padding-x);
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 4px;
+  font-family: var(--font-table);
+  font-size: var(--enum-badge-font-size);
+  line-height: var(--enum-badge-line-height);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-badge {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--status-badge-gap);
+  padding: var(--status-badge-padding-y) var(--status-badge-padding-x);
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--status-badge-radius);
+  font-family: var(--font-table);
+  font-size: var(--status-badge-font-size);
+  line-height: var(--status-badge-line-height);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-badge svg {
+  width: var(--status-badge-icon-size);
+  height: var(--status-badge-icon-size);
+  flex-shrink: 0;
+}
+
+.status-badge-success {
+  border-color: color-mix(in oklab, var(--success) 35%, transparent);
+  background-color: color-mix(in oklab, var(--success) 10%, transparent);
+  color: var(--success);
+}
+
+.status-badge-warning {
+  border-color: color-mix(in oklab, var(--warning) 35%, transparent);
+  background-color: color-mix(in oklab, var(--warning) 10%, transparent);
+  color: var(--warning);
+}
+
+.status-badge-danger {
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+  background-color: color-mix(in oklab, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.status-badge-neutral {
+  border-color: var(--border);
+  background-color: var(--surface-2);
+  color: var(--muted);
+}
+
+.status-badge-info {
+  border-color: color-mix(in oklab, var(--info) 35%, transparent);
+  background-color: color-mix(in oklab, var(--info) 10%, transparent);
+  color: var(--info);
+}
+
+.app-table-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--table-actions-gap);
+}
+
+.app-table-action-button {
+  display: inline-flex;
+  width: var(--table-action-size);
+  height: var(--table-action-size);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--muted);
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease;
+}
+
+.app-table-action-button:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--primary);
+}
+
+.app-table-action-button--danger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.app-table-action-button:disabled {
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+.app-table-action-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.app-tooltip {
+  position: fixed;
+  z-index: var(--tooltip-z-index);
+  width: max-content;
+  pointer-events: none;
+  border-radius: var(--tooltip-radius);
+  background: var(--header);
+  padding: var(--tooltip-padding-y) var(--tooltip-padding-x);
+  color: var(--header-fg);
+  font-size: var(--tooltip-font-size);
+  line-height: var(--tooltip-line-height);
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.15),
+    0 4px 6px -4px rgb(0 0 0 / 0.15);
+}
+
+/* ---------------------------------------------------------------------------
+   深色主题科技感底纹（1:1 对齐 @harns/core TechBackdrop）
+--------------------------------------------------------------------------- */
+.tech-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tech-backdrop__grid {
+  position: absolute;
+  inset: -25%;
+  background-image:
+    linear-gradient(to right, var(--backdrop-grid, rgba(56, 189, 248, 0.045)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--backdrop-grid, rgba(56, 189, 248, 0.045)) 1px, transparent 1px),
+    linear-gradient(to right, var(--backdrop-grid-major, rgba(43, 127, 255, 0.08)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--backdrop-grid-major, rgba(43, 127, 255, 0.08)) 1px, transparent 1px);
+  background-size:
+    64px 64px,
+    64px 64px,
+    256px 256px,
+    256px 256px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 30%, #000 0%, transparent 76%);
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 30%, #000 0%, transparent 76%);
+  animation: tech-grid-drift 90s linear infinite;
+}
+
+.tech-backdrop__glow {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--backdrop-glow, rgba(37, 99, 235, 0.18)) 0%, transparent 68%);
+  will-change: transform;
+}
+
+.tech-backdrop__glow--a {
+  top: -34%;
+  left: -14%;
+  width: 70rem;
+  height: 70rem;
+  animation: tech-glow-drift-a 32s ease-in-out infinite alternate;
+}
+
+.tech-backdrop__glow--b {
+  right: -20%;
+  bottom: -40%;
+  width: 62rem;
+  height: 62rem;
+  background: radial-gradient(circle, var(--backdrop-glow-accent, rgba(6, 182, 212, 0.12)) 0%, transparent 68%);
+  animation: tech-glow-drift-b 38s ease-in-out infinite alternate;
+}
+
+.tech-backdrop__circuit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tech-backdrop__trace {
+  fill: none;
+  stroke: var(--backdrop-trace, rgba(56, 189, 248, 0.15));
+  stroke-width: 1;
+}
+
+.tech-backdrop__node {
+  fill: var(--backdrop-trace, rgba(56, 189, 248, 0.15));
+  animation: tech-node-breathe 6s ease-in-out infinite;
+}
+
+.tech-backdrop__pulse {
+  fill: none;
+  stroke: var(--backdrop-trace-pulse, rgba(103, 232, 249, 0.55));
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 5 95;
+  animation: tech-trace-flow 12s linear infinite;
+}
+
+.tech-backdrop__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, color-mix(in oklab, var(--bg) 55%, transparent), transparent 26%),
+    radial-gradient(
+      ellipse 92% 82% at 50% 42%,
+      transparent 52%,
+      color-mix(in oklab, var(--bg) 68%, transparent) 100%
+    );
+}
+
+@keyframes tech-grid-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(64px, 64px, 0);
+  }
+}
+
+@keyframes tech-glow-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7%, 5%, 0) scale(1.14);
+  }
+}
+
+@keyframes tech-glow-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+}
+
+@keyframes tech-node-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes tech-trace-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   弹窗表单控件统一表面色
+--------------------------------------------------------------------------- */
+.modal-form-surface input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.modal-form-surface textarea,
+.modal-form-surface select {
+  background-color: var(--surface-2) !important;
+  color: var(--fg) !important;
+  border-color: var(--border) !important;
+}
+
+.modal-form-surface input:not([type='checkbox']):not([type='radio']):not([type='file'])::placeholder,
+.modal-form-surface textarea::placeholder {
+  color: var(--faint) !important;
+}
+
+.modal-form-surface [data-gateway-select='true'] {
+  background-color: var(--surface-2) !important;
+  color: var(--fg) !important;
+  border-color: var(--border) !important;
+  opacity: 1 !important;
+}
+
+.modal-form-surface [data-gateway-select='true'] * {
+  color: inherit !important;
+}
+
+.modal-form-surface [data-gateway-select='true'] input::placeholder {
+  color: var(--faint) !important;
+}
+
+.modal-form-surface input:not([type='checkbox']):not([type='radio']):not([type='file']):disabled,
+.modal-form-surface textarea:disabled,
+.modal-form-surface select:disabled,
+.modal-form-surface [data-gateway-select='true'][data-disabled='true'],
+.modal-form-surface .modal-choice-card:disabled {
+  background-color: var(--surface-2) !important;
+  color: var(--muted) !important;
+  border-color: var(--border) !important;
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+
+.modal-form-surface [data-gateway-select='true'][data-disabled='true'] * {
+  color: var(--muted) !important;
+}
+
+.modal-form-surface .modal-choice-card {
+  background-color: var(--surface);
+  color: var(--fg);
+}
+
+.modal-form-surface .modal-choice-card:not(:disabled) {
+  background-color: var(--surface-2);
+}
+

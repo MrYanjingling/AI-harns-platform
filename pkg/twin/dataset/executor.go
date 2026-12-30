@@ -26,7 +26,7 @@ var (
 	safeIdentRegexp        = regexp.MustCompile(`^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)?$`)
 	writeSQLRegexp         = regexp.MustCompile(`(?i)\b(insert|update|delete|drop|alter|create|truncate|replace|grant|revoke|call|exec|into\s+outfile)\b`)
 	readOnlyPrefixRegexp   = regexp.MustCompile(`(?is)^(select|with|show|explain|describe|desc)(\s|$)`)
-	templateVarTokenRegexp = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}`)
+	templateVarTokenRegexp = regexp.MustCompile(`\$?\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}`)
 )
 
 // Executor defines the per-type plugin interface for dataset query validation,
@@ -188,13 +188,19 @@ func InferSchema(data any) (string, []FieldSchema, int) {
 		if len(v) == 0 {
 			return DataShapeArray, []FieldSchema{}, 0
 		}
-		return DataShapeArray, fieldsFromObject(v[0]), len(v)
+		return DataShapeArray, fieldsFromObjects(v), len(v)
 	case []any:
 		if len(v) == 0 {
 			return DataShapeArray, []FieldSchema{}, 0
 		}
-		if first, ok := v[0].(map[string]any); ok {
-			return DataShapeArray, fieldsFromObject(first), len(v)
+		objects := make([]map[string]any, 0, len(v))
+		for _, item := range v {
+			if obj, ok := item.(map[string]any); ok {
+				objects = append(objects, obj)
+			}
+		}
+		if len(objects) > 0 {
+			return DataShapeArray, fieldsFromObjects(objects), len(v)
 		}
 		return DataShapeArray, []FieldSchema{{
 			FieldKey:    "value",
@@ -203,7 +209,7 @@ func InferSchema(data any) (string, []FieldSchema, int) {
 			SampleValue: v[0],
 		}}, len(v)
 	case map[string]any:
-		return DataShapeObject, fieldsFromObject(v), 1
+		return DataShapeObject, fieldsFromObjects([]map[string]any{v}), 1
 	case nil:
 		return DataShapeObject, []FieldSchema{}, 0
 	default:
@@ -217,19 +223,47 @@ func InferSchema(data any) (string, []FieldSchema, int) {
 }
 
 func fieldsFromObject(obj map[string]any) []FieldSchema {
-	keys := make([]string, 0, len(obj))
-	for k := range obj {
+	return fieldsFromObjects([]map[string]any{obj})
+}
+
+func fieldsFromObjects(objects []map[string]any) []FieldSchema {
+	keySet := make(map[string]struct{})
+	for _, obj := range objects {
+		for k := range obj {
+			keySet[k] = struct{}{}
+		}
+	}
+	keys := make([]string, 0, len(keySet))
+	for k := range keySet {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	fields := make([]FieldSchema, 0, len(keys))
 	for _, k := range keys {
-		val := obj[k]
+		var sample any
+		found := false
+		for _, obj := range objects {
+			val, ok := obj[k]
+			if !ok || val == nil {
+				continue
+			}
+			sample = val
+			found = true
+			break
+		}
+		if !found {
+			for _, obj := range objects {
+				if val, ok := obj[k]; ok {
+					sample = val
+					break
+				}
+			}
+		}
 		fields = append(fields, FieldSchema{
 			FieldKey:    k,
 			FieldName:   k,
-			ValueType:   detectValueType(val),
-			SampleValue: val,
+			ValueType:   detectValueType(sample),
+			SampleValue: sample,
 		})
 	}
 	return fields
@@ -411,12 +445,17 @@ func execSamplePayload(qRaw json.RawMessage, requiredField, label string) (any, 
 		_ = json.Unmarshal(raw, &responsePath)
 	}
 
+	var transformScript string
+	if raw, ok := rawMap["transformScript"]; ok {
+		_ = json.Unmarshal(raw, &transformScript)
+	}
+
 	if sampleRaw, ok := rawMap["samplePayload"]; ok && len(sampleRaw) > 0 && string(sampleRaw) != "null" {
 		var parsed any
 		if err := json.Unmarshal(sampleRaw, &parsed); err != nil {
 			return nil, "", fmt.Errorf("samplePayload 不是合法 JSON: %w", err)
 		}
-		extracted, err := ExtractByPath(parsed, responsePath)
+		extracted, err := extractAndTransformPayload(parsed, responsePath, transformScript)
 		if err != nil {
 			return nil, "", err
 		}

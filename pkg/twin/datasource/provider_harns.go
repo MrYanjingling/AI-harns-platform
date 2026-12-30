@@ -1,7 +1,6 @@
 package datasource
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,9 +8,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
+	"harns-platform/pkg/twin/hgtoken"
+	"harns-platform/pkg/twin/iottoken"
 	"harns-platform/pkg/twin/validation"
 )
 
@@ -41,6 +41,8 @@ func (p *HarnsGatewayProvider) ValidateAndNormalize(_ string, rawConfig json.Raw
 		})
 	}
 	cfg.ServerURL = strings.TrimSpace(cfg.ServerURL)
+	cfg.GatewayID = strings.TrimSpace(cfg.GatewayID)
+	cfg.Secret = strings.TrimSpace(cfg.Secret)
 	cfg.HealthURL = strings.TrimSpace(cfg.HealthURL)
 	if cfg.HealthURL == "" {
 		cfg.HealthURL = defaultHarnsGatewayHealthPath
@@ -66,6 +68,12 @@ func (p *HarnsGatewayProvider) ValidateAndNormalize(_ string, rawConfig json.Raw
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			issues = append(issues, validation.FieldIssue{Field: "config.serverUrl", MsgID: "validate.hg_server_url_invalid"})
 		}
+	}
+	if cfg.GatewayID == "" {
+		issues = append(issues, validation.FieldIssue{Field: "config.gatewayId", MsgID: "validate.hg_gateway_id_required"})
+	}
+	if cfg.Secret == "" {
+		issues = append(issues, validation.FieldIssue{Field: "config.secret", MsgID: "validate.hg_secret_required"})
 	}
 	if err := validation.New(issues); err != nil {
 		return "", nil, err
@@ -125,8 +133,29 @@ func (p *HarnsGatewayProvider) TestConnection(ctx context.Context, _ string, raw
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return failResult(start, start, fmt.Sprintf("Harns Gateway 健康检查异常，状态码: %d", resp.StatusCode))
 	}
-	res := okResult(start, fmt.Sprintf("Harns Gateway 健康检查通过 (状态码 %d)", resp.StatusCode))
-	res.gatewayID = extractHarnsGatewayID(body)
+	gatewayID := extractHarnsGatewayID(body)
+	token, err := hgtoken.Sign(cfg.GatewayID, cfg.Secret)
+	if err != nil {
+		return failResult(start, start, err.Error())
+	}
+	authTarget := ResolveHarnsGatewayURL(cfg.ServerURL, "/api/v1/gatewayMeta")
+	authReq, err := http.NewRequestWithContext(ctx, http.MethodGet, authTarget, nil)
+	if err != nil {
+		return failResult(start, start, fmt.Sprintf("构造认证请求失败: %v", err))
+	}
+	ApplyHTTPAuth(authReq, httpCfg)
+	authReq.Header.Set(hgtoken.HeaderName, token)
+	authResp, err := client.Do(authReq)
+	if err != nil {
+		return failResult(start, start, fmt.Sprintf("Harns Gateway 认证请求失败: %v", err))
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(authResp.Body, 16<<10))
+	_ = authResp.Body.Close()
+	if authResp.StatusCode < 200 || authResp.StatusCode >= 300 {
+		return failResult(start, start, fmt.Sprintf("Harns Gateway 认证失败，请检查网关 ID 和密钥 (状态码 %d)", authResp.StatusCode))
+	}
+	res := okResult(start, fmt.Sprintf("Harns Gateway 健康检查与认证通过 (状态码 %d)", resp.StatusCode))
+	res.gatewayID = gatewayID
 	return res
 }
 
@@ -161,15 +190,6 @@ type HarnsIoTProvider struct {
 
 func (p *HarnsIoTProvider) Type() string { return TypeHarnsIoT }
 
-func hasAuthorizationHeader(headers map[string]string) bool {
-	for k, v := range headers {
-		if strings.EqualFold(strings.TrimSpace(k), "Authorization") && strings.TrimSpace(v) != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func (p *HarnsIoTProvider) ValidateAndNormalize(_ string, rawConfig json.RawMessage) (string, json.RawMessage, error) {
 	var cfg HarnsIoTConfig
 	if err := json.Unmarshal(rawConfig, &cfg); err != nil {
@@ -178,8 +198,8 @@ func (p *HarnsIoTProvider) ValidateAndNormalize(_ string, rawConfig json.RawMess
 		})
 	}
 	cfg.ServerURL = strings.TrimSpace(cfg.ServerURL)
-	cfg.Username = strings.TrimSpace(cfg.Username)
-	cfg.Token = strings.TrimSpace(cfg.Token)
+	cfg.ClientID = strings.TrimSpace(cfg.ClientID)
+	cfg.ClientSecret = strings.TrimSpace(cfg.ClientSecret)
 	cfg.HealthURL = strings.TrimSpace(cfg.HealthURL)
 	if cfg.HealthURL == "" {
 		cfg.HealthURL = defaultHarnsIoTHealthPath
@@ -206,10 +226,11 @@ func (p *HarnsIoTProvider) ValidateAndNormalize(_ string, rawConfig json.RawMess
 			issues = append(issues, validation.FieldIssue{Field: "config.serverUrl", MsgID: "validate.hiot_server_url_invalid"})
 		}
 	}
-	hasToken := cfg.Token != "" || hasAuthorizationHeader(cfg.Headers)
-	hasCredentials := cfg.Username != "" && cfg.Password != ""
-	if !hasToken && !hasCredentials {
-		issues = append(issues, validation.FieldIssue{Field: "config.username", MsgID: "validate.hiot_auth_required"})
+	if cfg.ClientID == "" {
+		issues = append(issues, validation.FieldIssue{Field: "config.clientId", MsgID: "validate.hiot_client_id_required"})
+	}
+	if cfg.ClientSecret == "" {
+		issues = append(issues, validation.FieldIssue{Field: "config.clientSecret", MsgID: "validate.hiot_client_secret_required"})
 	}
 	if err := validation.New(issues); err != nil {
 		return "", nil, err
@@ -226,6 +247,9 @@ func (p *HarnsIoTProvider) TestConnection(ctx context.Context, _ string, rawConf
 	}
 	if strings.TrimSpace(cfg.ServerURL) == "" {
 		return failResult(start, start, "Harns IoT 必须填写 serverUrl")
+	}
+	if strings.TrimSpace(cfg.ClientID) == "" || strings.TrimSpace(cfg.ClientSecret) == "" {
+		return failResult(start, start, "Harns IoT 必须填写 clientId 和 clientSecret")
 	}
 	healthTarget := cfg.HealthURL
 	if strings.TrimSpace(healthTarget) == "" {
@@ -256,167 +280,25 @@ func (p *HarnsIoTProvider) TestConnection(ctx context.Context, _ string, rawConf
 		return failResult(start, start, fmt.Sprintf("Harns IoT 健康检查异常，状态码: %d", resp.StatusCode))
 	}
 
-	// Verify platform authentication (login or bearer token).
-	if err := verifyHarnsIoTAuth(ctx, client, httpCfg, cfg); err != nil {
+	token, err := iottoken.Sign(cfg.ClientID, cfg.ClientSecret)
+	if err != nil {
 		return failResult(start, start, err.Error())
 	}
+	authTarget := ResolveHarnsGatewayURL(cfg.ServerURL, "/api/v1/iot/openapi/me")
+	authReq, err := http.NewRequestWithContext(ctx, http.MethodGet, authTarget, nil)
+	if err != nil {
+		return failResult(start, start, fmt.Sprintf("构造认证校验请求失败: %v", err))
+	}
+	ApplyHTTPAuth(authReq, httpCfg)
+	authReq.Header.Set(iottoken.HeaderName, token)
+	authResp, err := client.Do(authReq)
+	if err != nil {
+		return failResult(start, start, fmt.Sprintf("Harns IoT 认证校验失败: %v", err))
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(authResp.Body, 16<<10))
+	_ = authResp.Body.Close()
+	if authResp.StatusCode < 200 || authResp.StatusCode >= 300 {
+		return failResult(start, start, fmt.Sprintf("Harns IoT 认证失败，请检查 clientId 和 clientSecret (状态码 %d)", authResp.StatusCode))
+	}
 	return okResult(start, fmt.Sprintf("Harns IoT 连接与认证校验通过 (状态码 %d)", resp.StatusCode))
-}
-
-type hiotTokenCacheEntry struct {
-	token     string
-	expiresAt time.Time
-}
-
-var (
-	hiotTokenMu    sync.Mutex
-	hiotTokenCache = make(map[string]hiotTokenCacheEntry)
-)
-
-func hiotTokenCacheKey(cfg HarnsIoTConfig) string {
-	base := strings.TrimRight(strings.TrimSpace(cfg.ServerURL), "/")
-	user := strings.TrimSpace(cfg.Username)
-	if base == "" || user == "" || cfg.Password == "" {
-		return ""
-	}
-	return base + "|" + user + "|" + cfg.Password
-}
-
-// InvalidateHarnsIoTToken drops any cached login token for cfg so the next call re-authenticates.
-func InvalidateHarnsIoTToken(cfg HarnsIoTConfig) {
-	key := hiotTokenCacheKey(cfg)
-	if key == "" {
-		return
-	}
-	hiotTokenMu.Lock()
-	delete(hiotTokenCache, key)
-	hiotTokenMu.Unlock()
-}
-
-// ObtainHarnsIoTToken returns a Bearer JWT for calling Harns IoT Platform APIs.
-// Static cfg.Token takes precedence; otherwise it logs in via POST /api/v1/auth/login and caches the JWT.
-func ObtainHarnsIoTToken(ctx context.Context, cfg HarnsIoTConfig) (string, error) {
-	if tok := strings.TrimSpace(cfg.Token); tok != "" {
-		if strings.HasPrefix(strings.ToLower(tok), "bearer ") {
-			return strings.TrimSpace(tok[7:]), nil
-		}
-		return tok, nil
-	}
-	if hasAuthorizationHeader(cfg.Headers) {
-		return "", nil
-	}
-	user := strings.TrimSpace(cfg.Username)
-	if user == "" || cfg.Password == "" {
-		return "", fmt.Errorf("Harns IoT 未配置认证凭据（账号密码或 Token）")
-	}
-
-	key := hiotTokenCacheKey(cfg)
-	now := time.Now()
-	if key != "" {
-		hiotTokenMu.Lock()
-		entry, ok := hiotTokenCache[key]
-		hiotTokenMu.Unlock()
-		if ok && now.Before(entry.expiresAt) {
-			return entry.token, nil
-		}
-	}
-
-	httpCfg := HTTPConfig{
-		BaseURL:       cfg.ServerURL,
-		TimeoutMs:     cfg.TimeoutMs,
-		SkipTLSVerify: &cfg.SkipTLSVerify,
-		Headers:       cfg.Headers,
-	}
-	client := BuildHTTPClient(httpCfg)
-	loginURL := ResolveHarnsGatewayURL(cfg.ServerURL, "/api/v1/auth/login")
-	payloadBytes, _ := json.Marshal(map[string]string{
-		"username": user,
-		"password": cfg.Password,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, loginURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return "", fmt.Errorf("构造 Harns IoT 登录请求失败: %w", err)
-	}
-	ApplyHTTPAuth(req, httpCfg)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("Harns IoT 登录请求失败: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-
-	var env struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-		Data    struct {
-			Token string `json:"token"`
-		} `json:"data"`
-	}
-	_ = json.Unmarshal(body, &env)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || (env.Code != 0 && env.Code != 200) {
-		msg := strings.TrimSpace(env.Message)
-		if msg == "" {
-			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
-		}
-		return "", fmt.Errorf("Harns IoT 登录认证失败: %s", msg)
-	}
-	token := strings.TrimSpace(env.Data.Token)
-	if token == "" {
-		return "", fmt.Errorf("Harns IoT 登录响应未返回有效 token")
-	}
-
-	if key != "" {
-		hiotTokenMu.Lock()
-		hiotTokenCache[key] = hiotTokenCacheEntry{
-			token:     token,
-			expiresAt: now.Add(hiotTokenCacheTTL),
-		}
-		hiotTokenMu.Unlock()
-	}
-	return token, nil
-}
-
-func verifyHarnsIoTAuth(ctx context.Context, client *http.Client, httpCfg HTTPConfig, cfg HarnsIoTConfig) error {
-	for attempt := 0; attempt < 2; attempt++ {
-		token, err := ObtainHarnsIoTToken(ctx, cfg)
-		if err != nil {
-			return err
-		}
-		indexURL := ResolveHarnsGatewayURL(cfg.ServerURL, "/api/v1/auth/index")
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, indexURL, nil)
-		if err != nil {
-			return fmt.Errorf("构造认证校验请求失败: %w", err)
-		}
-		ApplyHTTPAuth(req, httpCfg)
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return fmt.Errorf("Harns IoT 认证校验失败: %w", err)
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<10))
-		_ = resp.Body.Close()
-
-		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 && strings.TrimSpace(cfg.Token) == "" {
-			InvalidateHarnsIoTToken(cfg)
-			continue
-		}
-		var env struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-		}
-		_ = json.Unmarshal(body, &env)
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 || (env.Code != 0 && env.Code != 200) {
-			msg := strings.TrimSpace(env.Message)
-			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
-			}
-			return fmt.Errorf("Harns IoT 认证未通过: %s", msg)
-		}
-		return nil
-	}
-	return fmt.Errorf("Harns IoT 认证校验失败")
 }

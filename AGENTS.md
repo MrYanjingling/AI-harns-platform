@@ -167,6 +167,7 @@ deploy/         k8s 清单
 - 网关状态统一使用 `CollectStatusBadge` / `ConnectorStatusBadge` 的「彩色图标 + 文字」，颜色、图标和 tooltip 规范见 `ui/gateway-ui/AGENTS.md`。
 - `VITE_USE_MOCK=true` 时走各包 `mock/`，新接口必须补 mock 路由且响应形状与 Go 一致；host mock 只承载平台接口，网关 mock 由 `gateway-ui` 自己的 Vite 插件挂载。
 - 图表数据绑定只更新纯数据字段（如名称、数值、最大值）；颜色、样式对象、偏移、高度、可见/可选等一律按静态样式处理，绑定 JSON 中的样式字段必须忽略且不得覆盖静态样式；不得更改绑定 JSON 结构或字段名（详见 `ui/twin/AGENTS.md`）。
+- 分页统一使用 `@harns/core` 的 `Pagination`（`ui/core/src/components/shared/Pagination.tsx`），不要在新页面或子应用中自行实现分页；参数为 `page`、`pageSize`、`total`、`onPageChange`、`onPageSizeChange`，可选 `disabled`、`actions`；每页条数固定 10 / 20 / 50。
 - 详见 `ui/README.md`、`ui/platform-ui/AGENTS.md` 与 `ui/gateway-ui/AGENTS.md`。
 
 ## 7. 提交前检查

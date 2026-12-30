@@ -431,3 +431,36 @@ export interface DeleteThingsResult {
 export interface UploadedFile {
   key: string
 }
+
+/* ---------- API 开放 ---------- */
+
+export interface APIClientInfo {
+  id: string
+  version: number
+  name: string
+  clientId: string
+  clientSecret: string
+  expiresAt: string | null
+  status: PlatformStatus
+  remark: string
+  createdUser: string
+  updatedUser: string
+  createdTime: string
+  updatedTime: string
+}
+
+export interface CreateAPIClientRequest {
+  name: string
+  clientId?: string
+  clientSecret?: string
+  expiresAt?: string | null
+  status?: PlatformStatus
+  remark?: string
+}
+
+export interface UpdateAPIClientRequest {
+  name?: string
+  expiresAt?: string | null
+  status?: PlatformStatus
+  remark?: string
+}

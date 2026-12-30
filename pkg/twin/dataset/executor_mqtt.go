@@ -32,6 +32,7 @@ func (e *MQTTExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMessage,
 	}
 	cfg.Topic = strings.TrimSpace(cfg.Topic)
 	cfg.ResponsePath = strings.TrimSpace(cfg.ResponsePath)
+	cfg.PayloadTemplate = strings.TrimSpace(cfg.PayloadTemplate)
 	if cfg.QoS < 0 || cfg.QoS > 2 {
 		cfg.QoS = 0
 	}
@@ -67,7 +68,7 @@ func (e *MQTTExecutor) Execute(ctx context.Context, ds *datasource.Datasource, q
 		return nil, "", err
 	}
 	if msg != nil {
-		extracted, parseErr := decodeStreamPayload(msg.Payload, cfg.ResponsePath, map[string]any{
+		extracted, parseErr := decodeStreamPayload(msg.Payload, cfg.ResponsePath, cfg.TransformScript, map[string]any{
 			"topic": msg.Topic,
 			"value": string(msg.Payload),
 		})
@@ -116,10 +117,10 @@ func hasSamplePayload(raw json.RawMessage) bool {
 	return len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
 }
 
-func decodeStreamPayload(payload []byte, responsePath string, plainFallback map[string]any) (any, error) {
+func decodeStreamPayload(payload []byte, responsePath, transformScript string, plainFallback map[string]any) (any, error) {
 	trimmed := bytes.TrimSpace(payload)
 	if len(trimmed) == 0 {
-		return plainFallback, nil
+		return ApplyTransformScript(plainFallback, transformScript)
 	}
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.UseNumber()
@@ -128,7 +129,7 @@ func decodeStreamPayload(payload []byte, responsePath string, plainFallback map[
 		if strings.TrimSpace(responsePath) != "" {
 			return nil, fmt.Errorf("实时报文不是合法 JSON，无法按 responsePath(%q) 提取: %w", responsePath, err)
 		}
-		return plainFallback, nil
+		return ApplyTransformScript(plainFallback, transformScript)
 	}
-	return ExtractByPath(parsed, responsePath)
+	return extractAndTransformPayload(parsed, responsePath, transformScript)
 }

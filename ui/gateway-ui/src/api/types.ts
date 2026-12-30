@@ -68,6 +68,7 @@ export interface CollectionVariable
 }
 
 export interface CollectionPayload {
+  collectionId?: string
   driverType: string
   driverModel: string
   name: string

@@ -15,6 +15,7 @@ import (
 	"harns-platform/pkg/emqx"
 	"harns-platform/pkg/generic"
 	"harns-platform/pkg/logging"
+	"harns-platform/pkg/platform/apiclient"
 	"harns-platform/pkg/platform/auditapi"
 	"harns-platform/pkg/platform/auth"
 	"harns-platform/pkg/platform/files"
@@ -101,6 +102,11 @@ func (s *Server) InstallHandlers() error {
 		return fmt.Errorf("init auth service failed: %w", err)
 	}
 	identitySvc.SetSessionInvalidator(authSvc)
+	apiClientSvc, err := apiclient.NewService(apiclient.NewStore(s.Config.DB), s.Config.Security.TokenSecret)
+	if err != nil {
+		return fmt.Errorf("init api client service failed: %w", err)
+	}
+	apiAuth := apiClientSvc.AuthOrSession(authSvc.Auth())
 
 	var auditMW gin.HandlerFunc = func(c *gin.Context) { c.Next() }
 	if s.Config.Audit.Enabled {
@@ -118,7 +124,8 @@ func (s *Server) InstallHandlers() error {
 	authGroup.GET("/publicKey", authSvc.PublicKey)
 	authGroup.GET("/index", authSvc.Auth(), authSvc.Index)
 
-	iot := v1.Group("/iot", authSvc.Auth(), auditMW)
+	iot := v1.Group("/iot", apiAuth, auditMW)
+	apiclient.InstallHandler(iot, apiClientSvc)
 	identity.InstallHandler(iot, identitySvc)
 	thingModelSvc := thingmodel.NewService(thingmodel.NewStore(s.Config.DB), s.Config.Redis)
 	thingmodel.InstallHandler(iot, thingModelSvc)
@@ -206,7 +213,7 @@ func (s *Server) InstallHandlers() error {
 	if s.Config.MinIO != nil {
 		filesSvc := files.NewService(s.Config.MinIO, s.Config.MinIOBucket, s.Config.Files)
 		filesGroup := s.Router.Group("/api/v1/iot")
-		filesGroup.Use(authSvc.Auth(), auditMW, generic.BodyLimit(s.Config.Files.MaxImageBytes))
+		filesGroup.Use(apiAuth, auditMW, generic.BodyLimit(s.Config.Files.MaxImageBytes))
 		files.InstallHandler(filesGroup, filesSvc)
 	}
 	iot.GET("/auditLogs", httpx.WithOperation(httpx.OpQuery, "查询审计日志"), auditapi.List(reader))

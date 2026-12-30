@@ -1,8 +1,7 @@
 import { NumberInput } from '@/components/NumberInput'
 import {
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
+  CircleHelp,
   Globe,
   Loader2,
   MoreHorizontal,
@@ -20,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { GatewaySelect } from '@/components/GatewaySelect'
+import { Pagination } from '@harns/core/pagination'
 import { IconActionButton } from '@/components/IconActionButton'
 import { TruncatedCell } from '@/components/TruncatedCell'
 import { toast } from '@/components/ToastHost'
@@ -39,6 +39,7 @@ import {
   type HarnsGatewayDatasourceConfig,
   type HarnsIoTDatasourceConfig,
   type HTTPDatasourceConfig,
+  type RedisDatasourceConfig,
 } from '@/api/datasource-api'
 import { useI18n } from '@/providers/I18nProvider'
 
@@ -47,6 +48,25 @@ interface HeaderRow {
   key: string
   value: string
 }
+
+function AutoSyncHelp({ text }: { text: string }) {
+  return (
+    <span className="group absolute top-0 right-0 inline-flex shrink-0">
+      <CircleHelp
+        aria-label={text}
+        className="size-3.5 cursor-help text-muted transition-colors group-hover:text-primary"
+        strokeWidth={2}
+      />
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute right-0 top-full z-50 mt-1.5 hidden w-64 rounded-lg border border-border bg-surface p-2 text-[10px] leading-4 font-normal text-fg shadow-xl group-hover:block"
+      >
+        {text}
+      </span>
+    </span>
+  )
+}
+
 
 const DATASOURCE_TYPE_OPTIONS: Array<{
   value: DatasourceType
@@ -59,7 +79,7 @@ const DATASOURCE_TYPE_OPTIONS: Array<{
   { value: 'database', label: 'Database', supported: false },
   { value: 'websocket', label: 'WebSocket', supported: false },
   { value: 'mqtt', label: 'MQTT', supported: true },
-  { value: 'redis', label: 'Redis', supported: false },
+  { value: 'redis', label: 'Redis', supported: true },
   { value: 'kafka', label: 'Kafka', supported: false },
 ]
 
@@ -136,6 +156,8 @@ function buildHTTPConfig(form: {
 
 function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
   serverUrl: string
+  gatewayId: string
+  secret: string
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
@@ -143,6 +165,8 @@ function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
   headers: HeaderRow[]
 } {
   const serverUrl = typeof raw?.serverUrl === 'string' ? raw.serverUrl : ''
+  const gatewayId = typeof raw?.gatewayId === 'string' ? raw.gatewayId : ''
+  const secret = typeof raw?.secret === 'string' ? raw.secret : ''
   const healthUrl =
     typeof raw?.healthUrl === 'string' && raw.healthUrl.trim()
       ? raw.healthUrl
@@ -157,11 +181,13 @@ function parseHarnsGatewayConfig(raw: Record<string, unknown> | undefined): {
     key,
     value: typeof value === 'string' ? value : String(value ?? ''),
   }))
-  return { serverUrl, healthUrl, autoSyncDataset, timeoutMs, skipTlsVerify, headers }
+  return { serverUrl, gatewayId, secret, healthUrl, autoSyncDataset, timeoutMs, skipTlsVerify, headers }
 }
 
 function buildHarnsGatewayConfig(form: {
   serverUrl: string
+  gatewayId: string
+  secret: string
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
@@ -175,6 +201,8 @@ function buildHarnsGatewayConfig(form: {
   }
   const cfg: HarnsGatewayDatasourceConfig = {
     serverUrl: form.serverUrl.trim(),
+    gatewayId: form.gatewayId.trim(),
+    secret: form.secret.trim(),
     healthUrl: form.healthUrl.trim() || '/api/v1/health',
     autoSyncDataset: form.autoSyncDataset,
     timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
@@ -186,10 +214,8 @@ function buildHarnsGatewayConfig(form: {
 
 function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
   serverUrl: string
-  authMode: 'account' | 'token'
-  username: string
-  password: string
-  token: string
+  clientId: string
+  clientSecret: string
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
@@ -197,10 +223,8 @@ function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
   headers: HeaderRow[]
 } {
   const serverUrl = typeof raw?.serverUrl === 'string' ? raw.serverUrl : ''
-  const username = typeof raw?.username === 'string' ? raw.username : ''
-  const password = typeof raw?.password === 'string' ? raw.password : ''
-  const token = typeof raw?.token === 'string' ? raw.token : ''
-  const authMode: 'account' | 'token' = token.trim() && !username.trim() ? 'token' : 'account'
+  const clientId = typeof raw?.clientId === 'string' ? raw.clientId : ''
+  const clientSecret = typeof raw?.clientSecret === 'string' ? raw.clientSecret : ''
   const healthUrl =
     typeof raw?.healthUrl === 'string' && raw.healthUrl.trim()
       ? raw.healthUrl
@@ -215,26 +239,13 @@ function parseHarnsIoTConfig(raw: Record<string, unknown> | undefined): {
     key,
     value: typeof value === 'string' ? value : String(value ?? ''),
   }))
-  return {
-    serverUrl,
-    authMode,
-    username,
-    password,
-    token,
-    healthUrl,
-    autoSyncDataset,
-    timeoutMs,
-    skipTlsVerify,
-    headers,
-  }
+  return { serverUrl, clientId, clientSecret, healthUrl, autoSyncDataset, timeoutMs, skipTlsVerify, headers }
 }
 
 function buildHarnsIoTConfig(form: {
   serverUrl: string
-  authMode: 'account' | 'token'
-  username: string
-  password: string
-  token: string
+  clientId: string
+  clientSecret: string
   healthUrl: string
   autoSyncDataset: boolean
   timeoutMs: number
@@ -248,16 +259,12 @@ function buildHarnsIoTConfig(form: {
   }
   const cfg: HarnsIoTDatasourceConfig = {
     serverUrl: form.serverUrl.trim(),
+    clientId: form.clientId.trim(),
+    clientSecret: form.clientSecret.trim(),
     healthUrl: form.healthUrl.trim() || '/api/v1/health',
     autoSyncDataset: form.autoSyncDataset,
     timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 10000,
     skipTlsVerify: form.skipTlsVerify,
-  }
-  if (form.authMode === 'token') {
-    if (form.token.trim()) cfg.token = form.token.trim()
-  } else {
-    if (form.username.trim()) cfg.username = form.username.trim()
-    if (form.password) cfg.password = form.password
   }
   if (Object.keys(headers).length > 0) cfg.headers = headers
   return cfg
@@ -272,6 +279,7 @@ function parseMQTTConfig(raw: Record<string, unknown> | undefined): {
   cleanSession: boolean
   qos: number
   skipTlsVerify: boolean
+  autoSyncDataset: boolean
 } {
   const brokerUrl = typeof raw?.brokerUrl === 'string' ? raw.brokerUrl : ''
   const clientId = typeof raw?.clientId === 'string' ? raw.clientId : ''
@@ -281,7 +289,8 @@ function parseMQTTConfig(raw: Record<string, unknown> | undefined): {
   const cleanSession = raw?.cleanSession !== false
   const qos = raw?.qos === 1 || raw?.qos === 2 ? raw.qos : 0
   const skipTlsVerify = Boolean(raw?.skipTlsVerify)
-  return { brokerUrl, clientId, username, password, keepAliveSec, cleanSession, qos, skipTlsVerify }
+  const autoSyncDataset = Boolean(raw?.autoSyncDataset)
+  return { brokerUrl, clientId, username, password, keepAliveSec, cleanSession, qos, skipTlsVerify, autoSyncDataset }
 }
 
 function buildMQTTConfig(form: {
@@ -293,6 +302,7 @@ function buildMQTTConfig(form: {
   cleanSession: boolean
   qos: number
   skipTlsVerify: boolean
+  autoSyncDataset: boolean
 }): Record<string, unknown> {
   const cfg: Record<string, unknown> = {
     brokerUrl: form.brokerUrl.trim(),
@@ -300,8 +310,49 @@ function buildMQTTConfig(form: {
     cleanSession: form.cleanSession,
     qos: form.qos,
     skipTlsVerify: form.skipTlsVerify,
+    autoSyncDataset: form.autoSyncDataset,
   }
   if (form.clientId.trim()) cfg.clientId = form.clientId.trim()
+  if (form.username.trim()) cfg.username = form.username.trim()
+  if (form.password) cfg.password = form.password
+  return cfg
+}
+
+function parseRedisConfig(raw: Record<string, unknown> | undefined): {
+  host: string
+  port: number
+  db: number
+  username: string
+  password: string
+  maxActive: number
+  timeoutMs: number
+} {
+  const host = typeof raw?.host === 'string' ? raw.host : ''
+  const port = typeof raw?.port === 'number' && raw.port > 0 ? raw.port : 6379
+  const db = typeof raw?.db === 'number' && raw.db >= 0 ? raw.db : 0
+  const username = typeof raw?.username === 'string' ? raw.username : ''
+  const password = typeof raw?.password === 'string' ? raw.password : ''
+  const maxActive = typeof raw?.maxActive === 'number' && raw.maxActive > 0 ? raw.maxActive : 8
+  const timeoutMs = typeof raw?.timeoutMs === 'number' && raw.timeoutMs > 0 ? raw.timeoutMs : 3000
+  return { host, port, db, username, password, maxActive, timeoutMs }
+}
+
+function buildRedisConfig(form: {
+  host: string
+  port: number
+  db: number
+  username: string
+  password: string
+  maxActive: number
+  timeoutMs: number
+}): RedisDatasourceConfig {
+  const cfg: RedisDatasourceConfig = {
+    host: form.host.trim(),
+    port: form.port > 0 ? form.port : 6379,
+    db: form.db >= 0 ? form.db : 0,
+    maxActive: form.maxActive > 0 ? form.maxActive : 8,
+    timeoutMs: form.timeoutMs > 0 ? form.timeoutMs : 3000,
+  }
   if (form.username.trim()) cfg.username = form.username.trim()
   if (form.password) cfg.password = form.password
   return cfg
@@ -317,6 +368,7 @@ export function DatasourceManager({
   const { locale } = useI18n()
   const apiLang = locale === 'en-US' ? 'en-US' : 'zh-CN'
   const isEn = locale === 'en-US'
+  const L = (zh: string, en: string) => (isEn ? en : zh)
 
   const [items, setItems] = useState<DatasourceItem[]>([])
   const [total, setTotal] = useState(0)
@@ -343,15 +395,15 @@ export function DatasourceManager({
   const [baseUrl, setBaseUrl] = useState('')
   const [healthPath, setHealthPath] = useState('')
   const [serverUrl, setServerUrl] = useState('')
+  const [gatewayId, setGatewayId] = useState('')
+  const [gatewaySecret, setGatewaySecret] = useState('')
   const [healthUrl, setHealthUrl] = useState('/api/v1/health')
   const [autoSyncDataset, setAutoSyncDataset] = useState(true)
   const [timeoutMs, setTimeoutMs] = useState(10000)
   const [skipTlsVerify, setSkipTlsVerify] = useState(false)
   const [headers, setHeaders] = useState<HeaderRow[]>([])
-  const [iotAuthMode, setIotAuthMode] = useState<'account' | 'token'>('account')
-  const [iotUsername, setIotUsername] = useState('')
-  const [iotPassword, setIotPassword] = useState('')
-  const [iotToken, setIotToken] = useState('')
+  const [iotClientId, setIotClientId] = useState('')
+  const [iotClientSecret, setIotClientSecret] = useState('')
   const [mqttBrokerUrl, setMqttBrokerUrl] = useState('')
   const [mqttClientId, setMqttClientId] = useState('')
   const [mqttUsername, setMqttUsername] = useState('')
@@ -360,11 +412,18 @@ export function DatasourceManager({
   const [mqttCleanSession, setMqttCleanSession] = useState(true)
   const [mqttQos, setMqttQos] = useState(0)
   const [mqttSkipTlsVerify, setMqttSkipTlsVerify] = useState(false)
+  const [redisHost, setRedisHost] = useState('')
+  const [redisPort, setRedisPort] = useState(6379)
+  const [redisDb, setRedisDb] = useState(0)
+  const [redisUsername, setRedisUsername] = useState('')
+  const [redisPassword, setRedisPassword] = useState('')
+  const [redisMaxActive, setRedisMaxActive] = useState(8)
+  const [redisTimeoutMs, setRedisTimeoutMs] = useState(3000)
   const [saving, setSaving] = useState(false)
   const [testingForm, setTestingForm] = useState(false)
   const [testFeedback, setTestFeedback] = useState<DatasourceTestResult | null>(null)
 
-  const pageSize = 20
+  const [pageSize, setPageSize] = useState(20)
 
   const fetchList = useCallback(async () => {
     setItems([])
@@ -382,7 +441,7 @@ export function DatasourceManager({
     } finally {
       setLoading(false)
     }
-  }, [page, keyword, typeFilter, statusFilter, reloadToken, apiLang])
+  }, [page, pageSize, keyword, typeFilter, statusFilter, reloadToken, apiLang])
 
   useEffect(() => {
     void fetchList()
@@ -419,15 +478,15 @@ export function DatasourceManager({
     setBaseUrl('')
     setHealthPath('')
     setServerUrl('')
+    setGatewayId('')
+    setGatewaySecret('')
     setHealthUrl('/api/v1/health')
     setAutoSyncDataset(true)
     setTimeoutMs(10000)
     setSkipTlsVerify(false)
     setHeaders([])
-    setIotAuthMode('account')
-    setIotUsername('')
-    setIotPassword('')
-    setIotToken('')
+    setIotClientId('')
+    setIotClientSecret('')
     setMqttBrokerUrl('')
     setMqttClientId('')
     setMqttUsername('')
@@ -436,6 +495,13 @@ export function DatasourceManager({
     setMqttCleanSession(true)
     setMqttQos(0)
     setMqttSkipTlsVerify(false)
+    setRedisHost('')
+    setRedisPort(6379)
+    setRedisDb(0)
+    setRedisUsername('')
+    setRedisPassword('')
+    setRedisMaxActive(8)
+    setRedisTimeoutMs(3000)
     setTestFeedback(null)
     setModalOpen(true)
   }
@@ -456,17 +522,19 @@ export function DatasourceManager({
       setMqttCleanSession(parsed.cleanSession)
       setMqttQos(parsed.qos)
       setMqttSkipTlsVerify(parsed.skipTlsVerify)
+      setAutoSyncDataset(parsed.autoSyncDataset)
       setBaseUrl('')
       setHealthPath('')
       setServerUrl('')
       setHealthUrl('/api/v1/health')
-      setAutoSyncDataset(true)
       setTimeoutMs(10000)
       setSkipTlsVerify(false)
       setHeaders([])
     } else if (item.type === 'harnsGateway') {
       const parsed = parseHarnsGatewayConfig(item.config)
       setServerUrl(parsed.serverUrl)
+      setGatewayId(parsed.gatewayId)
+      setGatewaySecret(parsed.secret)
       setHealthUrl(parsed.healthUrl)
       setAutoSyncDataset(parsed.autoSyncDataset)
       setTimeoutMs(parsed.timeoutMs)
@@ -477,10 +545,8 @@ export function DatasourceManager({
     } else if (item.type === 'harnsIot') {
       const parsed = parseHarnsIoTConfig(item.config)
       setServerUrl(parsed.serverUrl)
-      setIotAuthMode(parsed.authMode)
-      setIotUsername(parsed.username)
-      setIotPassword(parsed.password)
-      setIotToken(parsed.token)
+      setIotClientId(parsed.clientId)
+      setIotClientSecret(parsed.clientSecret)
       setHealthUrl(parsed.healthUrl)
       setAutoSyncDataset(parsed.autoSyncDataset)
       setTimeoutMs(parsed.timeoutMs)
@@ -488,6 +554,20 @@ export function DatasourceManager({
       setHeaders(parsed.headers)
       setBaseUrl('')
       setHealthPath('')
+    } else if (item.type === 'redis') {
+      const parsed = parseRedisConfig(item.config)
+      setRedisHost(parsed.host)
+      setRedisPort(parsed.port)
+      setRedisDb(parsed.db)
+      setRedisUsername(parsed.username)
+      setRedisPassword(parsed.password)
+      setRedisMaxActive(parsed.maxActive)
+      setRedisTimeoutMs(parsed.timeoutMs)
+      setBaseUrl('')
+      setHealthPath('')
+      setServerUrl('')
+      setHealthUrl('/api/v1/health')
+      setHeaders([])
     } else {
       const parsed = parseHTTPConfig(item.config)
       setBaseUrl(parsed.baseUrl)
@@ -529,11 +609,25 @@ export function DatasourceManager({
         cleanSession: mqttCleanSession,
         qos: mqttQos,
         skipTlsVerify: mqttSkipTlsVerify,
+        autoSyncDataset,
       })
+    }
+    if (dsType === 'redis') {
+      return buildRedisConfig({
+        host: redisHost,
+        port: redisPort,
+        db: redisDb,
+        username: redisUsername,
+        password: redisPassword,
+        maxActive: redisMaxActive,
+        timeoutMs: redisTimeoutMs,
+      }) as unknown as Record<string, unknown>
     }
     if (dsType === 'harnsGateway') {
       return buildHarnsGatewayConfig({
         serverUrl,
+        gatewayId,
+        secret: gatewaySecret,
         healthUrl,
         autoSyncDataset,
         timeoutMs,
@@ -544,10 +638,8 @@ export function DatasourceManager({
     if (dsType === 'harnsIot') {
       return buildHarnsIoTConfig({
         serverUrl,
-        authMode: iotAuthMode,
-        username: iotUsername,
-        password: iotPassword,
-        token: iotToken,
+        clientId: iotClientId,
+        clientSecret: iotClientSecret,
         healthUrl,
         autoSyncDataset,
         timeoutMs,
@@ -569,26 +661,40 @@ export function DatasourceManager({
       toast.error('请先填写服务器 URL')
       return
     }
-    if (dsType === 'harnsGateway' && !serverUrl.trim()) {
-      toast.error('请先填写 Harns Gateway 服务地址')
-      return
+    if (dsType === 'harnsGateway') {
+      if (!serverUrl.trim()) {
+        toast.error('请先填写 Harns Gateway 服务地址')
+        return
+      }
+      if (!gatewayId.trim()) {
+        toast.error('请先填写网关 ID')
+        return
+      }
+      if (!gatewaySecret.trim()) {
+        toast.error('请先填写网关密钥')
+        return
+      }
     }
     if (dsType === 'harnsIot') {
       if (!serverUrl.trim()) {
         toast.error('请先填写 Harns IoT 平台服务地址')
         return
       }
-      if (iotAuthMode === 'token' && !iotToken.trim()) {
-        toast.error('请先填写 Harns IoT 访问 Token')
+      if (!iotClientId.trim()) {
+        toast.error('请先填写 clientId')
         return
       }
-      if (iotAuthMode === 'account' && (!iotUsername.trim() || !iotPassword)) {
-        toast.error('请先填写 Harns IoT 登录用户名和密码')
+      if (!iotClientSecret.trim()) {
+        toast.error('请先填写 clientSecret')
         return
       }
     }
     if (dsType === 'mqtt' && !mqttBrokerUrl.trim()) {
       toast.error('请先填写 MQTT Broker 地址')
+      return
+    }
+    if (dsType === 'redis' && !redisHost.trim()) {
+      toast.error('请先填写 Redis Host')
       return
     }
     setTestingForm(true)
@@ -619,26 +725,40 @@ export function DatasourceManager({
       toast.error('请填写服务器 URL')
       return
     }
-    if (dsType === 'harnsGateway' && !serverUrl.trim()) {
-      toast.error('请填写 Harns Gateway 服务地址')
-      return
+    if (dsType === 'harnsGateway') {
+      if (!serverUrl.trim()) {
+        toast.error('请填写 Harns Gateway 服务地址')
+        return
+      }
+      if (!gatewayId.trim()) {
+        toast.error('请填写网关 ID')
+        return
+      }
+      if (!gatewaySecret.trim()) {
+        toast.error('请填写网关密钥')
+        return
+      }
     }
     if (dsType === 'harnsIot') {
       if (!serverUrl.trim()) {
         toast.error('请填写 Harns IoT 平台服务地址')
         return
       }
-      if (iotAuthMode === 'token' && !iotToken.trim()) {
-        toast.error('请填写 Harns IoT 访问 Token')
+      if (!iotClientId.trim()) {
+        toast.error('请填写 clientId')
         return
       }
-      if (iotAuthMode === 'account' && (!iotUsername.trim() || !iotPassword)) {
-        toast.error('请填写 Harns IoT 登录用户名和密码')
+      if (!iotClientSecret.trim()) {
+        toast.error('请填写 clientSecret')
         return
       }
     }
     if (dsType === 'mqtt' && !mqttBrokerUrl.trim()) {
       toast.error('请填写 MQTT Broker 地址')
+      return
+    }
+    if (dsType === 'redis' && !redisHost.trim()) {
+      toast.error('请先填写 Redis Host')
       return
     }
     setSaving(true)
@@ -744,7 +864,6 @@ export function DatasourceManager({
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const thClass =
     "relative border-0 border-b border-border-strong px-4 py-3.5 text-[13px] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden"
   const tdClass =
@@ -763,7 +882,7 @@ export function DatasourceManager({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') applySearch()
               }}
-              placeholder="搜索数据源名称或描述…"
+              placeholder={L('搜索数据源名称或描述…', 'Search datasource name or description…')}
               className="h-9 w-full rounded-l-md rounded-r-none border border-r-0 border-border-strong bg-surface py-1.5 pr-3 pl-8 text-[13px] text-fg outline-none transition-colors focus:border-primary"
             />
           </div>
@@ -772,7 +891,7 @@ export function DatasourceManager({
             onClick={applySearch}
             className="h-9 shrink-0 rounded-l-none rounded-r-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
           >
-            查询
+            {L('查询', 'Search')}
           </button>
         </div>
         <button
@@ -780,33 +899,33 @@ export function DatasourceManager({
           onClick={resetSearch}
           className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
         >
-          重置
+          {L('重置', 'Reset')}
         </button>
         <GatewaySelect
           value={typeFilter}
           options={[
-            { value: '', label: '全部类型' },
+            { value: '', label: L('全部类型', 'All types') },
             ...DATASOURCE_TYPE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
           ]}
           onChange={(value) => {
             setTypeFilter(value)
             setPage(1)
           }}
-          ariaLabel="数据源类型"
+          ariaLabel={L('数据源类型', 'Datasource type')}
           className="w-[132px]"
         />
         <GatewaySelect
           value={statusFilter}
           options={[
-            { value: '', label: '全部状态' },
-            { value: '1', label: '已启用' },
-            { value: '0', label: '已禁用' },
+            { value: '', label: L('全部状态', 'All statuses') },
+            { value: '1', label: L('已启用', 'Enabled') },
+            { value: '0', label: L('已禁用', 'Disabled') },
           ]}
           onChange={(value) => {
             setStatusFilter(value)
             setPage(1)
           }}
-          ariaLabel="数据源状态"
+          ariaLabel={L('数据源状态', 'Datasource status')}
           className="w-[124px]"
         />
         <button
@@ -815,7 +934,7 @@ export function DatasourceManager({
           className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
         >
           <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
-          刷新
+          {L('刷新', 'Refresh')}
         </button>
         <button
           type="button"
@@ -823,7 +942,7 @@ export function DatasourceManager({
           className="ml-auto flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
         >
           <Plus className="size-3.5" />
-          新建数据源
+          {L('新建数据源', 'New datasource')}
         </button>
       </div>
 
@@ -836,13 +955,13 @@ export function DatasourceManager({
           <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-sm">
             <thead className="sticky top-0 z-[3] bg-surface-2">
               <tr>
-                <th className={`${thClass} w-[200px]`}>数据源名称</th>
-                <th className={`${thClass} w-[130px]`}>类型</th>
-                <th className={`${thClass} w-[260px]`}>连接地址</th>
-                <th className={`${thClass} w-[120px]`}>连接状态</th>
-                <th className={`${thClass} w-[160px]`}>最近连接时间</th>
-                <th className={`${thClass} w-[80px]`}>启停</th>
-                <th className={`${thClass} w-[110px]`}>操作</th>
+                <th className={`${thClass} w-[200px]`}>{L('数据源名称', 'Datasource name')}</th>
+                <th className={`${thClass} w-[130px]`}>{L('类型', 'Type')}</th>
+                <th className={`${thClass} w-[260px]`}>{L('连接地址', 'Endpoint')}</th>
+                <th className={`${thClass} w-[120px]`}>{L('连接状态', 'Connection')}</th>
+                <th className={`${thClass} w-[160px]`}>{L('最近连接时间', 'Last connected')}</th>
+                <th className={`${thClass} w-[80px]`}>{L('启停', 'Enabled')}</th>
+                <th className={`${thClass} w-[110px]`}>{L('操作', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -850,13 +969,13 @@ export function DatasourceManager({
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-xs text-muted">
                     <Loader2 className="mx-auto mb-2 size-5 animate-spin text-primary" />
-                    正在加载数据源…
+                    {L('正在加载数据源…', 'Loading datasources…')}
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-xs text-muted">
-                    暂无数据
+                    {L('暂无数据', 'No data')}
                   </td>
                 </tr>
               ) : (
@@ -882,17 +1001,17 @@ export function DatasourceManager({
                       <td className={tdClass}>
                         {item.lastConnectStatus === 1 ? (
                           <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 className="size-3.5" /> 连接正常
+                            <CheckCircle2 className="size-3.5" /> {L('连接正常', 'Connected')}
                           </span>
                         ) : item.lastConnectStatus === 2 ? (
                           <span
                             title={item.lastConnectError || '连接失败'}
                             className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400"
                           >
-                            <XCircle className="size-3.5" /> 连接异常
+                            <XCircle className="size-3.5" /> {L('连接异常', 'Connection error')}
                           </span>
                         ) : (
-                          <span className="text-muted">未测试</span>
+                          <span className="text-muted">{L('未测试', 'Not tested')}</span>
                         )}
                       </td>
                       <td className={`${tdClass} whitespace-nowrap text-muted`}>
@@ -905,7 +1024,7 @@ export function DatasourceManager({
                           className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
                             item.status === 1 ? 'bg-emerald-500' : 'bg-border'
                           }`}
-                          title={item.status === 1 ? '点击禁用' : '点击启用'}
+                          title={item.status === 1 ? L('点击禁用', 'Click to disable') : L('点击启用', 'Click to enable')}
                         >
                           <span
                             className={`size-4 rounded-full bg-white shadow transition-transform ${
@@ -918,19 +1037,19 @@ export function DatasourceManager({
                         <div className="inline-flex items-center gap-1">
                           {onOpenDatasets ? (
                             <IconActionButton
-                              label="查看数据集"
+                              label={L('查看数据集', 'View datasets')}
                               icon={<Table2 className="size-3.5" />}
                               onClick={() => onOpenDatasets(item.id)}
                             />
                           ) : null}
                           <IconActionButton
-                            label="新增数据集"
+                            label={L('新增数据集', 'Add dataset')}
                             icon={<Plus className="size-3.5" />}
                             onClick={() => onCreateDataset?.(item.id, item.type)}
                           />
                           <div className="relative">
                             <IconActionButton
-                              label="更多"
+                              label={L('更多', 'More')}
                               active={openMenuId === item.id}
                               icon={<MoreHorizontal className="size-3.5" />}
                               onClick={(e) => {
@@ -957,7 +1076,7 @@ export function DatasourceManager({
                                   ) : (
                                     <PlugZap className="size-3 text-primary" />
                                   )}
-                                  <span>测试连接</span>
+                                  <span>{L('测试连接', 'Test connection')}</span>
                                 </button>
                                 {item.type === 'harnsGateway' || item.type === 'harnsIot' ? (
                                   <button
@@ -974,7 +1093,7 @@ export function DatasourceManager({
                                     ) : (
                                       <RefreshCw className="size-3 text-primary" />
                                     )}
-                                    <span>{item.type === 'harnsIot' ? '同步物模型' : '同步数据集'}</span>
+                                    <span>{L('同步数据集', 'Sync datasets')}</span>
                                   </button>
                                 ) : null}
                                 <button
@@ -986,7 +1105,7 @@ export function DatasourceManager({
                                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                                 >
                                   <Pencil className="size-3 text-muted" />
-                                  <span>编辑</span>
+                                  <span>{L('编辑', 'Edit')}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -997,7 +1116,7 @@ export function DatasourceManager({
                                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
                                 >
                                   <Trash2 className="size-3" />
-                                  <span>删除</span>
+                                  <span>{L('删除', 'Delete')}</span>
                                 </button>
                               </div>
                             ) : null}
@@ -1012,32 +1131,18 @@ export function DatasourceManager({
           </table>
         </div>
 
-        {/* 底部分页栏（对齐 Gateway Pagination） */}
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border bg-surface px-4 py-2.5 text-[13px] text-muted">
-          <span>共 {total} 条</span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              aria-label="上一页"
-              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            <span className="min-w-12 text-center text-[13px] text-fg">
-              {page} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              aria-label="下一页"
-              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-          </div>
+        {/* 底部分页栏 */}
+        <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface px-4 py-2.5">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPage(1)
+            }}
+            />
         </div>
       </div>
 
@@ -1045,12 +1150,12 @@ export function DatasourceManager({
       {modalOpen && typeof document !== 'undefined'
         ? createPortal(
             <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75">
-              <div className="flex max-h-[88vh] w-full max-w-[660px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
+              <div className="modal-form-surface flex max-h-[88vh] w-full max-w-[660px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
                 <div className="flex items-center justify-between border-b border-border bg-bg/60 px-5 py-3.5">
                   <div className="flex items-center gap-2">
                     <Globe className="size-4 text-primary" />
                     <span className="text-sm font-semibold text-fg">
-                      {editingItem ? '编辑数据源' : '新建数据源'}
+                      {editingItem ? L('编辑数据源', 'Edit datasource') : L('新建数据源', 'New datasource')}
                     </span>
                   </div>
                   <button
@@ -1066,8 +1171,7 @@ export function DatasourceManager({
                   {/* 数据源类型（编辑态锁定不可修改） */}
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-medium text-fg">
-                      数据源类型 <span className="text-rose-500">*</span>
-                      {editingItem ? <span className="ml-2 font-normal text-muted">（创建后不可修改）</span> : null}
+                      {L('数据源类型', 'Datasource type')} <span className="text-rose-500">*</span>
                     </label>
                     <div className="grid grid-cols-4 gap-2">
                       {DATASOURCE_TYPE_OPTIONS.map((opt) => {
@@ -1081,14 +1185,15 @@ export function DatasourceManager({
                             onClick={() => {
                               if (!disabled) {
                                 setDsType(opt.value)
+                                if (opt.value === 'mqtt') setAutoSyncDataset(false)
                                 setTestFeedback(null)
                               }
                             }}
-                            className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition ${
+                            className={`modal-choice-card flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition ${
                               selected
                                 ? 'border-primary bg-primary/10 text-primary'
-                                : 'border-border bg-bg text-fg hover:border-primary/50'
-                            } ${disabled && !selected ? 'cursor-not-allowed opacity-45' : ''}`}
+                                : 'border-border bg-surface text-fg hover:border-primary/50'
+                            } ${disabled && !selected ? 'cursor-not-allowed' : ''}`}
                           >
                             <span className="text-[11px] font-medium">{opt.label}</span>
                             {!opt.supported ? (
@@ -1103,7 +1208,7 @@ export function DatasourceManager({
                   {/* 基础信息 */}
                   <div className="space-y-1">
                     <label className="text-[11px] font-medium text-fg">
-                      数据源名称 <span className="text-rose-500">*</span>
+                      {L('数据源名称', 'Datasource name')} <span className="text-rose-500">*</span>
                     </label>
                     <input
                       value={name}
@@ -1245,9 +1350,42 @@ export function DatasourceManager({
                             setServerUrl(e.target.value)
                             setTestFeedback(null)
                           }}
-                          placeholder="http://127.0.0.1:8080"
+                          placeholder="http://127.0.0.1:32200"
                           className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                         />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            {isEn ? 'Gateway ID' : '网关 ID'} <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            value={gatewayId}
+                            onChange={(e) => {
+                              setGatewayId(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder={isEn ? 'Gateway ID' : '请输入网关 ID'}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            {isEn ? 'Gateway secret' : '网关密钥'} <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            value={gatewaySecret}
+                            onChange={(e) => {
+                              setGatewaySecret(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder={isEn ? 'Gateway secret' : '请输入网关密钥'}
+                            autoComplete="new-password"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
@@ -1278,16 +1416,17 @@ export function DatasourceManager({
                         </div>
                       </div>
 
-                      <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5">
-                        <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-fg">
+                      <div className="relative inline-flex w-fit max-w-full items-center pr-5">
+                        <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
                           <input
                             type="checkbox"
                             checked={autoSyncDataset}
                             onChange={(e) => setAutoSyncDataset(e.target.checked)}
                             className="accent-primary"
                           />
-                          <span>是否自动同步数据集</span>
+                          <span>自动同步数据集</span>
                         </label>
+                        <AutoSyncHelp text="创建/保存时同步一次，之后后台每 60 分钟自动同步；关闭后仍可在「更多 → 同步数据集」手动同步" />
                       </div>
 
                     </div>
@@ -1316,89 +1455,38 @@ export function DatasourceManager({
                         />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-medium text-fg">认证方式</label>
-                        <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIotAuthMode('account')
-                              setTestFeedback(null)
-                            }}
-                            className={`rounded-md px-3 py-1 transition ${
-                              iotAuthMode === 'account'
-                                ? 'bg-primary font-medium text-primary-fg'
-                                : 'text-muted hover:text-fg'
-                            }`}
-                          >
-                            账号密码登录
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIotAuthMode('token')
-                              setTestFeedback(null)
-                            }}
-                            className={`rounded-md px-3 py-1 transition ${
-                              iotAuthMode === 'token'
-                                ? 'bg-primary font-medium text-primary-fg'
-                                : 'text-muted hover:text-fg'
-                            }`}
-                          >
-                            访问 Token
-                          </button>
-                        </div>
-                      </div>
-
-                      {iotAuthMode === 'account' ? (
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-medium text-fg">
-                              用户名 <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              value={iotUsername}
-                              onChange={(e) => {
-                                setIotUsername(e.target.value)
-                                setTestFeedback(null)
-                              }}
-                              placeholder="例如：admin"
-                              className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-medium text-fg">
-                              密码 <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              type="password"
-                              value={iotPassword}
-                              onChange={(e) => {
-                                setIotPassword(e.target.value)
-                                setTestFeedback(null)
-                              }}
-                              placeholder="请输入物联网平台密码"
-                              className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
-                            />
-                          </div>
-                        </div>
-                      ) : (
+                      <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            Bearer Token <span className="text-rose-500">*</span>
+                            {isEn ? 'Client ID' : 'Client ID'} <span className="text-rose-500">*</span>
                           </label>
                           <input
-                            type="password"
-                            value={iotToken}
+                            value={iotClientId}
                             onChange={(e) => {
-                              setIotToken(e.target.value)
+                              setIotClientId(e.target.value)
                               setTestFeedback(null)
                             }}
-                            placeholder="eyJhbGciOiJIUzI1NiIs..."
+                            placeholder={isEn ? 'Client ID' : '请输入 Client ID'}
                             className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
-                      )}
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            {isEn ? 'Client Secret' : 'Client Secret'} <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            value={iotClientSecret}
+                            onChange={(e) => {
+                              setIotClientSecret(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder={isEn ? 'Client Secret' : '请输入 Client Secret'}
+                            autoComplete="new-password"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
 
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
@@ -1438,19 +1526,17 @@ export function DatasourceManager({
                         <span>忽略 HTTPS TLS 证书校验（内网自签证书时勾选）</span>
                       </label>
 
-                      <div className="space-y-1 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5">
-                        <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-fg">
+                      <div className="relative inline-flex w-fit max-w-full items-center pr-5">
+                        <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
                           <input
                             type="checkbox"
                             checked={autoSyncDataset}
                             onChange={(e) => setAutoSyncDataset(e.target.checked)}
                             className="accent-primary"
                           />
-                          <span>自动将物模型同步为数据集（1 个物模型 = 1 个数据集）</span>
+                          <span>自动同步数据集（1 个物模型 = 1 个数据集）</span>
                         </label>
-                        <div className="pl-5 text-[10px] text-muted">
-                          物模型下的具体设备在画布绑定或预览时实时拉取，新增设备无需重新同步数据集
-                        </div>
+                        <AutoSyncHelp text="创建/保存时同步一次，之后后台每 60 分钟自动同步；物模型下的具体设备在画布绑定或预览时实时拉取，新增设备无需重新同步数据集" />
                       </div>
                     </div>
                   ) : null}
@@ -1543,23 +1629,124 @@ export function DatasourceManager({
                             />
                             <span>Clean Session</span>
                           </label>
-                          <label className="flex cursor-pointer items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={mqttSkipTlsVerify}
-                              onChange={(e) => setMqttSkipTlsVerify(e.target.checked)}
-                              className="accent-primary"
-                            />
-                            <span>忽略 TLS 证书校验</span>
-                          </label>
                         </div>
+                      </div>
+
+                      <div className="relative inline-flex w-fit max-w-full items-center pr-5">
+                        <label className="flex cursor-pointer items-center gap-2 text-[11px] text-fg">
+                          <input
+                            type="checkbox"
+                            checked={autoSyncDataset}
+                            onChange={(e) => setAutoSyncDataset(e.target.checked)}
+                            className="accent-primary"
+                          />
+                          <span>自动同步数据集</span>
+                        </label>
+                        <AutoSyncHelp text="勾选后后台每 60 分钟自动连接 MQTT，监听采集数据集 Topic 10 秒并合并字段；创建/保存时不立即同步，手动同步仍可在数据集中使用" />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Redis 专属配置 */}
+                  {dsType === 'redis' ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-bg/50 p-3.5">
+                      <div className="text-[11px] font-semibold text-primary">Redis 连接配置</div>
+
+                      <div className="grid grid-cols-[1fr_140px] gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">
+                            Host <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            value={redisHost}
+                            onChange={(e) => {
+                              setRedisHost(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="127.0.0.1"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">Port</label>
+                          <NumberInput
+                            min={1}
+                            max={65535}
+                            value={redisPort}
+                            onChange={(e) => setRedisPort(Number(e.target.value) || 6379)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">DB</label>
+                          <NumberInput
+                            min={0}
+                            value={redisDb}
+                            onChange={(e) => setRedisDb(Math.max(0, Number(e.target.value) || 0))}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">最大连接数</label>
+                          <NumberInput
+                            min={1}
+                            max={256}
+                            value={redisMaxActive}
+                            onChange={(e) => setRedisMaxActive(Number(e.target.value) || 8)}
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">用户名</label>
+                          <input
+                            value={redisUsername}
+                            onChange={(e) => {
+                              setRedisUsername(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="可选"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-fg">密码</label>
+                          <input
+                            type="password"
+                            value={redisPassword}
+                            onChange={(e) => {
+                              setRedisPassword(e.target.value)
+                              setTestFeedback(null)
+                            }}
+                            placeholder="可选"
+                            autoComplete="new-password"
+                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">超时时间 (ms)</label>
+                        <NumberInput
+                          min={500}
+                          max={60000}
+                          step={500}
+                          value={redisTimeoutMs}
+                          onChange={(e) => setRedisTimeoutMs(Number(e.target.value) || 3000)}
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-fg outline-none focus:border-primary"
+                        />
                       </div>
                     </div>
                   ) : null}
 
                   {/* 描述 */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-fg">描述</label>
+                    <label className="text-[11px] font-medium text-fg">{L('描述', 'Description')}</label>
                     <textarea
                       rows={2}
                       value={description}
@@ -1604,7 +1791,7 @@ export function DatasourceManager({
                     className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg transition hover:border-primary hover:text-primary disabled:opacity-50"
                   >
                     {testingForm ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}
-                    测试连接
+                    {L('测试连接', 'Test connection')}
                   </button>
                   <div className="flex items-center gap-2">
                     <button
@@ -1612,7 +1799,7 @@ export function DatasourceManager({
                       onClick={() => setModalOpen(false)}
                       className="rounded-lg border border-border bg-surface px-4 py-1.5 text-xs text-fg hover:bg-surface-hover"
                     >
-                      取消
+                      {L('取消', 'Cancel')}
                     </button>
                     <button
                       type="button"
@@ -1621,7 +1808,7 @@ export function DatasourceManager({
                       className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
                     >
                       {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                      {editingItem ? '保存修改' : '创建'}
+                      {editingItem ? L('保存修改', 'Save changes') : L('创建', 'Create')}
                     </button>
                   </div>
                 </div>
@@ -1633,12 +1820,11 @@ export function DatasourceManager({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="确认删除数据源"
+        title={L('确认删除数据源', 'Delete datasource')}
         description={
           deleteTarget ? (
             <>
-              确定要删除数据源 <span className="font-semibold text-fg">{deleteTarget.name}</span>{' '}
-              吗？删除后无法恢复。
+              {isEn ? <>Delete datasource <span className="font-semibold text-fg">{deleteTarget.name}</span>? This cannot be undone.</> : <>确定要删除数据源 <span className="font-semibold text-fg">{deleteTarget.name}</span> 吗？删除后无法恢复。</>}
             </>
           ) : null
         }

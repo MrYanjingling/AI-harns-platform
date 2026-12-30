@@ -1,0 +1,31 @@
+{
+  "name": "@twin-studio/scene-runtime",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"scene-runtime ok\"",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@twin-studio/engine-2d": "workspace:*",
+    "@twin-studio/engine-3d": "workspace:*",
+    "@twin-studio/schema": "workspace:*",
+    "lucide-react": "^0.552.0",
+    "zustand": "^5.1.0"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "react": "^19.3.1"
+  }
+}

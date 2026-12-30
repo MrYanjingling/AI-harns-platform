@@ -20,6 +20,8 @@ export interface HTTPDatasourceConfig {
 
 export interface HarnsGatewayDatasourceConfig {
   serverUrl: string
+  gatewayId?: string
+  secret?: string
   healthUrl?: string
   autoSyncDataset?: boolean
   timeoutMs?: number
@@ -29,14 +31,23 @@ export interface HarnsGatewayDatasourceConfig {
 
 export interface HarnsIoTDatasourceConfig {
   serverUrl: string
-  username?: string
-  password?: string
-  token?: string
+  clientId?: string
+  clientSecret?: string
   healthUrl?: string
   autoSyncDataset?: boolean
   timeoutMs?: number
   skipTlsVerify?: boolean
   headers?: Record<string, string>
+}
+
+export interface RedisDatasourceConfig {
+  host: string
+  port?: number
+  db?: number
+  username?: string
+  password?: string
+  maxActive?: number
+  timeoutMs?: number
 }
 
 export interface DatasourceSyncResult {

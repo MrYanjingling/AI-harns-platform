@@ -437,6 +437,56 @@ func UnpinKafkaDataset(datasourceID, datasetID string) {
 	defaultPoolMgr.UnpinKafkaDataset(datasourceID, datasetID)
 }
 
+// PublishKafkaMessage publishes one message to a Kafka topic using the datasource's broker/auth/TLS settings.
+func PublishKafkaMessage(ctx context.Context, ds *Datasource, topic string, payload []byte) error {
+	if ds == nil {
+		return fmt.Errorf("Kafka 数据源为空")
+	}
+	cleanTopic := strings.TrimSpace(topic)
+	if cleanTopic == "" {
+		return fmt.Errorf("Kafka topic 不能为空")
+	}
+	var cfg KafkaConfig
+	if err := json.Unmarshal(ds.Config, &cfg); err != nil {
+		return fmt.Errorf("解析 Kafka 数据源配置失败: %w", err)
+	}
+	brokers, err := NormalizeKafkaBrokers(cfg.Brokers)
+	if err != nil {
+		return err
+	}
+	clientID := strings.TrimSpace(cfg.ClientID)
+	if clientID == "" {
+		suffix := strings.ToLower(ulid.Make().String())
+		if len(suffix) > 10 {
+			suffix = suffix[len(suffix)-10:]
+		}
+		clientID = "twin-kafka-producer-" + suffix
+	}
+	_, mechanism, tlsCfg, err := BuildKafkaDialer(cfg, clientID, DefaultKafkaDialTimeout)
+	if err != nil {
+		return err
+	}
+	writer := &kafka.Writer{
+		Addr:         kafka.TCP(brokers...),
+		Topic:        cleanTopic,
+		RequiredAcks: kafka.RequireOne,
+		BatchTimeout: 10 * time.Millisecond,
+		WriteTimeout: 10 * time.Second,
+		Transport: &kafka.Transport{
+			ClientID:    clientID,
+			DialTimeout: DefaultKafkaDialTimeout,
+			IdleTimeout: 90 * time.Second,
+			SASL:        mechanism,
+			TLS:         tlsCfg,
+		},
+	}
+	defer func() { _ = writer.Close() }()
+	if err := writer.WriteMessages(ctx, kafka.Message{Value: payload}); err != nil {
+		return fmt.Errorf("Kafka 发布主题 %q 失败: %w", cleanTopic, err)
+	}
+	return nil
+}
+
 // FetchKafkaTopicSample retrieves a sample Kafka message for dataset preview/execution with strict test isolation:
 //  1. Checks if the datasource's multiplexed client already has a warm cached message for topic (0ms hit).
 //  2. Otherwise performs an isolated, group-less direct partition inspection (LookupPartitions -> ReadOffsets ->

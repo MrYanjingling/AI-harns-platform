@@ -67,10 +67,29 @@ func extractStreamErrorMessage(lang string, err error) string {
 	return err.Error()
 }
 
+// StreamGuardOptions hooks optional runtime authorization policies into a dataset WebSocket stream.
+type StreamGuardOptions struct {
+	// CheckControl is evaluated on every inbound "control" or "message" frame.
+	// If it returns a non-nil error, the downstream action is blocked.
+	CheckControl func(actions []ControlActionItem, isRawMessage bool) error
+	// CheckSession is evaluated before downstream writes/controls and periodically;
+	// returning an error immediately terminates the WebSocket session (e.g. policyVersion revoked).
+	CheckSession func() error
+}
+
 // StreamHandler handles GET /api/v1/datasets/:id/stream and provides a full-duplex WebSocket
 // for live upstream dataset pushes ("data") and downstream reverse-control commands ("control" -> "control_ack").
 func (s *Service) StreamHandler(c *gin.Context) {
-	id := strings.TrimSpace(c.Param("id"))
+	s.ServeStreamWithGuard(c, c.Param("id"), StreamGuardOptions{})
+}
+
+// ServeStreamWithGuard runs the dataset WebSocket stream for datasetID under optional runtime security guards.
+func (s *Service) ServeStreamWithGuard(c *gin.Context, rawID string, guard StreamGuardOptions) {
+	if err := s.checkDataQueryGuard(); err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	id := strings.TrimSpace(rawID)
 	if id == "" {
 		response.WriteError(c, response.ErrBadRequestI18n("dataset.id_required"))
 		return
@@ -168,6 +187,31 @@ func (s *Service) StreamHandler(c *gin.Context) {
 				reqID := strings.TrimSpace(inbound.RequestID)
 				actions := inbound.Actions
 				go func() {
+					if guard.CheckSession != nil {
+						if sessErr := guard.CheckSession(); sessErr != nil {
+							okVal := false
+							writeFrame(datasetStreamMessage{
+								Type:      "control_ack",
+								RequestID: reqID,
+								OK:        &okVal,
+								Message:   extractStreamErrorMessage(lang, sessErr),
+							})
+							cancel()
+							return
+						}
+					}
+					if guard.CheckControl != nil {
+						if guardErr := guard.CheckControl(actions, false); guardErr != nil {
+							okVal := false
+							writeFrame(datasetStreamMessage{
+								Type:      "control_ack",
+								RequestID: reqID,
+								OK:        &okVal,
+								Message:   extractStreamErrorMessage(lang, guardErr),
+							})
+							return
+						}
+					}
 					ctrlCtx, ctrlCancel := context.WithTimeout(ctx, 15*time.Second)
 					defer ctrlCancel()
 					res, ctrlErr := s.ControlByID(ctrlCtx, d.ID, ControlRequest{Actions: actions}, operator)
@@ -196,6 +240,19 @@ func (s *Service) StreamHandler(c *gin.Context) {
 			case "message":
 				payload := append([]byte(nil), bytes.TrimSpace(inbound.Data)...)
 				go func() {
+					if guard.CheckSession != nil {
+						if sessErr := guard.CheckSession(); sessErr != nil {
+							write("error", nil, extractStreamErrorMessage(lang, sessErr))
+							cancel()
+							return
+						}
+					}
+					if guard.CheckControl != nil {
+						if guardErr := guard.CheckControl(nil, true); guardErr != nil {
+							write("error", nil, extractStreamErrorMessage(lang, guardErr))
+							return
+						}
+					}
 					if msgErr := s.forwardStreamMessage(ctx, d, ds, payload); msgErr != nil {
 						write("error", nil, extractStreamErrorMessage(lang, msgErr))
 					}
@@ -381,15 +438,15 @@ func decodeDatasetStreamPayload(d *Dataset, raw []byte) (any, error) {
 	case datasource.TypeMQTT:
 		var q MQTTQueryConfig
 		_ = json.Unmarshal(d.QueryConfig, &q)
-		return decodeStreamPayload(raw, q.ResponsePath, fallback)
+		return decodeStreamPayload(raw, q.ResponsePath, q.TransformScript, fallback)
 	case datasource.TypeKafka:
 		var q KafkaQueryConfig
 		_ = json.Unmarshal(d.QueryConfig, &q)
-		return decodeStreamPayload(raw, q.ResponsePath, fallback)
+		return decodeStreamPayload(raw, q.ResponsePath, q.TransformScript, fallback)
 	case datasource.TypeWebSocket:
 		var q WebSocketQueryConfig
 		_ = json.Unmarshal(d.QueryConfig, &q)
-		return decodeStreamPayload(raw, q.ResponsePath, fallback)
+		return decodeStreamPayload(raw, q.ResponsePath, q.TransformScript, fallback)
 	default:
 		return fallback, nil
 	}

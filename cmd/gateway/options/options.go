@@ -93,10 +93,6 @@ type LicenseOptions struct {
 	PublicKeyFile string `json:"public-key-file"`
 }
 
-type APITokenOptions struct {
-	PublicKeyFile string `json:"public-key-file"`
-}
-
 type Options struct {
 	Port         string               `json:"port"`
 	Wait         baseoptions.Duration `json:"graceful-timeout"`
@@ -108,21 +104,19 @@ type Options struct {
 	SQLite       SQLiteOptions        `json:"sqlite"`
 	PluginDir    string               `json:"plugin-dir"`
 	License      LicenseOptions       `json:"license"`
-	APIToken     APITokenOptions      `json:"api-token"`
 	baseoptions.BaseOptions
 	// logs.BaseOptions
 }
 
 const (
-	_defaultPort                    = "32200"
-	_defaultWait                    = baseoptions.Duration(15 * time.Second)
-	_defaultConfigFile              = "/etc/gateway/config.yaml"
-	_defaultMaxBodyBytes      int64 = 64 << 20
-	_defaultSQLitePath              = "data/gateway.db"
-	_defaultPluginDir               = "plugins"
-	_defaultUIDir                   = "ui/gateway-ui/dist"
-	_defaultGatewayPublicKey        = "etc/gateway/gateway-public.pem"
-	_defaultAPITokenPublicKey       = "keys/api-token/api-token-public.pem"
+	_defaultPort                   = "32200"
+	_defaultWait                   = baseoptions.Duration(15 * time.Second)
+	_defaultConfigFile             = "/etc/gateway/config.yaml"
+	_defaultMaxBodyBytes     int64 = 64 << 20
+	_defaultSQLitePath             = "data/gateway.db"
+	_defaultPluginDir              = "plugins"
+	_defaultUIDir                  = "ui/gateway-ui/dist"
+	_defaultGatewayPublicKey       = "etc/gateway/gateway-public.pem"
 )
 
 func NewDefaultOptions() *Options {
@@ -140,7 +134,6 @@ func NewDefaultOptions() *Options {
 		SQLite:       SQLiteOptions{Path: _defaultSQLitePath},
 		PluginDir:    _defaultPluginDir,
 		License:      LicenseOptions{PublicKeyFile: _defaultGatewayPublicKey},
-		APIToken:     APITokenOptions{PublicKeyFile: _defaultAPITokenPublicKey},
 		// BaseOptions: logs.NewOptions(),
 	}
 }
@@ -167,7 +160,6 @@ func (o *Options) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVarP(&o.CertFile, "cert-file", "", o.CertFile, "The Cert file")
 	fs.StringVarP(&o.KeyFile, "key-file", "", o.KeyFile, "The Key file")
 	fs.StringVar(&o.License.PublicKeyFile, "license-public-key-file", o.License.PublicKeyFile, "Gateway public key PEM file for license JWT and OTA manifest verification")
-	fs.StringVar(&o.APIToken.PublicKeyFile, "api-token-public-key-file", o.APIToken.PublicKeyFile, "Gateway public key PEM file for third-party API token (X-Api-Token) verification")
 	fs.StringVar(&o.PluginDir, "plugin-dir", o.PluginDir, "Custom driver plugin directory")
 }
 
@@ -251,8 +243,8 @@ func (o *Options) Config(stopCh <-chan struct{}) (*config.Config, error) {
 	c.LicenseMgr = licenseService
 
 	if apiTokenService, err := apitoken.NewService(apitoken.Options{
-		PublicKeyFile: o.APIToken.PublicKeyFile,
-		Audience:      meta.ID,
+		Secret:   meta.Secret,
+		Audience: meta.ID,
 	}); err != nil {
 		logging.Warnf("Gateway API token auth disabled: %v", err)
 	} else {

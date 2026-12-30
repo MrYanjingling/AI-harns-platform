@@ -42,6 +42,8 @@ const WORKSPACE_MAP = {
   '@twin-studio/engine-2d': path.join(twinRoot, 'packages/engine-2d/src/index.ts'),
   '@twin-studio/engine-3d': path.join(twinRoot, 'packages/engine-3d/src/index.ts'),
   '@twin-studio/importers': path.join(twinRoot, 'packages/importers/src/index.ts'),
+  '@twin-studio/scene-runtime': path.join(twinRoot, 'packages/scene-runtime/src/index.ts'),
+  '@twin-studio/scene-runtime/core': path.join(twinRoot, 'packages/scene-runtime/src/core.ts'),
 }
 
 function tryResolveFile(basePath) {

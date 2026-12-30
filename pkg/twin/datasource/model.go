@@ -140,14 +140,15 @@ type WebSocketConfig struct {
 
 // MQTTConfig defines connection settings for type == "mqtt".
 type MQTTConfig struct {
-	BrokerURL     string `json:"brokerUrl"`
-	ClientID      string `json:"clientId,omitempty"`
-	Username      string `json:"username,omitempty"`
-	Password      string `json:"password,omitempty"`
-	KeepAliveSec  int    `json:"keepAliveSec,omitempty"`
-	CleanSession  *bool  `json:"cleanSession,omitempty"`
-	QoS           int    `json:"qos,omitempty"`
-	SkipTLSVerify *bool  `json:"skipTlsVerify,omitempty"`
+	BrokerURL       string `json:"brokerUrl"`
+	ClientID        string `json:"clientId,omitempty"`
+	Username        string `json:"username,omitempty"`
+	Password        string `json:"password,omitempty"`
+	KeepAliveSec    int    `json:"keepAliveSec,omitempty"`
+	CleanSession    *bool  `json:"cleanSession,omitempty"`
+	QoS             int    `json:"qos,omitempty"`
+	SkipTLSVerify   *bool  `json:"skipTlsVerify,omitempty"`
+	AutoSyncDataset bool   `json:"autoSyncDataset,omitempty"`
 }
 
 // CleanSessionEnabled returns the configured CleanSession flag (default true, aligned with CDP mqtt.client.clean-session).
@@ -202,6 +203,7 @@ type KafkaConfig struct {
 type HarnsGatewayConfig struct {
 	ServerURL       string            `json:"serverUrl"`
 	GatewayID       string            `json:"gatewayId,omitempty"`
+	Secret          string            `json:"secret,omitempty"`
 	HealthURL       string            `json:"healthUrl,omitempty"`
 	AutoSyncDataset bool              `json:"autoSyncDataset"`
 	TimeoutMs       int               `json:"timeoutMs,omitempty"`
@@ -212,9 +214,8 @@ type HarnsGatewayConfig struct {
 // HarnsIoTConfig defines connection settings for type == "harnsIot".
 type HarnsIoTConfig struct {
 	ServerURL       string            `json:"serverUrl"`
-	Username        string            `json:"username,omitempty"`
-	Password        string            `json:"password,omitempty"`
-	Token           string            `json:"token,omitempty"`
+	ClientID        string            `json:"clientId,omitempty"`
+	ClientSecret    string            `json:"clientSecret,omitempty"`
 	HealthURL       string            `json:"healthUrl,omitempty"`
 	AutoSyncDataset bool              `json:"autoSyncDataset"`
 	TimeoutMs       int               `json:"timeoutMs,omitempty"`

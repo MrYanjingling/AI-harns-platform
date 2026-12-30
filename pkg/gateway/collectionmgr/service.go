@@ -198,8 +198,9 @@ func (s *Service) StopAll(ctx context.Context) error {
 }
 
 type createEnvelope struct {
-	DriverType  string `json:"driverType"`
-	DriverModel string `json:"driverModel"`
+	CollectionID string `json:"collectionId"`
+	DriverType   string `json:"driverType"`
+	DriverModel  string `json:"driverModel"`
 }
 
 // Create creates a collection from the unified /collections request body.
@@ -295,7 +296,22 @@ func (s *Service) Create(ctx context.Context, body []byte) (any, error) {
 		return nil, err
 	}
 	now := time.Now().UTC()
-	meta.ID = ulid.Make().String()
+	collectionID := strings.TrimSpace(envelope.CollectionID)
+	if collectionID != "" {
+		exists, err := s.store.CollectionExists(ctx, collectionID)
+		if err != nil {
+			return nil, response.ErrInternal(err)
+		}
+		if exists {
+			return nil, validation.New([]validation.FieldIssue{{
+				Field: "collectionId",
+				MsgID: "validate.collection_id_duplicate",
+			}})
+		}
+		meta.ID = collectionID
+	} else {
+		meta.ID = ulid.Make().String()
+	}
 	meta.Version = "1"
 	meta.ModTime = now
 	record := &CollectionRecord{

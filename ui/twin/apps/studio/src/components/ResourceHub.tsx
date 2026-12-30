@@ -31,7 +31,7 @@ import { listRemoteAssets, mergeRemoteMetaToResourceAsset } from '@/api/resource
 import { DefaultCardThumbnail, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
 import { ImageCreateModal } from '@/components/ImageCreateModal'
 import { PluginDesignerModal, ThemeDesignerModal } from '@/components/PluginThemeDesigners'
-import { CdpPagination } from '@/components/CdpPagination'
+import { Pagination } from '@harns/core/pagination'
 import { CategoryCombobox } from '@/components/ResourceCategoryCombobox'
 import { toast } from '@/components/ToastHost'
 import { useI18n } from '@/providers/I18nProvider'
@@ -70,7 +70,9 @@ export function ResourceHub({
   onPreviewAsset?: (asset: ResourceAsset) => void
   onInsertAsset?: (asset: ResourceAsset) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isEn = locale === 'en-US'
+  const L = (zh: string, en: string) => (isEn ? en : zh)
   const hubOpen = useResourceStore((s) => s.hubOpen)
   const activeLibrary = useResourceStore((s) => s.activeLibrary)
   const assets = useResourceStore((s) => s.assets)
@@ -489,7 +491,7 @@ export function ResourceHub({
                 onClick={applySearch}
                 className="h-9 shrink-0 rounded-l-none rounded-r-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
               >
-                查询
+                {L('查询', 'Search')}
               </button>
             </div>
             <button
@@ -497,7 +499,7 @@ export function ResourceHub({
               onClick={resetSearch}
               className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
             >
-              重置
+              {L('重置', 'Reset')}
             </button>
           </div>
 
@@ -507,7 +509,7 @@ export function ResourceHub({
               onClick={openCreateModal}
               className="flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
             >
-              <Plus className="size-3.5" /> 新建
+              <Plus className="size-3.5" /> {L('新建', 'New')}
             </button>
             {canImportCurrent ? (
               <>
@@ -736,13 +738,12 @@ export function ResourceHub({
           )}
         </div>
         <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface px-5 py-2">
-          <CdpPagination
+          <Pagination
             page={safePage}
-            totalPages={totalPages}
-            totalItems={list.length}
             pageSize={pageSize}
+            total={list.length}
+            onPageChange={setPage}
             onPageSizeChange={setPageSize}
-            onChange={setPage}
           />
         </div>
         </div>
@@ -761,7 +762,7 @@ export function ResourceHub({
           onClick={() => setCreateModalOpen(false)}
         >
           <div
-            className="w-full max-w-[360px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+            className="modal-form-surface w-full max-w-[360px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-4 pt-3.5 pb-1">
@@ -778,7 +779,7 @@ export function ResourceHub({
             </div>
             <div className="space-y-3 px-4 py-3">
               <label className="block space-y-1.5">
-                <span className="text-[11px] font-medium text-fg">资源名称</span>
+                <span className="text-[11px] font-medium text-fg">{L('资源名称', 'Resource name')}</span>
                 <input
                   autoFocus
                   value={newName}
@@ -830,12 +831,12 @@ export function ResourceHub({
               ) : null}
 
               <label className="block space-y-1.5">
-                <span className="text-[11px] font-medium text-fg">描述（可选）</span>
+                <span className="text-[11px] font-medium text-fg">{L('描述（可选）', 'Description (optional)')}</span>
                 <textarea
                   rows={2}
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="输入资源用途或备注说明…"
+                  placeholder={L('输入资源用途或备注说明…', 'Enter resource usage or remarks…')}
                   className="w-full resize-none rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
@@ -846,7 +847,7 @@ export function ResourceHub({
                 onClick={() => setCreateModalOpen(false)}
                 className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -854,7 +855,7 @@ export function ResourceHub({
                 onClick={() => void handleCreate()}
                 className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
-                {savingCreate ? '保存中…' : '保存'}
+                {savingCreate ? L('保存中…', 'Saving…') : L('保存', 'Save')}
               </button>
             </div>
           </div>
@@ -867,7 +868,7 @@ export function ResourceHub({
           onClick={() => setEditTarget(null)}
         >
           <div
-            className="w-full max-w-[360px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+            className="modal-form-surface w-full max-w-[360px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-4 pt-3.5 pb-1">
@@ -883,7 +884,7 @@ export function ResourceHub({
             <div className="space-y-3 px-4 py-3">
               <label className="block space-y-1.5">
                 <span className="text-[11px] font-medium text-fg">
-                  资源名称 <span className="text-danger">*</span>
+                  {L('资源名称', 'Resource name')} <span className="text-danger">*</span>
                 </span>
                 <input
                   autoFocus
@@ -893,7 +894,7 @@ export function ResourceHub({
                     if (e.key === 'Enter') void handleSaveEdit()
                     if (e.key === 'Escape') setEditTarget(null)
                   }}
-                  placeholder="请输入资源名称"
+                  placeholder={L('请输入资源名称', 'Enter resource name')}
                   className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
@@ -914,12 +915,12 @@ export function ResourceHub({
               </div>
 
               <label className="block space-y-1.5">
-                <span className="text-[11px] font-medium text-fg">描述（可选）</span>
+                <span className="text-[11px] font-medium text-fg">{L('描述（可选）', 'Description (optional)')}</span>
                 <textarea
                   rows={2}
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
-                  placeholder="输入资源用途或备注说明…"
+                  placeholder={L('输入资源用途或备注说明…', 'Enter resource usage or remarks…')}
                   className="w-full resize-none rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
@@ -930,7 +931,7 @@ export function ResourceHub({
                 onClick={() => setEditTarget(null)}
                 className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -938,7 +939,7 @@ export function ResourceHub({
                 onClick={() => void handleSaveEdit()}
                 className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
-                {savingEdit ? '保存中…' : '保存'}
+                {savingEdit ? L('保存中…', 'Saving…') : L('保存', 'Save')}
               </button>
             </div>
           </div>

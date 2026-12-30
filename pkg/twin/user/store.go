@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"harns-platform/pkg/twin/apis/response"
+	"harns-platform/pkg/twin/sqlcompat"
 )
 
 // Store abstracts persistence operations for users (implemented by MySQLStore).
@@ -33,6 +34,11 @@ func NewMySQLStore(db *sql.DB) *MySQLStore {
 	return &MySQLStore{db: db}
 }
 
+// NewSQLStore returns a SQL-backed user store compatible with both MySQL and SQLite.
+func NewSQLStore(db *sql.DB) *MySQLStore {
+	return &MySQLStore{db: db}
+}
+
 const userSelectCols = `
 	id, version, user_name, password, user_no, nick_name, gender, mail, phone, note,
 	last_login_time, login_failure_times, locked_until, expire_times, status,
@@ -41,23 +47,27 @@ const userSelectCols = `
 
 func scanUser(scanner interface{ Scan(dest ...any) error }) (*User, error) {
 	var u User
-	var lastLogin, lockedUntil sql.NullTime
+	var rawLastLogin, rawLockedUntil, rawCreated, rawUpdated any
 	err := scanner.Scan(
 		&u.ID, &u.Version, &u.UserName, &u.Password, &u.UserNo, &u.NickName,
 		&u.Gender, &u.Mail, &u.Phone, &u.Note,
-		&lastLogin, &u.LoginFailureTimes, &lockedUntil, &u.ExpireTimes, &u.Status,
-		&u.CreatedUser, &u.UpdatedUser, &u.CreatedTime, &u.UpdatedTime,
+		&rawLastLogin, &u.LoginFailureTimes, &rawLockedUntil, &u.ExpireTimes, &u.Status,
+		&u.CreatedUser, &u.UpdatedUser, &rawCreated, &rawUpdated,
 	)
 	if err != nil {
 		return nil, err
 	}
-	if lastLogin.Valid {
-		t := lastLogin.Time
-		u.LastLoginTime = &t
+	if t, parseErr := sqlcompat.ParseNullTime(rawLastLogin); parseErr == nil {
+		u.LastLoginTime = t
 	}
-	if lockedUntil.Valid {
-		t := lockedUntil.Time
-		u.LockedUntil = &t
+	if t, parseErr := sqlcompat.ParseNullTime(rawLockedUntil); parseErr == nil {
+		u.LockedUntil = t
+	}
+	if t, parseErr := sqlcompat.ParseTime(rawCreated); parseErr == nil {
+		u.CreatedTime = t
+	}
+	if t, parseErr := sqlcompat.ParseTime(rawUpdated); parseErr == nil {
+		u.UpdatedTime = t
 	}
 	return &u, nil
 }
@@ -143,7 +153,7 @@ func (s *MySQLStore) Create(ctx context.Context, u *User) error {
 		u.LastLoginTime, u.LoginFailureTimes, u.LockedUntil, u.ExpireTimes, u.Status,
 		u.CreatedUser, u.UpdatedUser, u.CreatedTime, u.UpdatedTime,
 	)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate") {
+	if sqlcompat.IsUniqueViolation(err) {
 		return response.ErrConflict("用户名或员工号已存在")
 	}
 	return err
@@ -162,7 +172,7 @@ func (s *MySQLStore) Update(ctx context.Context, u *User) error {
 		u.ID, u.Version,
 	)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
+		if sqlcompat.IsUniqueViolation(err) {
 			return response.ErrConflict("员工号已被占用")
 		}
 		return err

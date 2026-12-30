@@ -1,6 +1,4 @@
 import {
-  ChevronLeft,
-  ChevronRight,
   Eye,
   EyeOff,
   KeyRound,
@@ -23,7 +21,9 @@ import {
   type SystemUser,
 } from '@/api/user-api'
 import { GatewaySelect } from '@/components/GatewaySelect'
+import { Pagination } from '@harns/core/pagination'
 import { showErrorToast, toast } from '@/components/ToastHost'
+import { useI18n } from '@/providers/I18nProvider'
 
 interface UserFormState {
   id?: string
@@ -60,6 +60,9 @@ function formatTime(raw?: string | null): string {
 }
 
 export function UserManagementPage() {
+  const { locale } = useI18n()
+  const isEn = locale === 'en-US'
+  const L = (zh: string, en: string) => (isEn ? en : zh)
   const [users, setUsers] = useState<SystemUser[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -244,7 +247,6 @@ export function UserManagementPage() {
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const thClass =
     "relative border-0 border-b border-border-strong px-4 py-3.5 text-[13px] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden"
   const tdClass =
@@ -263,7 +265,7 @@ export function UserManagementPage() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') applySearch()
               }}
-              placeholder="搜索用户名 / 姓名 / 手机 / 邮箱…"
+              placeholder={L('搜索用户名 / 姓名 / 手机 / 邮箱…', 'Search username / name / phone / email…')}
               className="h-9 w-full rounded-l-md rounded-r-none border border-r-0 border-border-strong bg-surface py-1.5 pr-3 pl-8 text-[13px] text-fg outline-none transition-colors focus:border-primary"
             />
           </div>
@@ -272,7 +274,7 @@ export function UserManagementPage() {
             onClick={applySearch}
             className="h-9 shrink-0 rounded-l-none rounded-r-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
           >
-            查询
+            {L('查询', 'Search')}
           </button>
         </div>
 
@@ -281,7 +283,7 @@ export function UserManagementPage() {
           onClick={resetSearch}
           className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
         >
-          重置
+          {L('重置', 'Reset')}
         </button>
 
         <button
@@ -290,7 +292,7 @@ export function UserManagementPage() {
           className="ml-auto flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
         >
           <Plus className="size-3.5" />
-          新增用户
+          {L('新增用户', 'New user')}
         </button>
       </div>
 
@@ -303,16 +305,16 @@ export function UserManagementPage() {
           <table className="w-full min-w-[820px] border-collapse text-left text-sm">
             <thead className="sticky top-0 z-[3] bg-surface-2">
               <tr>
-                <th className={`${thClass} w-16 text-center`}>序号</th>
-                <th className={thClass}>用户名</th>
-                <th className={thClass}>姓名</th>
-                <th className={thClass}>工号</th>
-                <th className={thClass}>手机号</th>
-                <th className={thClass}>邮箱</th>
-                <th className={thClass}>状态</th>
-                <th className={thClass}>备注</th>
-                <th className={thClass}>最后登录</th>
-                <th className={`${thClass} w-28`}>操作</th>
+                <th className={`${thClass} w-16 text-center`}>{L('序号', '#')}</th>
+                <th className={thClass}>{L('用户名', 'Username')}</th>
+                <th className={thClass}>{L('姓名', 'Name')}</th>
+                <th className={thClass}>{L('工号', 'Employee No.')}</th>
+                <th className={thClass}>{L('手机号', 'Phone')}</th>
+                <th className={thClass}>{L('邮箱', 'Email')}</th>
+                <th className={thClass}>{L('状态', 'Status')}</th>
+                <th className={thClass}>{L('备注', 'Remark')}</th>
+                <th className={thClass}>{L('最后登录', 'Last login')}</th>
+                <th className={`${thClass} w-28`}>{L('操作', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -320,13 +322,13 @@ export function UserManagementPage() {
                 <tr>
                   <td colSpan={10} className="px-4 py-12 text-center text-xs text-muted">
                     <Loader2 className="mx-auto mb-2 size-5 animate-spin text-primary" />
-                    加载中…
+                    {L('加载中…', 'Loading…')}
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-4 py-12 text-center text-xs text-muted">
-                    暂无数据
+                    {L('暂无数据', 'No data')}
                   </td>
                 </tr>
               ) : (
@@ -342,7 +344,7 @@ export function UserManagementPage() {
                         <span>{u.userName}</span>
                         {isAdmin ? (
                           <span className="ml-1.5 rounded bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary">
-                            超管
+                            {L('超管', 'Admin')}
                           </span>
                         ) : null}
                       </td>
@@ -354,7 +356,7 @@ export function UserManagementPage() {
                         <button
                           type="button"
                           disabled={isAdmin}
-                          title={isAdmin ? '内置管理员不可停用' : '点击切换启用/停用'}
+                          title={isAdmin ? L('内置管理员不可停用', 'Built-in admin cannot be disabled') : L('点击切换启用/停用', 'Click to toggle status')}
                           onClick={() => void handleToggleStatus(u)}
                           className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium transition ${
                             enabled
@@ -367,7 +369,7 @@ export function UserManagementPage() {
                               enabled ? 'bg-emerald-500' : 'bg-rose-500'
                             }`}
                           />
-                          {enabled ? '启用' : '停用'}
+                          {enabled ? L('启用', 'Enabled') : L('停用', 'Disabled')}
                         </button>
                       </td>
                       <td className={`${tdClass} max-w-[160px] truncate text-muted`} title={u.note || ''}>
@@ -380,8 +382,8 @@ export function UserManagementPage() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            title="编辑"
-                            aria-label="编辑"
+                            title={L('编辑', 'Edit')}
+                            aria-label={L('编辑', 'Edit')}
                             onClick={() => openEditModal(u)}
                             className="flex size-7 items-center justify-center rounded text-muted transition-colors hover:bg-surface-3 hover:text-primary"
                           >
@@ -389,8 +391,8 @@ export function UserManagementPage() {
                           </button>
                           <button
                             type="button"
-                            title="重置密码"
-                            aria-label="重置密码"
+                            title={L('重置密码', 'Reset password')}
+                            aria-label={L('重置密码', 'Reset password')}
                             onClick={() => {
                               setResetTarget(u)
                               setNewPassword('')
@@ -404,8 +406,8 @@ export function UserManagementPage() {
                           <button
                             type="button"
                             disabled={isAdmin}
-                            title={isAdmin ? '内置管理员不可删除' : '删除'}
-                            aria-label="删除"
+                            title={isAdmin ? L('内置管理员不可删除', 'Built-in admin cannot be deleted') : L('删除', 'Delete')}
+                            aria-label={L('删除', 'Delete')}
                             onClick={() => setDeleteTarget(u)}
                             className="flex size-7 items-center justify-center rounded text-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-35"
                           >
@@ -421,47 +423,18 @@ export function UserManagementPage() {
           </table>
         </div>
 
-        {/* 底部分页栏（对齐 Gateway Pagination） */}
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border bg-surface px-4 py-2.5 text-[13px] text-muted">
-          <span>共 {total} 条</span>
-          <GatewaySelect
-            value={String(pageSize)}
-            disabled={loading}
-            ariaLabel="每页条数"
-            className="h-8 w-[108px]"
-            options={[
-              { value: '10', label: '10 条/页' },
-              { value: '20', label: '20 条/页' },
-              { value: '50', label: '50 条/页' },
-            ]}
-            onChange={(val) => {
-              setPageSize(Number(val))
+        {/* 底部分页栏 */}
+        <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface px-4 py-2.5">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
               setPage(1)
             }}
-          />
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              aria-label="上一页"
-              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            <span className="min-w-12 text-center text-[13px] text-fg">
-              {page} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              aria-label="下一页"
-              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-          </div>
+            />
         </div>
       </div>
 
@@ -472,12 +445,12 @@ export function UserManagementPage() {
           onClick={() => setFormOpen(false)}
         >
           <div
-            className="w-full max-w-[460px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+            className="modal-form-surface w-full max-w-[460px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <span className="text-sm font-semibold text-fg">
-                {form.id ? '编辑用户' : '新增用户'}
+                {form.id ? L('编辑用户', 'Edit user') : L('新增用户', 'New user')}
               </span>
               <button
                 type="button"
@@ -491,119 +464,194 @@ export function UserManagementPage() {
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">用户名 *</span>
+                  <span className="text-[11px] font-medium text-muted">{L('用户名', 'Username')} *</span>
                   <input
                     value={form.userName}
                     disabled={Boolean(form.id)}
                     onChange={(e) => setForm({ ...form, userName: e.target.value })}
-                    placeholder="至少 2 位字符"
-                    className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
+                    placeholder={L('至少 2 位字符', 'At least 2 characters')}
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">姓名</span>
+                  <span className="text-[11px] font-medium text-muted">{L('姓名', 'Name')}</span>
                   <input
                     value={form.nickName}
                     onChange={(e) => setForm({ ...form, nickName: e.target.value })}
-                    placeholder="请输入姓名"
-                    className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                    placeholder={L('请输入姓名', 'Enter name')}
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
                   />
                 </label>
               </div>
 
               {!form.id ? (
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">初始密码 *</span>
-                  <div className="relative">
-                    <input
-                      type={showInitPwd ? 'text' : 'password'}
-                      value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                      placeholder="至少 6 位字符"
-                      className="w-full rounded-lg border border-border bg-surface-2 py-1.5 pr-9 pl-3 text-xs text-fg outline-none focus:border-primary"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowInitPwd((v) => !v)}
-                      className="absolute top-1/2 right-2 -translate-y-1/2 p-1 text-muted hover:text-fg"
-                    >
-                      {showInitPwd ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-                    </button>
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('初始密码', 'Initial password')} *</span>
+                      <div className="relative">
+                        <input
+                          type={showInitPwd ? 'text' : 'password'}
+                          value={form.password}
+                          onChange={(e) => setForm({ ...form, password: e.target.value })}
+                          placeholder={L('至少 6 位字符', 'At least 6 characters')}
+                          className="w-full rounded-lg border border-border bg-surface-2 py-1.5 pr-9 pl-3 text-xs text-fg outline-none focus:border-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowInitPwd((v) => !v)}
+                          className="absolute top-1/2 right-2 -translate-y-1/2 p-1 text-muted hover:text-fg"
+                        >
+                          {showInitPwd ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                        </button>
+                      </div>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('工号', 'Employee No.')}</span>
+                      <input
+                        value={form.userNo}
+                        onChange={(e) => setForm({ ...form, userNo: e.target.value })}
+                        placeholder={L('留空默认同用户名', 'Defaults to username')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
                   </div>
-                </label>
-              ) : null}
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">工号</span>
-                  <input
-                    value={form.userNo}
-                    onChange={(e) => setForm({ ...form, userNo: e.target.value })}
-                    placeholder="留空默认同用户名"
-                    className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
-                  />
-                </label>
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-medium text-muted">性别</span>
-                  <GatewaySelect
-                    value={form.gender}
-                    ariaLabel="性别"
-                    placeholder="未设置"
-                    options={[
-                      { value: '', label: '未设置' },
-                      { value: 'male', label: '男' },
-                      { value: 'female', label: '女' },
-                    ]}
-                    onChange={(val) => setForm({ ...form, gender: val })}
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-muted">{L('性别', 'Gender')}</span>
+                      <GatewaySelect
+                        value={form.gender}
+                        ariaLabel={L('性别', 'Gender')}
+                        placeholder={L('未设置', 'Not set')}
+                        options={[
+                          { value: '', label: L('未设置', 'Not set') },
+                          { value: 'male', label: L('男', 'Male') },
+                          { value: 'female', label: L('女', 'Female') },
+                        ]}
+                        onChange={(val) => setForm({ ...form, gender: val })}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-muted">{L('状态', 'Status')}</span>
+                      <GatewaySelect
+                        value={form.status}
+                        ariaLabel={L('状态', 'Status')}
+                        options={[
+                          { value: 'enabled', label: L('启用', 'Enabled') },
+                          { value: 'disabled', label: L('停用', 'Disabled') },
+                        ]}
+                        onChange={(val) => setForm({ ...form, status: val as 'enabled' | 'disabled' })}
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">手机号</span>
-                  <input
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="可选"
-                    className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">邮箱</span>
-                  <input
-                    value={form.mail}
-                    onChange={(e) => setForm({ ...form, mail: e.target.value })}
-                    placeholder="可选"
-                    className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
-                  />
-                </label>
-              </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('手机号', 'Phone')}</span>
+                      <input
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        placeholder={L('可选', 'Optional')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('邮箱', 'Email')}</span>
+                      <input
+                        value={form.mail}
+                        onChange={(e) => setForm({ ...form, mail: e.target.value })}
+                        placeholder={L('可选', 'Optional')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-medium text-muted">状态</span>
-                  <GatewaySelect
-                    value={form.status}
-                    disabled={form.userName === 'admin'}
-                    ariaLabel="状态"
-                    options={[
-                      { value: 'enabled', label: '启用' },
-                      { value: 'disabled', label: '停用' },
-                    ]}
-                    onChange={(val) => setForm({ ...form, status: val as 'enabled' | 'disabled' })}
-                  />
-                </div>
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-muted">备注</span>
-                  <input
-                    value={form.note}
-                    onChange={(e) => setForm({ ...form, note: e.target.value })}
-                    placeholder="可选备注"
-                    className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
-                  />
-                </label>
-              </div>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-muted">{L('备注', 'Remark')}</span>
+                    <input
+                      value={form.note}
+                      onChange={(e) => setForm({ ...form, note: e.target.value })}
+                      placeholder={L('可选备注', 'Optional remark')}
+                      className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('工号', 'Employee No.')}</span>
+                      <input
+                        value={form.userNo}
+                        onChange={(e) => setForm({ ...form, userNo: e.target.value })}
+                        placeholder={L('留空默认同用户名', 'Defaults to username')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-muted">{L('性别', 'Gender')}</span>
+                      <GatewaySelect
+                        value={form.gender}
+                        ariaLabel={L('性别', 'Gender')}
+                        placeholder={L('未设置', 'Not set')}
+                        options={[
+                          { value: '', label: L('未设置', 'Not set') },
+                          { value: 'male', label: L('男', 'Male') },
+                          { value: 'female', label: L('女', 'Female') },
+                        ]}
+                        onChange={(val) => setForm({ ...form, gender: val })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('手机号', 'Phone')}</span>
+                      <input
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        placeholder={L('可选', 'Optional')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('邮箱', 'Email')}</span>
+                      <input
+                        value={form.mail}
+                        onChange={(e) => setForm({ ...form, mail: e.target.value })}
+                        placeholder={L('可选', 'Optional')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-medium text-muted">{L('状态', 'Status')}</span>
+                      <GatewaySelect
+                        value={form.status}
+                        disabled={form.userName === 'admin'}
+                        ariaLabel={L('状态', 'Status')}
+                        options={[
+                          { value: 'enabled', label: L('启用', 'Enabled') },
+                          { value: 'disabled', label: L('停用', 'Disabled') },
+                        ]}
+                        onChange={(val) => setForm({ ...form, status: val as 'enabled' | 'disabled' })}
+                      />
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-muted">{L('备注', 'Remark')}</span>
+                      <input
+                        value={form.note}
+                        onChange={(e) => setForm({ ...form, note: e.target.value })}
+                        placeholder={L('可选备注', 'Optional remark')}
+                        className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
@@ -612,7 +660,7 @@ export function UserManagementPage() {
                 onClick={() => setFormOpen(false)}
                 className="rounded-lg border border-border bg-surface-2 px-3.5 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -620,7 +668,7 @@ export function UserManagementPage() {
                 onClick={() => void handleSaveForm()}
                 className="rounded-lg bg-primary px-4 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
-                {submitting ? '保存中…' : '保存'}
+                {submitting ? L('保存中…', 'Saving…') : L('保存', 'Save')}
               </button>
             </div>
           </div>
@@ -639,7 +687,7 @@ export function UserManagementPage() {
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <span className="text-sm font-semibold text-fg">
-                重置密码 · {resetTarget.userName}
+                {L('重置密码', 'Reset password')} · {resetTarget.userName}
               </span>
               <button
                 type="button"
@@ -652,15 +700,15 @@ export function UserManagementPage() {
 
             <div className="space-y-3 p-4">
               <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-muted">新密码 *</span>
+                <span className="text-[11px] font-medium text-muted">{L('新密码', 'New password')} *</span>
                 <div className="relative">
                   <input
                     autoFocus
                     type={showNewPwd ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="至少 6 位字符"
-                    className="w-full rounded-lg border border-border bg-surface-2 py-1.5 pr-9 pl-3 text-xs text-fg outline-none focus:border-primary"
+                    placeholder={L('至少 6 位字符', 'At least 6 characters')}
+                    className="w-full rounded-lg border border-border bg-surface py-1.5 pr-9 pl-3 text-xs text-fg outline-none focus:border-primary"
                   />
                   <button
                     type="button"
@@ -672,7 +720,7 @@ export function UserManagementPage() {
                 </div>
               </label>
               <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-muted">确认新密码 *</span>
+                <span className="text-[11px] font-medium text-muted">{L('确认新密码', 'Confirm password')} *</span>
                 <input
                   type={showNewPwd ? 'text' : 'password'}
                   value={confirmPassword}
@@ -680,8 +728,8 @@ export function UserManagementPage() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void handleConfirmResetPwd()
                   }}
-                  placeholder="请再次输入新密码"
-                  className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
+                  placeholder={L('请再次输入新密码', 'Enter the new password again')}
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
             </div>
@@ -692,7 +740,7 @@ export function UserManagementPage() {
                 onClick={() => setResetTarget(null)}
                 className="rounded-lg border border-border bg-surface-2 px-3.5 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -700,7 +748,7 @@ export function UserManagementPage() {
                 onClick={() => void handleConfirmResetPwd()}
                 className="rounded-lg bg-primary px-4 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
-                {resetting ? '提交中…' : '确认重置'}
+                {resetting ? L('提交中…', 'Submitting…') : L('确认重置', 'Confirm reset')}
               </button>
             </div>
           </div>
@@ -718,7 +766,7 @@ export function UserManagementPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <span className="text-sm font-semibold text-fg">确认删除用户</span>
+              <span className="text-sm font-semibold text-fg">{L('确认删除用户', 'Delete user')}</span>
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
@@ -728,7 +776,7 @@ export function UserManagementPage() {
               </button>
             </div>
             <div className="px-4 py-4 text-xs leading-5 text-muted">
-              确定要删除用户 <span className="font-semibold text-fg">{deleteTarget.userName}</span> 吗？删除后将无法恢复。
+              {isEn ? <>Delete user <span className="font-semibold text-fg">{deleteTarget.userName}</span>? This cannot be undone.</> : <>确定要删除用户 <span className="font-semibold text-fg">{deleteTarget.userName}</span> 吗？删除后将无法恢复。</>}
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
               <button
@@ -736,7 +784,7 @@ export function UserManagementPage() {
                 onClick={() => setDeleteTarget(null)}
                 className="rounded-lg border border-border bg-surface-2 px-3.5 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -744,7 +792,7 @@ export function UserManagementPage() {
                 onClick={() => void handleConfirmDelete()}
                 className="rounded-lg bg-danger px-4 py-1.5 font-medium text-white hover:opacity-90 disabled:opacity-60"
               >
-                {deleting ? '删除中…' : '确认删除'}
+                {deleting ? L('删除中…', 'Deleting…') : L('确认删除', 'Confirm delete')}
               </button>
             </div>
           </div>

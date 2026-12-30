@@ -16,6 +16,7 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | type | string | 是 | 消息类型，见第 2 节；缺失时平台不处理 |
+| replay | boolean | 否 | 是否为断点续传或失败重发的补传数据；正常实时上报不携带该字段 |
 | payload | array/object | 是 | 具体类型的数据，由 type 决定 |
 
 ## 2. type 枚举
@@ -98,6 +99,26 @@
 ```json
 {
   "type": "property",
+  "payload": [
+    {
+      "collectionId": "meter-channel-1",
+      "time": 1773827321000,
+      "property": {
+        "t1": 20,
+        "t2": 21,
+        "s": "on"
+      }
+    }
+  ]
+}
+```
+
+网关断点续传、失败重发或服务停止时落库后恢复的批次会在信封顶层携带 `"replay": true`，与正常上报共用同一个 topic 和报文结构：
+
+```json
+{
+  "type": "property",
+  "replay": true,
   "payload": [
     {
       "collectionId": "meter-channel-1",

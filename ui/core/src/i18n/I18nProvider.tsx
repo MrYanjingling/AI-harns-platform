@@ -53,6 +53,13 @@ export function I18nProvider({
 
 export function useI18n(): I18nValue {
   const value = useContext(I18nContext)
-  if (!value) throw new Error('useI18n must be used within I18nProvider')
-  return value
+  if (value) return value
+  const lang = typeof document !== 'undefined' ? document.documentElement.lang : ''
+  const locale = lang === 'en-US' || lang === 'zh-CN' ? lang : getLocale()
+  return {
+    locale,
+    setLocale: setCurrentLocale,
+    t: (key, vars) => translate(key, vars, locale),
+    locales: LOCALES,
+  }
 }

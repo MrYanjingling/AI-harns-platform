@@ -57,6 +57,8 @@ async function readSvgSize(file: File): Promise<{ width: number; height: number 
 export interface TopToolbarProps {
   onSnapshot?: () => void
   onBackToPlatform?: () => void
+  onPreviewEnter?: () => void
+  onPreviewBack?: () => void
   onSaveAsset?: () => void | Promise<void>
   onSaveScene?: () => void | Promise<void>
   panels: { asset: boolean; outliner: boolean; inspector: boolean }
@@ -67,6 +69,8 @@ export interface TopToolbarProps {
 
 export function TopToolbar({
   onBackToPlatform,
+  onPreviewEnter,
+  onPreviewBack,
   onSaveAsset,
   onSaveScene,
   panels,
@@ -118,7 +122,8 @@ export function TopToolbar({
             type="button"
             onClick={() => {
               if (studioMode === 'preview') {
-                setStudioMode('edit')
+                if (onPreviewBack) onPreviewBack()
+                else setStudioMode('edit')
                 return
               }
               onBackToPlatform?.()
@@ -416,7 +421,10 @@ export function TopToolbar({
         {studioMode === 'edit' ? (
           <button
             type="button"
-            onClick={() => setStudioMode('preview')}
+            onClick={() => {
+              onPreviewEnter?.()
+              setStudioMode('preview')
+            }}
             className="flex items-center gap-1 rounded bg-sky-600 px-3 py-1 font-medium text-white hover:bg-sky-500"
           >
             <Eye className="size-3.5" /> 预览

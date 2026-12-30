@@ -1,0 +1,81 @@
+# Harns Twin Runtime (harns-twin-runtime) configuration file (local development).
+#
+# Run from repository root:
+#   go run ./cmd/harns-twin-runtime -c ./etc/harns-twin-runtime/config.yaml
+
+port: "32410"
+# Optional external base URL used when copying publish links (empty falls back to current browser Origin).
+public-url: ""
+graceful-timeout: 15s
+# Max upload size for .twinpkg bundles (256 MiB).
+max-body-bytes: 268435456
+
+ui-dir: "ui/twin/apps/runtime/dist"
+data-dir: "data/harns-twin-runtime"
+file-dir: "file/harns-twin-runtime"
+log-dir: "logs/harns-twin-runtime"
+
+storage:
+  # "sqlite" (default, zero external dependency) or "mysql"
+  driver: "sqlite"
+  # Relative to data-dir when empty (defaults to <data-dir>/runtime.db).
+  sqlite-path: ""
+
+mysql:
+  host: ""
+  port: 3306
+  username: "root"
+  password: ""
+  database: "harns-twin-runtime"
+  charset: "utf8mb4"
+  max-open-conns: 30
+  max-idle-conns: 5
+  conn-max-lifetime-minutes: 30
+
+migrate: true
+
+# Optional Redis; when addrs is empty, login sessions persist in SQLite/MySQL runtime_session table.
+redis:
+  addrs: []
+  username: ""
+  password: ""
+  db: 0
+  read-timeout-seconds: 3
+  write-timeout-seconds: 3
+
+security:
+  token-header: "Authorization"
+  token-secret: "harns-twin-runtime-dev-secret-change-in-prod-32b"
+  expire-minutes: 120
+  refresh-minutes: 15
+  max-login-failed: 5
+  lock-minutes: 60
+  trusted-proxies:
+    - "127.0.0.1"
+    - "::1"
+
+license:
+  public-key-file: "etc/gateway/gateway-public.pem"
+
+cors:
+  allowed-origins:
+    - "*"
+  allowed-methods:
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+    - OPTIONS
+  allowed-headers:
+    - Authorization
+    - Content-Type
+    - X-Trace-Id
+    - X-Runtime-Token
+    - X-Access-Token
+    - X-Api-Token
+  expose-headers:
+    - X-Trace-Id
+  allow-credentials: false
+  max-age-seconds: 3600
+

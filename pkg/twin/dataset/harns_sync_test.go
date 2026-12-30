@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,6 +55,13 @@ func (m *memDatasetStore) GetByID(_ context.Context, id string) (*Dataset, error
 	return &cp, nil
 }
 
+func (m *memDatasetStore) Exists(_ context.Context, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.items[id]
+	return ok, nil
+}
+
 func (m *memDatasetStore) GetByCollectionRef(_ context.Context, datasourceID, collectionID string) (*Dataset, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -96,9 +104,33 @@ func (m *memDatasetStore) Create(_ context.Context, ds *Dataset) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cp := *ds
+	cp.FieldsSchema = append([]FieldSchema(nil), ds.FieldsSchema...)
+	cp.FieldCount = len(cp.FieldsSchema)
 	cp.CreatedAt = time.Now()
 	cp.UpdatedAt = cp.CreatedAt
 	m.items[ds.ID] = &cp
+	return nil
+}
+
+func (m *memDatasetStore) GetFields(_ context.Context, datasetID string) ([]FieldSchema, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.items[datasetID]
+	if !ok {
+		return nil, response.ErrNotFound("数据集不存在")
+	}
+	return append([]FieldSchema(nil), v.FieldsSchema...), nil
+}
+
+func (m *memDatasetStore) ReplaceFields(_ context.Context, datasetID string, fields []FieldSchema) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.items[datasetID]
+	if !ok {
+		return response.ErrNotFound("数据集不存在")
+	}
+	v.FieldsSchema = append([]FieldSchema(nil), fields...)
+	v.FieldCount = len(fields)
 	return nil
 }
 
@@ -134,7 +166,8 @@ func (m *memDatasetStore) UpdateSchema(_ context.Context, id, dataShape string, 
 		return response.ErrNotFound("数据集不存在")
 	}
 	v.DataShape = dataShape
-	v.FieldsSchema = fields
+	v.FieldsSchema = append([]FieldSchema(nil), fields...)
+	v.FieldCount = len(fields)
 	v.UpdatedBy = updatedBy
 	return nil
 }
@@ -237,6 +270,8 @@ func TestSyncHarnsGatewayCollectionsAndExecute(t *testing.T) {
 
 	cfgBytes, _ := json.Marshal(datasource.HarnsGatewayConfig{
 		ServerURL:       ts.URL,
+		GatewayID:       "gw-1",
+		Secret:          "gw-secret",
 		HealthURL:       "/api/v1/health",
 		AutoSyncDataset: true,
 	})
@@ -252,28 +287,36 @@ func TestSyncHarnsGatewayCollectionsAndExecute(t *testing.T) {
 	svc := NewService(dsetStore, &staticDSReader{ds: ds})
 	ctx := context.Background()
 
-	// First sync creates 2 datasets.
+	// First sync creates 1 dataset; the disabled channel is skipped.
 	res1, err := svc.SyncHarnsGatewayCollections(ctx, ds, "admin")
 	if err != nil {
 		t.Fatalf("first sync failed: %v", err)
 	}
-	if res1.Synced != 2 || res1.Created != 2 || res1.Updated != 0 {
-		t.Fatalf("expected synced=2 created=2 updated=0, got %+v", res1)
+	if res1.Synced != 1 || res1.Created != 1 || res1.Updated != 0 {
+		t.Fatalf("expected synced=1 created=1 updated=0, got %+v", res1)
+	}
+	firstItems, _, err := dsetStore.List(ctx, ListQuery{DatasourceID: ds.ID})
+	if err != nil || len(firstItems) != 1 || firstItems[0].RefreshIntervalMs != DefaultDatasetRefreshIntervalMs {
+		t.Fatalf("expected new dataset refresh interval %d, got %+v (err=%v)", DefaultDatasetRefreshIntervalMs, firstItems, err)
+	}
+	firstItems[0].RefreshIntervalMs = 5000
+	if err := dsetStore.Update(ctx, firstItems[0]); err != nil {
+		t.Fatalf("update manual interval failed: %v", err)
 	}
 
-	// Second sync is idempotent and updates the 2 existing datasets.
+	// Second sync is idempotent and preserves the user-managed refresh interval.
 	res2, err := svc.SyncHarnsGatewayCollections(ctx, ds, "admin")
 	if err != nil {
 		t.Fatalf("second sync failed: %v", err)
 	}
-	if res2.Synced != 2 || res2.Created != 0 || res2.Updated != 2 {
-		t.Fatalf("expected synced=2 created=0 updated=2, got %+v", res2)
+	if res2.Synced != 1 || res2.Created != 0 || res2.Updated != 1 {
+		t.Fatalf("expected synced=1 created=0 updated=1, got %+v", res2)
 	}
 
 	// Verify fieldsSchema and live execution on the first channel dataset.
 	items, _, err := dsetStore.List(ctx, ListQuery{DatasourceID: ds.ID})
-	if err != nil || len(items) != 2 {
-		t.Fatalf("expected 2 datasets in store, got %d (err=%v)", len(items), err)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("expected 1 dataset in store, got %d (err=%v)", len(items), err)
 	}
 	var plcDS *Dataset
 	for _, it := range items {
@@ -285,7 +328,7 @@ func TestSyncHarnsGatewayCollectionsAndExecute(t *testing.T) {
 	if plcDS == nil {
 		t.Fatalf("expected dataset '一号车间PLC' to exist")
 	}
-	if plcDS.RefreshIntervalMs != 2000 || len(plcDS.FieldsSchema) != 2 {
+	if plcDS.RefreshIntervalMs != 5000 || len(plcDS.FieldsSchema) != 2 {
 		t.Fatalf("unexpected dataset metadata: refresh=%d fields=%+v", plcDS.RefreshIntervalMs, plcDS.FieldsSchema)
 	}
 	fieldMap := make(map[string]FieldSchema)
@@ -414,6 +457,8 @@ func TestHarnsGatewayFullDuplexStreamAndReverseControl(t *testing.T) {
 
 	cfgBytes, _ := json.Marshal(datasource.HarnsGatewayConfig{
 		ServerURL:       gwServer.URL,
+		GatewayID:       "gw-1",
+		Secret:          "gw-secret",
 		HealthURL:       "/api/v1/health",
 		AutoSyncDataset: true,
 	})
@@ -536,5 +581,122 @@ func TestHarnsGatewayFullDuplexStreamAndReverseControl(t *testing.T) {
 	}
 	if !strings.Contains(roAck.Message, "只读") {
 		t.Fatalf("expected read-only error message, got %q", roAck.Message)
+	}
+}
+
+func TestSyncHarnsGatewayCollectionsSkipsChannelWhenVariableFetchFails(t *testing.T) {
+	failVariables := false
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/collections":
+			_, _ = w.Write([]byte(`{
+				"code": 200,
+				"data": {
+					"items": [{
+						"id": "ch_skip",
+						"name": "改过名字的通道",
+						"driverType": "modbus",
+						"driverModel": "ModbusTCP",
+						"enable": true,
+						"collectorCycleMs": 5000
+					}],
+					"total": 1,
+					"page": 1,
+					"pageSize": 200
+				}
+			}`))
+		case "/api/v1/collections/ch_skip/variables":
+			if failVariables {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"code":500,"message":"boom"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"code": 200,
+				"data": {
+					"items": [
+						{"name": "temperature", "dataType": "float", "accessMode": "r", "value": 42.5},
+						{"name": "running", "dataType": "bool", "accessMode": "rw", "value": true}
+					],
+					"total": 2,
+					"page": 1,
+					"pageSize": 200
+				}
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ts.Close()
+
+	cfgBytes, _ := json.Marshal(datasource.HarnsGatewayConfig{ServerURL: ts.URL, GatewayID: "gw-1", Secret: "gw-secret", AutoSyncDataset: true})
+	ds := &datasource.Datasource{
+		ID:     "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+		Name:   "测试网关",
+		Type:   datasource.TypeHarnsGateway,
+		Status: datasource.StatusEnabled,
+		Config: cfgBytes,
+	}
+	store := newMemDatasetStore()
+	svc := NewService(store, &staticDSReader{ds: ds})
+	ctx := context.Background()
+
+	if _, err := svc.SyncHarnsGatewayCollections(ctx, ds, "admin"); err != nil {
+		t.Fatalf("initial sync failed: %v", err)
+	}
+	items, _, err := store.List(ctx, ListQuery{DatasourceID: ds.ID})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("expected one dataset, got %d (err=%v)", len(items), err)
+	}
+	before := items[0]
+
+	failVariables = true
+	res, err := svc.SyncHarnsGatewayCollections(ctx, ds, "admin")
+	if err != nil {
+		t.Fatalf("second sync should not fail whole run: %v", err)
+	}
+	if res.Updated != 0 || res.Created != 0 || res.Synced != 0 {
+		t.Fatalf("expected failed channel to be skipped, got %+v", res)
+	}
+	after, err := store.GetByID(ctx, before.ID)
+	if err != nil {
+		t.Fatalf("get dataset failed: %v", err)
+	}
+	if len(after.FieldsSchema) != 2 || after.Name != before.Name || after.RefreshIntervalMs != before.RefreshIntervalMs {
+		t.Fatalf("expected existing dataset to remain unchanged, before=%+v after=%+v", before, after)
+	}
+}
+
+func TestHarnsGatewayGetRetriesOnAuthFailure(t *testing.T) {
+	var attempts atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempt := attempts.Add(1)
+		if r.Header.Get("X-Api-Token") == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if attempt == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":200,"data":{"ok":true}}`))
+	}))
+	defer ts.Close()
+
+	cfg := datasource.HarnsGatewayConfig{ServerURL: ts.URL, GatewayID: "gw-1", Secret: "gw-secret"}
+	token, err := harnsGatewayToken(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("sign token failed: %v", err)
+	}
+	data, err := doGatewayGet(context.Background(), cfg, ts.URL+"/api/v1/collections", token)
+	if err != nil {
+		t.Fatalf("expected retry to succeed, got: %v", err)
+	}
+	if attempts.Load() != 2 {
+		t.Fatalf("expected 2 attempts, got %d", attempts.Load())
+	}
+	if string(data) != `{"ok":true}` {
+		t.Fatalf("unexpected data: %s", string(data))
 	}
 }

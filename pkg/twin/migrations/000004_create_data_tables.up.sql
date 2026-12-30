@@ -30,7 +30,6 @@ CREATE TABLE IF NOT EXISTS `dataset` (
   `refresh_interval_ms` INT NOT NULL DEFAULT 0 COMMENT '轮询刷新频率（毫秒，0 表示不自动轮询；适用于 http/database/redis 等拉取型）',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '启停状态: 1=启用, 0=禁用',
   `query_config` JSON NOT NULL COMMENT '查询/订阅配置 JSON（SQL/HTTP接口/Topic/Key/网关或IoT查询条件、提取路径与后处理脚本）',
-  `fields_schema` JSON NULL COMMENT '字段定义列表 JSON（测试执行后自动解析，支持人工编辑显示名与值类型）',
   `description` VARCHAR(512) NULL COMMENT '备注描述',
   `created_by` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '创建人 ID',
   `updated_by` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '最后修改人 ID',

@@ -2,6 +2,7 @@ package dataset
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -77,13 +78,14 @@ func (s *Service) SyncHarnsGatewayCollections(ctx context.Context, ds *datasourc
 
 	res := datasource.SyncResult{}
 	for _, ch := range collections {
-		if strings.TrimSpace(ch.ID) == "" {
+		if strings.TrimSpace(ch.ID) == "" || !ch.Enable {
 			continue
 		}
 		vars, vErr := fetchGatewayCollectionVariables(ctx, cfg, ch.ID, token)
 		if vErr != nil {
-			logging.WarnS("fetch harnsGateway collection variables failed",
+			logging.WarnS("fetch harnsGateway collection variables failed, skip channel update",
 				"datasourceId", ds.ID, "collectionId", ch.ID, "err", vErr)
+			continue
 		}
 
 		fields := make([]FieldSchema, 0, len(vars))
@@ -119,29 +121,35 @@ func (s *Service) SyncHarnsGatewayCollections(ctx context.Context, ds *datasourc
 		}
 		desc := strings.TrimSpace(fmt.Sprintf("%s %s", ch.DriverType, ch.DriverModel))
 		status := StatusEnabled
-		if !ch.Enable {
-			status = StatusDisabled
-		}
-		refreshMs := ch.CollectorCycleMs
-		if refreshMs <= 0 {
-			refreshMs = 1000
-		}
 
 		existing, err := s.store.GetByCollectionRef(ctx, ds.ID, ch.ID)
 		if err != nil {
 			return res, err
 		}
 		if existing != nil {
-			existing.Name = dsName
-			existing.DataShape = DataShapeObject
-			existing.RefreshIntervalMs = refreshMs
-			existing.Status = status
-			existing.QueryConfig = qCfgBytes
-			existing.FieldsSchema = fields
-			existing.Description = desc
-			existing.UpdatedBy = operator
-			if err := s.store.Update(ctx, existing); err != nil {
-				return res, err
+			metadataChanged := existing.Name != dsName ||
+				existing.Purpose != PurposeBoth ||
+				existing.DataShape != DataShapeObject ||
+				existing.Status != status ||
+				string(existing.QueryConfig) != string(qCfgBytes) ||
+				existing.Description != desc
+			fieldsChanged := !fieldSchemasEqual(existing.FieldsSchema, fields)
+			if metadataChanged {
+				existing.Name = dsName
+				existing.Purpose = PurposeBoth
+				existing.DataShape = DataShapeObject
+				existing.Status = status
+				existing.QueryConfig = qCfgBytes
+				existing.Description = desc
+				existing.UpdatedBy = operator
+				if err := s.store.Update(ctx, existing); err != nil {
+					return res, err
+				}
+			}
+			if fieldsChanged {
+				if err := s.store.ReplaceFields(ctx, existing.ID, fields); err != nil {
+					return res, err
+				}
 			}
 			res.Updated++
 		} else {
@@ -150,8 +158,9 @@ func (s *Service) SyncHarnsGatewayCollections(ctx context.Context, ds *datasourc
 				DatasourceID:      ds.ID,
 				Name:              dsName,
 				Type:              datasource.TypeHarnsGateway,
+				Purpose:           PurposeBoth,
 				DataShape:         DataShapeObject,
-				RefreshIntervalMs: refreshMs,
+				RefreshIntervalMs: DefaultDatasetRefreshIntervalMs,
 				Status:            status,
 				QueryConfig:       qCfgBytes,
 				FieldsSchema:      fields,
@@ -170,12 +179,7 @@ func (s *Service) SyncHarnsGatewayCollections(ctx context.Context, ds *datasourc
 	return res, nil
 }
 
-const (
-	// hgTokenCacheTTL is how long a signed gateway token is reused locally.
-	hgTokenCacheTTL = time.Hour
-	// hgTokenCacheSafety avoids reusing a token too close to its expiry.
-	hgTokenCacheSafety = time.Minute
-)
+const hgTokenCacheTTL = 59 * time.Minute
 
 type hgTokenCacheEntry struct {
 	token     string
@@ -187,16 +191,25 @@ var (
 	hgTokenCache = make(map[string]hgTokenCacheEntry)
 )
 
-// harnsGatewayToken returns a cached or freshly signed X-Api-Token for the
-// target gateway. Tokens are reused for up to one hour so later calls such as
-// real-time data queries share the same token. It is empty when no signer is
-// configured, preserving the legacy header-based auth.
-func harnsGatewayToken(ctx context.Context, cfg datasource.HarnsGatewayConfig) (string, error) {
-	signer := currentHarnsGatewaySigner()
-	if signer == nil {
-		return "", nil
+func hgTokenCacheKey(cfg datasource.HarnsGatewayConfig) string {
+	base := strings.TrimRight(strings.TrimSpace(cfg.ServerURL), "/")
+	gatewayID := strings.TrimSpace(cfg.GatewayID)
+	secret := strings.TrimSpace(cfg.Secret)
+	if base == "" || gatewayID == "" || secret == "" {
+		return ""
 	}
-	key := strings.TrimRight(strings.TrimSpace(cfg.ServerURL), "/")
+	return fmt.Sprintf("%s|%s|%x", base, gatewayID, sha256.Sum256([]byte(secret)))
+}
+
+// harnsGatewayToken returns a cached or freshly signed X-Api-Token for the
+// target gateway using its configured id and secret.
+func harnsGatewayToken(_ context.Context, cfg datasource.HarnsGatewayConfig) (string, error) {
+	gatewayID := strings.TrimSpace(cfg.GatewayID)
+	secret := strings.TrimSpace(cfg.Secret)
+	if gatewayID == "" || secret == "" {
+		return "", fmt.Errorf("Harns Gateway 未配置网关 ID 或网关密钥")
+	}
+	key := hgTokenCacheKey(cfg)
 	now := time.Now()
 	if key != "" {
 		hgTokenMu.Lock()
@@ -207,16 +220,12 @@ func harnsGatewayToken(ctx context.Context, cfg datasource.HarnsGatewayConfig) (
 		}
 	}
 
-	gatewayID, err := fetchGatewayID(ctx, cfg)
-	if err != nil {
-		return "", err
-	}
-	token, err := signer.Sign(gatewayID)
+	token, err := hgtoken.Sign(gatewayID, secret)
 	if err != nil {
 		return "", fmt.Errorf("生成 Harns Gateway API Token 失败: %w", err)
 	}
 
-	ttl := signer.TTL() - hgTokenCacheSafety
+	ttl := hgtoken.DefaultTTL
 	if ttl > hgTokenCacheTTL {
 		ttl = hgTokenCacheTTL
 	}
@@ -228,35 +237,14 @@ func harnsGatewayToken(ctx context.Context, cfg datasource.HarnsGatewayConfig) (
 	return token, nil
 }
 
-func invalidateHarnsGatewayToken(serverURL string) {
-	key := strings.TrimRight(strings.TrimSpace(serverURL), "/")
+func invalidateHarnsGatewayToken(cfg datasource.HarnsGatewayConfig) {
+	key := hgTokenCacheKey(cfg)
 	if key == "" {
 		return
 	}
 	hgTokenMu.Lock()
 	delete(hgTokenCache, key)
 	hgTokenMu.Unlock()
-}
-
-// fetchGatewayID reads the public gateway id from the health endpoint. The
-// gateway id is used as the token audience so a token cannot be replayed on a
-// different gateway.
-func fetchGatewayID(ctx context.Context, cfg datasource.HarnsGatewayConfig) (string, error) {
-	u := datasource.ResolveHarnsGatewayURL(cfg.ServerURL, "/api/v1/health")
-	dataRaw, err := doGatewayGet(ctx, cfg, u, "")
-	if err != nil {
-		return "", fmt.Errorf("获取 Harns Gateway 信息失败: %w", err)
-	}
-	var payload struct {
-		GatewayID string `json:"gatewayId"`
-	}
-	if err := json.Unmarshal(dataRaw, &payload); err != nil {
-		return "", fmt.Errorf("解析 Harns Gateway 信息失败: %w", err)
-	}
-	if strings.TrimSpace(payload.GatewayID) == "" {
-		return "", fmt.Errorf("Harns Gateway 未返回 gatewayId，无法生成 API Token")
-	}
-	return payload.GatewayID, nil
 }
 
 func fetchGatewayCollections(ctx context.Context, cfg datasource.HarnsGatewayConfig, token string) ([]gatewayCollectionItem, error) {
@@ -292,35 +280,46 @@ func doGatewayGet(ctx context.Context, cfg datasource.HarnsGatewayConfig, target
 		Headers:       cfg.Headers,
 	}
 	client := datasource.BuildHTTPClient(httpCfg)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	datasource.ApplyHTTPAuth(req, httpCfg)
-	if strings.TrimSpace(token) != "" {
-		req.Header.Set(hgtoken.HeaderName, token)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPBodyBytes))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("网关响应异常 (状态码 %d)", resp.StatusCode)
-	}
-	var env gatewayEnvelope
-	if err := json.Unmarshal(body, &env); err == nil && len(env.Data) > 0 {
-		if env.Code != 0 && env.Code != 200 {
-			return nil, fmt.Errorf("网关返回业务错误 (%d): %s", env.Code, env.Message)
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+		if err != nil {
+			return nil, err
 		}
-		return env.Data, nil
+		datasource.ApplyHTTPAuth(req, httpCfg)
+		if strings.TrimSpace(token) != "" {
+			req.Header.Set(hgtoken.HeaderName, token)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxHTTPBodyBytes))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if attempt == 0 && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+			invalidateHarnsGatewayToken(cfg)
+			freshToken, tokenErr := harnsGatewayToken(ctx, cfg)
+			if tokenErr != nil {
+				return nil, tokenErr
+			}
+			token = freshToken
+			continue
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("网关响应异常 (状态码 %d)", resp.StatusCode)
+		}
+		var env gatewayEnvelope
+		if err := json.Unmarshal(body, &env); err == nil && len(env.Data) > 0 {
+			if env.Code != 0 && env.Code != 200 {
+				return nil, fmt.Errorf("网关返回业务错误 (%d): %s", env.Code, env.Message)
+			}
+			return env.Data, nil
+		}
+		return body, nil
 	}
-	return body, nil
+	return nil, fmt.Errorf("网关响应异常 (状态码 %d)", http.StatusUnauthorized)
 }
 
 func decodeGatewayPage[T any](raw json.RawMessage) ([]T, int, error) {

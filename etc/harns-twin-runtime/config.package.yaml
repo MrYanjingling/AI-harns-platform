@@ -1,0 +1,78 @@
+# Harns Twin Runtime (harns-twin-runtime) configuration file (packaged layout).
+#
+# Packaged layout:
+#   harns-twin-runtime/bin/harns-twin-runtime -c ./etc/config.yaml
+# Relative runtime directories are resolved against the deployment home
+# (the parent directory of bin/): front, data, file and logs live beside bin/.
+
+port: "32410"
+public-url: ""
+graceful-timeout: 15s
+max-body-bytes: 268435456
+
+ui-dir: "front"
+data-dir: "data"
+file-dir: "file"
+log-dir: "logs"
+
+storage:
+  driver: "sqlite"
+  sqlite-path: ""
+
+mysql:
+  host: ""
+  port: 3306
+  username: ""
+  password: ""
+  database: "harns-twin-runtime"
+  charset: "utf8mb4"
+  max-open-conns: 30
+  max-idle-conns: 5
+  conn-max-lifetime-minutes: 30
+
+migrate: true
+
+redis:
+  addrs: []
+  username: ""
+  password: ""
+  db: 0
+  read-timeout-seconds: 3
+  write-timeout-seconds: 3
+
+security:
+  token-header: "Authorization"
+  token-secret: "change-me-in-production-please-32bytes"
+  expire-minutes: 120
+  refresh-minutes: 15
+  max-login-failed: 5
+  lock-minutes: 60
+  trusted-proxies:
+    - "127.0.0.1"
+    - "::1"
+
+license:
+  public-key-file: "../etc/gateway-public.pem"
+
+cors:
+  allowed-origins:
+    - "*"
+  allowed-methods:
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+    - OPTIONS
+  allowed-headers:
+    - Authorization
+    - Content-Type
+    - X-Trace-Id
+    - X-Runtime-Token
+    - X-Access-Token
+    - X-Api-Token
+  expose-headers:
+    - X-Trace-Id
+  allow-credentials: false
+  max-age-seconds: 3600
+

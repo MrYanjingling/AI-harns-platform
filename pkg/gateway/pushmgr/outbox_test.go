@@ -122,6 +122,7 @@ func TestSendFreshBuffersAndSpillsAtHundred(t *testing.T) {
 	var payload propertyMessage
 	require.NoError(t, json.Unmarshal(store.rows[0].Payload, &payload))
 	assert.Len(t, payload.Payload, 100)
+	assert.True(t, payload.Replay)
 }
 
 func TestRecoverySendsMemoryBeforeReadySend(t *testing.T) {
@@ -144,12 +145,33 @@ func TestRecoverySendsMemoryBeforeReadySend(t *testing.T) {
 
 	require.Len(t, connector.payloads, 2)
 	assert.Contains(t, string(connector.payloads[0]), `"new"`)
+	assert.Contains(t, string(connector.payloads[0]), `"replay":true`)
 	assert.Contains(t, string(connector.payloads[1]), `"old"`)
+	assert.Contains(t, string(connector.payloads[1]), `"replay":true`)
 	assert.Empty(t, outbox.memory)
 	assert.Empty(t, store.rows)
 	assert.False(t, group.backlog.Load())
 	assert.Zero(t, group.pendingMsgs.Load())
 	assert.Zero(t, group.pendingRows.Load())
+}
+
+func TestRecoveryMarksLegacyReadySendReplay(t *testing.T) {
+	connector := &fakeConnector{}
+	runtime, store := newOutboxTestRuntime(t, connector)
+	group := outboxTestGroup()
+	group.backlog.Store(true)
+	store.rows = []*ReadySendBatch{{
+		Seq: 1, GroupID: "group-1", ConnectorID: "conn-1", Topic: "data/old",
+		Payload:     []byte(`{"type":"property","payload":[{"collectionId":"old","time":1,"property":{"a":"1"}}]}`),
+		PayloadSize: 1, CreatedTime: time.Now().UTC(),
+	}}
+	outbox := runtime.newGroupOutbox(group)
+
+	require.NoError(t, outbox.recover(context.Background()))
+	require.Len(t, connector.payloads, 1)
+	assert.Contains(t, string(connector.payloads[0]), `"replay":true`)
+	assert.Contains(t, string(connector.payloads[0]), `"collectionId":"old"`)
+	assert.Empty(t, store.rows)
 }
 
 func TestRecoveryKeepsMemoryWhenPublishFails(t *testing.T) {

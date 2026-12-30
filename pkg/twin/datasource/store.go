@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
-
 	"harns-platform/pkg/twin/apis/response"
+	"harns-platform/pkg/twin/sqlcompat"
 )
 
 // Store defines persistence operations for the `datasource` table.
@@ -36,12 +35,17 @@ func NewMySQLStore(db *sql.DB) *MySQLStore {
 	return &MySQLStore{db: db}
 }
 
+// NewSQLStore returns a SQL-backed datasource store compatible with both MySQL and SQLite.
+func NewSQLStore(db *sql.DB) *MySQLStore {
+	return &MySQLStore{db: db}
+}
+
 const selectColumns = "SELECT `id`, `name`, `type`, IFNULL(`db_type`, ''), `status`, `config`, `last_connect_status`, IFNULL(`last_connect_error`, ''), `last_connect_time`, IFNULL(`description`, ''), `created_by`, `updated_by`, `created_at`, `updated_at` FROM `datasource`"
 
 func scanDatasource(scanner interface{ Scan(dest ...any) error }) (*Datasource, error) {
 	var ds Datasource
 	var rawCfg []byte
-	var lastTime sql.NullTime
+	var rawLastTime, rawCreated, rawUpdated any
 	if err := scanner.Scan(
 		&ds.ID,
 		&ds.Name,
@@ -51,12 +55,12 @@ func scanDatasource(scanner interface{ Scan(dest ...any) error }) (*Datasource, 
 		&rawCfg,
 		&ds.LastConnectStatus,
 		&ds.LastConnectError,
-		&lastTime,
+		&rawLastTime,
 		&ds.Description,
 		&ds.CreatedBy,
 		&ds.UpdatedBy,
-		&ds.CreatedAt,
-		&ds.UpdatedAt,
+		&rawCreated,
+		&rawUpdated,
 	); err != nil {
 		return nil, err
 	}
@@ -65,9 +69,14 @@ func scanDatasource(scanner interface{ Scan(dest ...any) error }) (*Datasource, 
 	} else {
 		ds.Config = []byte("{}")
 	}
-	if lastTime.Valid {
-		t := lastTime.Time
-		ds.LastConnectTime = &t
+	if t, parseErr := sqlcompat.ParseNullTime(rawLastTime); parseErr == nil {
+		ds.LastConnectTime = t
+	}
+	if t, parseErr := sqlcompat.ParseTime(rawCreated); parseErr == nil {
+		ds.CreatedAt = t
+	}
+	if t, parseErr := sqlcompat.ParseTime(rawUpdated); parseErr == nil {
+		ds.UpdatedAt = t
 	}
 	return &ds, nil
 }
@@ -285,8 +294,7 @@ func mapMySQLError(err error, dupMsgID string) error {
 	if err == nil {
 		return nil
 	}
-	var mysqlErr *mysql.MySQLError
-	if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+	if sqlcompat.IsUniqueViolation(err) {
 		return response.ErrConflictI18n(dupMsgID)
 	}
 	return response.ErrInternalI18n("common.db_error")

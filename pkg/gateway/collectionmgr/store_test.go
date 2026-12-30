@@ -80,6 +80,36 @@ func TestCreateModbusTcpCollection(t *testing.T) {
 	assert.Equal(t, int64(1), page.List[0].VariableCount)
 }
 
+func TestCreateCollectionUsesProvidedIdentifier(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	body := func(collectionID string) []byte {
+		return []byte(`{
+			"collectionId":"` + collectionID + `",
+			"driverType":"modbus",
+			"driverModel":"modbusTcp",
+			"name":"custom-id-collection",
+			"collectorCycleMs":1000,
+			"protocolConfig":{"location":"127.0.0.1:502","memoryLayout":"ABCD"},
+			"variables":[{"name":"temperature","type":"telemetry","dataType":"float32","address":"1!40001","accessMode":"r"}]
+		}`)
+	}
+
+	result, err := service.Create(ctx, body("custom-meter-1"))
+	require.NoError(t, err)
+	created, ok := result.(*v1.CollectionDetailVo)
+	require.True(t, ok)
+	assert.Equal(t, "custom-meter-1", created.ID)
+
+	_, err = service.Create(ctx, body("custom-meter-1"))
+	require.Error(t, err)
+	var validationErr *validation.ValidationError
+	require.True(t, errors.As(err, &validationErr))
+	require.Len(t, validationErr.Issues, 1)
+	assert.Equal(t, "collectionId", validationErr.Issues[0].Field)
+	assert.Equal(t, "validate.collection_id_duplicate", validationErr.Issues[0].MsgID)
+}
+
 func TestCreateCollectionValidation(t *testing.T) {
 	service, _ := newTestService(t)
 

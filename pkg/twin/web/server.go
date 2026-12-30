@@ -18,14 +18,16 @@ import (
 	"harns-platform/pkg/twin/aimgr"
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/auth"
+	"harns-platform/pkg/twin/bundle"
 	"harns-platform/pkg/twin/dataset"
 	"harns-platform/pkg/twin/datasource"
 	"harns-platform/pkg/twin/file"
 	"harns-platform/pkg/twin/generic"
-	"harns-platform/pkg/twin/hgtoken"
 	"harns-platform/pkg/twin/httpx"
 	"harns-platform/pkg/twin/i18n"
 	"harns-platform/pkg/twin/mock"
+	"harns-platform/pkg/twin/publish"
+	"harns-platform/pkg/twin/publishnode"
 	"harns-platform/pkg/twin/resource"
 	"harns-platform/pkg/twin/scene"
 	"harns-platform/pkg/twin/user"
@@ -43,15 +45,17 @@ type Dependencies struct {
 	Redis        redis.UniversalClient
 	MinIO        *minio.Client
 	MinIOBucket  string
-	// HarnsGatewayToken signs X-Api-Token for Harns Gateway calls (optional).
-	HarnsGatewayToken *hgtoken.Signer
+	Runtime      publish.RuntimeTargetConfig
 }
 
 // Server wraps the generic HTTP server and Twin backend routes.
 type Server struct {
 	*generic.Server
-	deps      Dependencies
-	dsMonitor *datasource.HealthMonitor
+	deps                 Dependencies
+	dsMonitor            *datasource.HealthMonitor
+	datasetSyncScheduler *datasource.DatasetSyncScheduler
+	publishSvc           *publish.Service
+	publishNodeMonitor   *publishnode.HealthMonitor
 }
 
 // StartBackground launches background workers such as datasource health polling.
@@ -59,10 +63,28 @@ func (s *Server) StartBackground(ctx context.Context) {
 	if s.dsMonitor != nil {
 		s.dsMonitor.Start(ctx)
 	}
+	if s.datasetSyncScheduler != nil {
+		s.datasetSyncScheduler.Start(ctx)
+	}
+	if s.publishSvc != nil {
+		s.publishSvc.StartWorker(ctx)
+	}
+	if s.publishNodeMonitor != nil {
+		s.publishNodeMonitor.Start(ctx)
+	}
 }
 
 // StopBackground gracefully stops all background workers and closes pooled datasource connections.
 func (s *Server) StopBackground() {
+	if s.publishNodeMonitor != nil {
+		s.publishNodeMonitor.Stop()
+	}
+	if s.publishSvc != nil {
+		s.publishSvc.StopWorker()
+	}
+	if s.datasetSyncScheduler != nil {
+		s.datasetSyncScheduler.Stop()
+	}
 	if s.dsMonitor != nil {
 		s.dsMonitor.Stop()
 	}
@@ -153,10 +175,13 @@ func (s *Server) installHandlers() error {
 	v1 := s.Router.Group("/api/v1")
 	v1.Use(generic.BodyLimit(s.deps.MaxBodyBytes))
 
-	v1.GET("/health", func(c *gin.Context) {
-		response.WriteOK(c, gin.H{"service": "ai-harns-twin", "status": "ok"})
-	})
+	healthFn := func(c *gin.Context) {
+		response.WriteOK(c, gin.H{"service": "harns-twin-studio", "status": "ok"})
+	}
+	v1.GET("/health", healthFn)
+	v1.HEAD("/health", healthFn)
 	v1.GET("/ready", s.readinessHandler)
+	v1.HEAD("/ready", s.readinessHandler)
 	mock.InstallHandler(v1)
 
 	if s.deps.DB == nil {
@@ -169,6 +194,11 @@ func (s *Server) installHandlers() error {
 		return fmt.Errorf("init auth service: %w", err)
 	}
 	userSvc.SetSessionInvalidator(authSvc)
+
+	publishNodeSvc := publishnode.NewService(publishnode.NewSQLStore(s.deps.DB))
+	s.publishNodeMonitor = publishnode.NewHealthMonitor(publishNodeSvc, 60*time.Second)
+	publishNodeGroup := v1.Group("/publishNodes", authSvc.Auth())
+	publishnode.InstallHandler(publishNodeGroup, publishNodeSvc)
 
 	authGroup := v1.Group("/auth")
 	authGroup.POST("/login", authSvc.LoginHandler)
@@ -229,13 +259,35 @@ func (s *Server) installHandlers() error {
 	dsGroup := v1.Group("/datasources", authSvc.Auth())
 	datasource.InstallHandler(dsGroup, dsSvc)
 
-	dataset.SetHarnsGatewaySigner(s.deps.HarnsGatewayToken)
 	dsetSvc := dataset.NewService(dataset.NewMySQLStore(s.deps.DB), dsSvc)
+	sceneSvc.SetDatasetValidator(dsetSvc)
+	dsetSvc.SetSceneReferenceProvider(sceneSvc)
 	dsSvc.SetDatasetSyncer(dsetSvc.SyncDatasourceDatasets)
+	s.datasetSyncScheduler = datasource.NewDatasetSyncScheduler(dsSvc, 60*time.Minute)
 
 	dsetGroup := v1.Group("/datasets", authSvc.Auth())
 	dataset.InstallHandler(dsetGroup, dsetSvc)
 	dsetGroup.GET("/:id/stream", dsetSvc.StreamHandler)
+
+	scanner := bundle.NewScanner(sceneSvc, resSvc, dsetSvc, dsSvc, objStore)
+	publishSvc := publish.NewService(scanner, s.deps.Runtime)
+	publishSvc.SetPublishMarker(sceneSvc.MarkPublished)
+	publishSvc.SetPublishedNodesRecorder(func(ctx context.Context, sceneID, operator string, nodes []publish.PublishedNode) error {
+		sceneNodes := make([]scene.ScenePublishNode, 0, len(nodes))
+		for _, n := range nodes {
+			sceneNodes = append(sceneNodes, scene.ScenePublishNode{NodeID: n.NodeID, NodeName: n.NodeName})
+		}
+		return sceneSvc.RecordPublishedNodes(ctx, sceneID, sceneNodes, operator)
+	})
+	publishSvc.SetPublishNodeService(publishNodeSvc)
+	publishSvc.SetTaskDB(s.deps.DB)
+	publishSvc.SetSceneNameResolver(sceneSvc.GetName)
+	publishSvc.SetSceneVersionResolver(sceneSvc.GetVersion)
+	publishSvc.SetVersionRecorder(sceneSvc.UpdateReleaseVersion)
+	publish.InstallHandler(sceneGroup, publishSvc)
+	taskGroup := v1.Group("/tasks", authSvc.Auth())
+	publish.InstallTaskHandler(taskGroup, publishSvc)
+	s.publishSvc = publishSvc
 
 	aiStore, err := aimgr.NewStore(s.deps.DB, s.deps.Security.TokenSecret)
 	if err != nil {

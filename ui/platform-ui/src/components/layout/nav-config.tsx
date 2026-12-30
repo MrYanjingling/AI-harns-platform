@@ -6,6 +6,7 @@ import {
   Layers,
   ShieldCheck,
   Users,
+  KeyRound,
 } from 'lucide-react'
 import type { MessageKey, NavSection } from '@harns/core'
 
@@ -76,6 +77,12 @@ export function createPlatformNav(base = '/platform'): NavSection[] {
               labelKey: 'layout.item.audit',
               hintKey: 'layout.hint.audit',
               icon: <History className="size-4" />,
+            },
+            {
+              to: `${base}/api-clients`,
+              labelKey: 'layout.item.apiClients',
+              hintKey: 'layout.hint.apiClients',
+              icon: <KeyRound className="size-4" />,
             },
           ],
         },

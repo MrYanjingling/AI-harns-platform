@@ -11,6 +11,7 @@ import (
 
 type propertyMessage struct {
 	Type    string         `json:"type"`
+	Replay  bool           `json:"replay,omitempty"`
 	Payload []propertyItem `json:"payload"`
 }
 
@@ -123,7 +124,7 @@ func propertyValue(value any) (string, bool) {
 }
 
 func mergePropertyMessages(messages []propertyMessage) ([]byte, error) {
-	merged := propertyMessage{Type: "property"}
+	merged := propertyMessage{Type: "property", Replay: true}
 	for _, message := range messages {
 		if message.Type != "" {
 			merged.Type = message.Type
@@ -131,4 +132,17 @@ func mergePropertyMessages(messages []propertyMessage) ([]byte, error) {
 		merged.Payload = append(merged.Payload, message.Payload...)
 	}
 	return json.Marshal(merged)
+}
+
+func ensureReplayPayload(payload []byte) []byte {
+	var message propertyMessage
+	if err := json.Unmarshal(payload, &message); err != nil || message.Type == "" || message.Replay {
+		return payload
+	}
+	message.Replay = true
+	encoded, err := json.Marshal(message)
+	if err != nil {
+		return payload
+	}
+	return encoded
 }

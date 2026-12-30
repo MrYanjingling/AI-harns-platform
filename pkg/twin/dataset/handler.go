@@ -26,6 +26,7 @@ func InstallHandler(group *gin.RouterGroup, svc *Service) {
 	group.GET("", svc.ListHandler)
 	group.POST("/test", svc.TestConfigHandler)
 	group.POST("/sync-mqtt-schema", svc.SyncMQTTSchemaHandler)
+	group.POST("/test-control", svc.TestControlByConfigHandler)
 	group.GET("/:id", svc.GetHandler)
 	group.GET("/:id/devices", svc.ListDevicesHandler)
 	group.POST("", svc.CreateHandler)
@@ -161,6 +162,20 @@ func (s *Service) TestByIDHandler(c *gin.Context) {
 		}
 	}
 	res, err := s.TestByID(c.Request.Context(), c.Param("id"), req, operatorFromContext(c))
+	if err != nil {
+		response.WriteError(c, err)
+		return
+	}
+	response.WriteOK(c, res)
+}
+
+// TestControlByConfigHandler handles POST /api/v1/datasets/test-control.
+func (s *Service) TestControlByConfigHandler(c *gin.Context) {
+	var req ControlTestRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	res, err := s.TestControlByConfig(c.Request.Context(), req)
 	if err != nil {
 		response.WriteError(c, err)
 		return

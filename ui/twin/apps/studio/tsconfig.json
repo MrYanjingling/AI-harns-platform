@@ -3,7 +3,8 @@
   "compilerOptions": {
     "types": ["vite/client", "node", "react-dom"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@harns/core/pagination": ["../../../core/src/components/shared/Pagination.tsx"]
     }
   },
   "include": ["src", "vite.config.ts"]

@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS `scene_publish_task` (
+  `id` VARCHAR(64) NOT NULL COMMENT '发布任务/记录 ID',
+  `scene_id` VARCHAR(64) NOT NULL COMMENT '被发布场景 ID',
+  `scene_name` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '被发布场景名称快照',
+  `node_id` VARCHAR(64) NOT NULL COMMENT '目标发布节点 ID',
+  `node_name` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '目标发布节点名称快照',
+  `endpoint` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '目标发布节点地址快照',
+  `relate_scene_id` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '本次发布的主场景 ID',
+  `release_version` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '发布版本号',
+  `status` VARCHAR(24) NOT NULL DEFAULT 'pending' COMMENT '任务状态: pending/running/success/failed/canceled',
+  `error_message` VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '失败原因',
+  `package_id` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '运行态导入包 ID',
+  `operator` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '发布操作人',
+  `created_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '任务创建时间',
+  `started_time` DATETIME NULL COMMENT '任务开始时间',
+  `finished_time` DATETIME NULL COMMENT '任务结束时间',
+  `duration_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '任务耗时（毫秒）',
+  PRIMARY KEY (`id`),
+  KEY `idx_scene_publish_task_scene` (`scene_id`, `created_time`),
+  KEY `idx_scene_publish_task_node` (`node_id`, `created_time`),
+  KEY `idx_scene_publish_task_status` (`status`, `created_time`),
+  KEY `idx_scene_publish_task_relate` (`relate_scene_id`, `created_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='场景发布任务表';

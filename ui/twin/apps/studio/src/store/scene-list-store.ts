@@ -25,7 +25,7 @@ async function fetchCategorySummaries(category: SceneCategory): Promise<SceneSum
   return Array.isArray(res?.list) ? res.list : []
 }
 
-function sceneToSummary(doc: SceneDocument): SceneSummary {
+function sceneToSummary(doc: SceneDocument, publishStatus = 0): SceneSummary {
   const raw = doc as SceneDocument & {
     createdAt?: string
     createdBy?: string
@@ -34,6 +34,7 @@ function sceneToSummary(doc: SceneDocument): SceneSummary {
   return {
     id: doc.id,
     version: doc.version ?? '1.0.0',
+    publishStatus,
     sceneCategory: resolveSceneCategory(doc),
     name: doc.name,
     description: doc.description ?? '',
@@ -262,7 +263,7 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       updatedAt: new Date().toISOString(),
     }
     const created = await createRemoteScene(draft)
-    const summary = sceneToSummary(created)
+    const summary = sceneToSummary(created, 0)
     const prev = get().scenesByCategory
     set({
       scenesByCategory: {
@@ -283,8 +284,10 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       sceneCategory: category,
       updatedAt: new Date().toISOString(),
     })
-    const summary = sceneToSummary(updated)
     const cur = get().scenesByCategory
+    const prevSummary = cur[category].find((scene) => scene.id === id)
+    const summary = sceneToSummary(updated, prevSummary?.publishStatus ?? 0)
+    summary.publishNodes = prevSummary?.publishNodes
     const exists = cur[category].some((scene) => scene.id === id)
     set({
       scenesByCategory: {
@@ -306,9 +309,11 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
       updatedAt: new Date().toISOString(),
     }
     const updated = await updateRemoteScene(updatedDraft)
-    const summary = sceneToSummary(updated)
     const prev = get().scenesByCategory
     const list = prev[category]
+    const prevSummary = list.find((scene) => scene.id === updated.id)
+    const summary = sceneToSummary(updated, prevSummary?.publishStatus ?? 0)
+    summary.publishNodes = prevSummary?.publishNodes
     const exists = list.some((scene) => scene.id === updated.id)
     const nextList = exists
       ? list.map((scene) => (scene.id === updated.id ? summary : scene))
@@ -322,7 +327,7 @@ export const useSceneListStore = create<SceneListState>((set, get) => ({
 
   duplicateScene: async (id, category) => {
     const created = await duplicateRemoteScene(id)
-    const summary = sceneToSummary(created)
+    const summary = sceneToSummary(created, 0)
     const prev = get().scenesByCategory
     set({
       scenesByCategory: {

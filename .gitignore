@@ -1,5 +1,7 @@
 # Build output
 /_output/
+/twin
+/harns-twin-runtime
 
 # IDE
 /.idea/
@@ -28,5 +30,6 @@
 /ui/twin/**/node_modules/
 /ui/twin/**/dist/
 
-# Local-only twin config (contains credentials, never commit)
+# Local-only twin studio config (contains credentials, never commit)
 /etc/twin/config.yaml
+/etc/harns-twin-studio/config.yaml

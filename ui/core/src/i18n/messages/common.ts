@@ -83,6 +83,10 @@ export const common = defineMessages({
     'common.pagination.next': '下一页',
     'common.pagination.goTo': '跳至',
     'common.pagination.pageUnit': '页',
+    'common.pagination.summary': '共 {total} 条 · {page}/{pages}',
+    'common.pagination.first': '首页',
+    'common.pagination.last': '末页',
+    'common.pagination.perPageAria': '每页条数',
 
     'common.time.justNow': '刚刚',
     'common.time.secondsAgo': '{count} 秒前',
@@ -214,6 +218,10 @@ export const common = defineMessages({
     'common.pagination.next': 'Next',
     'common.pagination.goTo': 'Go to',
     'common.pagination.pageUnit': 'page',
+    'common.pagination.summary': '{total} items · {page}/{pages}',
+    'common.pagination.first': 'First',
+    'common.pagination.last': 'Last',
+    'common.pagination.perPageAria': 'Items per page',
 
     'common.time.justNow': 'Just now',
     'common.time.secondsAgo': '{count} seconds ago',

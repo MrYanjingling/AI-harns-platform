@@ -136,7 +136,7 @@ func (m *memStore) ListPollingTargets(_ context.Context) ([]*Datasource, error) 
 	defer m.mu.Unlock()
 	out := make([]*Datasource, 0)
 	for _, v := range m.items {
-		if v.Status == StatusEnabled && (v.Type == TypeHTTP || v.Type == TypeDatabase || v.Type == TypeHarnsGateway) {
+		if v.Status == StatusEnabled && (v.Type == TypeHTTP || v.Type == TypeDatabase || v.Type == TypeHarnsGateway || v.Type == TypeHarnsIoT) {
 			cp := *v
 			out = append(out, &cp)
 		}
@@ -223,6 +223,15 @@ func TestHarnsGatewayHealthPollingAndAutoSync(t *testing.T) {
 			_, _ = w.Write([]byte(`{"code":200,"data":{"status":"ok","gatewayId":"` + reportedGatewayID + `"}}`))
 			return
 		}
+		if r.URL.Path == "/api/v1/gatewayMeta" {
+			if r.Header.Get("X-Api-Token") == "" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"code":200,"data":{"id":"` + reportedGatewayID + `"}}`))
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer ts.Close()
@@ -238,6 +247,8 @@ func TestHarnsGatewayHealthPollingAndAutoSync(t *testing.T) {
 	ctx := context.Background()
 	cfgBytes, _ := json.Marshal(HarnsGatewayConfig{
 		ServerURL:       ts.URL,
+		GatewayID:       "gw-1",
+		Secret:          "gw-secret",
 		HealthURL:       "/api/v1/health",
 		AutoSyncDataset: true,
 	})

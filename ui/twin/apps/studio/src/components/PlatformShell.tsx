@@ -15,6 +15,7 @@ import {
   Moon,
   Settings,
   Shapes,
+  Send,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -51,6 +52,7 @@ export type PlatformMenuKey =
   | 'datasets'
   | 'ai'
   | 'users'
+  | 'publishNodes'
 
 function PreferencesPopover() {
   const { t, locale, setLocale } = useI18n()
@@ -239,7 +241,7 @@ export function PlatformShell({
   const [resizing, setResizing] = useState(false)
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
     if (activeMenu === 'dashboard' || activeMenu === 'scada' || activeMenu === 'scene3d') return 'scene'
-    if (activeMenu === 'users') return 'system'
+    if (activeMenu === 'users' || activeMenu === 'publishNodes') return 'system'
     if (activeMenu === 'datasources' || activeMenu === 'datasets') return 'data'
     if (activeMenu === 'ai') return 'ai'
     if (activeMenu === 'resources') return 'resource'
@@ -262,7 +264,7 @@ export function PlatformShell({
 
   const visibleResourceLibraries = RESOURCE_LIBRARY_META.filter((meta) => !meta.hidden)
   const isSceneMenu = activeMenu === 'dashboard' || activeMenu === 'scada' || activeMenu === 'scene3d'
-  const isSystemMenu = activeMenu === 'users'
+  const isSystemMenu = activeMenu === 'users' || activeMenu === 'publishNodes'
   const isDataMenu = activeMenu === 'datasources' || activeMenu === 'datasets'
   const isAIMenu = activeMenu === 'ai'
   const isResourceMenu = activeMenu === 'resources'
@@ -287,7 +289,7 @@ export function PlatformShell({
     : isAIMenu
       ? t('nav.aiModels')
       : isSystemMenu
-        ? t('nav.users')
+        ? t(activeMenu === 'publishNodes' ? 'nav.publishNodes' : 'nav.users')
         : isDataMenu
           ? t(activeMenu === 'datasources' ? 'nav.datasources' : 'nav.datasets')
           : breadcrumbSub
@@ -579,6 +581,26 @@ export function PlatformShell({
                       </span>
                     ) : (
                       <span className="min-w-0 flex-1 truncate">{t('nav.users')}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenGroup('system')
+                      onSelectMenu('publishNodes')
+                    }}
+                    title={collapsed ? t('nav.publishNodes') : undefined}
+                    aria-label={collapsed ? t('nav.publishNodes') : undefined}
+                    className={`app-nav-item app-nav-leaf w-full text-left ${
+                      collapsed ? 'app-nav-item--icon-only' : 'app-nav-leaf--nested'
+                    } ${activeMenu === 'publishNodes' ? 'app-nav-leaf--active' : ''}`}
+                  >
+                    {collapsed ? (
+                      <span className="flex size-4 shrink-0 items-center justify-center">
+                        <Send className="size-4" />
+                      </span>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate">{t('nav.publishNodes')}</span>
                     )}
                   </button>
                 </div>

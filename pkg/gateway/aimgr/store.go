@@ -52,6 +52,9 @@ func (s *Store) Initialize(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, schemaSQL); err != nil {
 		return err
 	}
+	if err := s.ensureColumns(ctx); err != nil {
+		return err
+	}
 	now := formatTime(time.Now().UTC())
 	_, err := s.db.ExecContext(ctx,
 		`INSERT OR IGNORE INTO ai_settings
@@ -59,6 +62,51 @@ func (s *Store) Initialize(ctx context.Context) error {
 		  image_model, image_endpoint_url, image_api_key_cipher, updated_time)
 		 VALUES (1, 0, 0, 0, '', '', '', '', NULL, '', '', '', NULL, ?)`, now)
 	return err
+}
+
+func (s *Store) ensureColumns(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(ai_settings)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	existing := make(map[string]struct{})
+	for rows.Next() {
+		var (
+			cid       int
+			name      string
+			columnTyp string
+			notNull   int
+			defaultV  sql.NullString
+			pk        int
+		)
+		if err := rows.Scan(&cid, &name, &columnTyp, &notNull, &defaultV, &pk); err != nil {
+			return err
+		}
+		existing[name] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	columns := []struct {
+		name       string
+		definition string
+	}{
+		{name: "vision_enabled", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{name: "image_model", definition: "TEXT NOT NULL DEFAULT ''"},
+		{name: "image_endpoint_url", definition: "TEXT NOT NULL DEFAULT ''"},
+		{name: "image_api_key_cipher", definition: "BLOB"},
+	}
+	for _, column := range columns {
+		if _, ok := existing[column.name]; ok {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx,
+			fmt.Sprintf(`ALTER TABLE ai_settings ADD COLUMN %s %s`, column.name, column.definition)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GetSettings returns the AI configuration.

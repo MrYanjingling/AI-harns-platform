@@ -106,6 +106,16 @@ func (s *Store) DriverSchema(ctx context.Context, driverType, driverModel string
 	return json.RawMessage(schema), nil
 }
 
+// CollectionExists reports whether a collection with the given id exists.
+func (s *Store) CollectionExists(ctx context.Context, id string) (bool, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM collections WHERE id = ?`, id).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
 // Create inserts a collection and its variables in one transaction.
 func (s *Store) Create(ctx context.Context, record *CollectionRecord) error {
 	tx, err := s.db.BeginTx(ctx, nil)

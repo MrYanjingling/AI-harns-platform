@@ -1,24 +1,15 @@
 import { NumberInput } from '@/components/NumberInput'
 import {
-  ArrowLeft,
   ArrowLeftRight,
-  ArrowRight,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Code2,
   Eye,
   Globe,
   Loader2,
   Pencil,
-  Play,
   Plus,
   RefreshCw,
   Search,
-  Table2,
   Trash2,
   X,
-  XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -27,9 +18,12 @@ import {
   batchDeleteDatasets,
   createDataset,
   deleteDataset,
+  getDataset,
   listDatasetDevices,
   listDatasets,
   testDatasetById,
+  testDatasetControlConfig,
+  type DatasetControlTestResult,
   syncMqttDatasetSchema,
   testDatasetConfig,
   updateDataset,
@@ -44,6 +38,7 @@ import {
 import { listDatasources, type DatasourceItem, type DatasourceType } from '@/api/datasource-api'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { GatewaySelect } from '@/components/GatewaySelect'
+import { Pagination } from '@harns/core/pagination'
 import { DatasetFieldsSchemaEditor } from '@/components/DatasetFieldsSchemaEditor'
 import { TruncatedCell } from '@/components/TruncatedCell'
 import { IconActionButton } from '@/components/IconActionButton'
@@ -58,6 +53,7 @@ interface KVRow {
 }
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] as const
+const HTTP_CONTROL_METHODS = ['POST', 'PUT'] as const
 type HTTPMethod = (typeof HTTP_METHODS)[number]
 
 const DATASET_TYPE_OPTIONS: Array<{ value: DatasourceType; label: string }> = [
@@ -70,8 +66,6 @@ const DATASET_TYPE_OPTIONS: Array<{ value: DatasourceType; label: string }> = [
   { value: 'redis', label: 'Redis' },
   { value: 'kafka', label: 'Kafka' },
 ]
-
-const FIELD_VALUE_TYPES = ['string', 'number', 'boolean', 'object', 'array'] as const
 
 function formatSample(val: unknown): string {
   if (val === undefined || val === null) return '—'
@@ -108,6 +102,40 @@ function jsonInputError(text: string, requireObject: boolean): string | undefine
   return undefined
 }
 
+function unwrapTransformScript(script: string): string {
+  const trimmed = script.trim()
+  if (!trimmed) return ''
+  const match = trimmed.match(/^function\s*\(\s*data\s*\)\s*\{([\s\S]*)\}$/)
+  if (!match) return script
+  const body = match[1] ?? ''
+  return body.replace(/^\r?\n/, '').replace(/\r?\n$/, '')
+}
+
+type DatasetPurpose = 1 | 2 | 3
+
+const DATASET_PURPOSE_OPTIONS: Array<{ value: DatasetPurpose; zh: string; en: string }> = [
+  { value: 1, zh: '采集', en: 'Collect' },
+  { value: 2, zh: '反控', en: 'Control' },
+  { value: 3, zh: '采集和反控', en: 'Collect & Control' },
+]
+
+function datasetPurposeOptions(type: DatasourceType | '') {
+  if (type === 'harnsGateway' || type === 'harnsIot') {
+    return DATASET_PURPOSE_OPTIONS.filter((opt) => opt.value === 3)
+  }
+  if (type === 'websocket') {
+    return DATASET_PURPOSE_OPTIONS
+  }
+  if (type === 'http' || type === 'mqtt' || type === 'kafka' || type === 'redis') {
+    return DATASET_PURPOSE_OPTIONS.filter((opt) => opt.value === 1 || opt.value === 2)
+  }
+  return DATASET_PURPOSE_OPTIONS.filter((opt) => opt.value === 1)
+}
+
+function defaultDatasetPurpose(type: DatasourceType | ''): DatasetPurpose {
+  return type === 'harnsGateway' || type === 'harnsIot' ? 3 : 1
+}
+
 function parseKVRows(raw: unknown, prefix: string): KVRow[] {
   const rows = Array.isArray(raw) ? raw : []
   return rows
@@ -131,6 +159,7 @@ function parseHTTPQuery(raw: Record<string, unknown> | undefined): {
   dynamicTestData: string
   responsePath: string
   transformScript: string
+  samplePayload: string
 } {
   const m = typeof raw?.method === 'string' ? raw.method.toUpperCase() : 'GET'
   const method: HTTPMethod = (HTTP_METHODS as readonly string[]).includes(m) ? (m as HTTPMethod) : 'GET'
@@ -138,6 +167,12 @@ function parseHTTPQuery(raw: Record<string, unknown> | undefined): {
   const body = typeof raw?.body === 'string' ? raw.body : ''
   const responsePath = typeof raw?.responsePath === 'string' ? raw.responsePath : ''
   const transformScript = typeof raw?.transformScript === 'string' ? raw.transformScript : ''
+  const samplePayload =
+    raw?.samplePayload === undefined || raw?.samplePayload === null
+      ? ''
+      : typeof raw.samplePayload === 'string'
+        ? raw.samplePayload
+        : JSON.stringify(raw.samplePayload, null, 2)
 
   const queryParams = parseKVRows(raw?.queryParams, 'qp')
   const formBody = parseKVRows(raw?.formBody, 'form')
@@ -164,7 +199,19 @@ function parseHTTPQuery(raw: Record<string, unknown> | undefined): {
       ? JSON.stringify(raw.dynamicTestData)
       : ''
 
-  return { method, path, queryParams, headers, bodyType, body, formBody, dynamicTestData, responsePath, transformScript }
+  return {
+    method,
+    path,
+    queryParams,
+    headers,
+    bodyType,
+    body,
+    formBody,
+    dynamicTestData,
+    responsePath,
+    transformScript,
+    samplePayload,
+  }
 }
 
 function buildHTTPQuery(form: {
@@ -178,6 +225,7 @@ function buildHTTPQuery(form: {
   dynamicTestData?: Record<string, unknown>
   responsePath: string
   transformScript: string
+  samplePayload?: string
 }): HTTPDatasetQueryConfig {
   const queryParams = form.queryParams
     .filter((r) => r.enabled && r.key.trim())
@@ -205,6 +253,13 @@ function buildHTTPQuery(form: {
   }
   if (form.responsePath.trim()) cfg.responsePath = form.responsePath.trim()
   if (form.transformScript.trim()) cfg.transformScript = form.transformScript.trim()
+  if (form.samplePayload?.trim()) {
+    try {
+      cfg.samplePayload = JSON.parse(form.samplePayload)
+    } catch {
+      // validation happens before save; ignore malformed transient payload here
+    }
+  }
   return cfg
 }
 
@@ -228,6 +283,7 @@ export function DatasetManager({
   const { locale } = useI18n()
   const apiLang = locale === 'en-US' ? 'en-US' : 'zh-CN'
   const isEn = locale === 'en-US'
+  const L = (zh: string, en: string) => (isEn ? en : zh)
 
   const [datasources, setDatasources] = useState<DatasourceItem[]>([])
   const [items, setItems] = useState<DatasetItem[]>([])
@@ -249,8 +305,7 @@ export function DatasetManager({
   // 2-step HTTP Dataset Wizard modal
   const [wizardOpen, setWizardOpen] = useState(false)
   const [lockedDatasource, setLockedDatasource] = useState(false)
-  const [wizardStep, setWizardStep] = useState<1 | 2>(1)
-  const [datasetType, setDatasetType] = useState<DatasourceType>('http')
+  const [datasetType, setDatasetType] = useState<DatasourceType | ''>('')
   const [typeConfig, setTypeConfig] = useState<Record<string, string>>({})
   const [editingItem, setEditingItem] = useState<DatasetItem | null>(null)
   const [datasourceId, setDatasourceId] = useState('')
@@ -258,12 +313,17 @@ export function DatasetManager({
   const [datasetIdInput, setDatasetIdInput] = useState('')
   const [refreshIntervalMs, setRefreshIntervalMs] = useState(0)
   const [description, setDescription] = useState('')
+  const [purpose, setPurpose] = useState<DatasetPurpose>(1)
 
   // Step 1: HTTP connection request state
   const [method, setMethod] = useState<HTTPMethod>('GET')
   const [bodyType, setBodyType] = useState<HTTPBodyType>('none')
   const [formBody, setFormBody] = useState<KVRow[]>([])
   const [transformScript, setTransformScript] = useState('')
+  const [httpTransformEnabled, setHttpTransformEnabled] = useState(false)
+  const [httpSamplePayload, setHttpSamplePayload] = useState('')
+  const [mqttTransformEnabled, setMqttTransformEnabled] = useState(false)
+  const [redisKeyMode, setRedisKeyMode] = useState<'single' | 'multi'>('single')
   const [path, setPath] = useState('')
   const [reqTab, setReqTab] = useState<'query' | 'headers' | 'body'>('query')
   const [queryParams, setQueryParams] = useState<KVRow[]>([])
@@ -275,11 +335,15 @@ export function DatasetManager({
   const [responsePath, setResponsePath] = useState('')
   const [dataShape, setDataShape] = useState<DatasetDataShape>('array')
   const [fieldsSchema, setFieldsSchema] = useState<DatasetFieldSchema[]>([])
-  const [testResult, setTestResult] = useState<DatasetTestResult | null>(null)
   const [previewMode, setPreviewMode] = useState<'table' | 'json'>('table')
   const [testing, setTesting] = useState(false)
   const [syncingSchema, setSyncingSchema] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [controlTestOpen, setControlTestOpen] = useState(false)
+  const [controlTestParams, setControlTestParams] = useState('{}')
+  const [controlTestLoading, setControlTestLoading] = useState(false)
+  const [controlTestResult, setControlTestResult] = useState<DatasetControlTestResult | null>(null)
+  const [controlTestError, setControlTestError] = useState('')
 
   // Quick preview modal for existing dataset row
   const [previewItem, setPreviewItem] = useState<DatasetItem | null>(null)
@@ -290,7 +354,7 @@ export function DatasetManager({
   const [previewDeviceKey, setPreviewDeviceKey] = useState<string>('')
   const [wizardIoTDevices, setWizardIoTDevices] = useState<IoTDeviceItem[]>([])
 
-  const pageSize = 20
+  const [pageSize, setPageSize] = useState(20)
 
   useEffect(() => {
     setDatasourceFilter(initialDatasourceId)
@@ -298,7 +362,7 @@ export function DatasetManager({
   }, [initialDatasourceId])
 
   const typeDatasources = useMemo(
-    () => datasources.filter((d) => d.type === datasetType),
+    () => (datasetType ? datasources.filter((d) => d.type === datasetType) : []),
     [datasources, datasetType],
   )
 
@@ -341,7 +405,7 @@ export function DatasetManager({
     } finally {
       setLoading(false)
     }
-  }, [page, keyword, datasourceFilter, statusFilter, reloadToken, apiLang])
+  }, [page, pageSize, keyword, datasourceFilter, statusFilter, reloadToken, apiLang])
 
   useEffect(() => {
     void fetchDatasources()
@@ -365,8 +429,12 @@ export function DatasetManager({
 
   const handleTypeChange = (next: DatasourceType) => {
     setDatasetType(next)
+    setPurpose(defaultDatasetPurpose(next))
+    setRefreshIntervalMs(next === 'mqtt' ? 0 : 1000)
     setTypeConfig({})
-    setDatasourceId(datasources.find((d) => d.type === next)?.id ?? '')
+    setMqttTransformEnabled(false)
+    setRedisKeyMode('single')
+    setDatasourceId('')
   }
 
   const parseTypeConfig = (
@@ -397,11 +465,11 @@ export function DatasetManager({
       case 'mqtt':
       case 'kafka':
       case 'websocket':
-        ;['topic', 'qos', 'groupId', 'responsePath', 'channel', 'subscribeMessage', 'transformScript'].forEach(put)
+        ;['topic', 'qos', 'groupId', 'responsePath', 'channel', 'subscribeMessage', 'transformScript', 'payloadTemplate'].forEach(put)
         putJSON('samplePayload')
         break
       case 'redis':
-        ;['dataType', 'paramType', 'key', 'limit', 'transformScript'].forEach(put)
+        ;['dataType', 'key', 'limit', 'transformScript', 'command', 'field', 'valueTemplate', 'member', 'score', 'expireSeconds'].forEach(put)
         putList('fields')
         putList('keys')
         putJSON('dynamicTestData')
@@ -458,6 +526,13 @@ export function DatasetManager({
           transformScript: transform,
         }
       case 'mqtt':
+        if (purpose === 2) {
+          return {
+            topic: (c.topic ?? '').trim(),
+            qos: num(c.qos),
+            payloadTemplate: (c.payloadTemplate ?? '').trim(),
+          }
+        }
         return {
           topic: (c.topic ?? '').trim(),
           qos: num(c.qos),
@@ -466,6 +541,12 @@ export function DatasetManager({
           transformScript: transform,
         }
       case 'kafka':
+        if (purpose === 2) {
+          return {
+            topic: (c.topic ?? '').trim(),
+            payloadTemplate: (c.payloadTemplate ?? '').trim(),
+          }
+        }
         return {
           topic: (c.topic ?? '').trim(),
           groupId: (c.groupId ?? '').trim(),
@@ -473,17 +554,30 @@ export function DatasetManager({
           samplePayload: sample,
           transformScript: transform,
         }
-      case 'redis':
+      case 'redis': {
+        const redisType = c.dataType || 'string'
+        if (purpose === 2) {
+          return {
+            dataType: redisType,
+            key: (c.key ?? '').trim(),
+            command: (c.command ?? '').trim() || (redisType === 'list' ? 'lpush' : undefined),
+            field: redisType === 'hash' ? (c.field ?? '').trim() : undefined,
+            valueTemplate: (c.valueTemplate ?? '').trim(),
+            member: redisType === 'zset' ? (c.member ?? '').trim() : undefined,
+            score: redisType === 'zset' ? (c.score ?? '').trim() : undefined,
+            expireSeconds: redisType === 'string' ? num(c.expireSeconds) : 0,
+          }
+        }
         return {
-          dataType: c.dataType || 'string',
-          paramType: c.paramType || 'fixed',
+          dataType: redisType,
           key: (c.key ?? '').trim(),
           keys: splitList(c.keys),
           fields: splitList(c.fields),
           dynamicTestData: dynamic,
-          limit: num(c.limit),
+          limit: redisType === 'list' || redisType === 'zset' ? num(c.limit) : 0,
           transformScript: transform,
         }
+      }
       case 'websocket':
         return {
           channel: (c.channel ?? '').trim(),
@@ -528,25 +622,28 @@ export function DatasetManager({
 
   const openCreateWizard = (preset?: { datasourceId: string; datasetType: DatasourceType }) => {
     setEditingItem(null)
-    setWizardStep(1)
-    const nextType = preset?.datasetType ?? 'http'
+    const selectedFilterDs = datasourceFilter
+      ? datasources.find((d) => d.id === datasourceFilter)
+      : undefined
+    const nextType: DatasourceType | '' = preset?.datasetType ?? selectedFilterDs?.type ?? ''
     setDatasetType(nextType)
+    setPurpose(defaultDatasetPurpose(nextType))
     setTypeConfig({})
-    const defaultDs =
-      preset?.datasourceId ||
-      (datasourceFilter && datasources.find((d) => d.id === datasourceFilter && d.type === nextType)?.id) ||
-      datasources.find((d) => d.type === nextType)?.id ||
-      ''
+    const defaultDs = preset?.datasourceId ?? selectedFilterDs?.id ?? ''
     setDatasourceId(defaultDs)
     setLockedDatasource(Boolean(preset))
     setName('')
     setDatasetIdInput('')
-    setRefreshIntervalMs(1000)
+    setRefreshIntervalMs(nextType === 'mqtt' ? 0 : 1000)
     setDescription('')
     setMethod('GET')
     setBodyType('none')
     setFormBody([])
     setTransformScript('')
+    setHttpTransformEnabled(false)
+    setHttpSamplePayload('')
+    setMqttTransformEnabled(false)
+    setRedisKeyMode('single')
     setPath('')
     setReqTab('query')
     setQueryParams([])
@@ -556,7 +653,6 @@ export function DatasetManager({
     setResponsePath('')
     setDataShape('array')
     setFieldsSchema([])
-    setTestResult(null)
     setPreviewMode('table')
     setSyncingSchema(false)
     setWizardOpen(true)
@@ -571,39 +667,68 @@ export function DatasetManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCreateDatasource])
 
-  const openEditWizard = (item: DatasetItem) => {
+  const openEditWizard = async (item: DatasetItem) => {
+    let detail = item
+    try {
+      detail = await getDataset(item.id, apiLang)
+    } catch {
+      detail = item
+    }
     setLockedDatasource(false)
-    setEditingItem(item)
-    setWizardStep(1)
-    setDatasetType(item.type)
-    setTypeConfig(parseTypeConfig(item.type, item.queryConfig))
-    if (item.type === 'harnsIot') {
-      void listDatasetDevices(item.id, undefined, apiLang)
+    setEditingItem(detail)
+    const detailPurpose = (Number(detail.purpose) as DatasetPurpose) || defaultDatasetPurpose(detail.type)
+    const isHttpControlDetail = detail.type === 'http' && detailPurpose === 2
+    const isRedisControlDetail = detail.type === 'redis' && detailPurpose === 2
+    const isKafkaControlDetail = detail.type === 'kafka' && detailPurpose === 2
+    const parsedTypeConfig = parseTypeConfig(detail.type, detail.queryConfig)
+    if (isRedisControlDetail || isKafkaControlDetail) parsedTypeConfig.transformScript = ''
+    if (isKafkaControlDetail) {
+      parsedTypeConfig.responsePath = ''
+      parsedTypeConfig.samplePayload = ''
+    }
+    if (detail.type === 'redis') {
+      const multiKey = Boolean((parsedTypeConfig.keys ?? '').trim())
+      setRedisKeyMode(multiKey ? 'multi' : 'single')
+      if (multiKey) parsedTypeConfig.key = ''
+    }
+    setDatasetType(detail.type)
+    setPurpose(detailPurpose)
+    setTypeConfig(parsedTypeConfig)
+    if (detail.type === 'harnsIot') {
+      void listDatasetDevices(detail.id, undefined, apiLang)
         .then((res) => setWizardIoTDevices(res?.list ?? []))
         .catch(() => setWizardIoTDevices([]))
     } else {
       setWizardIoTDevices([])
     }
-    setDatasourceId(item.datasourceId)
-    setName(item.name)
-    setDatasetIdInput(item.id)
-    setRefreshIntervalMs(item.refreshIntervalMs > 0 ? item.refreshIntervalMs : 1000)
-    setDescription(item.description ?? '')
-    const parsed = parseHTTPQuery(item.queryConfig)
-    setMethod(parsed.method)
-    setBodyType(parsed.bodyType)
+    setDatasourceId(detail.datasourceId)
+    setName(detail.name)
+    setDatasetIdInput(detail.id)
+    setRefreshIntervalMs(
+      detail.type === 'mqtt' || isHttpControlDetail || isRedisControlDetail || isKafkaControlDetail
+        ? 0
+        : detail.refreshIntervalMs > 0
+          ? detail.refreshIntervalMs
+          : 1000,
+    )
+    setDescription(detail.description ?? '')
+    const parsed = parseHTTPQuery(detail.queryConfig)
+    setMethod(isHttpControlDetail && parsed.method !== 'POST' && parsed.method !== 'PUT' ? 'POST' : parsed.method)
+    setBodyType(isHttpControlDetail && parsed.bodyType === 'none' ? 'json' : parsed.bodyType)
     setFormBody(parsed.formBody)
-    setTransformScript(parsed.transformScript)
+    setTransformScript(isHttpControlDetail ? '' : parsed.transformScript)
+    setHttpTransformEnabled(!isHttpControlDetail && Boolean(parsed.transformScript.trim()))
+    setHttpSamplePayload(isHttpControlDetail ? '' : parsed.samplePayload)
+    setMqttTransformEnabled(!isRedisControlDetail && !isKafkaControlDetail && Boolean(parsed.transformScript.trim()))
     setDynamicParamsJson(parsed.dynamicTestData)
     setPath(parsed.path)
     setQueryParams(parsed.queryParams)
     setHeaders(parsed.headers)
     setBody(parsed.body)
-    setResponsePath(parsed.responsePath)
-    setReqTab('query')
-    setDataShape(item.dataShape)
-    setFieldsSchema(item.fieldsSchema ?? [])
-    setTestResult(null)
+    setResponsePath(isHttpControlDetail ? '' : parsed.responsePath)
+    setReqTab(isHttpControlDetail ? 'body' : 'query')
+    setDataShape(isHttpControlDetail || isRedisControlDetail || isKafkaControlDetail ? 'object' : detail.dataShape)
+    setFieldsSchema(isHttpControlDetail || isRedisControlDetail || isKafkaControlDetail ? [] : (detail.fieldsSchema ?? []))
     setPreviewMode('table')
     setSyncingSchema(false)
     setWizardOpen(true)
@@ -629,12 +754,21 @@ export function DatasetManager({
     }
   }
 
-  const runTestAndExtract = async (advanceToStep2: boolean) => {
+  const runTestAndExtract = async () => {
     if (!datasourceId) {
-      toast.error('请先选择一个 HTTP 数据源')
+      toast.error('请先选择数据源')
       return
     }
-    if (method !== 'GET' && bodyType === 'json' && jsonInputError(body, false)) {
+    if (datasetType === 'http' && !path.trim()) {
+      toast.error('请先填写请求地址')
+      return
+    }
+    if (
+      !(datasetType === 'http' && purpose === 2) &&
+      method !== 'GET' &&
+      bodyType === 'json' &&
+      jsonInputError(body, false)
+    ) {
       toast.error('请求体 JSON 格式错误')
       return
     }
@@ -656,6 +790,7 @@ export function DatasetManager({
               dynamicTestData: params ?? undefined,
               responsePath,
               transformScript,
+              samplePayload: httpSamplePayload,
             })
           : buildTypeQueryConfig()
       const res = await testDatasetConfig(
@@ -666,12 +801,14 @@ export function DatasetManager({
         },
         apiLang,
       )
-      setTestResult(res)
       if (!res.ok) {
         toast.error(res.message)
         return
       }
       setDataShape(res.dataShape)
+      if (datasetType === 'http') {
+        setHttpSamplePayload(res.data === undefined ? '' : JSON.stringify(res.data, null, 2))
+      }
       // 保留用户已修改过的中文显示名与单位
       setFieldsSchema((prev) => {
         const prevMap = new Map(prev.map((f) => [f.fieldKey, f]))
@@ -687,7 +824,6 @@ export function DatasetManager({
         })
       })
       toast.success(`解析成功：识别为${res.dataShape === 'array' ? '数组' : '对象'}，共 ${res.fields.length} 个字段 (${res.latencyMs}ms)`)
-      if (advanceToStep2) setWizardStep(2)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '请求测试失败')
     } finally {
@@ -696,6 +832,7 @@ export function DatasetManager({
   }
 
   const handleSyncMqttSchema = async () => {
+    if (purpose !== 1) return
     if (!datasourceId) {
       toast.error('请选择 MQTT 数据源')
       return
@@ -713,6 +850,7 @@ export function DatasetManager({
           topic,
           qos: Number(typeConfig.qos) || 0,
           responsePath: (typeConfig.responsePath ?? '').trim(),
+          transformScript: (typeConfig.transformScript ?? '').trim(),
         },
         apiLang,
       )
@@ -734,6 +872,10 @@ export function DatasetManager({
   }
 
   const handleSave = async () => {
+    if (!datasetType) {
+      toast.error('请选择数据源类型')
+      return
+    }
     if (!datasourceId) {
       toast.error('请选择所属数据源')
       return
@@ -742,7 +884,7 @@ export function DatasetManager({
       toast.error('请填写数据集名称')
       return
     }
-    if (datasetType === 'mqtt') {
+    if (datasetType === 'mqtt' && purpose === 1) {
       const rawPayload = (typeConfig.samplePayload ?? '').trim()
       if (!rawPayload) {
         toast.error('请填写 MQTT 负载')
@@ -755,15 +897,56 @@ export function DatasetManager({
         return
       }
     }
+    if ((datasetType === 'mqtt' || datasetType === 'kafka') && purpose === 2 && !(typeConfig.payloadTemplate ?? '').trim()) {
+      toast.error('请填写数据模板')
+      return
+    }
+    const isHttpControl = datasetType === 'http' && purpose === 2
+    const isRedisControl = datasetType === 'redis' && purpose === 2
+    if (isHttpControl && method !== 'POST' && method !== 'PUT') {
+      toast.error('HTTP 反控请求仅支持 POST / PUT')
+      return
+    }
+    if (isRedisControl) {
+      const redisType = typeConfig.dataType || 'string'
+      if (!(typeConfig.key ?? '').trim()) {
+        toast.error('请填写 Redis Key')
+        return
+      }
+      if (!(typeConfig.valueTemplate ?? '').trim()) {
+        toast.error('请填写 Redis 写入值模板')
+        return
+      }
+      if (redisType === 'hash' && !(typeConfig.field ?? '').trim()) {
+        toast.error('请填写 Redis 字段名模板')
+        return
+      }
+      if (redisType === 'zset' && !(typeConfig.member ?? '').trim()) {
+        toast.error('请填写 Redis 成员模板')
+        return
+      }
+      if (redisType === 'zset' && !(typeConfig.score ?? '').trim()) {
+        toast.error('请填写 Redis 分值模板')
+        return
+      }
+    }
+    if (!isHttpControl && datasetType === 'http' && httpSamplePayload.trim()) {
+      try {
+        JSON.parse(httpSamplePayload)
+      } catch {
+        toast.error('HTTP 负载不是合法 JSON')
+        return
+      }
+    }
     setSaving(true)
     try {
       let qCfg: Record<string, unknown> | HTTPDatasetQueryConfig
       if (datasetType === 'http') {
-        if (method !== 'GET' && bodyType === 'json' && jsonInputError(body, false)) {
+        if (!isHttpControl && method !== 'GET' && bodyType === 'json' && jsonInputError(body, false)) {
           toast.error('请求体 JSON 格式错误')
           return
         }
-        const dynamicTestData = parseDynamicParams()
+        const dynamicTestData = isHttpControl ? undefined : parseDynamicParams()
         if (dynamicTestData === null) return
         qCfg = buildHTTPQuery({
           method,
@@ -773,28 +956,36 @@ export function DatasetManager({
           bodyType,
           body,
           formBody,
-          dynamicTestData: dynamicTestData ?? undefined,
-          responsePath,
-          transformScript,
+          dynamicTestData: isHttpControl ? undefined : (dynamicTestData ?? undefined),
+          responsePath: isHttpControl ? '' : responsePath,
+          transformScript: isHttpControl ? '' : transformScript,
+          samplePayload: isHttpControl ? '' : httpSamplePayload,
         })
       } else {
         qCfg = buildTypeQueryConfig()
       }
-      const cleanedFields = fieldsSchema
-        .filter((f) => f.fieldKey.trim())
-        .map((f) => ({
-          ...f,
-          fieldKey: f.fieldKey.trim(),
-          fieldName: f.fieldName.trim() || f.fieldKey.trim(),
-          unit: f.unit?.trim() || undefined,
-        }))
-      const refreshMs = Math.max(50, refreshIntervalMs || 50)
+      const cleanedFields =
+        ((datasetType === 'mqtt' || datasetType === 'http' || datasetType === 'redis' || datasetType === 'kafka') && purpose === 2)
+          ? []
+          : fieldsSchema
+              .filter((f) => f.fieldKey.trim())
+              .map((f) => ({
+                ...f,
+                fieldKey: f.fieldKey.trim(),
+                fieldName: f.fieldName.trim() || f.fieldKey.trim(),
+                unit: f.unit?.trim() || undefined,
+              }))
+      const refreshMs =
+        datasetType === 'mqtt' || isHttpControl || isRedisControl
+          ? 0
+          : Math.max(50, refreshIntervalMs || 50)
       if (editingItem) {
         await updateDataset(
           editingItem.id,
           {
             datasourceId,
             name: name.trim(),
+            purpose,
             dataShape,
             refreshIntervalMs: refreshMs,
             description: description.trim(),
@@ -810,6 +1001,7 @@ export function DatasetManager({
             id: datasetIdInput.trim() || undefined,
             datasourceId,
             name: name.trim(),
+            purpose,
             dataShape,
             refreshIntervalMs: refreshMs,
             description: description.trim(),
@@ -826,6 +1018,70 @@ export function DatasetManager({
       toast.error(err instanceof Error ? err.message : '保存数据集失败')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const openControlTest = () => {
+    setControlTestParams('{}')
+    setControlTestResult(null)
+    setControlTestError('')
+    setControlTestOpen(true)
+  }
+
+  const handleControlTest = async () => {
+    if (!datasourceId) {
+      setControlTestError('请选择所属数据源')
+      return
+    }
+    let parsedParams: unknown
+    try {
+      parsedParams = JSON.parse(controlTestParams)
+    } catch {
+      setControlTestError('请输入合法的 JSON 对象')
+      return
+    }
+    if (!parsedParams || typeof parsedParams !== 'object' || Array.isArray(parsedParams)) {
+      setControlTestError('测试参数必须是 JSON 对象，例如 {"deviceKey":"dev001","value":"1"}')
+      return
+    }
+    setControlTestLoading(true)
+    setControlTestError('')
+    setControlTestResult(null)
+    try {
+      const qCfg =
+        datasetType === 'http'
+          ? buildHTTPQuery({
+              method,
+              path,
+              queryParams,
+              headers,
+              bodyType,
+              body,
+              formBody,
+              dynamicTestData: undefined,
+              responsePath: '',
+              transformScript: '',
+              samplePayload: '',
+            })
+          : buildTypeQueryConfig()
+      const res = await testDatasetControlConfig(
+        {
+          datasourceId,
+          queryConfig: qCfg as unknown as Record<string, unknown>,
+          params: parsedParams as Record<string, unknown>,
+        },
+        apiLang,
+      )
+      setControlTestResult(res)
+      if (res.ok) {
+        toast.success(res.message || '测试下发成功')
+      } else {
+        toast.warning(res.message || '测试下发失败')
+      }
+    } catch (err) {
+      setControlTestError(err instanceof Error ? err.message : '测试下发失败')
+    } finally {
+      setControlTestLoading(false)
     }
   }
 
@@ -1018,15 +1274,82 @@ export function DatasetManager({
     )
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const thClass =
     "relative border-0 border-b border-border-strong px-4 py-3.5 text-[13px] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden"
   const tdClass =
     'h-[46px] border-0 border-b border-border px-4 py-2.5 align-middle text-[13px] leading-[22px] font-normal text-fg'
   const isHttpDataset = datasetType === 'http'
+  const isHttpControl = datasetType === 'http' && purpose === 2
+  const isMqttControl = datasetType === 'mqtt' && purpose === 2
+  const isKafkaControl = datasetType === 'kafka' && purpose === 2
+  const isRedisControl = datasetType === 'redis' && purpose === 2
+  const canTestControl = purpose === 2 && ['http', 'mqtt', 'redis', 'kafka'].includes(datasetType)
+  const redisDataType = typeConfig.dataType || 'string'
+  const purposeOptions = datasetPurposeOptions(datasetType)
+  const purposeLocked =
+    !datasetType || datasetType === 'harnsGateway' || datasetType === 'harnsIot' || purposeOptions.length <= 1
+  const purposeField = (
+    <div className="space-y-1">
+      <label className="text-[11px] font-medium text-fg">{isEn ? 'Purpose' : '用途'}</label>
+      <GatewaySelect
+        value={String(purpose)}
+        options={purposeOptions.map((opt) => ({
+          value: String(opt.value),
+          label: isEn ? opt.en : opt.zh,
+        }))}
+        onChange={(value) => {
+          const nextPurpose = Number(value) as DatasetPurpose
+          setPurpose(nextPurpose)
+          if (datasetType === 'http') {
+            if (nextPurpose === 2) {
+              if (method !== 'POST' && method !== 'PUT') setMethod('POST')
+              if (bodyType === 'none') setBodyType('json')
+              setRefreshIntervalMs(0)
+              setDataShape('object')
+              setHttpTransformEnabled(false)
+              setTransformScript('')
+              setHttpSamplePayload('')
+              setFieldsSchema([])
+              setReqTab('body')
+            } else if (refreshIntervalMs <= 0) {
+              setRefreshIntervalMs(1000)
+            }
+          }
+          if (datasetType === 'redis') {
+            if (nextPurpose === 2) {
+              setRefreshIntervalMs(0)
+              setDataShape('object')
+              setMqttTransformEnabled(false)
+              setRedisKeyMode('single')
+              setTypeConfig((prev) => ({ ...prev, transformScript: '' }))
+              setFieldsSchema([])
+            } else {
+              if (refreshIntervalMs <= 0) setRefreshIntervalMs(1000)
+              setDataShape('array')
+            }
+          }
+          if (datasetType === 'kafka') {
+            if (nextPurpose === 2) {
+              setRefreshIntervalMs(0)
+              setDataShape('object')
+              setMqttTransformEnabled(false)
+              setTypeConfig((prev) => ({ ...prev, transformScript: '', responsePath: '', samplePayload: '' }))
+              setFieldsSchema([])
+            } else {
+              if (refreshIntervalMs <= 0) setRefreshIntervalMs(1000)
+              setDataShape('array')
+            }
+          }
+        }}
+        ariaLabel={isEn ? 'Purpose' : '用途'}
+        disabled={purposeLocked}
+        className="w-full"
+      />
+    </div>
+  )
   const dynamicParamsError = jsonInputError(dynamicParamsJson, true)
   const bodyJsonError =
-    method !== 'GET' && bodyType === 'json' ? jsonInputError(body, false) : undefined
+    !isHttpControl && method !== 'GET' && bodyType === 'json' ? jsonInputError(body, false) : undefined
   const datasetTypeLabel =
     DATASET_TYPE_OPTIONS.find((o) => o.value === datasetType)?.label ?? datasetType
   const pageIds = items.map((item) => item.id)
@@ -1055,7 +1378,7 @@ export function DatasetManager({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') applySearch()
               }}
-              placeholder="搜索数据集名称或描述…"
+              placeholder={L('搜索数据集名称或描述…', 'Search dataset name or description…')}
               className="h-9 w-full rounded-l-md rounded-r-none border border-r-0 border-border-strong bg-surface py-1.5 pr-3 pl-8 text-[13px] text-fg outline-none transition-colors focus:border-primary"
             />
           </div>
@@ -1064,7 +1387,7 @@ export function DatasetManager({
             onClick={applySearch}
             className="h-9 shrink-0 rounded-l-none rounded-r-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
           >
-            查询
+            {L('查询', 'Search')}
           </button>
         </div>
         <button
@@ -1072,34 +1395,34 @@ export function DatasetManager({
           onClick={resetSearch}
           className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
         >
-          重置
+          {L('重置', 'Reset')}
         </button>
         <GatewaySelect
           value={datasourceFilter}
           options={[
-            { value: '', label: '全部数据源' },
+            { value: '', label: L('全部数据源', 'All datasources') },
             ...datasources.map((ds) => ({ value: ds.id, label: ds.name })),
           ]}
           onChange={(value) => {
             setDatasourceFilter(value)
             setPage(1)
           }}
-          ariaLabel="所属数据源"
+          ariaLabel={L('所属数据源', 'Datasource')}
           searchable
           className="w-[200px]"
         />
         <GatewaySelect
           value={statusFilter}
           options={[
-            { value: '', label: '全部状态' },
-            { value: '1', label: '已启用' },
-            { value: '0', label: '已禁用' },
+            { value: '', label: L('全部状态', 'All statuses') },
+            { value: '1', label: L('已启用', 'Enabled') },
+            { value: '0', label: L('已禁用', 'Disabled') },
           ]}
           onChange={(value) => {
             setStatusFilter(value)
             setPage(1)
           }}
-          ariaLabel="数据集状态"
+          ariaLabel={L('数据集状态', 'Dataset status')}
           className="w-[124px]"
         />
         <button
@@ -1108,7 +1431,7 @@ export function DatasetManager({
           className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
         >
           <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
-          刷新
+          {L('刷新', 'Refresh')}
         </button>
         <div className="ml-auto flex items-center gap-2">
           {selectionMode ? (
@@ -1120,7 +1443,7 @@ export function DatasetManager({
                 className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {batchDeleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                批量删除{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+                {L('批量删除', 'Batch delete')}{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
               </button>
               <button
                 type="button"
@@ -1130,7 +1453,7 @@ export function DatasetManager({
                 }}
                 className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
             </>
           ) : (
@@ -1142,7 +1465,7 @@ export function DatasetManager({
               }}
               className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
             >
-              批量操作
+              {L('批量操作', 'Batch select')}
             </button>
           )}
           <button
@@ -1151,7 +1474,7 @@ export function DatasetManager({
             className="flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
           >
             <Plus className="size-3.5" />
-            新建数据集
+            {L('新建数据集', 'New dataset')}
           </button>
         </div>
       </div>
@@ -1172,18 +1495,18 @@ export function DatasetManager({
                       checked={allSelected}
                       onChange={toggleSelectAll}
                       className="accent-primary"
-                      aria-label="全选当前页"
+                      aria-label={L('全选当前页', 'Select current page')}
                     />
                   </th>
                 ) : null}
-                <th className={`${thClass} w-[180px]`}>数据集名称</th>
-                <th className={`${thClass} w-[150px]`}>所属数据源</th>
-                <th className={`${thClass} w-[260px]`}>接口路径</th>
-                <th className={`${thClass} w-[80px]`}>形态</th>
-                <th className={`${thClass} w-[70px]`}>字段</th>
-                <th className={`${thClass} w-[110px]`}>轮询频率</th>
-                <th className={`${thClass} w-[70px]`}>启停</th>
-                <th className={`${thClass} w-[110px]`}>操作</th>
+                <th className={`${thClass} w-[180px]`}>{L('数据集名称', 'Dataset name')}</th>
+                <th className={`${thClass} w-[150px]`}>{L('所属数据源', 'Datasource')}</th>
+                <th className={`${thClass} w-[260px]`}>{L('接口路径', 'Endpoint')}</th>
+                <th className={`${thClass} w-[80px]`}>{L('形态', 'Shape')}</th>
+                <th className={`${thClass} w-[70px]`}>{L('字段', 'Fields')}</th>
+                <th className={`${thClass} w-[110px]`}>{L('轮询频率', 'Poll interval')}</th>
+                <th className={`${thClass} w-[70px]`}>{L('启停', 'Enabled')}</th>
+                <th className={`${thClass} w-[110px]`}>{L('操作', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1191,13 +1514,13 @@ export function DatasetManager({
                 <tr>
                   <td colSpan={selectionMode ? 9 : 8} className="px-4 py-12 text-center text-xs text-muted">
                     <Loader2 className="mx-auto mb-2 size-5 animate-spin text-primary" />
-                    正在加载数据集…
+                    {L('正在加载数据集…', 'Loading datasets…')}
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={selectionMode ? 9 : 8} className="px-4 py-12 text-center text-xs text-muted">
-                    暂无数据
+                    {L('暂无数据', 'No data')}
                   </td>
                 </tr>
               ) : (
@@ -1218,7 +1541,7 @@ export function DatasetManager({
                         : ''
                       : item.type === 'harnsIot'
                         ? qThingModelKey || qThingModelId
-                          ? `物模型: ${qThingModelKey || qThingModelId}`
+                          ? `${L('物模型', 'Thing model')}: ${qThingModelKey || qThingModelId}`
                           : ''
                         : qPath === '—'
                           ? ''
@@ -1269,11 +1592,11 @@ export function DatasetManager({
                         )}
                       </td>
                       <td className={`${tdClass} text-muted`}>
-                        {item.dataShape === 'array' ? '数组' : '对象'}
+                        {item.dataShape === 'array' ? L('数组', 'Array') : L('对象', 'Object')}
                       </td>
-                      <td className={`${tdClass} text-muted`}>{item.fieldsSchema?.length ?? 0}</td>
+                      <td className={`${tdClass} text-muted`}>{item.fieldCount ?? item.fieldsSchema?.length ?? 0}</td>
                       <td className={`${tdClass} text-muted`}>
-                        {item.refreshIntervalMs > 0 ? `${item.refreshIntervalMs} ms` : '不轮询'}
+                        {item.refreshIntervalMs > 0 ? `${item.refreshIntervalMs} ms` : L('不轮询', 'Manual')}
                       </td>
                       <td className={tdClass}>
                         <button
@@ -1293,17 +1616,17 @@ export function DatasetManager({
                       <td className={tdClass}>
                         <div className="inline-flex items-center gap-1">
                           <IconActionButton
-                            label="执行预览"
+                            label={L('执行预览', 'Preview')}
                             icon={<Eye className="size-3.5" />}
                             onClick={() => void handleOpenPreview(item)}
                           />
                           <IconActionButton
-                            label="编辑"
+                            label={L('编辑', 'Edit')}
                             icon={<Pencil className="size-3.5" />}
-                            onClick={() => openEditWizard(item)}
+                            onClick={() => void openEditWizard(item)}
                           />
                           <IconActionButton
-                            label="删除"
+                            label={L('删除', 'Delete')}
                             danger
                             icon={<Trash2 className="size-3.5" />}
                             onClick={() => void handleDelete(item)}
@@ -1318,72 +1641,36 @@ export function DatasetManager({
           </table>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border bg-surface px-4 py-2.5 text-[13px] text-muted">
-          <span>共 {total} 条</span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              aria-label="上一页"
-              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            <span className="min-w-12 text-center text-[13px] text-fg">
-              {page} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              aria-label="下一页"
-              className="flex size-8 items-center justify-center rounded border border-border-strong bg-surface text-fg transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-          </div>
+        {/* 底部分页栏 */}
+        <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface px-4 py-2.5">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPage(1)
+            }}
+            />
         </div>
       </div>
 
-      {/* 两步式 HTTP 数据集创建 / 编辑向导弹窗 */}
+      {/* 数据集创建 / 编辑弹框 */}
       {wizardOpen && typeof document !== 'undefined'
         ? createPortal(
             <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75">
-              <div className="flex max-h-[90vh] w-full max-w-[880px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
-                {/* 头部 + 两步导航 */}
+              <div className="modal-form-surface flex max-h-[90vh] w-full max-w-[880px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
+                {/* 头部 */}
                 <div className="flex items-center justify-between border-b border-border bg-bg/60 px-5 py-3">
                   <div className="flex items-center gap-4">
                     <span className="text-sm font-semibold text-fg">
-                      {editingItem ? `编辑 ${datasetTypeLabel} 数据集` : `新建 ${datasetTypeLabel} 数据集`}
+                      {editingItem
+                      ? `${L('编辑', 'Edit')} ${datasetTypeLabel} ${L('数据集', 'dataset')}`
+                      : datasetTypeLabel
+                        ? `${L('新建', 'New')} ${datasetTypeLabel} ${L('数据集', 'dataset')}`
+                        : L('新建数据集', 'New dataset')}
                     </span>
-                    {isHttpDataset ? (
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setWizardStep(1)}
-                        className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition ${
-                          wizardStep === 1
-                            ? 'bg-primary text-primary-fg'
-                            : 'border border-border bg-surface text-muted hover:text-fg'
-                        }`}
-                      >
-                        <span>1</span> HTTP 连接
-                      </button>
-                      <ArrowRight className="size-3 text-muted" />
-                      <button
-                        type="button"
-                        onClick={() => setWizardStep(2)}
-                        className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition ${
-                          wizardStep === 2
-                            ? 'bg-primary text-primary-fg'
-                            : 'border border-border bg-surface text-muted hover:text-fg'
-                        }`}
-                      >
-                        <span>2</span> 提取数据与解析字段
-                      </button>
-                    </div>
-                    ) : null}
                   </div>
                   <button
                     type="button"
@@ -1401,40 +1688,41 @@ export function DatasetManager({
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            数据源类型 <span className="text-rose-500">*</span>
+                            {L('数据源类型', 'Datasource type')} <span className="text-rose-500">*</span>
                           </label>
                           <GatewaySelect
                             value={datasetType}
                             options={DATASET_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
                             onChange={(value) => handleTypeChange(value as DatasourceType)}
-                            ariaLabel="数据源类型"
+                            placeholder={L('请选择数据源类型', 'Select datasource type')}
+                            ariaLabel={L('数据源类型', 'Datasource type')}
                             disabled={Boolean(editingItem) || lockedDatasource}
                             className="w-full"
                           />
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            所属数据源 <span className="text-rose-500">*</span>
+                            {L('所属数据源', 'Datasource')} <span className="text-rose-500">*</span>
                           </label>
                           <GatewaySelect
                             value={datasourceId}
                             options={typeDatasources.map((ds) => ({ value: ds.id, label: ds.name }))}
                             onChange={(value) => setDatasourceId(value)}
-                            placeholder="请选择数据源…"
-                            ariaLabel="所属数据源"
+                            placeholder={datasetType ? L('请选择数据源…', 'Select datasource…') : L('请先选择数据源类型', 'Select datasource type first')}
+                            ariaLabel={L('所属数据源', 'Datasource')}
                             searchable
-                            disabled={lockedDatasource}
+                            disabled={lockedDatasource || !datasetType}
                             className="w-full"
                           />
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            数据集名称 <span className="text-rose-500">*</span>
+                            {L('数据集名称', 'Dataset name')} <span className="text-rose-500">*</span>
                           </label>
                           <input
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder="例如：冷机实时运行列表"
+                            placeholder={L('例如：冷机实时运行列表', 'e.g. Chiller realtime list')}
                             className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
@@ -1443,7 +1731,7 @@ export function DatasetManager({
                           <input
                             value={datasetIdInput}
                             onChange={(e) => setDatasetIdInput(e.target.value)}
-                            placeholder="留空自动生成"
+                            placeholder={L('留空自动生成', 'Auto generated')}
                             disabled={Boolean(editingItem)}
                             className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
                           />
@@ -1453,10 +1741,19 @@ export function DatasetManager({
                           <NumberInput
                             min={50}
                             step={50}
-                            value={refreshIntervalMs}
-                            onChange={(e) => setRefreshIntervalMs(Number(e.target.value) || 0)}
-                            onBlur={() => setRefreshIntervalMs((v) => Math.max(50, v || 50))}
-                            className="h-9 w-full rounded-lg border border-border bg-bg px-2.5 text-xs text-fg outline-none focus:border-primary"
+                            value={datasetType === 'mqtt' || isKafkaControl ? 0 : isRedisControl ? 0 : refreshIntervalMs}
+                            disabled={datasetType === 'mqtt' || isRedisControl || isKafkaControl}
+                            onChange={(e) => {
+                              if (!isRedisControl && !isKafkaControl) setRefreshIntervalMs(Number(e.target.value) || 0)
+                            }}
+                            onBlur={() =>
+                              setRefreshIntervalMs((v) =>
+                                datasetType === 'mqtt' || isRedisControl || isKafkaControl
+                                  ? 0
+                                  : Math.max(50, v || 50),
+                              )
+                            }
+                            className="h-9 w-full rounded-lg border border-border bg-bg px-2.5 text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
                           />
                         </div>
                         <div className="space-y-1">
@@ -1469,14 +1766,16 @@ export function DatasetManager({
                             ]}
                             onChange={(value) => setDataShape(value as DatasetDataShape)}
                             ariaLabel={isEn ? 'dataShape' : '数据形态'}
+                            disabled={isRedisControl || isKafkaControl}
                             className="w-full"
                           />
                         </div>
+                        {purposeField}
                       </div>
 
                       <div className="space-y-2 rounded-lg border border-border bg-bg/50 p-3.5">
                         <div className="text-[11px] font-semibold text-primary">
-                          {datasetTypeLabel} 查询配置
+                          {datasetTypeLabel ? `${datasetTypeLabel} ${L('查询配置', 'Query Config')}` : L('查询配置', 'Query Config')}
                         </div>
                         {datasetType === 'database' ? (
                           <div className="grid grid-cols-2 gap-3">
@@ -1575,7 +1874,7 @@ export function DatasetManager({
                                   className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                                 />
                               </div>
-                            ) : (
+                            ) : isKafkaControl ? null : (
                               <div className="space-y-1">
                                 <label className="text-[11px] font-medium text-fg">Group ID</label>
                                 <input
@@ -1586,15 +1885,92 @@ export function DatasetManager({
                                 />
                               </div>
                             )}
+                            {isMqttControl || isKafkaControl ? (
+                              <div className="col-span-2 space-y-1">
+                                <label className="text-[11px] font-medium text-fg">
+                                  {isEn ? 'Payload Template' : '数据模板'}
+                                </label>
+                                <textarea
+                                  rows={4}
+                                  value={typeConfig.payloadTemplate ?? ''}
+                                  onChange={(e) => setTypeField('payloadTemplate', e.target.value)}
+                                  placeholder='{"msg":"${{msg}}"}'
+                                  className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                                />
+                              </div>
+                            ) : (
+                              <>
                             <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">{isEn ? 'responsePath' : '响应路径'}</label>
+                              <label className="text-[11px] font-medium text-fg">
+                                {isEn ? 'Extraction Path' : '提取路径'}
+                              </label>
                               <input
                                 value={typeConfig.responsePath ?? ''}
                                 onChange={(e) => setTypeField('responsePath', e.target.value)}
-                                placeholder="例如：data.list"
+                                placeholder="例如：payload 或 data.list"
                                 className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
+                            {datasetType === 'mqtt' ? (
+                              <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
+                                <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
+                                  <input
+                                    type="checkbox"
+                                    checked={mqttTransformEnabled}
+                                    onChange={(e) => {
+                                      const checked = e.target.checked
+                                      setMqttTransformEnabled(checked)
+                                      if (checked) {
+                                        const body = unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                        if (!body) setTypeField('transformScript', 'return data;')
+                                      } else {
+                                        setTypeField('transformScript', '')
+                                      }
+                                    }}
+                                    className="accent-primary"
+                                  />
+                                  {isEn ? 'Data Transform' : '数据转换'}
+                                  <span className="font-normal text-[10px] text-muted">
+                                    （{isEn ? 'apply the transform function when checked; otherwise return data directly' : '勾选后转换函数生效；未勾选时直接返回 data'}）
+                                  </span>
+                                </label>
+                                <div className="space-y-1">
+                                  <div className="font-mono text-[10px] text-muted">function(data) {'{'}</div>
+                                  <textarea
+                                    rows={3}
+                                    value={unwrapTransformScript(typeConfig.transformScript ?? '')}
+                                    disabled={!mqttTransformEnabled}
+                                    spellCheck={false}
+                                    onChange={(e) => setTypeField('transformScript', e.target.value)}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                    onBlur={() => {
+                                      if (
+                                        mqttTransformEnabled &&
+                                        !unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                      ) {
+                                        setTypeField('transformScript', 'return data;')
+                                      }
+                                    }}
+                                    placeholder="return data;"
+                                    className="w-full resize-y rounded border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-fg outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                  />
+                                  <div className="font-mono text-[10px] text-muted">{'}'}</div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="col-span-2 space-y-1">
+                                <label className="text-[11px] font-medium text-fg">
+                                  {isEn ? 'transformScript' : '转换脚本'}
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={typeConfig.transformScript ?? ''}
+                                  onChange={(e) => setTypeField('transformScript', e.target.value)}
+                                  placeholder="可选"
+                                  className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                                />
+                              </div>
+                            )}
                             <div className="col-span-2 space-y-1">
                               <div className="flex items-center justify-between gap-2">
                                 <label className="text-[11px] font-medium text-fg">
@@ -1621,18 +1997,8 @@ export function DatasetManager({
                                 className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
                               />
                             </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'transformScript' : '转换脚本'}
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.transformScript ?? ''}
-                                onChange={(e) => setTypeField('transformScript', e.target.value)}
-                                placeholder="可选"
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
+                              </>
+                            )}
                           </div>
                         ) : null}
 
@@ -1641,7 +2007,7 @@ export function DatasetManager({
                             <div className="space-y-1">
                               <label className="text-[11px] font-medium text-fg">数据类型</label>
                               <GatewaySelect
-                                value={typeConfig.dataType ?? 'string'}
+                                value={redisDataType}
                                 options={[
                                   { value: 'string', label: 'string' },
                                   { value: 'hash', label: 'hash' },
@@ -1653,80 +2019,258 @@ export function DatasetManager({
                                 className="w-full"
                               />
                             </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">Key</label>
-                              <input
-                                value={typeConfig.key ?? ''}
-                                onChange={(e) => setTypeField('key', e.target.value)}
-                                placeholder="key"
-                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">Fields（逗号分隔）</label>
-                              <input
-                                value={typeConfig.fields ?? ''}
-                                onChange={(e) => setTypeField('fields', e.target.value)}
-                                placeholder="field1,field2"
-                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">返回条数</label>
-                              <NumberInput
-                                min={0}
-                                value={typeConfig.limit ?? ''}
-                                onChange={(e) => setTypeField('limit', e.target.value)}
-                                placeholder="0"
-                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">{isEn ? 'paramType' : '参数类型'}</label>
-                              <GatewaySelect
-                                value={typeConfig.paramType ?? 'fixed'}
-                                options={[
-                                  { value: 'fixed', label: isEn ? 'fixed' : '固定' },
-                                  { value: 'dynamic', label: isEn ? 'dynamic' : '动态' },
-                                ]}
-                                onChange={(value) => setTypeField('paramType', value)}
-                                ariaLabel="Redis 参数类型"
-                                className="w-full"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-medium text-fg">批量 Keys（逗号分隔）</label>
-                              <input
-                                value={typeConfig.keys ?? ''}
-                                onChange={(e) => setTypeField('keys', e.target.value)}
-                                placeholder="key1,key2"
-                                className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'dynamicTestData' : '动态参数测试值'}
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.dynamicTestData ?? ''}
-                                onChange={(e) => setTypeField('dynamicTestData', e.target.value)}
-                                placeholder='{"param":"value"}'
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
-                            <div className="col-span-2 space-y-1">
-                              <label className="text-[11px] font-medium text-fg">
-                                {isEn ? 'transformScript' : '转换脚本'}
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={typeConfig.transformScript ?? ''}
-                                onChange={(e) => setTypeField('transformScript', e.target.value)}
-                                placeholder="可选"
-                                className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
-                              />
-                            </div>
+                            {isRedisControl ? (
+                              <>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-medium text-fg">
+                                    Key <span className="text-rose-500">*</span>
+                                  </label>
+                                  <input
+                                    value={typeConfig.key ?? ''}
+                                    onChange={(e) => setTypeField('key', e.target.value)}
+                                    placeholder="device:${{key}}"
+                                    className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                  />
+                                </div>
+                                {redisDataType === 'string' ? (
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-medium text-fg">过期时间 (秒)</label>
+                                    <NumberInput
+                                      min={0}
+                                      value={typeConfig.expireSeconds ?? ''}
+                                      onChange={(e) => setTypeField('expireSeconds', e.target.value)}
+                                      placeholder="0（不过期）"
+                                      className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
+                                    />
+                                  </div>
+                                ) : null}
+                                {redisDataType === 'hash' ? (
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-medium text-fg">
+                                      字段名模板 <span className="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                      value={typeConfig.field ?? ''}
+                                      onChange={(e) => setTypeField('field', e.target.value)}
+                                      placeholder="${{field}}"
+                                      className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                    />
+                                  </div>
+                                ) : null}
+                                {redisDataType === 'list' ? (
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-medium text-fg">写入方式</label>
+                                    <GatewaySelect
+                                      value={typeConfig.command ?? 'lpush'}
+                                      options={[
+                                        { value: 'lpush', label: 'LPUSH（左侧入队）' },
+                                        { value: 'rpush', label: 'RPUSH（右侧入队）' },
+                                      ]}
+                                      onChange={(value) => setTypeField('command', value)}
+                                      ariaLabel="Redis 写入方式"
+                                      className="w-full"
+                                    />
+                                  </div>
+                                ) : null}
+                                {redisDataType === 'zset' ? (
+                                  <>
+                                    <div className="space-y-1">
+                                      <label className="text-[11px] font-medium text-fg">
+                                        成员模板 <span className="text-rose-500">*</span>
+                                      </label>
+                                      <input
+                                        value={typeConfig.member ?? ''}
+                                        onChange={(e) => setTypeField('member', e.target.value)}
+                                        placeholder="${{member}}"
+                                        className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <label className="text-[11px] font-medium text-fg">
+                                        分值模板 <span className="text-rose-500">*</span>
+                                      </label>
+                                      <input
+                                        value={typeConfig.score ?? ''}
+                                        onChange={(e) => setTypeField('score', e.target.value)}
+                                        placeholder="${{score}}"
+                                        className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                      />
+                                    </div>
+                                  </>
+                                ) : null}
+                                <div className="col-span-2 space-y-1">
+                                  <label className="text-[11px] font-medium text-fg">
+                                    写入值模板 <span className="text-rose-500">*</span>
+                                  </label>
+                                  <textarea
+                                    rows={3}
+                                    value={typeConfig.valueTemplate ?? ''}
+                                    onChange={(e) => setTypeField('valueTemplate', e.target.value)}
+                                    placeholder="${{value}}"
+                                    className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                                  />
+                                </div>
+                                <div className="col-span-2 text-[10px] text-muted">
+                                  {'支持 ${{变量}} 模板；下发控制时首个动作自动提供 value / msg 变量，其他动作按名称作为变量。'}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                {redisDataType === 'hash' ? (
+                                  <div className="space-y-1">
+                                    <label className="text-[11px] font-medium text-fg">Fields（逗号分隔）</label>
+                                    <input
+                                      value={typeConfig.fields ?? ''}
+                                      onChange={(e) => setTypeField('fields', e.target.value)}
+                                      placeholder="field1,field2"
+                                      className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                    />
+                                  </div>
+                                ) : null}
+                                <div className="col-span-2 grid grid-cols-2 gap-3">
+                                  <div className="space-y-1">
+                                    <div className="flex h-6 items-center gap-1.5">
+                                      <label className="text-[11px] font-medium text-fg">Key</label>
+                                      <div className="inline-flex rounded-md border border-border bg-bg p-0.5 text-[10px]">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setRedisKeyMode('single')
+                                            setTypeField('keys', '')
+                                          }}
+                                          className={`rounded px-2 py-0.5 font-medium transition ${
+                                            redisKeyMode === 'single'
+                                              ? 'bg-primary text-primary-fg'
+                                              : 'text-muted hover:text-fg'
+                                          }`}
+                                        >
+                                          单Key
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setRedisKeyMode('multi')
+                                            setTypeField('key', '')
+                                          }}
+                                          className={`rounded px-2 py-0.5 font-medium transition ${
+                                            redisKeyMode === 'multi'
+                                              ? 'bg-primary text-primary-fg'
+                                              : 'text-muted hover:text-fg'
+                                          }`}
+                                        >
+                                          多Key
+                                        </button>
+                                      </div>
+                                    </div>
+                                    {redisKeyMode === 'multi' ? (
+                                      <input
+                                        value={typeConfig.keys ?? ''}
+                                        onChange={(e) => setTypeField('keys', e.target.value)}
+                                        placeholder="key1,key2（逗号分隔）"
+                                        className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                      />
+                                    ) : (
+                                      <input
+                                        value={typeConfig.key ?? ''}
+                                        onChange={(e) => setTypeField('key', e.target.value)}
+                                        placeholder="key 或 device:{{deviceKey}}"
+                                        className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="space-y-1">
+                                    <label className="flex h-6 items-center text-[11px] font-medium text-fg">返回条数</label>
+                                    <NumberInput
+                                      min={0}
+                                      value={redisDataType === 'list' || redisDataType === 'zset' ? (typeConfig.limit ?? '') : 0}
+                                      disabled={redisDataType !== 'list' && redisDataType !== 'zset'}
+                                      onChange={(e) => {
+                                        if (redisDataType === 'list' || redisDataType === 'zset') {
+                                          setTypeField('limit', e.target.value)
+                                        }
+                                      }}
+                                      placeholder="0"
+                                      className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="col-span-2 space-y-1">
+                                  <label className="text-[11px] font-medium text-fg">
+                                    {isEn ? 'dynamicTestData' : '动态参数测试值'}
+                                    <span className="ml-1.5 font-normal text-muted">
+                                      （替换 Key / Keys / Fields 中的 &#123;&#123;变量&#125;&#125; 或 $&#123;&#123;变量&#125;&#125;）
+                                    </span>
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={typeConfig.dynamicTestData ?? ''}
+                                    onChange={(e) => setTypeField('dynamicTestData', e.target.value)}
+                                    placeholder='{"deviceKey":"dev001"}'
+                                    className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                                  />
+                                </div>
+                                <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
+                                  <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
+                                    <input
+                                      type="checkbox"
+                                      checked={mqttTransformEnabled}
+                                      onChange={(e) => {
+                                        const checked = e.target.checked
+                                        setMqttTransformEnabled(checked)
+                                        if (checked) {
+                                          const body = unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                          if (!body) setTypeField('transformScript', 'return data;')
+                                        } else {
+                                          setTypeField('transformScript', '')
+                                        }
+                                      }}
+                                      className="accent-primary"
+                                    />
+                                    {isEn ? 'Data Transform' : '数据转换'}
+                                    <span className="font-normal text-[10px] text-muted">
+                                      （{isEn ? 'apply the transform function when checked; otherwise return data directly' : '勾选后转换函数生效；未勾选时直接返回 data'}）
+                                    </span>
+                                  </label>
+                                  <div className="space-y-1">
+                                    <div className="font-mono text-[10px] text-muted">function(data) {'{'}</div>
+                                    <textarea
+                                      rows={3}
+                                      value={unwrapTransformScript(typeConfig.transformScript ?? '')}
+                                      disabled={!mqttTransformEnabled}
+                                      spellCheck={false}
+                                      onChange={(e) => setTypeField('transformScript', e.target.value)}
+                                      onKeyDown={(e) => e.stopPropagation()}
+                                      onBlur={() => {
+                                        if (
+                                          mqttTransformEnabled &&
+                                          !unwrapTransformScript(typeConfig.transformScript ?? '').trim()
+                                        ) {
+                                          setTypeField('transformScript', 'return data;')
+                                        }
+                                      }}
+                                      placeholder="return data;"
+                                      className="w-full resize-y rounded border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-fg outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                    />
+                                    <div className="font-mono text-[10px] text-muted">{'}'}</div>
+                                  </div>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      testing ||
+                                      !datasourceId ||
+                                      !((redisKeyMode === 'multi' ? typeConfig.keys : typeConfig.key) ?? '').trim()
+                                    }
+                                    onClick={() => void runTestAndExtract()}
+                                    className="flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {testing ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+                                    {testing ? '同步中…' : '同步字段 Schema'}
+                                  </button>
+                                </div>
+                              </>
+                            )}
                           </div>
                         ) : null}
 
@@ -1880,58 +2424,61 @@ export function DatasetManager({
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-fg">描述</label>
+                        <label className="text-[11px] font-medium text-fg">{L('描述', 'Description')}</label>
                         <textarea
                           rows={2}
                           value={description}
                           onChange={(e) => setDescription(e.target.value)}
-                          placeholder="可选，描述该数据集的业务含义"
+                          placeholder={L('可选，描述该数据集的业务含义', 'Optional description')}
                           className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
                         />
                       </div>
-                      <DatasetFieldsSchemaEditor fields={fieldsSchema} locale={locale} onChange={setFieldsSchema} />
+                      {isMqttControl || isKafkaControl || isRedisControl ? null : (
+                        <DatasetFieldsSchemaEditor fields={fieldsSchema} locale={locale} onChange={setFieldsSchema} />
+                      )}
                     </div>
-                  ) : wizardStep === 1 ? (
+                  ) : (
                     <>
                       {/* 基本信息 */}
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            数据源类型 <span className="text-rose-500">*</span>
+                            {L('数据源类型', 'Datasource type')} <span className="text-rose-500">*</span>
                           </label>
                           <GatewaySelect
                             value={datasetType}
                             options={DATASET_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
                             onChange={(value) => handleTypeChange(value as DatasourceType)}
-                            ariaLabel="数据源类型"
+                            placeholder={L('请选择数据源类型', 'Select datasource type')}
+                            ariaLabel={L('数据源类型', 'Datasource type')}
                             disabled={Boolean(editingItem) || lockedDatasource}
                             className="w-full"
                           />
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            所属数据源 <span className="text-rose-500">*</span>
+                            {L('所属数据源', 'Datasource')} <span className="text-rose-500">*</span>
                           </label>
                           <GatewaySelect
                             value={datasourceId}
                             options={typeDatasources.map((ds) => ({ value: ds.id, label: ds.name }))}
                             onChange={(value) => setDatasourceId(value)}
-                            placeholder="请选择数据源…"
-                            ariaLabel="所属数据源"
+                            placeholder={datasetType ? L('请选择数据源…', 'Select datasource…') : L('请先选择数据源类型', 'Select datasource type first')}
+                            ariaLabel={L('所属数据源', 'Datasource')}
                             searchable
-                            disabled={lockedDatasource}
+                            disabled={lockedDatasource || !datasetType}
                             className="w-full"
                           />
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-fg">
-                            数据集名称 <span className="text-rose-500">*</span>
+                            {L('数据集名称', 'Dataset name')} <span className="text-rose-500">*</span>
                           </label>
                           <input
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder="例如：冷机实时运行列表"
+                            placeholder={L('例如：冷机实时运行列表', 'e.g. Chiller realtime list')}
                             className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
                           />
                         </div>
@@ -1943,23 +2490,40 @@ export function DatasetManager({
                           <input
                             value={datasetIdInput}
                             onChange={(e) => setDatasetIdInput(e.target.value)}
-                            placeholder="留空自动生成"
+                            placeholder={L('留空自动生成', 'Auto generated')}
                             disabled={Boolean(editingItem)}
                             className="h-9 w-full rounded-lg border border-border bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-primary disabled:opacity-60"
                           />
                         </div>
 
+                        {!isHttpControl ? (
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-fg">请求时间间隔 (ms)</label>
+                            <NumberInput
+                              min={50}
+                              step={50}
+                              value={refreshIntervalMs}
+                              onChange={(e) => setRefreshIntervalMs(Number(e.target.value) || 0)}
+                              onBlur={() => setRefreshIntervalMs((v) => Math.max(50, v || 50))}
+                              className="h-9 w-full rounded-lg border border-border bg-bg px-2.5 text-xs text-fg outline-none focus:border-primary"
+                            />
+                          </div>
+                        ) : null}
                         <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-fg">请求时间间隔 (ms)</label>
-                          <NumberInput
-                            min={50}
-                            step={50}
-                            value={refreshIntervalMs}
-                            onChange={(e) => setRefreshIntervalMs(Number(e.target.value) || 0)}
-                            onBlur={() => setRefreshIntervalMs((v) => Math.max(50, v || 50))}
-                            className="h-9 w-full rounded-lg border border-border bg-bg px-2.5 text-xs text-fg outline-none focus:border-primary"
+                          <label className="text-[11px] font-medium text-fg">{isEn ? 'dataShape' : '数据形态'}</label>
+                          <GatewaySelect
+                            value={dataShape}
+                            options={[
+                              { value: 'array', label: isEn ? 'array' : '数组' },
+                              { value: 'object', label: isEn ? 'object' : '对象' },
+                            ]}
+                            onChange={(value) => setDataShape(value as DatasetDataShape)}
+                            ariaLabel={isEn ? 'dataShape' : '数据形态'}
+                            disabled={isHttpControl}
+                            className="w-full"
                           />
                         </div>
+                        {purposeField}
                       </div>
 
                       {/* 请求行 */}
@@ -1968,7 +2532,7 @@ export function DatasetManager({
                         <div className="flex items-center gap-2">
                           <GatewaySelect
                             value={method}
-                            options={HTTP_METHODS.map((m) => ({ value: m, label: m }))}
+                            options={(isHttpControl ? HTTP_CONTROL_METHODS : HTTP_METHODS).map((m) => ({ value: m, label: m }))}
                             onChange={(value) => setMethod(value as HTTPMethod)}
                             ariaLabel="请求方法"
                             className="w-28"
@@ -1992,7 +2556,7 @@ export function DatasetManager({
                             [
                               ['query', `请求参数 (${queryParams.filter((r) => r.enabled && r.key.trim()).length})`],
                               ['headers', `请求头 (${headers.filter((r) => r.enabled && r.key.trim()).length})`],
-                              ['body', '请求体 (JSON)'],
+                              ['body', isHttpControl ? '数据模板 (JSON)' : '请求体 (JSON)'],
                             ] as const
                           ).map(([k, label]) => (
                             <button
@@ -2066,7 +2630,7 @@ export function DatasetManager({
                         ) : reqTab === 'headers' ? (
                           <div className="space-y-2 pt-1">
                             <div className="flex items-center justify-between text-[10px] text-muted">
-                              <span>自动继承所属数据源的公共请求头，同名键将覆盖</span>
+                              <span>{L('自动继承所属数据源的公共请求头，同名键将覆盖', 'Inherits datasource request headers; same keys override')}</span>
                               <button
                                 type="button"
                                 onClick={() => addKV(setHeaders)}
@@ -2139,7 +2703,7 @@ export function DatasetManager({
                                   rows={5}
                                   value={body}
                                   onChange={(e) => setBody(e.target.value)}
-                                  placeholder='{"page": 1, "pageSize": 20}'
+                                  placeholder={isHttpControl ? '{"value": "${{value}}"}' : '{"page": 1, "pageSize": 20}'}
                                   aria-invalid={Boolean(bodyJsonError)}
                                   className={`w-full rounded-lg border bg-surface p-2.5 font-mono text-xs text-fg outline-none focus:border-primary ${
                                     bodyJsonError ? 'border-rose-500' : 'border-border'
@@ -2211,304 +2775,240 @@ export function DatasetManager({
                         )}
                       </div>
 
-                      {/* 动态测试参数 & 描述 */}
-                      <div className="space-y-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-fg">
-                            测试参数 <span className="font-normal text-muted">（可选 JSON，用于替换 &#123;&#123;变量&#125;&#125;）</span>
-                          </label>
-                          <textarea
-                            rows={5}
-                            value={dynamicParamsJson}
-                            onChange={(e) => setDynamicParamsJson(e.target.value)}
-                            placeholder='例如：{"zone": "A1"}'
-                            aria-invalid={Boolean(dynamicParamsError)}
-                            className={`w-full rounded-lg border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary ${
-                              dynamicParamsError ? 'border-rose-500' : 'border-border'
-                            }`}
-                          />
-                          {dynamicParamsError ? (
-                            <p className="text-[11px] text-rose-500">测试参数 {dynamicParamsError}</p>
-                          ) : null}
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-fg">描述</label>
-                          <input
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            placeholder="可选，描述该数据集的业务含义"
-                            className="h-9 w-full rounded-lg border border-border bg-bg px-3 text-xs text-fg outline-none focus:border-primary"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      {/* Step 2: 提取路径 + 数据预览 + 字段解析表 */}
-                      <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-bg/50 p-3">
-                        <div className="min-w-[220px] flex-1 space-y-1">
-                          <label className="text-[11px] font-medium text-fg">
-                            {isEn ? 'responsePath' : '数据提取路径'}
-                            {!isEn ? (
-                              <span className="ml-1.5 font-normal text-muted">留空取根 JSON，如 data.list</span>
+                      {/* 动态测试参数 */}
+                      {!isHttpControl ? (
+                        <div className="space-y-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-fg">
+                              {L('测试参数', 'Test Params')} <span className="font-normal text-muted">{L('（可选 JSON，用于替换 {{变量}}）', '(optional JSON for {{variable}} replacement)')}</span>
+                            </label>
+                            <textarea
+                              rows={5}
+                              value={dynamicParamsJson}
+                              onChange={(e) => setDynamicParamsJson(e.target.value)}
+                              placeholder='例如：{"zone": "A1"}'
+                              aria-invalid={Boolean(dynamicParamsError)}
+                              className={`w-full rounded-lg border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary ${
+                                dynamicParamsError ? 'border-rose-500' : 'border-border'
+                              }`}
+                            />
+                            {dynamicParamsError ? (
+                              <p className="text-[11px] text-rose-500">{L('测试参数', 'Test params')} {dynamicParamsError}</p>
                             ) : null}
-                          </label>
-                          <input
-                            value={responsePath}
-                            onChange={(e) => setResponsePath(e.target.value)}
-                            placeholder="例如：data.list 或 data.items"
-                            className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
-                          />
+                          </div>
                         </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-fg">{isEn ? 'dataShape' : '数据形态'}</label>
-                          <GatewaySelect
-                            value={dataShape}
-                            options={[
-                              { value: 'array', label: isEn ? 'array' : '数组' },
-                              { value: 'object', label: isEn ? 'object' : '对象' },
-                            ]}
-                            onChange={(value) => setDataShape(value as DatasetDataShape)}
-                            ariaLabel={isEn ? 'dataShape' : '数据形态'}
-                            className="w-full"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          disabled={testing}
-                          onClick={() => void runTestAndExtract(false)}
-                          className="flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
-                        >
-                          {testing ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-                          重新请求并解析
-                        </button>
-                      </div>
-
-                      <div className="space-y-1">
+                      ) : null}
+                      {/* 提取路径、转换脚本与负载 */}
+                      {!isHttpControl ? (
+                      <>
+                      <div className="space-y-1 rounded-lg border border-border bg-bg/50 p-3">
                         <label className="text-[11px] font-medium text-fg">
-                          {isEn ? 'transformScript' : '转换脚本'}
+                          {isEn ? 'responsePath' : '数据提取路径'}
                           {!isEn ? (
-                            <span className="ml-1.5 font-normal text-muted">可选，对提取结果做后处理</span>
+                            <span className="ml-1.5 font-normal text-muted">留空取根 JSON，如 data.list</span>
                           ) : null}
                         </label>
-                        <textarea
-                          rows={3}
-                          value={transformScript}
-                          onChange={(e) => setTransformScript(e.target.value)}
-                          placeholder="可选"
-                          className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                        <input
+                          value={responsePath}
+                          onChange={(e) => setResponsePath(e.target.value)}
+                          placeholder="例如：data.list 或 data.items"
+                          className="h-9 w-full rounded-lg border border-border bg-surface px-3 font-mono text-xs text-fg outline-none focus:border-primary"
                         />
                       </div>
 
-                      {/* 返回数据预览 */}
-                      {testResult ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2 text-[11px]">
-                              {testResult.ok ? (
-                                <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                                  <CheckCircle2 className="size-3.5" /> 数据预览（{testResult.rowCount} 条 · {testResult.latencyMs}ms）
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-                                  <XCircle className="size-3.5" /> {testResult.message}
-                                </span>
-                              )}
-                            </div>
-                            {testResult.ok ? (
-                              <div className="flex rounded-md border border-border bg-bg p-0.5 text-[10px]">
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewMode('table')}
-                                  className={`flex items-center gap-1 rounded px-2 py-0.5 ${
-                                    previewMode === 'table' ? 'bg-primary text-primary-fg' : 'text-muted'
-                                  }`}
-                                >
-                                  <Table2 className="size-3" /> 表格
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewMode('json')}
-                                  className={`flex items-center gap-1 rounded px-2 py-0.5 ${
-                                    previewMode === 'json' ? 'bg-primary text-primary-fg' : 'text-muted'
-                                  }`}
-                                >
-                                  <Code2 className="size-3" /> JSON
-                                </button>
-                              </div>
-                            ) : null}
-                          </div>
-                          {testResult.ok ? renderPreviewData(testResult.data) : null}
-                        </div>
-                      ) : null}
-
-                      {/* 字段定义表 */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-fg">
-                            解析字段列表 ({fieldsSchema.length})
+                      <div className="space-y-1.5 rounded-lg border border-border bg-bg/50 p-2.5">
+                        <label className="flex items-center gap-2 text-[11px] font-medium text-fg">
+                          <input
+                            type="checkbox"
+                            checked={httpTransformEnabled}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setHttpTransformEnabled(checked)
+                              if (checked) {
+                                if (!unwrapTransformScript(transformScript).trim()) setTransformScript('return data;')
+                              } else {
+                                setTransformScript('')
+                              }
+                            }}
+                            className="accent-primary"
+                          />
+                          {isEn ? 'Data Transform' : '数据转换'}
+                          <span className="font-normal text-[10px] text-muted">
+                            （{isEn ? 'apply the transform function when checked; otherwise return data directly' : '勾选后转换函数生效；未勾选时直接返回 data'}）
                           </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFieldsSchema((prev) => [
-                                ...prev,
-                                { fieldKey: '', fieldName: '', valueType: 'string', unit: '' },
-                              ])
-                            }
-                            className="flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-primary hover:border-primary"
-                          >
-                            <Plus className="size-3" /> 手动新增字段
-                          </button>
-                        </div>
-
-                        <div className="max-h-60 overflow-auto rounded-lg border border-border bg-bg/40">
-                          <table className="w-full border-collapse text-left text-[11px]">
-                            <thead className="sticky top-0 border-b border-border bg-surface text-muted">
-                              <tr>
-                                <th className="px-2.5 py-2 font-medium">{isEn ? 'key' : '原始字段'}</th>
-                                <th className="px-2.5 py-2 font-medium">字段重命名 / 显示名</th>
-                                <th className="px-2.5 py-2 font-medium">数据类型</th>
-                                <th className="px-2.5 py-2 font-medium">单位</th>
-                                <th className="px-2.5 py-2 font-medium">示例值</th>
-                                <th className="w-10 px-2 py-2 text-center font-medium">删</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border">
-                              {fieldsSchema.length === 0 ? (
-                                <tr>
-                                  <td colSpan={6} className="px-3 py-6 text-center text-muted">
-                                    暂无字段，请点击上方「重新请求并解析」自动推断字段，或点击「手动新增字段」
-                                  </td>
-                                </tr>
-                              ) : (
-                                fieldsSchema.map((f, idx) => (
-                                  <tr key={`${f.fieldKey}-${idx}`}>
-                                    <td className="px-2 py-1.5">
-                                      <input
-                                        value={f.fieldKey}
-                                        onChange={(e) =>
-                                          setFieldsSchema((prev) =>
-                                            prev.map((it, i) => (i === idx ? { ...it, fieldKey: e.target.value } : it)),
-                                          )
-                                        }
-                                        placeholder="field_key"
-                                        className="h-7 w-full rounded border border-border bg-surface px-2 font-mono text-[11px] text-fg"
-                                      />
-                                    </td>
-                                    <td className="px-2 py-1.5">
-                                      <input
-                                        value={f.fieldName}
-                                        onChange={(e) =>
-                                          setFieldsSchema((prev) =>
-                                            prev.map((it, i) => (i === idx ? { ...it, fieldName: e.target.value } : it)),
-                                          )
-                                        }
-                                        placeholder="中文显示名称"
-                                        className="h-7 w-full rounded border border-border bg-surface px-2 text-[11px] text-fg"
-                                      />
-                                    </td>
-                                    <td className="px-2 py-1.5">
-                                      <GatewaySelect
-                                        value={f.valueType}
-                                        options={FIELD_VALUE_TYPES.map((vt) => ({ value: vt, label: vt }))}
-                                        onChange={(value, _label) =>
-                                          setFieldsSchema((prev) =>
-                                            prev.map((it, i) => (i === idx ? { ...it, valueType: value } : it)),
-                                          )
-                                        }
-                                        ariaLabel={isEn ? 'valueType' : '数据类型'}
-                                        compact
-                                        className="w-28"
-                                      />
-                                    </td>
-                                    <td className="px-2 py-1.5">
-                                      <input
-                                        value={f.unit ?? ''}
-                                        onChange={(e) =>
-                                          setFieldsSchema((prev) =>
-                                            prev.map((it, i) => (i === idx ? { ...it, unit: e.target.value } : it)),
-                                          )
-                                        }
-                                        placeholder="℃ / kW"
-                                        className="h-7 w-20 rounded border border-border bg-surface px-2 text-[11px] text-fg"
-                                      />
-                                    </td>
-                                    <td className="max-w-[140px] truncate px-2 py-1.5 font-mono text-[10px] text-muted">
-                                      {formatSample(f.sampleValue)}
-                                    </td>
-                                    <td className="px-2 py-1.5 text-center">
-                                      <button
-                                        type="button"
-                                        onClick={() => setFieldsSchema((prev) => prev.filter((_, i) => i !== idx))}
-                                        className="rounded p-1 text-muted hover:text-rose-500"
-                                      >
-                                        <Trash2 className="size-3.5" />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                          </table>
+                        </label>
+                        <div className="space-y-1">
+                          <div className="font-mono text-[10px] text-muted">function(data) {'{'}</div>
+                          <textarea
+                            rows={3}
+                            value={unwrapTransformScript(transformScript)}
+                            disabled={!httpTransformEnabled}
+                            spellCheck={false}
+                            onChange={(e) => setTransformScript(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onBlur={() => {
+                              if (httpTransformEnabled && !unwrapTransformScript(transformScript).trim()) {
+                                setTransformScript('return data;')
+                              }
+                            }}
+                            placeholder="return data;"
+                            className="w-full resize-y rounded border border-border bg-surface px-2.5 py-2 font-mono text-[11px] text-fg outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                          <div className="font-mono text-[10px] text-muted">{'}'}</div>
                         </div>
                       </div>
+
+                      <div className="space-y-1 rounded-lg border border-border bg-bg/50 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-medium text-fg">
+                            {isEn ? 'payload' : '负载'}
+                          </label>
+                          <button
+                            type="button"
+                            disabled={testing || !path.trim()}
+                            onClick={() => void runTestAndExtract()}
+                            className="flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {testing ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+                            {testing ? '同步中…' : '同步数据 Schema'}
+                          </button>
+                        </div>
+                        <textarea
+                          rows={3}
+                          value={httpSamplePayload}
+                          onChange={(e) => setHttpSamplePayload(e.target.value)}
+                          placeholder='[{"a":"b"}]'
+                          className="w-full rounded-lg border border-border bg-bg p-2.5 font-mono text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+                      </>
+                      ) : null}
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-fg">{L('描述', 'Description')}</label>
+                        <textarea
+                          rows={2}
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                          placeholder={L('可选，描述该数据集的业务含义', 'Optional description')}
+                          className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-fg outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      {!isHttpControl ? (
+                        <DatasetFieldsSchemaEditor
+                          fields={fieldsSchema}
+                          locale={locale}
+                          onChange={setFieldsSchema}
+                        />
+                      ) : null}
                     </>
                   )}
                 </div>
 
                 {/* 底部按钮 */}
-                <div className="flex items-center justify-between border-t border-border bg-bg/60 px-5 py-3">
-                  <div>
-                    {wizardStep === 2 ? (
-                      <button
-                        type="button"
-                        onClick={() => setWizardStep(1)}
-                        className="flex items-center gap-1 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs text-fg hover:bg-surface-hover"
-                      >
-                        <ArrowLeft className="size-3.5" /> 上一步
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-end gap-2 border-t border-border bg-bg/60 px-5 py-3">
+                  {canTestControl ? (
                     <button
                       type="button"
-                      onClick={() => setWizardOpen(false)}
-                      className="rounded-lg border border-border bg-surface px-4 py-1.5 text-xs text-fg hover:bg-surface-hover"
+                      disabled={!datasourceId}
+                      onClick={openControlTest}
+                      className="rounded-lg border border-primary/40 bg-primary-soft px-4 py-1.5 text-xs font-medium text-primary transition hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      取消
+                      {L('测试', 'Test')}
                     </button>
-                    {isHttpDataset && wizardStep === 1 ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setWizardStep(2)}
-                          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs text-fg hover:bg-surface-hover"
-                        >
-                          跳过测试进入下一步
-                        </button>
-                        <button
-                          type="button"
-                          disabled={testing}
-                          onClick={() => void runTestAndExtract(true)}
-                          className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
-                        >
-                          {testing ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-                          下一步：请求并提取数据
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => void handleSave()}
-                        className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
-                      >
-                        {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                        {editingItem ? '保存修改' : '保存数据集'}
-                      </button>
-                    )}
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setWizardOpen(false)}
+                    className="rounded-lg border border-border bg-surface px-4 py-1.5 text-xs text-fg hover:bg-surface-hover"
+                  >
+                    {L('取消', 'Cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSave()}
+                    className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
+                  >
+                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                    {editingItem ? L('保存修改', 'Save changes') : L('保存数据集', 'Save dataset')}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {/* 反控测试弹框 */}
+      {controlTestOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs dark:bg-slate-950/75">
+              <div className="modal-form-surface flex max-h-[86vh] w-full max-w-[620px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl">
+                <div className="flex items-center justify-between border-b border-border bg-bg/60 px-5 py-3">
+                  <span className="text-sm font-semibold text-fg">{L('测试反控', 'Test Control')} · {datasetTypeLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setControlTestOpen(false)}
+                    className="rounded p-1 text-muted hover:bg-surface-hover hover:text-fg"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div className="flex-1 space-y-3 overflow-y-auto p-5">
+                  <div className="text-[11px] leading-relaxed text-muted">
+                    {L('请输入 JSON 对象，里面的字段会用来替换反控模板中的 {{变量}} 或 ${{变量}}，然后向当前数据源发起测试下发。', 'Enter a JSON object. Its fields replace {{variable}} or ${{variable}} in control templates and are sent to the datasource.')}
                   </div>
+                  <textarea
+                    rows={7}
+                    value={controlTestParams}
+                    onChange={(e) => setControlTestParams(e.target.value)}
+                    spellCheck={false}
+                    placeholder='{"deviceKey":"dev001","value":"1"}'
+                    className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs text-fg outline-none focus:border-primary"
+                  />
+                  {controlTestError ? (
+                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-600 dark:text-rose-300">
+                      {controlTestError}
+                    </div>
+                  ) : null}
+                  {controlTestResult ? (
+                    <div
+                      className={`space-y-2 rounded-lg border px-3 py-2.5 text-[11px] ${
+                        controlTestResult.ok
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      <div className="font-medium">{controlTestResult.message}</div>
+                      {controlTestResult.data !== undefined ? (
+                        <pre className="max-h-56 overflow-auto rounded border border-border/60 bg-bg/70 p-2 font-mono text-[10px] leading-4 text-fg">
+                          {JSON.stringify(controlTestResult.data, null, 2)}
+                        </pre>
+                      ) : null}
+                      <div className="text-[10px] opacity-75">耗时 {controlTestResult.latencyMs}ms</div>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-border bg-bg/60 px-5 py-3">
+                  <button
+                    type="button"
+                    disabled={controlTestLoading}
+                    onClick={() => setControlTestOpen(false)}
+                    className="rounded-lg border border-border bg-surface px-4 py-1.5 text-xs text-fg hover:bg-surface-hover disabled:opacity-50"
+                  >
+                    {L('取消', 'Cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={controlTestLoading}
+                    onClick={() => void handleControlTest()}
+                    className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
+                  >
+                    {controlTestLoading ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                    {controlTestLoading ? L('测试中…', 'Testing…') : L('测试下发', 'Send test')}
+                  </button>
                 </div>
               </div>
             </div>,

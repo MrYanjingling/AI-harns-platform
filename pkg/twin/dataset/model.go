@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"time"
 
 	"harns-platform/pkg/twin/apis"
+	"harns-platform/pkg/twin/datasource"
 )
 
 const (
@@ -16,6 +18,12 @@ const (
 
 	StatusDisabled = 0
 	StatusEnabled  = 1
+
+	DefaultDatasetRefreshIntervalMs = 1000
+
+	PurposeCollect = 1
+	PurposeControl = 2
+	PurposeBoth    = 3
 
 	HTTPBodyTypeNone           = "none"
 	HTTPBodyTypeJSON           = "json"
@@ -31,6 +39,42 @@ var ErrInvalidDynamicTestData = errors.New("dynamicTestData must be a JSON objec
 
 func IsValidDataShape(shape string) bool {
 	return shape == DataShapeObject || shape == DataShapeArray
+}
+
+func IsValidDatasetPurpose(purpose int) bool {
+	return purpose == PurposeCollect || purpose == PurposeControl || purpose == PurposeBoth
+}
+
+func DefaultDatasetPurpose(dsType string) int {
+	switch dsType {
+	case datasource.TypeHarnsGateway, datasource.TypeHarnsIoT:
+		return PurposeBoth
+	default:
+		return PurposeCollect
+	}
+}
+
+func ValidateDatasetPurpose(dsType string, purpose int) string {
+	if !IsValidDatasetPurpose(purpose) {
+		return "validate.dataset_purpose_invalid"
+	}
+	switch dsType {
+	case datasource.TypeHarnsGateway, datasource.TypeHarnsIoT:
+		if purpose != PurposeBoth {
+			return "validate.dataset_purpose_not_supported"
+		}
+	case datasource.TypeHTTP, datasource.TypeMQTT, datasource.TypeKafka, datasource.TypeRedis:
+		if purpose == PurposeBoth {
+			return "validate.dataset_purpose_not_supported"
+		}
+	case datasource.TypeWebSocket:
+		// websocket supports collect, control, and both
+	default:
+		if purpose != PurposeCollect {
+			return "validate.dataset_purpose_not_supported"
+		}
+	}
+	return ""
 }
 
 func IsValidHTTPBodyType(bodyType string) bool {
@@ -138,11 +182,13 @@ type Dataset struct {
 	DatasourceID      string          `json:"datasourceId"`
 	Name              string          `json:"name"`
 	Type              string          `json:"type"`
+	Purpose           int             `json:"purpose"`
 	DataShape         string          `json:"dataShape"`
 	RefreshIntervalMs int             `json:"refreshIntervalMs"`
 	Status            int             `json:"status"`
 	QueryConfig       json.RawMessage `json:"queryConfig"`
 	FieldsSchema      []FieldSchema   `json:"fieldsSchema"`
+	FieldCount        int             `json:"fieldCount"`
 	Description       string          `json:"description,omitempty"`
 	CreatedBy         string          `json:"createdBy"`
 	UpdatedBy         string          `json:"updatedBy"`
@@ -169,6 +215,7 @@ type HTTPQueryConfig struct {
 	DynamicTestData DynamicParams     `json:"dynamicTestData,omitempty"` // default/test dynamic parameters for {{param}}
 	ResponsePath    string            `json:"responsePath,omitempty"`
 	TransformScript string            `json:"transformScript,omitempty"`
+	SamplePayload   json.RawMessage   `json:"samplePayload,omitempty"`
 }
 
 // DatabaseQueryConfig defines query settings for database datasets.
@@ -188,6 +235,7 @@ type MQTTQueryConfig struct {
 	ResponsePath    string          `json:"responsePath,omitempty"`
 	SamplePayload   json.RawMessage `json:"samplePayload,omitempty"`
 	TransformScript string          `json:"transformScript,omitempty"`
+	PayloadTemplate string          `json:"payloadTemplate,omitempty"`
 }
 
 // WebSocketQueryConfig defines channel settings for WebSocket datasets.
@@ -203,12 +251,20 @@ type WebSocketQueryConfig struct {
 type RedisQueryConfig struct {
 	DataType        string        `json:"dataType,omitempty"`        // string / hash / list / zset
 	ParamType       string        `json:"paramType,omitempty"`       // fixed / dynamic (also accepts "1" / "2")
-	Key             string        `json:"key,omitempty"`             // single key or {{key}} template (backward-compatible)
+	Key             string        `json:"key,omitempty"`             // single key or template (backward-compatible)
 	Keys            StringList    `json:"keys,omitempty"`            // batch keys (e.g. ["key1", "key2"])
 	Fields          StringList    `json:"fields,omitempty"`          // hash fields (optional; empty = all fields)
-	DynamicTestData DynamicParams `json:"dynamicTestData,omitempty"` // default/test dynamic params (e.g. {"keys":["k1","k2"],"fields":["f1"]})
+	DynamicTestData DynamicParams `json:"dynamicTestData,omitempty"` // default/test dynamic params
 	Limit           int64         `json:"limit,omitempty"`
 	TransformScript string        `json:"transformScript,omitempty"`
+
+	// Reverse-control fields.
+	Command       string `json:"command,omitempty"`       // set / hset / lpush / rpush / zadd
+	Field         string `json:"field,omitempty"`         // hash field template
+	ValueTemplate string `json:"valueTemplate,omitempty"` // value template, e.g. ${{value}}
+	Member        string `json:"member,omitempty"`        // zset member template
+	Score         string `json:"score,omitempty"`         // zset score template or number
+	ExpireSeconds int64  `json:"expireSeconds,omitempty"` // string SET optional EX seconds
 }
 
 // KafkaQueryConfig defines topic settings for Kafka datasets.
@@ -218,6 +274,7 @@ type KafkaQueryConfig struct {
 	ResponsePath    string          `json:"responsePath,omitempty"`
 	SamplePayload   json.RawMessage `json:"samplePayload,omitempty"`
 	TransformScript string          `json:"transformScript,omitempty"`
+	PayloadTemplate string          `json:"payloadTemplate,omitempty"`
 }
 
 // HarnsGatewayConfig defines query settings for harnsGateway datasets.
@@ -254,10 +311,11 @@ type IoTDeviceItem struct {
 // ListQuery filters GET /api/v1/datasets.
 type ListQuery struct {
 	apis.PageQuery
-	DatasourceID string `form:"datasourceId"`
-	Type         string `form:"type"`
-	Keyword      string `form:"keyword"`
-	Status       string `form:"status"`
+	DatasourceID  string `form:"datasourceId"`
+	Type          string `form:"type"`
+	Keyword       string `form:"keyword"`
+	Status        string `form:"status"`
+	IncludeFields bool   `form:"includeFields"`
 }
 
 // CreateRequest is the payload for POST /api/v1/datasets.
@@ -265,6 +323,7 @@ type CreateRequest struct {
 	ID                string          `json:"id"`
 	DatasourceID      string          `json:"datasourceId"`
 	Name              string          `json:"name"`
+	Purpose           *int            `json:"purpose"`
 	DataShape         string          `json:"dataShape"`
 	RefreshIntervalMs int             `json:"refreshIntervalMs"`
 	Status            *int            `json:"status"`
@@ -277,6 +336,7 @@ type CreateRequest struct {
 type UpdateRequest struct {
 	DatasourceID      *string         `json:"datasourceId"`
 	Name              *string         `json:"name"`
+	Purpose           *int            `json:"purpose"`
 	DataShape         *string         `json:"dataShape"`
 	RefreshIntervalMs *int            `json:"refreshIntervalMs"`
 	Status            *int            `json:"status"`
@@ -312,6 +372,21 @@ type ControlResult struct {
 	Accepted int `json:"accepted"`
 }
 
+// ControlTestRequest is the payload for transient reverse-control testing.
+type ControlTestRequest struct {
+	DatasourceID string          `json:"datasourceId"`
+	QueryConfig  json.RawMessage `json:"queryConfig"`
+	Params       DynamicParams   `json:"params,omitempty"`
+}
+
+// ControlTestResult describes a transient reverse-control test result.
+type ControlTestResult struct {
+	OK        bool   `json:"ok"`
+	Message   string `json:"message"`
+	Data      any    `json:"data,omitempty"`
+	LatencyMs int64  `json:"latencyMs"`
+}
+
 // TestRequest is the payload for POST /api/v1/datasets/test.
 type TestRequest struct {
 	DatasourceID string            `json:"datasourceId"`
@@ -327,10 +402,11 @@ type TestByIDRequest struct {
 
 // MQTTSchemaSyncRequest is the payload for POST /api/v1/datasets/sync-mqtt-schema.
 type MQTTSchemaSyncRequest struct {
-	DatasourceID string `json:"datasourceId" binding:"required"`
-	Topic        string `json:"topic"`
-	QoS          int    `json:"qos"`
-	ResponsePath string `json:"responsePath"`
+	DatasourceID    string `json:"datasourceId" binding:"required"`
+	Topic           string `json:"topic"`
+	QoS             int    `json:"qos"`
+	ResponsePath    string `json:"responsePath"`
+	TransformScript string `json:"transformScript"`
 }
 
 // MQTTSchemaSyncResult is returned after sampling one MQTT message to infer schema.
@@ -351,4 +427,11 @@ type TestResult struct {
 	RowCount  int           `json:"rowCount"`
 	LatencyMs int64         `json:"latencyMs"`
 	Message   string        `json:"message"`
+}
+
+func fieldSchemasEqual(a, b []FieldSchema) bool {
+	if len(a) == 0 && len(b) == 0 {
+		return true
+	}
+	return reflect.DeepEqual(a, b)
 }

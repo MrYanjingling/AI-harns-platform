@@ -8,7 +8,11 @@
   },
   "scripts": {
     "dev": "pnpm --filter @twin-studio/studio dev",
+    "dev:studio": "pnpm --filter @twin-studio/studio dev",
+    "dev:runtime": "pnpm --filter @twin-studio/runtime dev",
     "build": "pnpm -r build",
+    "build:studio": "pnpm --filter @twin-studio/studio build",
+    "build:runtime": "pnpm --filter @twin-studio/runtime build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "check": "pnpm typecheck && pnpm test && pnpm build"

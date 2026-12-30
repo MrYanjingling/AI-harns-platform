@@ -54,13 +54,23 @@ func (e *HTTPExecutor) ValidateQuery(rawQuery json.RawMessage) (json.RawMessage,
 			{Field: "queryConfig.bodyType", MsgID: "validate.dataset_http_body_type_invalid"},
 		})
 	}
-	if cfg.BodyType == HTTPBodyTypeJSON && strings.TrimSpace(cfg.Body) != "" && !json.Valid([]byte(cfg.Body)) {
+	if cfg.BodyType == HTTPBodyTypeJSON && strings.TrimSpace(cfg.Body) != "" && !isValidHTTPJSONBody(cfg.Body) {
 		return nil, validation.New([]validation.FieldIssue{
 			{Field: "queryConfig.body", MsgID: "validate.dataset_http_body_invalid"},
 		})
 	}
 	normalized, _ := json.Marshal(cfg)
 	return normalized, nil
+}
+
+func isValidHTTPJSONBody(body string) bool {
+	if json.Valid([]byte(body)) {
+		return true
+	}
+	// Template placeholders such as ${{value}} are not valid JSON until rendered.
+	// Replace each placeholder with a numeric literal to validate the surrounding JSON.
+	replaced := templateVarTokenRegexp.ReplaceAllString(body, "0")
+	return json.Valid([]byte(replaced))
 }
 
 func (e *HTTPExecutor) Execute(ctx context.Context, ds *datasource.Datasource, qRaw json.RawMessage, params map[string]string) (any, string, error) {
@@ -156,7 +166,7 @@ func (e *HTTPExecutor) Execute(ctx context.Context, ds *datasource.Datasource, q
 	if err := json.Unmarshal(rawBody, &parsed); err != nil {
 		return nil, "", fmt.Errorf("HTTP 响应不是合法 JSON: %w", err)
 	}
-	extracted, err := ExtractByPath(parsed, qCfg.ResponsePath)
+	extracted, err := extractAndTransformPayload(parsed, qCfg.ResponsePath, qCfg.TransformScript)
 	if err != nil {
 		return nil, "", err
 	}

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type {
+  APIClientInfo,
   AuditLogInfo,
   OrgInfo,
   RoleInfo,
@@ -30,6 +31,7 @@ let orgs: OrgInfo[] = structuredClone(seedOrgs)
 let models: ThingModelDetail[] = structuredClone(seedThingModels)
 let things: ThingDetail[] = structuredClone(seedThings)
 const auditLogs: AuditLogInfo[] = structuredClone(seedAuditLogs)
+let apiClients: APIClientInfo[] = []
 
 const sessions = new Map<string, string>()
 const passwords = new Map<string, string>(
@@ -433,6 +435,105 @@ async function route(
     const month = String(now.getMonth() + 1).padStart(2, '0')
     const ext = raw[0] === 0x89 && raw[1] === 0x50 ? 'png' : raw[0] === 0xff ? 'jpg' : 'png'
     ok(res, { key: `images/${now.getFullYear()}/${month}/mock-${newId()}.${ext}` })
+    return true
+  }
+
+  /* ---------------- API 开放 ---------------- */
+
+  if (pathname === '/iot/apiClients' && method === 'GET') {
+    const keyword = (query.get('keyword') ?? '').toLowerCase()
+    const filtered = apiClients.filter((item) =>
+      keyword
+        ? [item.name, item.clientId].some((value) => value.toLowerCase().includes(keyword))
+        : true,
+    )
+    const { page, pageSize } = pagination(query)
+    ok(res, pageResult(filtered, page, pageSize))
+    return true
+  }
+
+  if (pathname === '/iot/apiClients' && method === 'POST') {
+    const body = (await readJson(req)) as {
+      name?: string
+      clientId?: string
+      clientSecret?: string
+      expiresAt?: string | null
+      status?: APIClientInfo['status']
+      remark?: string
+    }
+    const name = (body.name ?? '').trim()
+    if (!name) throw new MockError('名称不能为空。', 10060)
+    const clientId = (body.clientId ?? '').trim() || `ci_${newId().toLowerCase()}`
+    ensureUnique(
+      apiClients.some((item) => item.clientId === clientId),
+      `clientId [${clientId}] 已存在。`,
+      10059,
+    )
+    const created: APIClientInfo = {
+      id: newId(),
+      version: 0,
+      name,
+      clientId,
+      clientSecret: (body.clientSecret ?? '').trim() || newId().repeat(2).slice(0, 64),
+      expiresAt: body.expiresAt ?? null,
+      status: body.status ?? 'enabled',
+      remark: (body.remark ?? '').trim(),
+      createdUser: user.userName,
+      updatedUser: user.userName,
+      createdTime: nowIso(),
+      updatedTime: nowIso(),
+    }
+    apiClients = [created, ...apiClients]
+    ok(res, created)
+    return true
+  }
+
+  const apiClientMatch = pathname.match(/^\/iot\/apiClients\/([^/]+)$/)
+  if (apiClientMatch && method === 'GET') {
+    const target = apiClients.find((item) => item.id === apiClientMatch[1])
+    if (!target) throw new MockError('API 客户端不存在。', 10058)
+    ok(res, target)
+    return true
+  }
+  if (apiClientMatch && method === 'PUT') {
+    const target = apiClients.find((item) => item.id === apiClientMatch[1])
+    if (!target) throw new MockError('API 客户端不存在。', 10058)
+    const body = (await readJson(req)) as Partial<APIClientInfo>
+    const updated: APIClientInfo = {
+      ...target,
+      name: body.name?.trim() || target.name,
+      expiresAt: body.expiresAt !== undefined ? body.expiresAt : target.expiresAt,
+      status: body.status ?? target.status,
+      remark: body.remark !== undefined ? body.remark.trim() : target.remark,
+      version: target.version + 1,
+      updatedUser: user.userName,
+      updatedTime: nowIso(),
+    }
+    apiClients = apiClients.map((item) => (item.id === updated.id ? updated : item))
+    ok(res, updated)
+    return true
+  }
+  if (apiClientMatch && method === 'DELETE') {
+    const exists = apiClients.some((item) => item.id === apiClientMatch[1])
+    if (!exists) throw new MockError('API 客户端不存在。', 10058)
+    apiClients = apiClients.filter((item) => item.id !== apiClientMatch[1])
+    ok(res, null)
+    return true
+  }
+
+  const apiClientSecretMatch = pathname.match(/^\/iot\/apiClients\/([^/]+)\/secret$/)
+  if (apiClientSecretMatch && method === 'PUT') {
+    const target = apiClients.find((item) => item.id === apiClientSecretMatch[1])
+    if (!target) throw new MockError('API 客户端不存在。', 10058)
+    const updated: APIClientInfo = {
+      ...target,
+      clientSecret: newId().repeat(2).slice(0, 64),
+      version: target.version + 1,
+      updatedUser: user.userName,
+      updatedTime: nowIso(),
+    }
+    apiClients = apiClients.map((item) => (item.id === updated.id ? updated : item))
+    ok(res, updated)
     return true
   }
 

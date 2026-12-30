@@ -105,7 +105,7 @@ export { GaugeRing, toneForPercent, type GaugeTone } from './components/charts/G
 export { Copyright } from './components/shared/Copyright'
 export { ErrorState } from './components/shared/ErrorState'
 export { PageHeader } from './components/shared/PageHeader'
-export { Pagination } from './components/shared/Pagination'
+export { Pagination, type PaginationProps } from './components/shared/Pagination'
 export { ListTableCard } from './components/shared/ListTableCard'
 export { AutoRefreshButton } from './components/shared/AutoRefreshButton'
 export { StatCard } from './components/shared/StatCard'

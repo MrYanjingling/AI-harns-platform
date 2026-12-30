@@ -15,6 +15,7 @@ export const layout = defineMessages({
     'layout.item.roles': '角色管理',
     'layout.item.orgs': '组织管理',
     'layout.item.audit': '审计日志',
+    'layout.item.apiClients': 'API 开放',
 
     'layout.hint.home': '网关资源概览',
     'layout.hint.things': '基于物模型创建的物与特征值',
@@ -23,6 +24,7 @@ export const layout = defineMessages({
     'layout.hint.roles': '角色定义与权限范围',
     'layout.hint.orgs': '树状组织结构',
     'layout.hint.audit': '写操作留痕查询',
+    'layout.hint.apiClients': '对外开放 API 客户端凭证',
 
     'layout.title.dashboard': '概览',
     'layout.title.thingModels': '物模型',
@@ -35,6 +37,7 @@ export const layout = defineMessages({
     'layout.title.roles': '角色管理',
     'layout.title.orgs': '组织管理',
     'layout.title.audit': '审计日志',
+    'layout.title.apiClients': 'API 开放',
     'layout.title.notFound': '页面不存在',
     'layout.title.document': '{title} · AI-harns-platform',
 
@@ -69,6 +72,7 @@ export const layout = defineMessages({
     'layout.item.roles': 'Roles',
     'layout.item.orgs': 'Organizations',
     'layout.item.audit': 'Audit Logs',
+    'layout.item.apiClients': 'API Open',
 
     'layout.hint.home': 'Gateway resource overview',
     'layout.hint.things': 'Things created from thing models and their feature values',
@@ -77,6 +81,7 @@ export const layout = defineMessages({
     'layout.hint.roles': 'Role definitions and scopes',
     'layout.hint.orgs': 'Organization tree',
     'layout.hint.audit': 'Write-operation audit trail',
+    'layout.hint.apiClients': 'Open API client credentials',
 
     'layout.title.dashboard': 'Overview',
     'layout.title.thingModels': 'Thing Models',
@@ -89,6 +94,7 @@ export const layout = defineMessages({
     'layout.title.roles': 'Roles',
     'layout.title.orgs': 'Organizations',
     'layout.title.audit': 'Audit Logs',
+    'layout.title.apiClients': 'API Open',
     'layout.title.notFound': 'Page Not Found',
     'layout.title.document': '{title} · AI-harns-platform',
 

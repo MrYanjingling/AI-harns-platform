@@ -454,6 +454,8 @@ export const gateway = defineMessages({
     'gateway.form.field.protocol': '协议 / 型号',
     'gateway.form.field.name': '采集名称',
     'gateway.form.namePlaceholder': '例如 一号线电表',
+    'gateway.form.field.identifier': '标识符',
+    'gateway.form.identifierPlaceholder': '不填则自动生成',
     'gateway.form.field.cycle': '采集周期',
     'gateway.form.field.cycleHint': '采集变量数据的最小间隔，单位:ms',
     'gateway.form.variablesHint': '变量点位在详情页维护;修改连接参数后需重启采集生效。',
@@ -1280,6 +1282,8 @@ export const gateway = defineMessages({
     'gateway.form.field.protocol': 'Protocol / Model',
     'gateway.form.field.name': 'Collection name',
     'gateway.form.namePlaceholder': 'e.g. Line 1 meter',
+    'gateway.form.field.identifier': 'Identifier',
+    'gateway.form.identifierPlaceholder': 'Leave blank to generate automatically',
     'gateway.form.field.cycle': 'Cycle',
     'gateway.form.field.cycleHint': 'Minimum interval for collecting variable data. Unit: ms',
     'gateway.form.variablesHint':

@@ -30,6 +30,10 @@ export const queryKeys = {
       all: ['platform', 'audit'] as const,
       list: (query: AuditQuery) => ['platform', 'audit', 'list', query] as const,
     },
+    apiClients: {
+      all: ['platform', 'api-clients'] as const,
+      list: (query: IdentityQuery) => ['platform', 'api-clients', 'list', query] as const,
+    },
     thingModels: {
       all: ['platform', 'thing-models'] as const,
       list: (query: ThingModelQuery) => ['platform', 'thing-models', 'list', query] as const,

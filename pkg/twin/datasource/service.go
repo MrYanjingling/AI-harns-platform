@@ -361,14 +361,14 @@ func (s *Service) RecordConnectResult(ctx context.Context, id string, ok bool, e
 	}
 }
 
-// SyncDatasets manually triggers dataset synchronization for supported datasources (harnsGateway and harnsIot).
+// SyncDatasets manually triggers dataset synchronization for supported datasources.
 func (s *Service) SyncDatasets(ctx context.Context, id, operator string) (SyncResult, error) {
 	defer logging.Trace("datasource.SyncDatasets", "id", id, "operator", operator)()
 	ds, err := s.store.GetByID(ctx, id)
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if (ds.Type != TypeHarnsGateway && ds.Type != TypeHarnsIoT) || s.datasetSyncer == nil {
+	if (ds.Type != TypeHarnsGateway && ds.Type != TypeHarnsIoT && ds.Type != TypeMQTT) || s.datasetSyncer == nil {
 		return SyncResult{}, response.ErrBadRequestI18n("datasource.sync_not_supported")
 	}
 	res, err := s.datasetSyncer(ctx, ds, operator)

@@ -432,7 +432,6 @@ export function OverviewPage() {
         open={secretOpen}
         onClose={() => setSecretOpen(false)}
         title={t('gateway.overview.secret.title')}
-        description={t('gateway.overview.secret.description')}
         size="md"
       >
         <div className="flex flex-nowrap items-center gap-2 rounded border border-border bg-surface-2 px-3 py-2">

@@ -74,6 +74,7 @@ export function CollectionCreateDialog({ open, onClose }: CollectionCreateDialog
   const [selectedType, setSelectedType] = useState('')
   const [selectedModel, setSelectedModel] = useState('')
   const schema = useDriverSchema(selectedModel)
+  const [collectionId, setCollectionId] = useState('')
   const [form, setForm] = useState<CollectionFormValues>(() => ({
     driverType: '',
     driverModel: '',
@@ -98,6 +99,7 @@ export function CollectionCreateDialog({ open, onClose }: CollectionCreateDialog
     setStep(1)
     setSelectedType('')
     setSelectedModel('')
+    setCollectionId('')
     setForm({
       driverType: '',
       driverModel: '',
@@ -291,8 +293,10 @@ export function CollectionCreateDialog({ open, onClose }: CollectionCreateDialog
     setErrors(result.errors)
     if (!result.payload || !validateVariables()) return
     try {
+      const identifier = collectionId.trim()
       await createCollection.mutateAsync({
         ...result.payload,
+        ...(identifier ? { collectionId: identifier } : {}),
         variables: toVariableInputs([...variables, ...calculated]),
       })
       toast.success(t('gateway.form.toast.created'))
@@ -367,6 +371,22 @@ export function CollectionCreateDialog({ open, onClose }: CollectionCreateDialog
                   value={form.name}
                   onChange={(event) => update({ name: event.target.value })}
                   placeholder={t('gateway.form.namePlaceholder')}
+                  autoComplete="off"
+                  className="w-full max-w-[200px]"
+                />
+              </Field>
+              <Field
+                label={t('gateway.form.field.identifier')}
+                htmlFor="dialog-collection-identifier"
+                labelClassName="text-sm"
+                labelWidthClassName="w-[84px]"
+                inline
+              >
+                <Input
+                  id="dialog-collection-identifier"
+                  value={collectionId}
+                  onChange={(event) => setCollectionId(event.target.value)}
+                  placeholder={t('gateway.form.identifierPlaceholder')}
                   autoComplete="off"
                   className="w-full max-w-[200px]"
                 />

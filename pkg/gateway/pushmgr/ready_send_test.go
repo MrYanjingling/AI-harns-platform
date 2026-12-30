@@ -83,6 +83,7 @@ func TestMergePropertyMessages(t *testing.T) {
 	var merged propertyMessage
 	require.NoError(t, json.Unmarshal(payload, &merged))
 	require.Len(t, merged.Payload, 2)
+	assert.True(t, merged.Replay)
 	assert.Equal(t, "a", merged.Payload[0].CollectionID)
 	assert.Equal(t, "b", merged.Payload[1].CollectionID)
 }

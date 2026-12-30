@@ -178,7 +178,7 @@ export function ConvertToIconDialog({
         role="dialog"
         aria-modal="true"
         aria-label="创建图标"
-        className="w-full max-w-[380px] overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+        className="modal-form-surface w-full max-w-[380px] overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 pt-3.5 pb-1">

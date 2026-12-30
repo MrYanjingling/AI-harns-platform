@@ -192,6 +192,8 @@ func TestRuntimePushesBatchPayload(t *testing.T) {
 	require.NoError(t, json.Unmarshal(connector.payloads[0], &payload))
 	require.Len(t, payload.Payload, 1)
 	assert.Equal(t, "property", payload.Type)
+	assert.False(t, payload.Replay)
+	assert.NotContains(t, string(connector.payloads[0]), `"replay"`)
 	assert.Equal(t, "c1", payload.Payload[0].CollectionID)
 	assert.Equal(t, map[string]string{"a": "25.6", "b": "true"}, payload.Payload[0].Property)
 	runtime.Close(context.Background())

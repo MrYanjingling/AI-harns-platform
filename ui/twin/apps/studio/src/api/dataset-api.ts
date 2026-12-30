@@ -23,6 +23,13 @@ export interface DatasetControlResult {
   accepted: number
 }
 
+export interface DatasetControlTestResult {
+  ok: boolean
+  message: string
+  data?: unknown
+  latencyMs: number
+}
+
 export interface IoTDeviceItem {
   id: string
   thingModelId: string
@@ -49,6 +56,7 @@ export interface HTTPDatasetQueryConfig {
   dynamicTestData?: Record<string, unknown>
   responsePath?: string
   transformScript?: string
+  samplePayload?: unknown
 }
 
 export interface DatasetItem {
@@ -56,11 +64,13 @@ export interface DatasetItem {
   datasourceId: string
   name: string
   type: DatasourceType
+  purpose: number
   dataShape: DatasetDataShape
   refreshIntervalMs: number
   status: number
   queryConfig: Record<string, unknown>
   fieldsSchema: DatasetFieldSchema[]
+  fieldCount?: number
   description?: string
   createdBy: string
   updatedBy: string
@@ -93,12 +103,14 @@ export interface ListDatasetsParams {
   datasourceId?: string
   type?: string
   status?: string
+  includeFields?: boolean
 }
 
 export interface CreateDatasetPayload {
   id?: string
   datasourceId: string
   name: string
+  purpose?: number
   dataShape?: DatasetDataShape
   refreshIntervalMs?: number
   status?: number
@@ -110,6 +122,7 @@ export interface CreateDatasetPayload {
 export interface UpdateDatasetPayload {
   datasourceId?: string
   name?: string
+  purpose?: number
   dataShape?: DatasetDataShape
   refreshIntervalMs?: number
   status?: number
@@ -141,6 +154,7 @@ export async function listDatasets(
   if (params.datasourceId) qs.set('datasourceId', params.datasourceId)
   if (params.type) qs.set('type', params.type)
   if (params.status !== undefined && params.status !== '') qs.set('status', params.status)
+  if (params.includeFields) qs.set('includeFields', 'true')
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
   return requestJson<RemotePageResult<DatasetItem>>(`/api/v1/datasets${suffix}`, {
     headers: lang ? { 'Accept-Language': lang } : undefined,
@@ -230,7 +244,13 @@ export async function testDatasetById(
 }
 
 export async function syncMqttDatasetSchema(
-  payload: { datasourceId: string; topic: string; qos?: number; responsePath?: string },
+  payload: {
+    datasourceId: string
+    topic: string
+    qos?: number
+    responsePath?: string
+    transformScript?: string
+  },
   lang?: string,
 ): Promise<MQTTSchemaSyncResult> {
   return requestJson<MQTTSchemaSyncResult>('/api/v1/datasets/sync-mqtt-schema', {
@@ -249,6 +269,21 @@ export async function controlDatasetById(
     method: 'POST',
     headers: jsonHeaders(lang),
     body: JSON.stringify({ actions }),
+  })
+}
+
+export async function testDatasetControlConfig(
+  payload: {
+    datasourceId: string
+    queryConfig: Record<string, unknown>
+    params?: Record<string, unknown>
+  },
+  lang?: string,
+): Promise<DatasetControlTestResult> {
+  return requestJson<DatasetControlTestResult>('/api/v1/datasets/test-control', {
+    method: 'POST',
+    headers: jsonHeaders(lang),
+    body: JSON.stringify(payload),
   })
 }
 

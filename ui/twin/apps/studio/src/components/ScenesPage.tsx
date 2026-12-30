@@ -1,9 +1,13 @@
-import { Calendar, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Calendar, Copy, Eye, History, Loader2, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { DefaultCardThumbnail } from '@/components/AssetPreviewThumb'
-import { CdpPagination } from '@/components/CdpPagination'
+import { GatewaySelect } from '@/components/GatewaySelect'
+import { Pagination } from '@harns/core/pagination'
 import { toast } from '@/components/ToastHost'
+import { createBatchPublishTasks, getPublishTask } from '@/api/publish-api'
+import { PublishHistoryDialog } from '@/components/PublishHistoryDialog'
+import { PublishNodeSelectDialog } from '@/components/PublishNodeSelectDialog'
 import { useI18n } from '@/providers/I18nProvider'
 import { useSceneListStore } from '@/store/scene-list-store'
 import { formatDateTime } from '@/utils/date-format'
@@ -43,11 +47,15 @@ const CATEGORY_META: Record<
 export function ScenesPage({
   category,
   onDesignScene,
+  onPreviewScene,
 }: {
   category: SceneCategory
   onDesignScene: (scene: SceneDocument) => void
+  onPreviewScene: (scene: SceneDocument) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isEn = locale === 'en-US'
+  const L = (zh: string, en: string) => (isEn ? en : zh)
   const scenes = useSceneListStore((s) => s.scenesByCategory[category])
   const loading = useSceneListStore((s) => s.loading)
   const syncCategory = useSceneListStore((s) => s.syncCategory)
@@ -73,6 +81,12 @@ export function ScenesPage({
   const [editDesc, setEditDesc] = useState('')
   const [saving, setSaving] = useState(false)
   const [openingId, setOpeningId] = useState<string | null>(null)
+  const [publishFilter, setPublishFilter] = useState('')
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [batchPublishing, setBatchPublishing] = useState(false)
+  const [publishTargets, setPublishTargets] = useState<SceneSummary[] | null>(null)
+  const [historyTarget, setHistoryTarget] = useState<SceneSummary | null>(null)
 
   useEffect(() => {
     searchSeqRef.current += 1
@@ -117,13 +131,16 @@ export function ScenesPage({
   const applySearch = () => runSearch(queryInput.trim())
   const resetSearch = () => {
     setQueryInput('')
+    setPublishFilter('')
     runSearch('')
   }
   const refreshSearch = () => {
     if (searchResults !== null) runSearch(query)
   }
 
-  const filtered = searchResults ?? scenes
+  const filtered = (searchResults ?? scenes).filter(
+    (scene) => publishFilter === '' || String(scene.publishStatus ?? 0) === publishFilter,
+  )
   const listLoading = loading || searching
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePage = Math.min(Math.max(1, page), totalPages)
@@ -131,11 +148,20 @@ export function ScenesPage({
 
   useEffect(() => {
     setPage(1)
-  }, [category, query, pageSize])
+  }, [category, query, publishFilter, pageSize])
 
   useEffect(() => {
     if (page !== safePage) setPage(safePage)
   }, [page, safePage])
+
+  useEffect(() => {
+    setSelectedIds([])
+  }, [category, query, publishFilter, safePage, pageSize])
+
+  useEffect(() => {
+    setBatchMode(false)
+    setSelectedIds([])
+  }, [category])
 
   const openCreateModal = () => {
     setNewName('')
@@ -187,6 +213,28 @@ export function ScenesPage({
     }
   }
 
+  const handleOpenPreview = async (scene: SceneSummary) => {
+    if (openingId) return
+    setOpeningId(scene.id)
+    try {
+      const detail = await loadSceneDetail(scene.id, { force: true })
+      onPreviewScene(detail)
+    } catch (err) {
+      toast.warning(err instanceof Error ? err.message : '加载场景详情失败')
+    } finally {
+      setOpeningId(null)
+    }
+  }
+
+  const toggleSelectScene = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
+  }
+
+  const openPublishHistory = (scene: SceneSummary) => {
+    setOpenMenuId(null)
+    setHistoryTarget(scene)
+  }
+
   const handleEditSubmit = async () => {
     if (!editTarget || saving) return
     const trimmedName = editName.trim()
@@ -215,6 +263,71 @@ export function ScenesPage({
     }
   }
 
+  const handleBatchPublish = () => {
+    if (batchPublishing) return
+    const targets = pagedScenes.filter((scene) => selectedIds.includes(scene.id))
+    if (targets.length === 0) {
+      toast.warning('请选择要发布的场景')
+      return
+    }
+    setPublishTargets(targets)
+  }
+
+  const waitForPublishTasks = async (taskIds: string[]) => {
+    if (taskIds.length === 0) return
+    const deadline = Date.now() + 5 * 60 * 1000
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1500))
+      const tasks = await Promise.all(taskIds.map((id) => getPublishTask(id).catch(() => null)))
+      const active = tasks.some((task) => task && (task.status === 'pending' || task.status === 'running'))
+      if (!active) {
+        const failed = tasks.filter(
+          (task) => task && (task.status === 'failed'),
+        ).length
+        if (failed > 0) {
+          toast.warning(`${failed} 个发布任务存在失败节点`)
+        } else {
+          toast.success('发布任务全部完成')
+        }
+        break
+      }
+    }
+    await syncCategory(category).catch(() => undefined)
+    refreshSearch()
+  }
+
+  const handlePublishWithNodes = async (nodeIds: string[]) => {
+    if (batchPublishing || !publishTargets || publishTargets.length === 0) return
+    if (nodeIds.length === 0) {
+      toast.warning('请选择发布节点')
+      return
+    }
+    setBatchPublishing(true)
+    try {
+      const res = await createBatchPublishTasks(
+        publishTargets.map((scene) => scene.id),
+        {
+          includeRelatedScenes: true,
+          includeCredentials: true,
+          releaseVersion: publishTargets[0]?.version || 'v1.0.0',
+          releaseNote: '',
+          forceOverrideDatasources: true,
+          nodeIds,
+        },
+      )
+      const tasks = res.tasks ?? []
+      toast.success(`已创建 ${tasks.length} 个发布任务`)
+      setPublishTargets(null)
+      setBatchMode(false)
+      setSelectedIds([])
+      setBatchPublishing(false)
+      void waitForPublishTasks(tasks.map((task) => task.id))
+    } catch (err) {
+      setBatchPublishing(false)
+      toast.warning(err instanceof Error ? err.message : '创建发布任务失败')
+    }
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg">
       {/* 顶部工具条 */}
@@ -238,7 +351,7 @@ export function ScenesPage({
               onClick={applySearch}
               className="h-9 shrink-0 rounded-l-none rounded-r-md bg-primary px-4 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
             >
-              查询
+              {L('查询', 'Search')}
             </button>
           </div>
           <button
@@ -246,18 +359,64 @@ export function ScenesPage({
             onClick={resetSearch}
             className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
           >
-            重置
+            {L('重置', 'Reset')}
           </button>
+          <GatewaySelect
+            value={publishFilter}
+            options={[
+              { value: '', label: L('全部状态', 'All statuses') },
+              { value: '1', label: L('已发布', 'Published') },
+              { value: '0', label: L('未发布', 'Unpublished') },
+            ]}
+            onChange={(value) => setPublishFilter(value)}
+            ariaLabel={L('发布状态', 'Publish status')}
+            className="w-[124px]"
+          />
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
-        >
-          <Plus className="size-3.5" />
-          新建
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (batchMode) {
+                void handleBatchPublish()
+              } else {
+                setSelectedIds([])
+                setBatchMode(true)
+              }
+            }}
+            disabled={batchMode && (selectedIds.length === 0 || batchPublishing)}
+            className="flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {batchMode && batchPublishing ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : batchMode ? (
+              <Send className="size-3.5" />
+            ) : null}
+            {batchMode ? (batchPublishing ? L('发布中…', 'Publishing…') : L('批量发布', 'Batch publish')) : L('批量操作', 'Batch select')}
+          </button>
+          {batchMode ? (
+            <button
+              type="button"
+              disabled={batchPublishing}
+              onClick={() => {
+                setBatchMode(false)
+                setSelectedIds([])
+              }}
+              className="h-9 rounded-md border border-border-strong bg-surface px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
+            >
+              {L('取消', 'Cancel')}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-fg transition-colors hover:bg-primary-hover"
+          >
+            <Plus className="size-3.5" />
+            {L('新建', 'New')}
+          </button>
+        </div>
       </div>
 
       {/* 场景卡片网格（与资源库卡片布局保持一致） */}
@@ -265,22 +424,42 @@ export function ScenesPage({
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {filtered.length === 0 ? (
           <div className="flex h-48 items-center justify-center text-xs text-muted">
-            {listLoading ? '加载中…' : '暂无数据'}
+            {listLoading ? L('加载中…', 'Loading…') : L('暂无数据', 'No data')}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pagedScenes.map((scene) => {
+              const selected = selectedIds.includes(scene.id)
+              const publishedNodes = scene.publishNodes ?? []
+              const publishedNodeLabel =
+                publishedNodes.length > 0
+                  ? `${L('已发布节点', 'Published nodes')}: ${publishedNodes.map((node) => node.nodeName || node.nodeId).join(isEn ? ', ' : '、')}`
+                  : L('已发布（未记录发布节点）', 'Published (no node recorded)')
               return (
                 <div
                   key={scene.id}
                   title={scene.description || undefined}
-                  className="flex flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-xs transition hover:border-primary/60"
+                  className={`flex flex-col justify-between rounded-xl border bg-surface p-2.5 text-xs transition ${
+                    selected ? 'border-primary ring-1 ring-primary/25' : 'border-border hover:border-primary/60'
+                  }`}
                   style={{ boxShadow: 'var(--card-shadow)' }}
                 >
                   <div className="flex flex-1 flex-col">
                     {/* 顶部：名称 + 类型 */}
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="min-w-0 truncate font-semibold text-fg">{scene.name}</div>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {batchMode ? (
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() => toggleSelectScene(scene.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`选择 ${scene.name}`}
+                            className="size-3.5 shrink-0 accent-primary"
+                          />
+                        ) : null}
+                        <div className="min-w-0 truncate font-semibold text-fg">{scene.name}</div>
+                      </div>
                       <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}>
                         {meta.badge}
                       </span>
@@ -288,7 +467,13 @@ export function ScenesPage({
 
                     {/* 中间：缩略图 PNG（hover 底部滑出描述信息） */}
                     <div
-                      onClick={() => void handleOpenDesign(scene)}
+                      onClick={() => {
+                        if (batchMode) {
+                          toggleSelectScene(scene.id)
+                        } else {
+                          void handleOpenDesign(scene)
+                        }
+                      }}
                       className={`group relative mb-2 cursor-pointer overflow-hidden rounded-lg border border-border ${
                         openingId === scene.id ? 'pointer-events-none opacity-70' : ''
                       }`}
@@ -324,7 +509,24 @@ export function ScenesPage({
                         ) : null}
                       </div>
 
-                      <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <div className="relative flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <span className="group/status relative inline-flex">
+                          <span
+                            title={scene.publishStatus === 1 ? publishedNodeLabel : undefined}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              scene.publishStatus === 1
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                : 'bg-surface-2 text-muted'
+                            }`}
+                          >
+                            {scene.publishStatus === 1 ? L('已发布', 'Published') : L('未发布', 'Unpublished')}
+                          </span>
+                          {scene.publishStatus === 1 ? (
+                            <span className="pointer-events-none absolute right-0 bottom-full z-30 mb-1.5 hidden w-max max-w-[240px] rounded-md border border-border bg-surface px-2 py-1 text-left text-[10px] leading-4 whitespace-normal text-fg shadow-lg group-hover/status:block">
+                              {publishedNodeLabel}
+                            </span>
+                          ) : null}
+                        </span>
                         <button
                           type="button"
                           title="更多"
@@ -354,12 +556,42 @@ export function ScenesPage({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null)
+                                void handleOpenPreview(scene)
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                            >
+                              <Eye className="size-3 text-primary" />
+                              <span>{L('预览', 'Preview')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
                                 openEditModal(scene)
                               }}
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                             >
                               <Pencil className="size-3 text-muted" />
-                              <span>修改</span>
+                              <span>{L('修改', 'Edit')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                setPublishTargets([scene])
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                            >
+                              <Send className="size-3 text-primary" />
+                              <span>{L('发布', 'Publish')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openPublishHistory(scene)}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
+                            >
+                              <History className="size-3 text-muted" />
+                              <span>{L('发布记录', 'Publish history')}</span>
                             </button>
                             <button
                               type="button"
@@ -376,7 +608,7 @@ export function ScenesPage({
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg transition hover:bg-surface-2"
                             >
                               <Copy className="size-3 text-muted" />
-                              <span>复制</span>
+                              <span>{L('复制', 'Duplicate')}</span>
                             </button>
                             <div className="my-1 border-t border-border" />
                             <button
@@ -394,7 +626,7 @@ export function ScenesPage({
                               className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger transition hover:bg-danger/10"
                             >
                               <Trash2 className="size-3" />
-                              <span>删除</span>
+                              <span>{L('删除', 'Delete')}</span>
                             </button>
                           </div>
                         ) : null}
@@ -408,16 +640,31 @@ export function ScenesPage({
         )}
       </div>
       <div className="flex shrink-0 items-center justify-end overflow-x-auto border-t border-border bg-surface px-5 py-2">
-        <CdpPagination
+        <Pagination
           page={safePage}
-          totalPages={totalPages}
-          totalItems={filtered.length}
           pageSize={pageSize}
+          total={filtered.length}
+          onPageChange={setPage}
           onPageSizeChange={setPageSize}
-          onChange={setPage}
         />
       </div>
       </div>
+
+      <PublishNodeSelectDialog
+        open={publishTargets !== null}
+        sceneNames={(publishTargets ?? []).map((scene) => scene.name)}
+        submitting={batchPublishing}
+        onClose={() => {
+          if (!batchPublishing) setPublishTargets(null)
+        }}
+        onConfirm={(nodeIds) => void handlePublishWithNodes(nodeIds)}
+      />
+
+      <PublishHistoryDialog
+        open={Boolean(historyTarget)}
+        defaultSceneId={historyTarget?.id ?? ''}
+        onClose={() => setHistoryTarget(null)}
+      />
 
       {/* 新建弹框 */}
       {createOpen ? (
@@ -442,7 +689,7 @@ export function ScenesPage({
             <div className="space-y-3 p-4">
               <label className="block space-y-1.5">
                 <span className="block text-[11px] font-medium text-fg">
-                  名称 <span className="text-danger">*</span>
+                  {L('名称', 'Name')} <span className="text-danger">*</span>
                 </span>
                 <input
                   autoFocus
@@ -451,14 +698,14 @@ export function ScenesPage({
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') setCreateOpen(false)
                   }}
-                  placeholder="请输入名称"
+                  placeholder={L('请输入名称', 'Enter name')}
                   className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
 
               <label className="block space-y-1.5">
                 <span className="block text-[11px] font-medium text-fg">
-                  描述 {descriptionRequired ? <span className="text-danger">*</span> : null}
+                  {L('描述', 'Description')} {descriptionRequired ? <span className="text-danger">*</span> : null}
                 </span>
                 <textarea
                   rows={3}
@@ -467,7 +714,7 @@ export function ScenesPage({
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') setCreateOpen(false)
                   }}
-                  placeholder="请输入描述信息…"
+                  placeholder={L('请输入描述信息…', 'Enter description…')}
                   className="w-full resize-none rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
@@ -478,7 +725,7 @@ export function ScenesPage({
                 onClick={() => setCreateOpen(false)}
                 className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -486,7 +733,7 @@ export function ScenesPage({
                 onClick={() => void handleCreateSubmit()}
                 className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
-                保存
+                {L('保存', 'Save')}
               </button>
             </div>
           </div>
@@ -504,7 +751,7 @@ export function ScenesPage({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <div className="text-sm font-semibold text-fg">修改信息</div>
+              <div className="text-sm font-semibold text-fg">{L('修改信息', 'Edit info')}</div>
               <button
                 type="button"
                 onClick={() => setEditTarget(null)}
@@ -516,7 +763,7 @@ export function ScenesPage({
             <div className="space-y-3 p-4">
               <label className="block space-y-1.5">
                 <span className="block text-[11px] font-medium text-fg">
-                  名称 <span className="text-danger">*</span>
+                  {L('名称', 'Name')} <span className="text-danger">*</span>
                 </span>
                 <input
                   autoFocus
@@ -525,14 +772,14 @@ export function ScenesPage({
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') setEditTarget(null)
                   }}
-                  placeholder="请输入名称"
+                  placeholder={L('请输入名称', 'Enter name')}
                   className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
 
               <label className="block space-y-1.5">
                 <span className="block text-[11px] font-medium text-fg">
-                  描述 {descriptionRequired ? <span className="text-danger">*</span> : null}
+                  {L('描述', 'Description')} {descriptionRequired ? <span className="text-danger">*</span> : null}
                 </span>
                 <textarea
                   rows={3}
@@ -541,7 +788,7 @@ export function ScenesPage({
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') setEditTarget(null)
                   }}
-                  placeholder="请输入描述信息…"
+                  placeholder={L('请输入描述信息…', 'Enter description…')}
                   className="w-full resize-none rounded-lg border border-border bg-bg px-3 py-2 text-xs text-fg outline-none focus:border-primary"
                 />
               </label>
@@ -552,7 +799,7 @@ export function ScenesPage({
                 onClick={() => setEditTarget(null)}
                 className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-medium text-muted hover:text-fg"
               >
-                取消
+                {L('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -560,12 +807,13 @@ export function ScenesPage({
                 onClick={() => void handleEditSubmit()}
                 className="rounded-lg bg-primary px-3.5 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
               >
-                保存
+                {L('保存', 'Save')}
               </button>
             </div>
           </div>
         </div>
       ) : null}
+
     </div>
   )
 }

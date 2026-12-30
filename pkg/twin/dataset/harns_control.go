@@ -9,6 +9,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
 
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/datasource"
@@ -39,6 +42,9 @@ type gatewayErrorEnvelope struct {
 // Currently supported for type == "harnsGateway" (forwards to Harns Gateway PUT /api/v1/collections/:id/action).
 func (s *Service) ControlByID(ctx context.Context, id string, req ControlRequest, operator string) (*ControlResult, error) {
 	defer logging.Trace("dataset.ControlByID", "id", id, "actionCount", len(req.Actions), "operator", operator)()
+	if err := s.checkDataQueryGuard(); err != nil {
+		return nil, err
+	}
 
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -67,9 +73,316 @@ func (s *Service) ControlByID(ctx context.Context, id string, req ControlRequest
 	switch d.Type {
 	case datasource.TypeHarnsGateway:
 		return s.controlHarnsGateway(ctx, d, ds, req.Actions, operator)
+	case datasource.TypeMQTT:
+		if d.Purpose != PurposeControl {
+			return nil, response.ErrBadRequest("MQTT 数据集用途不是反控，无法下发控制")
+		}
+		return s.controlMQTT(ctx, d, ds, req.Actions, operator)
+	case datasource.TypeRedis:
+		if d.Purpose != PurposeControl {
+			return nil, response.ErrBadRequest("Redis 数据集用途不是反控，无法下发控制")
+		}
+		return s.controlRedis(ctx, d, ds, req.Actions, operator)
+	case datasource.TypeKafka:
+		if d.Purpose != PurposeControl {
+			return nil, response.ErrBadRequest("Kafka 数据集用途不是反控，无法下发控制")
+		}
+		return s.controlKafka(ctx, d, ds, req.Actions, operator)
 	default:
 		return nil, response.ErrBadRequest(fmt.Sprintf("数据集类型 %s 暂不支持点位反控", d.Type))
 	}
+}
+
+func formatMQTTControlValue(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case bool:
+		if v {
+			return "true"
+		}
+		return "false"
+	case json.Number:
+		return v.String()
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case float32:
+		return strconv.FormatFloat(float64(v), 'f', -1, 32)
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	default:
+		raw, err := json.Marshal(v)
+		if err == nil {
+			return string(raw)
+		}
+		return fmt.Sprint(v)
+	}
+}
+
+func buildControlTemplateParams(items []ControlActionItem) (map[string]string, error) {
+	params := make(map[string]string, len(items)+2)
+	for _, item := range items {
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
+			return nil, fmt.Errorf("反控参数名称不能为空")
+		}
+		if _, exists := params[name]; exists {
+			return nil, fmt.Errorf("反控参数 %q 重复", name)
+		}
+		params[name] = formatMQTTControlValue(item.Value)
+	}
+	if len(items) > 0 {
+		firstValue := formatMQTTControlValue(items[0].Value)
+		if _, exists := params["msg"]; !exists {
+			params["msg"] = firstValue
+		}
+		if _, exists := params["value"]; !exists {
+			params["value"] = firstValue
+		}
+	}
+	return params, nil
+}
+
+func buildMQTTControlTemplateParams(items []ControlActionItem) (map[string]string, error) {
+	return buildControlTemplateParams(items)
+}
+
+func (s *Service) controlMQTT(
+	ctx context.Context,
+	d *Dataset,
+	ds *datasource.Datasource,
+	items []ControlActionItem,
+	operator string,
+) (*ControlResult, error) {
+	var qCfg MQTTQueryConfig
+	if err := json.Unmarshal(d.QueryConfig, &qCfg); err != nil {
+		return nil, response.ErrBadRequest(fmt.Sprintf("解析 MQTT 反控数据集配置失败: %v", err))
+	}
+	params, err := buildMQTTControlTemplateParams(items)
+	if err != nil {
+		return nil, response.ErrBadRequest(err.Error())
+	}
+	if _, err := executeMQTTControl(ctx, d.ID, ds, qCfg, params, operator); err != nil {
+		return nil, err
+	}
+	return &ControlResult{Accepted: len(items)}, nil
+}
+
+func executeMQTTControl(
+	ctx context.Context,
+	datasetID string,
+	ds *datasource.Datasource,
+	qCfg MQTTQueryConfig,
+	params map[string]string,
+	operator string,
+) (map[string]any, error) {
+	topic := strings.TrimSpace(renderTemplate(strings.TrimSpace(qCfg.Topic), params))
+	if topic == "" {
+		return nil, response.ErrBadRequest("MQTT 反控数据集缺少 topic")
+	}
+	payloadTemplate := strings.TrimSpace(qCfg.PayloadTemplate)
+	if payloadTemplate == "" {
+		return nil, response.ErrBadRequest("MQTT 反控数据集缺少数据模板 payloadTemplate")
+	}
+	payload := renderTemplate(payloadTemplate, params)
+	if strings.TrimSpace(payload) == "" {
+		return nil, response.ErrBadRequest("MQTT 反控数据模板渲染结果为空")
+	}
+	client, err := datasource.AcquireMQTTClient(ds)
+	if err != nil {
+		return nil, response.ErrBadRequest(fmt.Sprintf("获取 MQTT 连接失败: %v", err))
+	}
+	if err := client.Publish(ctx, topic, []byte(payload), qCfg.QoS); err != nil {
+		logging.WarnS("mqtt reverse control failed",
+			"datasetId", datasetID,
+			"topic", topic,
+			"operator", operator,
+			"err", err,
+		)
+		return nil, err
+	}
+	logging.InfoS("mqtt reverse control succeeded",
+		"datasetId", datasetID,
+		"topic", topic,
+		"qos", qCfg.QoS,
+		"operator", operator,
+	)
+	return map[string]any{"topic": topic, "payload": payload, "qos": qCfg.QoS}, nil
+}
+
+func (s *Service) controlRedis(
+	ctx context.Context,
+	d *Dataset,
+	ds *datasource.Datasource,
+	items []ControlActionItem,
+	operator string,
+) (*ControlResult, error) {
+	var qCfg RedisQueryConfig
+	if err := json.Unmarshal(d.QueryConfig, &qCfg); err != nil {
+		return nil, response.ErrBadRequest(fmt.Sprintf("解析 Redis 反控数据集配置失败: %v", err))
+	}
+	params, err := buildControlTemplateParams(items)
+	if err != nil {
+		return nil, response.ErrBadRequest(err.Error())
+	}
+	if _, err := executeRedisControl(ctx, d.ID, ds, qCfg, params, operator); err != nil {
+		return nil, err
+	}
+	return &ControlResult{Accepted: len(items)}, nil
+}
+
+func executeRedisControl(
+	ctx context.Context,
+	datasetID string,
+	ds *datasource.Datasource,
+	qCfg RedisQueryConfig,
+	params map[string]string,
+	operator string,
+) (map[string]any, error) {
+	render := func(fieldName, raw string) (string, error) {
+		rendered := renderTemplate(strings.TrimSpace(raw), params)
+		trimmed := strings.TrimSpace(rendered)
+		if trimmed == "" || templateVarTokenRegexp.MatchString(trimmed) {
+			return "", response.ErrBadRequest(fmt.Sprintf("Redis 反控模板 %s 渲染结果为空或包含未解析变量", fieldName))
+		}
+		return trimmed, nil
+	}
+	key, err := render("key", qCfg.Key)
+	if err != nil {
+		return nil, err
+	}
+	value, err := render("valueTemplate", qCfg.ValueTemplate)
+	if err != nil {
+		return nil, err
+	}
+	client, err := datasource.AcquireRedisPool(ds)
+	if err != nil {
+		return nil, response.ErrBadRequest(fmt.Sprintf("获取 Redis 连接失败: %v", err))
+	}
+	dataType := normalizeRedisDataType(qCfg.DataType)
+	result := map[string]any{"key": key, "dataType": dataType, "value": value}
+	switch dataType {
+	case "string":
+		ttl := time.Duration(0)
+		if qCfg.ExpireSeconds > 0 {
+			ttl = time.Duration(qCfg.ExpireSeconds) * time.Second
+		}
+		result["expireSeconds"] = qCfg.ExpireSeconds
+		err = client.Set(ctx, key, value, ttl).Err()
+	case "hash":
+		field, renderErr := render("field", qCfg.Field)
+		if renderErr != nil {
+			return nil, renderErr
+		}
+		result["field"] = field
+		err = client.HSet(ctx, key, field, value).Err()
+	case "list":
+		cmd := strings.ToLower(strings.TrimSpace(qCfg.Command))
+		if cmd == "rpush" {
+			result["command"] = "rpush"
+			err = client.RPush(ctx, key, value).Err()
+		} else {
+			result["command"] = "lpush"
+			err = client.LPush(ctx, key, value).Err()
+		}
+	case "zset":
+		member, renderErr := render("member", qCfg.Member)
+		if renderErr != nil {
+			return nil, renderErr
+		}
+		scoreText, renderErr := render("score", qCfg.Score)
+		if renderErr != nil {
+			return nil, renderErr
+		}
+		score, parseErr := strconv.ParseFloat(scoreText, 64)
+		if parseErr != nil {
+			return nil, response.ErrBadRequest(fmt.Sprintf("Redis zset 分值 %q 不是合法数字", scoreText))
+		}
+		result["member"] = member
+		result["score"] = score
+		err = client.ZAdd(ctx, key, redis.Z{Score: score, Member: member}).Err()
+	default:
+		return nil, response.ErrBadRequest(fmt.Sprintf("不支持的 Redis 数据类型: %s", dataType))
+	}
+	if err != nil {
+		logging.WarnS("redis reverse control failed",
+			"datasetId", datasetID,
+			"key", key,
+			"dataType", dataType,
+			"operator", operator,
+			"err", err,
+		)
+		return nil, response.ErrBadRequest(fmt.Sprintf("Redis 反控失败: %v", err))
+	}
+	logging.InfoS("redis reverse control succeeded",
+		"datasetId", datasetID,
+		"key", key,
+		"dataType", dataType,
+		"operator", operator,
+	)
+	return result, nil
+}
+
+func (s *Service) controlKafka(
+	ctx context.Context,
+	d *Dataset,
+	ds *datasource.Datasource,
+	items []ControlActionItem,
+	operator string,
+) (*ControlResult, error) {
+	var qCfg KafkaQueryConfig
+	if err := json.Unmarshal(d.QueryConfig, &qCfg); err != nil {
+		return nil, response.ErrBadRequest(fmt.Sprintf("解析 Kafka 反控数据集配置失败: %v", err))
+	}
+	params, err := buildControlTemplateParams(items)
+	if err != nil {
+		return nil, response.ErrBadRequest(err.Error())
+	}
+	if _, err := executeKafkaControl(ctx, d.ID, ds, qCfg, params, operator); err != nil {
+		return nil, err
+	}
+	return &ControlResult{Accepted: len(items)}, nil
+}
+
+func executeKafkaControl(
+	ctx context.Context,
+	datasetID string,
+	ds *datasource.Datasource,
+	qCfg KafkaQueryConfig,
+	params map[string]string,
+	operator string,
+) (map[string]any, error) {
+	topic := strings.TrimSpace(renderTemplate(strings.TrimSpace(qCfg.Topic), params))
+	if topic == "" {
+		return nil, response.ErrBadRequest("Kafka 反控数据集缺少 topic")
+	}
+	payloadTemplate := strings.TrimSpace(qCfg.PayloadTemplate)
+	if payloadTemplate == "" {
+		return nil, response.ErrBadRequest("Kafka 反控数据集缺少数据模板 payloadTemplate")
+	}
+	payload := renderTemplate(payloadTemplate, params)
+	if strings.TrimSpace(payload) == "" {
+		return nil, response.ErrBadRequest("Kafka 反控数据模板渲染结果为空")
+	}
+	if err := datasource.PublishKafkaMessage(ctx, ds, topic, []byte(payload)); err != nil {
+		logging.WarnS("kafka reverse control failed",
+			"datasetId", datasetID,
+			"topic", topic,
+			"operator", operator,
+			"err", err,
+		)
+		return nil, response.ErrBadRequest(err.Error())
+	}
+	logging.InfoS("kafka reverse control succeeded",
+		"datasetId", datasetID,
+		"topic", topic,
+		"operator", operator,
+	)
+	return map[string]any{"topic": topic, "payload": payload}, nil
 }
 
 func (s *Service) controlHarnsGateway(
@@ -146,9 +459,9 @@ func (s *Service) controlHarnsGateway(
 	}
 
 	res, status, err := doGatewayActionPut(ctx, dsCfg, targetURL, token, payloadBytes)
-	if err != nil && (status == http.StatusUnauthorized || status == http.StatusForbidden) && currentHarnsGatewaySigner() != nil {
+	if err != nil && (status == http.StatusUnauthorized || status == http.StatusForbidden) {
 		// Retry once with a freshly signed token if the gateway rejected the cached token.
-		invalidateHarnsGatewayToken(dsCfg.ServerURL)
+		invalidateHarnsGatewayToken(dsCfg)
 		if freshToken, tokErr := harnsGatewayToken(ctx, dsCfg); tokErr == nil && freshToken != "" {
 			res, _, err = doGatewayActionPut(ctx, dsCfg, targetURL, freshToken, payloadBytes)
 		}

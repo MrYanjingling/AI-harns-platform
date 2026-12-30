@@ -160,7 +160,7 @@ export function DataSourceBindingDialog({
     let cancelled = false
     void Promise.all([
       listDatasources({ status: '1' }),
-      listDatasets({ status: '1' }),
+      listDatasets({ status: '1', includeFields: true }),
     ])
       .then(([dsRes, dsetRes]) => {
         if (cancelled) return

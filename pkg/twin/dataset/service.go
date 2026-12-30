@@ -3,8 +3,9 @@ package dataset
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -12,7 +13,6 @@ import (
 	"harns-platform/pkg/twin/apis"
 	"harns-platform/pkg/twin/apis/response"
 	"harns-platform/pkg/twin/datasource"
-	"harns-platform/pkg/twin/hgtoken"
 	"harns-platform/pkg/twin/logging"
 	"harns-platform/pkg/twin/validation"
 )
@@ -23,28 +23,37 @@ type DatasourceProvider interface {
 	RecordConnectResult(ctx context.Context, id string, ok bool, errMsg string)
 }
 
+// SceneReferenceProvider reports scenes currently referencing a dataset.
+type SceneReferenceProvider interface {
+	ListDatasetSceneNames(ctx context.Context, datasetID string) ([]string, error)
+}
+
 // Service orchestrates dataset CRUD, structured logging, localized validation,
 // and query test/preview execution.
 type Service struct {
-	store Store
-	dsSvc DatasourceProvider
+	store          Store
+	dsSvc          DatasourceProvider
+	dataQueryGuard func() error
+	sceneRefs      SceneReferenceProvider
 }
 
 func NewService(store Store, dsSvc DatasourceProvider) *Service {
 	return &Service{store: store, dsSvc: dsSvc}
 }
 
-// hgSigner is set once at startup and shared by the dataset service and the
-// Harns Gateway executor, which are registered globally.
-var hgSigner atomic.Pointer[hgtoken.Signer]
-
-// SetHarnsGatewaySigner wires the token signer used for Harns Gateway calls.
-func SetHarnsGatewaySigner(signer *hgtoken.Signer) {
-	hgSigner.Store(signer)
+func (s *Service) SetDataQueryGuard(guard func() error) {
+	s.dataQueryGuard = guard
 }
 
-func currentHarnsGatewaySigner() *hgtoken.Signer {
-	return hgSigner.Load()
+func (s *Service) SetSceneReferenceProvider(provider SceneReferenceProvider) {
+	s.sceneRefs = provider
+}
+
+func (s *Service) checkDataQueryGuard() error {
+	if s == nil || s.dataQueryGuard == nil {
+		return nil
+	}
+	return s.dataQueryGuard()
 }
 
 func (s *Service) List(ctx context.Context, q ListQuery) (apis.PageResult[*Dataset], error) {
@@ -71,9 +80,181 @@ func (s *Service) GetByID(ctx context.Context, id string) (*Dataset, error) {
 	return s.store.GetByID(ctx, id)
 }
 
-func ensureMQTTDatasetSchema(dsType string, qCfg json.RawMessage, fields []FieldSchema) ([]FieldSchema, error) {
+func (s *Service) Exists(ctx context.Context, id string) (bool, error) {
+	return s.store.Exists(ctx, strings.TrimSpace(id))
+}
+
+func validateMQTTControlConfig(dsType string, purpose int, qCfg json.RawMessage) error {
+	if dsType != datasource.TypeMQTT || purpose != PurposeControl {
+		return nil
+	}
+	var cfg MQTTQueryConfig
+	if err := json.Unmarshal(qCfg, &cfg); err != nil {
+		return response.ErrBadRequest("解析 MQTT 数据集配置失败")
+	}
+	if strings.TrimSpace(cfg.PayloadTemplate) == "" {
+		return validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.payloadTemplate",
+			MsgID: "validate.dataset_mqtt_payload_template_required",
+		}})
+	}
+	return nil
+}
+
+func normalizeHTTPControlConfig(dsType string, purpose int, qCfg json.RawMessage) (json.RawMessage, error) {
+	if dsType != datasource.TypeHTTP || purpose != PurposeControl {
+		return qCfg, nil
+	}
+	var cfg HTTPQueryConfig
+	if err := json.Unmarshal(qCfg, &cfg); err != nil {
+		return nil, response.ErrBadRequest("解析 HTTP 数据集配置失败")
+	}
+	cfg.Method = strings.ToUpper(strings.TrimSpace(cfg.Method))
+	if cfg.Method != http.MethodPost && cfg.Method != http.MethodPut {
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.method",
+			MsgID: "validate.dataset_http_control_method_invalid",
+		}})
+	}
+	cfg.TransformScript = ""
+	cfg.ResponsePath = ""
+	cfg.SamplePayload = nil
+	normalized, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, response.ErrBadRequest("序列化 HTTP 数据集配置失败")
+	}
+	return normalized, nil
+}
+
+func normalizeKafkaControlConfig(dsType string, purpose int, qCfg json.RawMessage) (json.RawMessage, error) {
+	if dsType != datasource.TypeKafka || purpose != PurposeControl {
+		return qCfg, nil
+	}
+	var cfg KafkaQueryConfig
+	if err := json.Unmarshal(qCfg, &cfg); err != nil {
+		return nil, response.ErrBadRequest("解析 Kafka 数据集配置失败")
+	}
+	cfg.Topic = strings.TrimSpace(cfg.Topic)
+	if cfg.Topic == "" {
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.topic",
+			MsgID: "validate.dataset_kafka_topic_required",
+		}})
+	}
+	cfg.PayloadTemplate = strings.TrimSpace(cfg.PayloadTemplate)
+	if cfg.PayloadTemplate == "" {
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.payloadTemplate",
+			MsgID: "validate.dataset_kafka_payload_template_required",
+		}})
+	}
+	cfg.GroupID = ""
+	cfg.ResponsePath = ""
+	cfg.SamplePayload = nil
+	cfg.TransformScript = ""
+	normalized, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, response.ErrBadRequest("序列化 Kafka 数据集配置失败")
+	}
+	return normalized, nil
+}
+
+func normalizeRedisControlConfig(dsType string, purpose int, qCfg json.RawMessage) (json.RawMessage, error) {
+	if dsType != datasource.TypeRedis || purpose != PurposeControl {
+		return qCfg, nil
+	}
+	var cfg RedisQueryConfig
+	if err := json.Unmarshal(qCfg, &cfg); err != nil {
+		return nil, response.ErrBadRequest("解析 Redis 数据集配置失败")
+	}
+	cfg.DataType = normalizeRedisDataType(cfg.DataType)
+	switch cfg.DataType {
+	case "string", "hash", "list", "zset":
+	default:
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.dataType",
+			MsgID: "validate.dataset_redis_data_type_invalid",
+		}})
+	}
+	cfg.Key = strings.TrimSpace(cfg.Key)
+	if cfg.Key == "" {
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.key",
+			MsgID: "validate.dataset_redis_key_required",
+		}})
+	}
+	cfg.ValueTemplate = strings.TrimSpace(cfg.ValueTemplate)
+	if cfg.ValueTemplate == "" {
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.valueTemplate",
+			MsgID: "validate.dataset_redis_value_template_required",
+		}})
+	}
+	if cfg.ExpireSeconds < 0 {
+		return nil, validation.New([]validation.FieldIssue{{
+			Field: "queryConfig.expireSeconds",
+			MsgID: "validate.dataset_redis_expire_invalid",
+		}})
+	}
+	switch cfg.DataType {
+	case "string":
+		cfg.Command = "set"
+	case "hash":
+		cfg.Command = "hset"
+		cfg.Field = strings.TrimSpace(cfg.Field)
+		if cfg.Field == "" {
+			return nil, validation.New([]validation.FieldIssue{{
+				Field: "queryConfig.field",
+				MsgID: "validate.dataset_redis_field_required",
+			}})
+		}
+	case "list":
+		cmd := strings.ToLower(strings.TrimSpace(cfg.Command))
+		if cmd == "" {
+			cmd = "lpush"
+		}
+		if cmd != "lpush" && cmd != "rpush" {
+			return nil, validation.New([]validation.FieldIssue{{
+				Field: "queryConfig.command",
+				MsgID: "validate.dataset_redis_command_invalid",
+			}})
+		}
+		cfg.Command = cmd
+	case "zset":
+		cfg.Command = "zadd"
+		cfg.Member = strings.TrimSpace(cfg.Member)
+		cfg.Score = strings.TrimSpace(cfg.Score)
+		if cfg.Member == "" {
+			return nil, validation.New([]validation.FieldIssue{{
+				Field: "queryConfig.member",
+				MsgID: "validate.dataset_redis_member_required",
+			}})
+		}
+		if cfg.Score == "" {
+			return nil, validation.New([]validation.FieldIssue{{
+				Field: "queryConfig.score",
+				MsgID: "validate.dataset_redis_score_required",
+			}})
+		}
+	}
+	cfg.Keys = nil
+	cfg.Fields = nil
+	cfg.DynamicTestData = nil
+	cfg.Limit = 0
+	cfg.TransformScript = ""
+	normalized, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, response.ErrBadRequest("序列化 Redis 数据集配置失败")
+	}
+	return normalized, nil
+}
+
+func ensureMQTTDatasetSchema(dsType string, purpose int, qCfg json.RawMessage, fields []FieldSchema) ([]FieldSchema, error) {
 	if dsType != datasource.TypeMQTT {
 		return fields, nil
+	}
+	if purpose == PurposeControl {
+		return make([]FieldSchema, 0), nil
 	}
 	var cfg MQTTQueryConfig
 	if err := json.Unmarshal(qCfg, &cfg); err != nil {
@@ -121,7 +302,7 @@ func (s *Service) SyncMQTTSchema(ctx context.Context, req MQTTSchemaSyncRequest)
 	if msg == nil {
 		return nil, response.ErrBadRequest("10 秒内未收到 MQTT 消息，请确认 Topic 和 Broker 后重试")
 	}
-	data, parseErr := decodeStreamPayload(msg.Payload, strings.TrimSpace(req.ResponsePath), map[string]any{
+	data, parseErr := decodeStreamPayload(msg.Payload, strings.TrimSpace(req.ResponsePath), strings.TrimSpace(req.TransformScript), map[string]any{
 		"topic": msg.Topic,
 		"value": string(msg.Payload),
 	})
@@ -183,6 +364,13 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, operator string
 	if err != nil {
 		return nil, err
 	}
+	purpose := DefaultDatasetPurpose(ds.Type)
+	if req.Purpose != nil {
+		if msgID := ValidateDatasetPurpose(ds.Type, *req.Purpose); msgID != "" {
+			return nil, validation.New([]validation.FieldIssue{{Field: "purpose", MsgID: msgID}})
+		}
+		purpose = *req.Purpose
+	}
 	if exec, ok := GetExecutor(ds.Type); ok {
 		normalizedQuery, err := exec.ValidateQuery(qCfg)
 		if err != nil {
@@ -191,14 +379,35 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, operator string
 		qCfg = normalizedQuery
 	}
 
+	qCfg, err = normalizeHTTPControlConfig(ds.Type, purpose, qCfg)
+	if err != nil {
+		return nil, err
+	}
+	qCfg, err = normalizeRedisControlConfig(ds.Type, purpose, qCfg)
+	if err != nil {
+		return nil, err
+	}
+	qCfg, err = normalizeKafkaControlConfig(ds.Type, purpose, qCfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateMQTTControlConfig(ds.Type, purpose, qCfg); err != nil {
+		return nil, err
+	}
+
 	fields := req.FieldsSchema
 	if fields == nil {
 		fields = make([]FieldSchema, 0)
 	}
 	var schemaErr error
-	fields, schemaErr = ensureMQTTDatasetSchema(ds.Type, qCfg, fields)
+	fields, schemaErr = ensureMQTTDatasetSchema(ds.Type, purpose, qCfg, fields)
 	if schemaErr != nil {
 		return nil, schemaErr
+	}
+	if (ds.Type == datasource.TypeHTTP || ds.Type == datasource.TypeRedis || ds.Type == datasource.TypeKafka) &&
+		purpose == PurposeControl {
+		shape = DataShapeObject
+		fields = make([]FieldSchema, 0)
 	}
 
 	id := strings.TrimSpace(req.ID)
@@ -208,13 +417,20 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, operator string
 		return nil, response.ErrConflict("数据集 ID 已存在")
 	}
 
+	refreshIntervalMs := req.RefreshIntervalMs
+	if ds.Type == datasource.TypeMQTT ||
+		((ds.Type == datasource.TypeHTTP || ds.Type == datasource.TypeRedis || ds.Type == datasource.TypeKafka) &&
+			purpose == PurposeControl) {
+		refreshIntervalMs = 0
+	}
 	d := &Dataset{
 		ID:                id,
 		DatasourceID:      ds.ID,
 		Name:              name,
 		Type:              ds.Type,
+		Purpose:           purpose,
 		DataShape:         shape,
-		RefreshIntervalMs: req.RefreshIntervalMs,
+		RefreshIntervalMs: refreshIntervalMs,
 		Status:            status,
 		QueryConfig:       qCfg,
 		FieldsSchema:      fields,
@@ -273,6 +489,16 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 			existing.Name = name
 		}
 	}
+	if existing.Purpose == 0 {
+		existing.Purpose = DefaultDatasetPurpose(existing.Type)
+	}
+	if req.Purpose != nil {
+		if msgID := ValidateDatasetPurpose(existing.Type, *req.Purpose); msgID != "" {
+			issues = append(issues, validation.FieldIssue{Field: "purpose", MsgID: msgID})
+		} else {
+			existing.Purpose = *req.Purpose
+		}
+	}
 	if req.DataShape != nil {
 		shape := strings.TrimSpace(*req.DataShape)
 		if !IsValidDataShape(shape) {
@@ -294,6 +520,9 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 		} else {
 			existing.Status = *req.Status
 		}
+	}
+	if existing.Type == datasource.TypeMQTT {
+		existing.RefreshIntervalMs = 0
 	}
 	if len(req.QueryConfig) > 0 {
 		if !json.Valid(req.QueryConfig) {
@@ -323,15 +552,43 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, oper
 	if err := validation.New(issues); err != nil {
 		return nil, err
 	}
-	existing.FieldsSchema, err = ensureMQTTDatasetSchema(existing.Type, existing.QueryConfig, existing.FieldsSchema)
+	existing.QueryConfig, err = normalizeHTTPControlConfig(existing.Type, existing.Purpose, existing.QueryConfig)
+	if err != nil {
+		return nil, err
+	}
+	existing.QueryConfig, err = normalizeRedisControlConfig(existing.Type, existing.Purpose, existing.QueryConfig)
+	if err != nil {
+		return nil, err
+	}
+	existing.QueryConfig, err = normalizeKafkaControlConfig(existing.Type, existing.Purpose, existing.QueryConfig)
+	if err != nil {
+		return nil, err
+	}
+	if (existing.Type == datasource.TypeHTTP || existing.Type == datasource.TypeRedis || existing.Type == datasource.TypeKafka) &&
+		existing.Purpose == PurposeControl {
+		existing.DataShape = DataShapeObject
+		existing.FieldsSchema = make([]FieldSchema, 0)
+		existing.RefreshIntervalMs = 0
+	}
+	if err := validateMQTTControlConfig(existing.Type, existing.Purpose, existing.QueryConfig); err != nil {
+		return nil, err
+	}
+	existing.FieldsSchema, err = ensureMQTTDatasetSchema(existing.Type, existing.Purpose, existing.QueryConfig, existing.FieldsSchema)
 	if err != nil {
 		return nil, err
 	}
 
 	existing.UpdatedBy = operator
+	fieldsChanged := !fieldSchemasEqual(oldCopy.FieldsSchema, existing.FieldsSchema)
 	if err := s.store.Update(ctx, existing); err != nil {
 		logging.ErrorS(err, "update dataset failed", "id", id)
 		return nil, err
+	}
+	if fieldsChanged {
+		if err := s.store.ReplaceFields(ctx, existing.ID, existing.FieldsSchema); err != nil {
+			logging.ErrorS(err, "replace dataset fields failed", "id", id)
+			return nil, err
+		}
 	}
 	updated, err := s.store.GetByID(ctx, id)
 	if err != nil {
@@ -374,6 +631,15 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	d, err := s.store.GetByID(ctx, id)
 	if err != nil {
 		return err
+	}
+	if s.sceneRefs != nil {
+		names, err := s.sceneRefs.ListDatasetSceneNames(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(names) > 0 {
+			return response.ErrConflictI18n("dataset.in_use_by_scene", d.Name, strings.Join(names, ", "))
+		}
 	}
 	if err := s.store.Delete(ctx, id); err != nil {
 		return err
@@ -423,6 +689,17 @@ func (s *Service) BatchDelete(ctx context.Context, ids []string, operator string
 	if len(validIDs) == 0 {
 		return 0, nil
 	}
+	if s.sceneRefs != nil {
+		for _, d := range items {
+			names, err := s.sceneRefs.ListDatasetSceneNames(ctx, d.ID)
+			if err != nil {
+				return 0, err
+			}
+			if len(names) > 0 {
+				return 0, response.ErrConflictI18n("dataset.in_use_by_scene", d.Name, strings.Join(names, ", "))
+			}
+		}
+	}
 
 	deleted, err := s.store.BatchDelete(ctx, validIDs)
 	if err != nil {
@@ -442,6 +719,9 @@ func (s *Service) BatchDelete(ctx context.Context, ids []string, operator string
 // TestByConfig tests a transient dataset query against a persisted datasource.
 func (s *Service) TestByConfig(ctx context.Context, req TestRequest) (TestResult, error) {
 	defer logging.Trace("dataset.TestByConfig", "datasourceId", req.DatasourceID)()
+	if err := s.checkDataQueryGuard(); err != nil {
+		return TestResult{}, err
+	}
 	dsID := strings.TrimSpace(req.DatasourceID)
 	if dsID == "" {
 		return TestResult{}, validation.New([]validation.FieldIssue{
@@ -464,9 +744,146 @@ func (s *Service) TestByConfig(ctx context.Context, req TestRequest) (TestResult
 	return res, nil
 }
 
+// TestControlByConfig renders reverse-control templates with params and dispatches to the datasource.
+func (s *Service) TestControlByConfig(ctx context.Context, req ControlTestRequest) (ControlTestResult, error) {
+	defer logging.Trace("dataset.TestControlByConfig", "datasourceId", req.DatasourceID)()
+	start := time.Now()
+	dsID := strings.TrimSpace(req.DatasourceID)
+	if dsID == "" {
+		return ControlTestResult{}, validation.New([]validation.FieldIssue{
+			{Field: "datasourceId", MsgID: "validate.dataset_datasource_required"},
+		})
+	}
+	ds, err := s.dsSvc.GetByID(ctx, dsID)
+	if err != nil {
+		return ControlTestResult{}, err
+	}
+	if ds.Status != datasource.StatusEnabled {
+		return ControlTestResult{}, response.ErrBadRequest("所属数据源未启用或连接异常，无法下发控制")
+	}
+	if len(req.QueryConfig) == 0 || !json.Valid(req.QueryConfig) {
+		return ControlTestResult{}, validation.New([]validation.FieldIssue{
+			{Field: "queryConfig", MsgID: "validate.dataset_query_config_invalid"},
+		})
+	}
+	params := make(map[string]string, len(req.Params))
+	for k, v := range req.Params {
+		if tk := strings.TrimSpace(k); tk != "" {
+			params[tk] = stringifyDynamicValue(v)
+		}
+	}
+	execCtx, cancel := context.WithTimeout(ctx, defaultExecTimeout)
+	defer cancel()
+	qCfg := req.QueryConfig
+	fail := func(err error) (ControlTestResult, error) {
+		return ControlTestResult{
+			OK:        false,
+			Message:   err.Error(),
+			LatencyMs: time.Since(start).Milliseconds(),
+		}, nil
+	}
+	switch ds.Type {
+	case datasource.TypeHTTP:
+		qCfg, err = normalizeHTTPControlConfig(ds.Type, PurposeControl, qCfg)
+		if err != nil {
+			return ControlTestResult{}, err
+		}
+		exec, ok := GetExecutor(ds.Type)
+		if !ok {
+			return ControlTestResult{}, response.ErrBadRequest(fmt.Sprintf("不支持的数据源类型: %s", ds.Type))
+		}
+		normalized, normErr := exec.ValidateQuery(qCfg)
+		if normErr != nil {
+			return ControlTestResult{}, normErr
+		}
+		data, msg, execErr := exec.Execute(execCtx, ds, normalized, params)
+		if execErr != nil {
+			return fail(execErr)
+		}
+		if msg == "" {
+			msg = "HTTP 反控测试下发成功"
+		}
+		return ControlTestResult{
+			OK:        true,
+			Message:   msg,
+			Data:      data,
+			LatencyMs: time.Since(start).Milliseconds(),
+		}, nil
+	case datasource.TypeMQTT:
+		exec, ok := GetExecutor(ds.Type)
+		if !ok {
+			return ControlTestResult{}, response.ErrBadRequest(fmt.Sprintf("不支持的数据源类型: %s", ds.Type))
+		}
+		normalized, normErr := exec.ValidateQuery(qCfg)
+		if normErr != nil {
+			return ControlTestResult{}, normErr
+		}
+		if err := validateMQTTControlConfig(ds.Type, PurposeControl, normalized); err != nil {
+			return ControlTestResult{}, err
+		}
+		var cfg MQTTQueryConfig
+		if err := json.Unmarshal(normalized, &cfg); err != nil {
+			return ControlTestResult{}, response.ErrBadRequest("解析 MQTT 反控数据集配置失败")
+		}
+		info, execErr := executeMQTTControl(execCtx, "test", ds, cfg, params, "test")
+		if execErr != nil {
+			return fail(execErr)
+		}
+		return ControlTestResult{
+			OK:        true,
+			Message:   "MQTT 反控测试下发成功",
+			Data:      info,
+			LatencyMs: time.Since(start).Milliseconds(),
+		}, nil
+	case datasource.TypeRedis:
+		qCfg, err = normalizeRedisControlConfig(ds.Type, PurposeControl, qCfg)
+		if err != nil {
+			return ControlTestResult{}, err
+		}
+		var cfg RedisQueryConfig
+		if err := json.Unmarshal(qCfg, &cfg); err != nil {
+			return ControlTestResult{}, response.ErrBadRequest("解析 Redis 反控数据集配置失败")
+		}
+		info, execErr := executeRedisControl(execCtx, "test", ds, cfg, params, "test")
+		if execErr != nil {
+			return fail(execErr)
+		}
+		return ControlTestResult{
+			OK:        true,
+			Message:   "Redis 反控测试下发成功",
+			Data:      info,
+			LatencyMs: time.Since(start).Milliseconds(),
+		}, nil
+	case datasource.TypeKafka:
+		qCfg, err = normalizeKafkaControlConfig(ds.Type, PurposeControl, qCfg)
+		if err != nil {
+			return ControlTestResult{}, err
+		}
+		var cfg KafkaQueryConfig
+		if err := json.Unmarshal(qCfg, &cfg); err != nil {
+			return ControlTestResult{}, response.ErrBadRequest("解析 Kafka 反控数据集配置失败")
+		}
+		info, execErr := executeKafkaControl(execCtx, "test", ds, cfg, params, "test")
+		if execErr != nil {
+			return fail(execErr)
+		}
+		return ControlTestResult{
+			OK:        true,
+			Message:   "Kafka 反控测试下发成功",
+			Data:      info,
+			LatencyMs: time.Since(start).Milliseconds(),
+		}, nil
+	default:
+		return ControlTestResult{}, response.ErrBadRequest(fmt.Sprintf("数据集类型 %s 暂不支持反控测试", ds.Type))
+	}
+}
+
 // TestByID executes a persisted dataset and optionally syncs inferred fieldsSchema & dataShape back to DB.
 func (s *Service) TestByID(ctx context.Context, id string, req TestByIDRequest, operator string) (TestResult, error) {
 	defer logging.Trace("dataset.TestByID", "id", id, "syncSchema", req.SyncSchema)()
+	if err := s.checkDataQueryGuard(); err != nil {
+		return TestResult{}, err
+	}
 	d, err := s.store.GetByID(ctx, id)
 	if err != nil {
 		return TestResult{}, err

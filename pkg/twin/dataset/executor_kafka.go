@@ -65,7 +65,7 @@ func (e *KafkaExecutor) Execute(ctx context.Context, ds *datasource.Datasource, 
 		return nil, "", err
 	}
 	if msg != nil {
-		extracted, parseErr := decodeStreamPayload(msg.Payload, cfg.ResponsePath, map[string]any{
+		extracted, parseErr := decodeStreamPayload(msg.Payload, cfg.ResponsePath, cfg.TransformScript, map[string]any{
 			"topic":     msg.Topic,
 			"partition": msg.Partition,
 			"offset":    msg.Offset,

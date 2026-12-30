@@ -61,7 +61,7 @@ function HarnsGatewayControlForm({
     let cancelled = false
     setDatasets([])
     setLoading(true)
-    void listDatasets({ type: 'harnsGateway', status: '1' })
+    void listDatasets({ type: 'harnsGateway', status: '1', includeFields: true })
       .then((res) => {
         if (cancelled) return
         const list = res?.list ?? []

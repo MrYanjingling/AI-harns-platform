@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client", "react-dom"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@harns/core/pagination": ["../../../core/src/components/shared/Pagination.tsx"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

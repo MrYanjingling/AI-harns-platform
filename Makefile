@@ -173,17 +173,32 @@ gateway-ui:
 gateway: gateway-ui
 	go run ./cmd/gateway -c ./etc/gateway/config.yaml
 
-.PHONY: twin-ui twin
-twin-ui:
+.PHONY: harns-twin-studio-ui harns-twin-studio harns-twin-studio-dev harns-twin-runtime-ui harns-twin-runtime harns-twin-runtime-dev twin-ui twin twin-dev
+harns-twin-studio-ui:
 	cd ui/twin && pnpm install --frozen-lockfile && pnpm --filter @twin-studio/studio build
 
-twin: twin-ui
-	go run ./cmd/twin -c ./etc/twin/config.yaml
+harns-twin-studio: harns-twin-studio-ui
+	go run ./cmd/harns-twin-studio -c ./etc/harns-twin-studio/config.yaml
 
-.PHONY: twin-dev
-twin-dev:
-	@test -f etc/twin/config.yaml || { echo "missing etc/twin/config.yaml (see etc/twin/config.package.yaml)" >&2; exit 1; }
+harns-twin-studio-dev:
+	@test -f etc/harns-twin-studio/config.yaml || { echo "missing etc/harns-twin-studio/config.yaml (see etc/harns-twin-studio/config.package.yaml)" >&2; exit 1; }
 	@trap 'kill $$backend 2>/dev/null || true' EXIT INT TERM; \
-	go run ./cmd/twin -c ./etc/twin/config.yaml & \
+	go run ./cmd/harns-twin-studio -c ./etc/harns-twin-studio/config.yaml & \
 	backend=$$!; \
-	cd ui/twin && pnpm dev
+	cd ui/twin && pnpm dev:studio
+
+harns-twin-runtime-ui:
+	cd ui/twin && pnpm install --frozen-lockfile && pnpm --filter @twin-studio/runtime build
+
+harns-twin-runtime: harns-twin-runtime-ui
+	go run ./cmd/harns-twin-runtime -c ./etc/harns-twin-runtime/config.yaml
+
+harns-twin-runtime-dev:
+	@trap 'kill $$backend 2>/dev/null || true' EXIT INT TERM; \
+	go run ./cmd/harns-twin-runtime -c ./etc/harns-twin-runtime/config.yaml & \
+	backend=$$!; \
+	cd ui/twin && pnpm dev:runtime
+
+twin-ui: harns-twin-studio-ui
+twin: harns-twin-studio
+twin-dev: harns-twin-studio-dev

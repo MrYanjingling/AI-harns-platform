@@ -231,6 +231,7 @@ import {
 import { adjustNodeColors, type HslAdjustment } from '@/utils/colorAdjust'
 import { getNodeSegments } from '@/utils/node2d-edit'
 import { useResourceStore } from '@/store/resource-store'
+import { useSceneListStore } from '@/store/scene-list-store'
 
 interface RuntimeConfirmRequest {
   title: string
@@ -2710,6 +2711,15 @@ export function buildStudioRuntimeHost(
     },
     schedulePreviewTimeout: (fn, delayMs) => {
       previewSession.registerTimeout(fn, delayMs)
+    },
+    resolveTargetScene: (sceneIdOrName) => {
+      const trimmed = sceneIdOrName.trim()
+      if (!trimmed) return undefined
+      const { sceneDetails } = useSceneListStore.getState()
+      for (const scene of Object.values(sceneDetails)) {
+        if (scene.id === trimmed || scene.name === trimmed) return scene
+      }
+      return undefined
     },
     restartPreviewSession: () => {
       if (get().studioMode === 'preview') {

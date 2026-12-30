@@ -124,6 +124,17 @@ func ErrAccountDisabled() *APIError {
 	return NewError(http.StatusForbidden, ErrCodeAccountDisabled, "账号已被禁用")
 }
 
+func ErrForbiddenI18n(msgID string, args ...interface{}) *APIError {
+	return NewLocalizedError(http.StatusForbidden, ErrCodeForbidden, msgID, args...)
+}
+
+func ErrForbidden(msg string) *APIError {
+	if msg == "" {
+		msg = "无权访问该资源"
+	}
+	return NewError(http.StatusForbidden, ErrCodeForbidden, msg)
+}
+
 func ErrNotFound(msg string) *APIError {
 	if msg == "" {
 		msg = "资源不存在"

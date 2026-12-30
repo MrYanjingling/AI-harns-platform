@@ -107,7 +107,7 @@ export function ImageCreateModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[360px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+        className="modal-form-surface w-full max-w-[360px] rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 pt-3.5 pb-1">

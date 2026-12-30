@@ -167,6 +167,8 @@ export function GatewaySelect({
     <div ref={containerRef} className="relative" aria-disabled={disabled} onKeyDown={handleKeyDown}>
       <div
         ref={triggerRef}
+        data-gateway-select="true"
+        data-disabled={disabled ? 'true' : undefined}
         className={`flex items-center rounded border bg-surface transition-colors ${compact ? 'h-7 text-[11px]' : 'h-9 text-xs'} ${
           open ? 'border-primary ring-2 ring-primary/15' : 'border-border-strong hover:border-faint'
         } ${disabled ? 'cursor-not-allowed opacity-60 hover:border-border-strong' : ''} ${className}`}
