@@ -51,7 +51,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'common.copyright': 'Copyright © 2026-2027 成都xx科技有限公司版权',
 
     // 布局与导航
-    'layout.appName': 'HarnsRuntime',
+    'layout.appName': 'HarnsTwin Runtime',
     'layout.primaryNav': '主导航',
     'layout.breadcrumb': '面包屑',
     'layout.searchMenu': '搜索菜单',
@@ -106,7 +106,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'login.passwordRequired': '请输入密码',
     'login.showPassword': '显示密码',
     'login.hidePassword': '隐藏密码',
-    'login.remember': '记住用户名',
+    'login.remember': '记住密码',
     'login.submit': '登录',
     'login.success': '登录成功',
     'login.failed': '登录失败',
@@ -133,6 +133,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'controlLogs.col.dataset': '数据集',
     'controlLogs.col.property': '属性',
     'controlLogs.col.target': '下发对象',
+    'controlLogs.col.payload': '下发报文',
     'controlLogs.col.result': '结果',
     'controlLogs.col.link': '访问链接',
     'controlLogs.status.success': '成功',
@@ -172,7 +173,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'overview.field.storageDriver': '存储引擎',
     'overview.field.publicUrl': '对外访问基址',
     'overview.field.followOrigin': '跟随当前浏览器 Origin',
-    'overview.secret.title': 'Runtime 通信密钥',
+    'overview.secret.title': '运行时通信密钥',
     'overview.secret.copy': '复制密钥',
 
     // 场景运行页
@@ -457,7 +458,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'common.copyright': 'Copyright © 2026-2027 Chengdu XX Technology Co., Ltd.',
 
     // Layout & Navigation
-    'layout.appName': 'HarnsRuntime',
+    'layout.appName': 'HarnsTwin Runtime',
     'layout.primaryNav': 'Primary navigation',
     'layout.breadcrumb': 'Breadcrumb',
     'layout.searchMenu': 'Search menu',
@@ -512,7 +513,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'login.passwordRequired': 'Password is required',
     'login.showPassword': 'Show password',
     'login.hidePassword': 'Hide password',
-    'login.remember': 'Remember username',
+    'login.remember': 'Remember password',
     'login.submit': 'Sign in',
     'login.success': 'Signed in successfully',
     'login.failed': 'Sign-in failed',
@@ -539,6 +540,7 @@ export const RUNTIME_MESSAGES: Record<Locale, Record<string, string>> = {
     'controlLogs.col.dataset': 'Dataset',
     'controlLogs.col.property': 'Property',
     'controlLogs.col.target': 'Target',
+    'controlLogs.col.payload': 'Control Payload',
     'controlLogs.col.result': 'Result',
     'controlLogs.col.link': 'Access link',
     'controlLogs.status.success': 'Success',

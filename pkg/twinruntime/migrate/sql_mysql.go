@@ -109,7 +109,7 @@ func mysqlStatements() []string {
 			referenced_scene_ids TEXT NOT NULL,
 			allowed_dataset_ids TEXT NOT NULL,
 			allowed_control_targets TEXT NOT NULL,
-			status TINYINT NOT NULL DEFAULT 1,
+			status TINYINT NOT NULL DEFAULT 0,
 			source_updated_at DATETIME NOT NULL,
 			imported_by VARCHAR(64) NOT NULL DEFAULT 'system',
 			imported_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -87,7 +87,17 @@ export function PublishNodeSelectDialog({
   const pagedNodes = filteredNodes.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   const toggle = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
+    const willSelect = !selectedIds.includes(id)
+    setSelectedIds((prev) => (willSelect ? [...prev, id] : prev.filter((item) => item !== id)))
+    setForceOverrideById((prev) => {
+      const next = { ...prev }
+      if (willSelect) {
+        next[id] = true
+      } else {
+        delete next[id]
+      }
+      return next
+    })
   }
 
   const selectablePagedNodes = pagedNodes.filter(isSelectable)
@@ -98,11 +108,23 @@ export function PublishNodeSelectDialog({
   const toggleCurrentPage = () => {
     const pageIds = selectablePagedNodes.map((node) => node.id)
     if (pageIds.length === 0) return
+    const allSelected = pageIds.every((id) => selectedIds.includes(id))
     setSelectedIds((prev) => {
-      if (pageIds.every((id) => prev.includes(id))) {
+      if (allSelected) {
         return prev.filter((id) => !pageIds.includes(id))
       }
       return Array.from(new Set([...prev, ...pageIds]))
+    })
+    setForceOverrideById((prev) => {
+      const next = { ...prev }
+      for (const id of pageIds) {
+        if (allSelected) {
+          delete next[id]
+        } else {
+          next[id] = true
+        }
+      }
+      return next
     })
   }
 
@@ -269,8 +291,8 @@ export function PublishNodeSelectDialog({
                         <label className="inline-flex cursor-pointer items-center gap-1.5 text-fg">
                           <input
                             type="checkbox"
-                            checked={forceOverrideById[node.id] !== false}
-                            disabled={!selectable}
+                            checked={checked && forceOverrideById[node.id] !== false}
+                            disabled={!selectable || !checked}
                             onChange={(e) =>
                               setForceOverrideById((prev) => ({ ...prev, [node.id]: e.target.checked }))
                             }

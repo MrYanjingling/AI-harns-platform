@@ -30,6 +30,7 @@ import {
   type RuntimeMeta,
 } from '@/api/admin-api'
 import { ControlLogsDialog } from '@/components/ControlLogsDialog'
+import { TruncatedCell } from '@/components/TruncatedCell'
 import { toast } from '@/components/Toast'
 import { copyText } from '@/lib/clipboard'
 import { formatRuntimeDateTime, formatRuntimeUptime, useI18n, type TranslateFn } from '@/providers/I18nProvider'
@@ -46,6 +47,11 @@ function categoryLabel(cat: string, t: TranslateFn): string {
   if (cat === 'dashboard') return t('category.dashboard')
   if (cat === 'scene3d') return t('category.scene3d')
   return t('category.scada')
+}
+
+function controlActionsText(actions: ControlLogItem['actions'] | undefined): string {
+  if (!actions || actions.length === 0) return ''
+  return JSON.stringify(actions)
 }
 
 const SCENE_CATEGORIES = ['dashboard', 'scada', 'scene3d'] as const
@@ -228,11 +234,11 @@ export function RuntimeOverviewPage(_props: {
     let raf = 0
     let paused = false
     let last = performance.now()
-    const loopHeight = controlLogs.length * 46
     const tick = (now: number) => {
       if (!paused && el.scrollHeight > el.clientHeight) {
+        const maxScroll = el.scrollHeight - el.clientHeight
         el.scrollTop += (now - last) * 0.018
-        if (el.scrollTop >= loopHeight) el.scrollTop -= loopHeight
+        if (el.scrollTop >= maxScroll) el.scrollTop = 0
       }
       last = now
       raf = requestAnimationFrame(tick)
@@ -378,17 +384,17 @@ export function RuntimeOverviewPage(_props: {
         </div>
         <div className="mt-3 overflow-x-auto">
           <div ref={controlLogsScrollRef} className="max-h-[276px] overflow-y-auto">
-            <table className="w-full min-w-[1125px] table-fixed border-collapse text-left text-sm">
+            <table className="w-full min-w-[1085px] table-fixed border-collapse text-left text-sm">
               <thead className="sticky top-0 z-[3] bg-surface-2">
                 <tr>
-                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.time')}</th>
-                  <th className={`${controlLogThClass} w-[150px]`}>{t('controlLogs.col.scene')}</th>
-                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.clientIp')}</th>
-                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.sessionId')}</th>
-                  <th className={`${controlLogThClass} w-[160px]`}>{t('controlLogs.col.dataset')}</th>
-                  <th className={`${controlLogThClass} w-[150px]`}>{t('controlLogs.col.property')}</th>
-                  <th className={`${controlLogThClass} w-[150px]`}>{t('controlLogs.col.target')}</th>
-                  <th className={`${controlLogThClass} w-[95px]`}>{t('controlLogs.col.result')}</th>
+                  <th className={`${controlLogThClass} w-[165px]`}>{t('controlLogs.col.time')}</th>
+                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.scene')}</th>
+                  <th className={`${controlLogThClass} w-[120px]`}>{t('controlLogs.col.clientIp')}</th>
+                  <th className={`${controlLogThClass} w-[120px]`}>{t('controlLogs.col.sessionId')}</th>
+                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.dataset')}</th>
+                  <th className={`${controlLogThClass} w-[140px]`}>{t('controlLogs.col.property')}</th>
+                  <th className={`${controlLogThClass} w-[170px]`}>{t('controlLogs.col.payload')}</th>
+                  <th className={`${controlLogThClass} w-[90px]`}>{t('controlLogs.col.result')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -399,43 +405,45 @@ export function RuntimeOverviewPage(_props: {
                     </td>
                   </tr>
                 ) : (
-                  [...controlLogs, ...controlLogs].map((log, index) => {
-                    const cycle = Math.floor(index / controlLogs.length)
+                  controlLogs.map((log) => {
                     const ok = log.resultStatus === 'success'
                     return (
-                      <tr key={`${log.id}-${cycle}`} className="transition-colors hover:bg-surface-2">
-                        <td className={`${controlLogTdClass} whitespace-nowrap text-muted`}>
-                          {formatRuntimeDateTime(log.createdTime, locale)}
+                      <tr key={log.id} className="transition-colors hover:bg-surface-2">
+                        <td className={controlLogTdClass}>
+                          <TruncatedCell
+                            text={formatRuntimeDateTime(log.createdTime, locale)}
+                            className="text-muted"
+                          />
                         </td>
                         <td className={controlLogTdClass}>
-                          <span className="block min-w-0 truncate font-medium" title={log.sceneName || log.sceneId}>
-                            {log.sceneName || log.sceneId || '—'}
-                          </span>
+                          <TruncatedCell
+                            text={log.sceneName || log.sceneId || '—'}
+                            className="font-medium"
+                          />
                         </td>
                         <td className={controlLogTdClass}>
-                          <span className="block min-w-0 truncate font-mono text-muted" title={log.clientIp}>
-                            {log.clientIp || '—'}
-                          </span>
+                          <TruncatedCell
+                            text={log.clientIp || '—'}
+                            className="font-mono text-muted"
+                          />
                         </td>
                         <td className={controlLogTdClass}>
-                          <span className="block min-w-0 truncate font-mono text-muted" title={log.sessionId}>
-                            {log.sessionId || '—'}
-                          </span>
+                          <TruncatedCell
+                            text={log.sessionId || '—'}
+                            className="font-mono text-muted"
+                          />
                         </td>
                         <td className={controlLogTdClass}>
-                          <span className="block min-w-0 truncate" title={log.datasetName || log.datasetId}>
-                            {log.datasetName || log.datasetId || '—'}
-                          </span>
+                          <TruncatedCell text={log.datasetName || log.datasetId || '—'} />
                         </td>
                         <td className={controlLogTdClass}>
-                          <span className="block min-w-0 truncate" title={log.propertySummary}>
-                            {log.propertySummary || '—'}
-                          </span>
+                          <TruncatedCell text={log.propertySummary || '—'} />
                         </td>
                         <td className={controlLogTdClass}>
-                          <span className="block min-w-0 truncate" title={log.targetSummary}>
-                            {log.targetSummary || '—'}
-                          </span>
+                          <TruncatedCell
+                            text={controlActionsText(log.actions) || '—'}
+                            className="font-mono text-[11px] text-muted"
+                          />
                         </td>
                         <td className={controlLogTdClass}>
                           <span

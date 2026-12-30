@@ -359,7 +359,7 @@ func (imp *Importer) ImportParsed(
 				continue
 			}
 
-			status := store.SceneStatusEnabled
+			status := store.SceneStatusDisabled
 			if existingScene != nil {
 				status = existingScene.Status
 			}

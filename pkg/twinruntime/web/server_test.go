@@ -232,6 +232,11 @@ func TestEndToEndAdminAndPublicRuntimeGateway(t *testing.T) {
 	})
 	doJSON(t, srv.Router, http.MethodPost, "/api/v1/bundles/import", pkgIso, adminHeaders)
 
+	// Imported/published scenes must start offline.
+	if sc := srv.RuntimeCache().GetScene("sc-a"); sc == nil || sc.Status != 0 {
+		t.Fatalf("expected imported scene sc-a to be offline by default, got %+v", sc)
+	}
+
 	// 3. Manually create a read-only accessToken link (`allowControl = false`) on `sc-a`.
 	linkRec := doJSON(t, srv.Router, http.MethodPost, "/api/v1/scenes/sc-a/links", map[string]any{
 		"name":         "外部嵌入只读链接",
@@ -251,6 +256,18 @@ func TestEndToEndAdminAndPublicRuntimeGateway(t *testing.T) {
 	_ = json.Unmarshal(linkRec.Body.Bytes(), &linkEnv)
 	if linkEnv.Data.PublishCode == "" || linkEnv.Data.AccessToken == "" {
 		t.Fatalf("expected publishCode & accessToken generated, got %+v", linkEnv.Data)
+	}
+
+	// Bring sc-a online via admin API, and sc-b online for cross-scene navigation tests.
+	onlineRec := doJSON(t, srv.Router, http.MethodPatch, "/api/v1/scenes/sc-a/status", map[string]any{"status": 1}, adminHeaders)
+	if onlineRec.Code != http.StatusOK {
+		t.Fatalf("online sc-a failed (%d): %s", onlineRec.Code, onlineRec.Body.String())
+	}
+	if err := srv.RuntimeStore().UpdateSceneStatus(context.Background(), "sc-b", 1); err != nil {
+		t.Fatalf("online sc-b: %v", err)
+	}
+	if err := srv.RuntimeCache().Reload(context.Background()); err != nil {
+		t.Fatalf("reload cache after online: %v", err)
 	}
 
 	// 4. Bootstrap WITHOUT accessToken -> MUST return 403 Forbidden (so visitor sees Access Denied page).

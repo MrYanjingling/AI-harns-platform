@@ -15,6 +15,7 @@ import {
   type EntryBundleResponse,
 } from '@/api/public-api'
 import { RuntimeAccessDenied } from '@/pages/RuntimeAccessDenied'
+import { ToastHost, toast } from '@/components/Toast'
 import { translateRuntime, useI18n } from '@/providers/I18nProvider'
 
 const REFRESH_INTERVAL_MS = 90 * 60 * 1000
@@ -247,14 +248,18 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
   }
 
   return (
-    <ScenePlayer
-      key={`${bundle.id}:${bundle.releaseVersion}:${bundleEtag}`}
-      initialScene={bundle.scene}
-      initialResources={bundle.resources ?? []}
-      initialVariables={initialUrlState.variables}
-      adapter={adapter}
-      resolution={initialUrlState.resolution}
-      locale={locale}
-    />
+    <>
+      <ToastHost />
+      <ScenePlayer
+        key={`${bundle.id}:${bundle.releaseVersion}:${bundleEtag}`}
+        initialScene={bundle.scene}
+        initialResources={bundle.resources ?? []}
+        initialVariables={initialUrlState.variables}
+        adapter={adapter}
+        resolution={initialUrlState.resolution}
+        locale={locale}
+        onToast={toast.info}
+      />
+    </>
   )
 }

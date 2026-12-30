@@ -363,7 +363,7 @@ export function RuntimeAdminLayout({
   const displayName = user?.nickName || user?.userName || 'admin'
 
   useEffect(() => {
-    document.title = `${breadcrumb.item} · ${t('layout.appName')}`
+    document.title = t('layout.appName')
   }, [breadcrumb.item, locale, t])
 
   const resolvedEntries = useMemo(

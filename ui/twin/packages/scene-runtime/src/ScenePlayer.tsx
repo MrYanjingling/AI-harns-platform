@@ -223,6 +223,7 @@ function createStandaloneController(
   initialAssets: ResourceAsset[],
   initialVariables: Record<string, unknown>,
   adapterRef: { current: SceneRuntimeAdapter },
+  onToast?: (message: string) => void,
 ): StandaloneRuntimeController {
   const previewSession = new Canvas2DPreviewSession()
   const streamManager = new DatasetStreamManager({
@@ -459,7 +460,17 @@ function createStandaloneController(
       optimisticNodePatches: {},
       knownDatasetNameMap: {},
 
-      showToast: (msg) => set({ toastMessage: msg }),
+      showToast: (msg) => {
+        if (!msg) {
+          set({ toastMessage: null })
+          return
+        }
+        if (onToast) {
+          onToast(String(msg))
+          return
+        }
+        set({ toastMessage: String(msg) })
+      },
 
       mergeResourceAssets: (assets) => {
         if (!assets || assets.length === 0) return
@@ -1042,7 +1053,7 @@ function createStandaloneController(
             const handler = new Function('event', 'data', 'view', 'point', 'width', 'height', triggerCode)
             handler(activeEvent, dataArg, viewInfo, undefined, width, height)
           } catch (err) {
-            set({ toastMessage: `事件处理异常：${err instanceof Error ? err.message : String(err)}` })
+            get().showToast(`事件处理异常：${err instanceof Error ? err.message : String(err)}`)
           }
         }
 
@@ -1090,9 +1101,9 @@ function createStandaloneController(
             if (!window.confirm(`${title}\n\n${message}`)) continue
           }
           if (ev.action === 'alert') {
-            set({ toastMessage: ev.value || `触发事件：${node.name}` })
+            get().showToast(ev.value || `触发事件：${node.name}`)
           } else if (ev.action === 'openDialog') {
-            set({ toastMessage: `弹窗：${ev.value || node.name || '信息详情'}` })
+            get().showToast(`弹窗：${ev.value || node.name || '信息详情'}`)
           } else if (ev.action === 'openLink' && ev.value) {
             window.open(ev.value, '_blank', 'noopener,noreferrer')
           } else if (ev.action === 'toggleExplode') {
@@ -1155,9 +1166,9 @@ function createStandaloneController(
           } else if (ev.action === 'script' && ev.value) {
             try {
               const fn = new Function('node', 'doc', 'notify', ev.value)
-              fn(node, get().document, (msg: string) => set({ toastMessage: String(msg) }))
+              fn(node, get().document, (msg: string) => get().showToast(String(msg)))
             } catch (err) {
-              set({ toastMessage: `脚本执行异常：${err instanceof Error ? err.message : String(err)}` })
+              get().showToast(`脚本执行异常：${err instanceof Error ? err.message : String(err)}`)
             }
           }
           if (ev.actionFunction) {
@@ -1165,7 +1176,7 @@ function createStandaloneController(
               const fn = new Function('rt', 'view', 'data', 'event', ev.actionFunction)
               fn(rt, viewInfo, dataArg, activeEvent)
             } catch (err) {
-              set({ toastMessage: `动作函数执行异常：${err instanceof Error ? err.message : String(err)}` })
+              get().showToast(`动作函数执行异常：${err instanceof Error ? err.message : String(err)}`)
             }
           }
         }
@@ -1191,6 +1202,7 @@ export interface ScenePlayerProps {
   theme?: 'dark' | 'light'
   maskText?: boolean
   locale?: 'zh-CN' | 'en-US'
+  onToast?: (message: string) => void
 }
 
 /**
@@ -1207,6 +1219,7 @@ export function ScenePlayer({
   theme = 'dark',
   maskText = false,
   locale = 'zh-CN',
+  onToast,
 }: ScenePlayerProps) {
   const isEn = locale === 'en-US'
   const adapterRef = useRef<SceneRuntimeAdapter>(adapter)
@@ -1219,6 +1232,7 @@ export function ScenePlayer({
       initialResources,
       initialVariables,
       adapterRef,
+      onToast,
     )
   }
   const controller = controllerRef.current

@@ -6,7 +6,46 @@ import { TechBackdrop } from '@/components/TechBackdrop'
 import { errorMessage, toast } from '@/components/Toast'
 import { useI18n } from '@/providers/I18nProvider'
 
-const REMEMBERED_USERNAME_KEY = 'harns-runtime-login-username'
+const REMEMBERED_CREDENTIALS_KEY = 'harns-runtime-login-credentials'
+
+function readRememberedCredentials(): { username: string; password: string } | null {
+  try {
+    const saved = window.localStorage.getItem(REMEMBERED_CREDENTIALS_KEY)
+    if (saved) {
+      const parsed = JSON.parse(saved) as unknown
+      if (parsed && typeof parsed === 'object') {
+        const raw = parsed as { username?: unknown; password?: unknown }
+        const username = typeof raw.username === 'string' ? raw.username : ''
+        const password = typeof raw.password === 'string' ? raw.password : ''
+        if (username || password) return { username, password }
+      }
+    }
+  } catch {
+    // ignore invalid saved payload
+  }
+  return null
+}
+
+function saveRememberedCredentials(username: string, password: string): void {
+  try {
+    const trimmed = username.trim()
+    if (!trimmed && !password) return
+    window.localStorage.setItem(
+      REMEMBERED_CREDENTIALS_KEY,
+      JSON.stringify({ username: trimmed, password }),
+    )
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearRememberedCredentials(): void {
+  try {
+    window.localStorage.removeItem(REMEMBERED_CREDENTIALS_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface LoginErrors {
   username?: string
@@ -23,14 +62,11 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AdminUser
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(REMEMBERED_USERNAME_KEY)
-      if (saved) {
-        setUsername(saved)
-        setRemember(true)
-      }
-    } catch {
-      // ignore storage errors
+    const saved = readRememberedCredentials()
+    if (saved) {
+      setUsername(saved.username)
+      setPassword(saved.password)
+      setRemember(true)
     }
   }, [])
 
@@ -46,15 +82,8 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AdminUser
     setSubmitting(true)
     try {
       const res = await loginAdmin(username.trim(), password)
-      try {
-        if (remember) {
-          window.localStorage.setItem(REMEMBERED_USERNAME_KEY, username.trim())
-        } else {
-          window.localStorage.removeItem(REMEMBERED_USERNAME_KEY)
-        }
-      } catch {
-        // ignore storage errors
-      }
+      if (remember) saveRememberedCredentials(username, password)
+      else clearRememberedCredentials()
       toast.success(t('login.success'))
       onLoginSuccess(res.user)
     } catch (err) {
@@ -107,7 +136,9 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AdminUser
                 aria-invalid={Boolean(errors.username)}
                 className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-sm text-header-fg outline-none transition placeholder:text-header-muted/60 hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/20"
                 onChange={(event) => {
-                  setUsername(event.target.value)
+                  const next = event.target.value
+                  setUsername(next)
+                  if (remember) saveRememberedCredentials(next, password)
                   setErrors((current) => ({ ...current, username: undefined }))
                 }}
               />
@@ -133,7 +164,9 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AdminUser
                   aria-invalid={Boolean(errors.password)}
                   className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.04] pr-11 pl-3 text-sm text-header-fg outline-none transition placeholder:text-header-muted/60 hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/20"
                   onChange={(event) => {
-                    setPassword(event.target.value)
+                    const next = event.target.value
+                    setPassword(next)
+                    if (remember) saveRememberedCredentials(username, next)
                     setErrors((current) => ({ ...current, password: undefined }))
                   }}
                 />
@@ -159,7 +192,12 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess: (user: AdminUser
                 type="checkbox"
                 checked={remember}
                 className="size-4 rounded border-white/20 bg-white/5 accent-primary"
-                onChange={(event) => setRemember(event.target.checked)}
+                onChange={(event) => {
+                  const checked = event.target.checked
+                  setRemember(checked)
+                  if (checked) saveRememberedCredentials(username, password)
+                  else clearRememberedCredentials()
+                }}
               />
               {t('login.remember')}
             </label>
