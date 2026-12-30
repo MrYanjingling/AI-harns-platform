@@ -460,8 +460,8 @@ export function ScenesPage({
                         ) : null}
                         <div className="min-w-0 truncate font-semibold text-fg">{scene.name}</div>
                       </div>
-                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}>
-                        {meta.badge}
+                      <span className="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                        {scene.version ? (/^v/i.test(scene.version) ? scene.version : `v${scene.version}`) : 'v1.0.0'}
                       </span>
                     </div>
 
