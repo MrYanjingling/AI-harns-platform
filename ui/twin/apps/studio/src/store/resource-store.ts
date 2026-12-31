@@ -1,5 +1,6 @@
 import {
   createBlankScene,
+  diffIconCanvasConfig,
   getDefaultResourceStateValue,
   type CustomProperty,
   type Node2D,
@@ -289,6 +290,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
 
     const updated: ResourceAsset = {
       ...current,
+      iconCanvas: diffIconCanvasConfig(current.iconCanvas),
       name: current.name || editedDoc.name,
       nodes2d: current.canvasMode === '2d' ? structuredClone(editedDoc.nodes2d) : current.nodes2d,
       nodes3d:

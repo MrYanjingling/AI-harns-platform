@@ -6,7 +6,7 @@ import {
   computeBoundDatasetSessionKey,
   ScenePreviewStage,
 } from '@twin-studio/scene-runtime'
-import { createDefaultMaterial, DEFAULT_ICON_CANVAS, type SceneDocument, type Vec3 } from '@twin-studio/schema'
+import { createDefaultMaterial, DEFAULT_ICON_CANVAS, resolveIconCanvasConfig, type SceneDocument, type Vec3 } from '@twin-studio/schema'
 import { Layers, Package, PanelLeft, PanelRight, SlidersHorizontal, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
@@ -816,7 +816,7 @@ export function App() {
   const floatingTabs = PANEL_KEYS.filter(
     (key) => panels[key] && !dockedTabs.includes(key) && !rightDockedTabs.includes(key),
   )
-  const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(editingAsset?.iconCanvas ?? {}) }
+  const iconCanvas = resolveIconCanvasConfig(editingAsset?.iconCanvas)
   const activeIconAnimations =
     isIconDesign && editingAsset
       ? (() => {

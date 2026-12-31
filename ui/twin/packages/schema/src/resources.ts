@@ -107,6 +107,41 @@ export type IconCanvasSpec = z.infer<typeof iconCanvasSchema>
 
 export const DEFAULT_ICON_CANVAS: IconCanvasSpec = iconCanvasSchema.parse({})
 
+function iconCanvasValuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, index) => iconCanvasValuesEqual(item, b[index]))
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const aRecord = a as Record<string, unknown>
+    const bRecord = b as Record<string, unknown>
+    const aKeys = Object.keys(aRecord)
+    const bKeys = Object.keys(bRecord)
+    return (
+      aKeys.length === bKeys.length &&
+      aKeys.every((key) => Object.prototype.hasOwnProperty.call(bRecord, key) && iconCanvasValuesEqual(aRecord[key], bRecord[key]))
+    )
+  }
+  return false
+}
+
+/** 读取图标画布配置时合并默认值，用于编辑器显示与渲染。 */
+export function resolveIconCanvasConfig(stored?: Partial<IconCanvasSpec> | null): IconCanvasSpec {
+  return { ...DEFAULT_ICON_CANVAS, ...(stored ?? {}) }
+}
+
+/** 保存图标画布配置时只保留与默认值不同的字段，空结果返回 undefined。 */
+export function diffIconCanvasConfig(stored?: Partial<IconCanvasSpec> | null): IconCanvasSpec | undefined {
+  if (!stored) return undefined
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(DEFAULT_ICON_CANVAS) as (keyof IconCanvasSpec)[]) {
+    const value = stored[key]
+    if (value === undefined) continue
+    if (!iconCanvasValuesEqual(value, DEFAULT_ICON_CANVAS[key])) out[key] = value
+  }
+  return Object.keys(out).length > 0 ? (out as IconCanvasSpec) : undefined
+}
+
 export const resourceAssetSchema = z.object({
   id: z.string(),
   name: z.string(),

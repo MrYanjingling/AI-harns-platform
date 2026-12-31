@@ -1,4 +1,4 @@
-import { createDefaultMaterial, sceneDocumentSchema, type SceneDocument } from './scene'
+import { canvas2dConfigSchema, createDefaultMaterial, sceneDocumentSchema, type SceneDocument } from './scene'
 
 export const createParkDemoScene = (): SceneDocument =>
   sceneDocumentSchema.parse({
@@ -734,4 +734,5 @@ export const createBlankScene = (mode: '3d' | '2d' = '3d'): SceneDocument =>
           ]
         : [],
     nodes2d: [],
+    ...(mode === '2d' ? { canvas2d: canvas2dConfigSchema.parse({}) } : {}),
   })

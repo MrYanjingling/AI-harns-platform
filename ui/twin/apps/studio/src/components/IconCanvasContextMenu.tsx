@@ -1,4 +1,4 @@
-import { DEFAULT_ICON_CANVAS, type Node2D } from '@twin-studio/schema'
+import { diffIconCanvasConfig, resolveIconCanvasConfig, type Node2D } from '@twin-studio/schema'
 
 import { ContextMenuPositioner } from '@/components/ContextMenuPositioner'
 import { toast } from '@/components/ToastHost'
@@ -41,7 +41,7 @@ export function IconCanvasContextMenu({
 
   const asset = useResourceStore((s) => s.assets.find((a) => a.id === s.editingAssetId))
   const updateAsset = useResourceStore((s) => s.updateAsset)
-  const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(asset?.iconCanvas ?? {}) }
+  const iconCanvas = resolveIconCanvasConfig(asset?.iconCanvas)
 
   const ctxNode = menu.nodeId ? doc.nodes2d.find((n) => n.id === menu.nodeId) : undefined
   const activeIds =
@@ -82,12 +82,12 @@ export function IconCanvasContextMenu({
     if (!asset || !ctxNode || activeIds.length !== 1) return
     updateNode2D(ctxNode.id, { fill: 'transparent', stroke: '#ff0000', strokeWidth: 1 })
     updateAsset(asset.id, {
-      iconCanvas: {
+      iconCanvas: diffIconCanvasConfig({
         ...iconCanvas,
         clip: true,
         clipFunc: undefined,
         clipNodeId: ctxNode.id,
-      },
+      }),
     })
     toast.success(`已将「${ctxNode.name}」转为裁切`)
     onClose()

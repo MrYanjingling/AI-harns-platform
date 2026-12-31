@@ -1,4 +1,4 @@
-import type { ResourceAsset, ResourceLibraryKind } from '@twin-studio/schema'
+import { diffIconCanvasConfig, type ResourceAsset, type ResourceLibraryKind } from '@twin-studio/schema'
 
 const TOKEN_STORAGE_KEY = 'twin-studio:auth:token'
 const USER_STORAGE_KEY = 'twin-studio:auth:user'
@@ -381,7 +381,7 @@ export function mergeRemoteMetaToResourceAsset(
     updatedAt: meta.updatedAt || new Date().toISOString(),
     thumbnailUrl: meta.thumbnailUrl || existing?.thumbnailUrl,
     imageUrl: meta.imageUrl || existing?.imageUrl,
-    iconCanvas: content?.iconCanvas ?? existing?.iconCanvas,
+    iconCanvas: diffIconCanvasConfig(content?.iconCanvas ?? existing?.iconCanvas),
     nodes2d: baseNodes2d,
     nodes3d: baseNodes3d,
     states:

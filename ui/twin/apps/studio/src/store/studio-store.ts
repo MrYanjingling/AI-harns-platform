@@ -2696,6 +2696,9 @@ function normalizeSceneLayers(doc: SceneDocument): SceneDocument {
   )
   return {
     ...doc,
+    ...(doc.mode === '2d'
+      ? { canvas2d: { ...DEFAULT_CANVAS2D_CONFIG, ...(doc.canvas2d ?? {}) } }
+      : {}),
     layers,
     nodes2d,
     nodes3d: normalizeNodes(doc.nodes3d),

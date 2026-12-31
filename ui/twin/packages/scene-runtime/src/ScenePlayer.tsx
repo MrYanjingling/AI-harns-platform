@@ -144,6 +144,7 @@ function normalizeRuntimeSceneLayers(doc: SceneDocument): SceneDocument {
     (nodes ?? []).map((n) => (n.layerId ? n : { ...n, layerId: defaultLayerId }))
   return {
     ...doc,
+    canvas2d: { ...DEFAULT_CANVAS2D_CONFIG, ...(doc.canvas2d ?? {}) },
     layers,
     nodes2d: normalizeNodes(doc.nodes2d ?? []),
     nodes3d: normalizeNodes(doc.nodes3d ?? []),

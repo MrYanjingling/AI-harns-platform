@@ -1,8 +1,9 @@
 import { isDataDrivenNodeAnimation, Viewport2D } from '@twin-studio/engine-2d'
 import {
-  DEFAULT_ICON_CANVAS,
+  diffIconCanvasConfig,
   getDefaultResourceStateValue,
   getResourceStateValue,
+  resolveIconCanvasConfig,
   type SceneDocument,
 } from '@twin-studio/schema'
 import { Layers, Package, PanelLeft, PanelRight, SlidersHorizontal, X } from 'lucide-react'
@@ -236,7 +237,7 @@ export function IconPanelEditor({
   if (!asset) return null
 
   const assistantSessionScope = `${asset.kind === 'panel' ? 'panel' : 'icon'}:${asset.id}`
-  const iconCanvas = { ...DEFAULT_ICON_CANVAS, ...(asset.iconCanvas ?? {}) }
+  const iconCanvas = resolveIconCanvasConfig(asset.iconCanvas)
   const activeAnimations = (() => {
     if (studioMode === 'preview') {
       return asset.animBindings.filter(
@@ -534,7 +535,7 @@ export function IconPanelEditor({
               gridSize={iconCanvas.gridSize}
               iconCanvas={iconCanvas}
               artboardSize={{ width: asset.width, height: asset.height }}
-              onUpdateIconCanvas={(patch) => updateAsset(asset.id, { iconCanvas: { ...iconCanvas, ...patch } })}
+              onUpdateIconCanvas={(patch) => updateAsset(asset.id, { iconCanvas: diffIconCanvasConfig({ ...iconCanvas, ...patch }) })}
               activeState={activeIconState}
               activeAnimations={activeAnimations}
               previewingNodeAnim={previewingNodeAnim}

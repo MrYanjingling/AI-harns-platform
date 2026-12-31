@@ -21,6 +21,7 @@ import { useTheme } from '@/providers/ThemeProvider'
 
 const REFRESH_INTERVAL_MS = 90 * 60 * 1000
 const BUNDLE_POLL_INTERVAL_MS = 60000
+const ACCESS_TOKEN_STORAGE_PREFIX = 'harns-twin-runtime:access-token:'
 
 const RESERVED_QUERY_KEYS = new Set(['token', 'resolution'])
 
@@ -38,6 +39,35 @@ function extractInitialUrlState(): {
     variables[k.trim()] = v
   }
   return { accessToken, resolution, variables }
+}
+
+function accessTokenStorageKey(publishCode: string): string {
+  return `${ACCESS_TOKEN_STORAGE_PREFIX}${publishCode.trim()}`
+}
+
+function readStoredAccessToken(publishCode: string): string {
+  try {
+    return window.sessionStorage.getItem(accessTokenStorageKey(publishCode)) || ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStoredAccessToken(publishCode: string, token: string): void {
+  if (!token.trim()) return
+  try {
+    window.sessionStorage.setItem(accessTokenStorageKey(publishCode), token.trim())
+  } catch {
+    // ignore storage errors in restricted browsers
+  }
+}
+
+function clearStoredAccessToken(publishCode: string): void {
+  try {
+    window.sessionStorage.removeItem(accessTokenStorageKey(publishCode))
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function stripTokenFromAddressBar(): void {
@@ -81,10 +111,11 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
   const handleRevoked = useMemo(
     () => (reason?: string) => {
       runtimeTokenRef.current = ''
+      clearStoredAccessToken(publishCode)
       setDeniedReason(reason || translateRuntime('viewer.revoked'))
       setPhase('denied')
     },
-    [],
+    [publishCode],
   )
 
   useEffect(() => {
@@ -98,12 +129,16 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
         setPhase('denied')
         return
       }
+      const bootstrapAccessToken = initialUrlState.accessToken || readStoredAccessToken(publishCode)
       try {
         const bootRes = await bootstrapRuntimeSession(
           publishCode.trim(),
-          initialUrlState.accessToken || undefined,
+          bootstrapAccessToken || undefined,
         )
         if (cancelled) return
+        if (bootstrapAccessToken) {
+          writeStoredAccessToken(publishCode, bootstrapAccessToken)
+        }
         stripTokenFromAddressBar()
 
         runtimeTokenRef.current = bootRes.runtimeToken
@@ -125,6 +160,9 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
         setPhase('ready')
       } catch (err) {
         if (cancelled) return
+        if (err instanceof RuntimeHttpError && (err.status === 401 || err.status === 403)) {
+          clearStoredAccessToken(publishCode)
+        }
         const msg =
           err instanceof Error
             ? err.message

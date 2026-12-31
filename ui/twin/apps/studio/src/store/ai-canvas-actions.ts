@@ -5,6 +5,7 @@ import {
   customPropertyTypeSchema,
   getDefaultResourceStateValue,
   getResourceStateValue,
+  diffIconCanvasConfig,
   iconCanvasSchema,
   node2dSchema,
   node2dTypeSchema,
@@ -497,7 +498,7 @@ function normalizeIconCanvas(asset: ResourceAsset, patch: unknown) {
   if (!parsed.success) {
     throw new Error(`图标画布配置无效: ${parsed.error.issues[0]?.message ?? '未知错误'}`)
   }
-  return parsed.data
+  return diffIconCanvasConfig(parsed.data)
 }
 
 function normalizePointsInput(rawPoints: unknown): Array<[number, number]> | undefined {
@@ -774,8 +775,7 @@ function applyIconAssetAction(action: CanvasAIAction, asset: ResourceAsset) {
   if (typeof action.width === 'number' && action.width >= 20) patch.width = action.width
   if (typeof action.height === 'number' && action.height >= 20) patch.height = action.height
   if (typeof action.defaultStateId === 'string') patch.defaultStateId = action.defaultStateId
-  const iconCanvas = normalizeIconCanvas(asset, action.iconCanvas)
-  if (iconCanvas) patch.iconCanvas = iconCanvas
+  patch.iconCanvas = normalizeIconCanvas(asset, action.iconCanvas)
   useResourceStore.getState().updateAsset(asset.id, patch)
 }
 
@@ -783,8 +783,7 @@ function applyIconCanvasAction(action: CanvasAIAction, asset: ResourceAsset) {
   const patch: Partial<ResourceAsset> = {}
   if (typeof action.width === 'number' && action.width >= 20) patch.width = action.width
   if (typeof action.height === 'number' && action.height >= 20) patch.height = action.height
-  const iconCanvas = normalizeIconCanvas(asset, isRecord(action.patch) ? action.patch : action)
-  if (iconCanvas) patch.iconCanvas = iconCanvas
+  patch.iconCanvas = normalizeIconCanvas(asset, isRecord(action.patch) ? action.patch : action)
   useResourceStore.getState().updateAsset(asset.id, patch)
 }
 

@@ -13,8 +13,10 @@ import { useStudioStore } from '@/store/studio-store'
 
 import {
   DEFAULT_ICON_CANVAS,
+  diffIconCanvasConfig,
   getDefaultResourceStateValue,
   getResourceStateValue,
+  resolveIconCanvasConfig,
   supportsNodeDataBinding,
   type CustomProperty,
   type IconCanvasSpec,
@@ -199,9 +201,9 @@ export function IconConfigPanel({ onClose, embedded = false }: { onClose?: () =>
 
   if (!asset) return null
 
-  const canvas: IconCanvasSpec = { ...DEFAULT_ICON_CANVAS, ...(asset.iconCanvas ?? {}) }
+  const canvas: IconCanvasSpec = resolveIconCanvasConfig(asset.iconCanvas)
   const updateCanvas = (patch: Partial<IconCanvasSpec>) => {
-    updateAsset(asset.id, { iconCanvas: { ...canvas, ...patch } })
+    updateAsset(asset.id, { iconCanvas: diffIconCanvasConfig({ ...canvas, ...patch }) })
   }
   const node = selectedId ? doc.nodes2d.find((n) => n.id === selectedId) : undefined
   const hasDataBinding = node ? supportsNodeDataBinding(node) : false
