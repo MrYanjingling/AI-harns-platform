@@ -1320,7 +1320,7 @@ export function App() {
       <div ref={workspaceRef} className="relative flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <main ref={previewAreaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-            <PreviewStageFrame enabled={studioMode === 'preview'} resolution={getPreviewResolution(previewResolution)} onScaleChange={setPreviewScale}>
+            <PreviewStageFrame enabled={studioMode === 'preview'} resolution={getPreviewResolution(previewResolution)} onScaleChange={setPreviewScale} theme={theme}>
             {studioMode === 'preview' && !isIconDesign && doc.mode !== 'report' ? (
               <ScenePreviewStage
                 document={doc}
@@ -1451,7 +1451,6 @@ export function App() {
                 optimisticNodePatches={optimisticNodePatches}
                 runtimePanels={runtimePanels2D}
                 onCloseRuntimePanel={closeRuntimePanel2D}
-                theme={theme}
                 mode={studioMode}
                 maskText={studioMode === 'preview' ? maskPreviewText : maskText}
                 aloneShowIds={aloneShowIds}
@@ -1598,8 +1597,7 @@ export function App() {
                             height: dialogScene.canvas2d?.height ?? 1080,
                           }}
                           datasetData={mergedDatasetRuntimeData}
-                          theme={theme}
-                          mode="preview"
+                                    mode="preview"
                           onSelect={() => undefined}
                           embeddedScenes={embeddedScenes}
                         />
@@ -1611,8 +1609,7 @@ export function App() {
                           artboardSize={{ width: panelAsset.width, height: panelAsset.height }}
                           sceneProperties={panelAsset.dataBindings}
                           datasetData={mergedDatasetRuntimeData}
-                          theme={theme}
-                          mode="preview"
+                                    mode="preview"
                           onSelect={() => undefined}
                           embeddedScenes={embeddedScenes}
                         />

@@ -520,6 +520,7 @@ export function IconPanelEditor({
             enabled={isPreview}
             resolution={getPreviewResolution(previewResolution)}
             onScaleChange={setPreviewScale}
+            theme={theme}
           >
             <Viewport2D
               nodes={doc.nodes2d}
@@ -542,7 +543,6 @@ export function IconPanelEditor({
               datasetData={datasetData}
               runtimePanels={runtimePanels2D}
               onCloseRuntimePanel={closeRuntimePanel2D}
-              theme={theme}
               mode={studioMode}
               maskText={isPreview ? previewMaskText : maskText}
               onSelect={setSelectedId}
@@ -673,8 +673,7 @@ export function IconPanelEditor({
                           height: dialogScene.canvas2d?.height ?? 1080,
                         }}
                         datasetData={datasetData}
-                        theme={theme}
-                        mode="preview"
+                                  mode="preview"
                         onSelect={() => undefined}
                         embeddedScenes={embeddedScenes}
                       />
@@ -686,8 +685,7 @@ export function IconPanelEditor({
                         artboardSize={{ width: panelAsset.width, height: panelAsset.height }}
                         sceneProperties={panelAsset.dataBindings}
                         datasetData={datasetData}
-                        theme={theme}
-                        mode="preview"
+                                  mode="preview"
                         onSelect={() => undefined}
                         embeddedScenes={embeddedScenes}
                       />

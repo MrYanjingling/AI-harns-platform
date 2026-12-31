@@ -1442,8 +1442,10 @@ export function ScenePlayer({
   )
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
-      <PreviewStageFrame enabled resolution={getPreviewResolution(resolution)}>
+    <div
+      className={`relative h-dvh w-screen overflow-hidden select-none ${theme === 'light' ? 'bg-slate-100 text-slate-900' : 'bg-slate-950 text-slate-100'}`}
+    >
+      <PreviewStageFrame enabled resolution={getPreviewResolution(resolution)} theme={theme}>
         <ScenePreviewStage
           document={doc}
           selectedId={selectedId}

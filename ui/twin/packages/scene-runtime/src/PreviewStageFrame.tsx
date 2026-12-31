@@ -30,11 +30,13 @@ export function PreviewStageFrame({
   enabled,
   resolution,
   onScaleChange,
+  theme = 'dark',
   children,
 }: {
   enabled: boolean
   resolution: { width: number; height: number } | null
   onScaleChange?: (scale: number) => void
+  theme?: 'dark' | 'light'
   children: ReactNode
 }) {
   const outerRef = useRef<HTMLDivElement>(null)
@@ -78,8 +80,14 @@ export function PreviewStageFrame({
       : { width: '100%', height: '100%' }
 
   return (
-    <div ref={outerRef} className="absolute inset-0 flex items-center justify-center overflow-hidden bg-slate-950">
-      <div className="relative overflow-hidden bg-slate-950 shadow-2xl" style={frameStyle}>
+    <div
+      ref={outerRef}
+      className={`absolute inset-0 flex items-center justify-center overflow-hidden ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-950'}`}
+    >
+      <div
+        className={`relative overflow-hidden shadow-2xl ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-950'}`}
+        style={frameStyle}
+      >
         {children}
       </div>
     </div>

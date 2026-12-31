@@ -17,6 +17,7 @@ import {
 import { RuntimeAccessDenied } from '@/pages/RuntimeAccessDenied'
 import { ToastHost, toast } from '@/components/Toast'
 import { translateRuntime, useI18n } from '@/providers/I18nProvider'
+import { useTheme } from '@/providers/ThemeProvider'
 
 const REFRESH_INTERVAL_MS = 90 * 60 * 1000
 const BUNDLE_POLL_INTERVAL_MS = 60000
@@ -53,6 +54,7 @@ function stripTokenFromAddressBar(): void {
 
 export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
   const { t, locale } = useI18n()
+  const { theme } = useTheme()
   const initialUrlState = useMemo(() => extractInitialUrlState(), [])
   const [phase, setPhase] = useState<'loading' | 'ready' | 'denied'>('loading')
   const [deniedReason, setDeniedReason] = useState<string>('')
@@ -257,6 +259,7 @@ export function RuntimeViewerPage({ publishCode }: { publishCode: string }) {
         initialVariables={initialUrlState.variables}
         adapter={adapter}
         resolution={initialUrlState.resolution}
+        theme={theme}
         locale={locale}
         onToast={toast.info}
       />

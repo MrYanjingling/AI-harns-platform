@@ -328,8 +328,6 @@ export interface Viewport2DProps {
   runtimePanels?: RuntimePanel2DState[]
   /** 关闭指定（或自动关闭标记的）悬浮 2D 信息面板 */
   onCloseRuntimePanel?: (panelId?: string, autoCloseOnly?: boolean) => void
-  /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
-  theme?: 'light' | 'dark'
   mode: 'edit' | 'preview'
   onSelect: (id: string | null, multi?: boolean) => void
   onSelectMany?: (ids: string[]) => void
@@ -1796,8 +1794,6 @@ function WidgetShape({
   dashFlowOffset?: number
   customSymbols: CustomSymbolSpec[]
   resourceAssets?: ResourceAsset[]
-  /** 界面主题（用于浅色/深色模式下自动适配画布与网格配色） */
-  theme?: 'light' | 'dark'
   mode: 'edit' | 'preview'
   draggable: boolean
   listening?: boolean
@@ -6028,7 +6024,6 @@ export function Viewport2D({
   optimisticNodePatches,
   runtimePanels = [],
   onCloseRuntimePanel,
-  theme = 'dark',
   mode,
   onSelect,
   onSelectMany,
@@ -6175,13 +6170,9 @@ export function Viewport2D({
       .map((item) => item.n)
   }, [visibleNodes])
   const rawBg = iconCanvas?.backgroundColor ?? backgroundColor ?? '#ffffff'
-  const isDefaultDarkBg = !rawBg || ['#0b1220', '#020617', '#0f172a'].includes(rawBg.trim().toLowerCase())
-  const effectiveBg = theme === 'light' && isDefaultDarkBg ? '#f1f5f9' : rawBg
-  const isDefaultDarkGrid = (c?: string) => !c || ['#162238', '#1e293b', '#1e3050', '#334155'].includes(c.trim().toLowerCase())
-  const effectiveGridLightColor =
-    theme === 'light' && isDefaultDarkGrid(iconCanvas?.gridLightColor) ? '#e2e8f0' : iconCanvas?.gridLightColor
-  const effectiveGridThickColor =
-    theme === 'light' && isDefaultDarkGrid(iconCanvas?.gridThickColor) ? '#cbd5e1' : iconCanvas?.gridThickColor
+  const effectiveBg = rawBg
+  const effectiveGridLightColor = iconCanvas?.gridLightColor
+  const effectiveGridThickColor = iconCanvas?.gridThickColor
   const effectiveGridVisible = iconCanvas ? iconCanvas.showGrid : gridVisible
   const effectiveGridSize = iconCanvas?.gridSize ?? gridSize
   const canvasVisible = iconCanvas ? iconCanvas.visible : true
@@ -7031,7 +7022,7 @@ export function Viewport2D({
   }
 
   const isDisplayBgMode = canvas2d?.backgroundMode === 'display' && Boolean(artboardSize)
-  const outerBg = isDisplayBgMode ? (theme === 'light' ? '#e2e8f0' : '#020617') : effectiveBg
+  const outerBg = isDisplayBgMode ? rawBg : effectiveBg
   const bannerSceneId = canvas2d?.bannerEnabled ? (canvas2d.bannerSceneId ?? '').trim() : ''
   const bannerScene = bannerSceneId ? embeddedScenes[bannerSceneId] : undefined
   const bannerWidth = Math.max(1, artboardSize?.width ?? canvas2d?.width ?? 1920)
@@ -7407,7 +7398,7 @@ export function Viewport2D({
                 y={-stageOffsetY / Math.max(0.0001, stageScaleY)}
                 width={size.width / Math.max(0.0001, stageScaleX)}
                 height={size.height / Math.max(0.0001, stageScaleY)}
-                fill={theme === 'light' ? '#cfd5df' : '#3a404a'}
+                fill="#3a404a"
                 listening={false}
               />
               <Rect
@@ -9308,7 +9299,6 @@ export function Viewport2D({
                           }}
                           sceneProperties={mergedProps}
                           datasetData={datasetData}
-                          theme={theme}
                           mode="preview"
                           onSelect={() => undefined}
                           onNodeEvent={onNodeEvent}

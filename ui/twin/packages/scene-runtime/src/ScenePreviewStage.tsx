@@ -197,7 +197,6 @@ export function ScenePreviewStage({
           optimisticNodePatches={optimisticNodePatches}
           runtimePanels={runtimePanels2D}
           onCloseRuntimePanel={onCloseRuntimePanel2D}
-          theme={theme}
           mode="preview"
           maskText={maskText}
           aloneShowIds={aloneShowIds ?? null}
@@ -243,6 +242,7 @@ export function RuntimeDialogOverlay({
   theme?: 'dark' | 'light'
   onClose: () => void
 }) {
+  const isLight = theme === 'light'
   const resolveScene = (key?: string): SceneDocument | undefined => {
     if (!key) return undefined
     if (embeddedScenes[key]) return embeddedScenes[key]
@@ -258,7 +258,7 @@ export function RuntimeDialogOverlay({
 
   return (
     <div
-      className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+      className={`absolute inset-0 z-30 flex items-center justify-center p-4 backdrop-blur-xs ${isLight ? 'bg-slate-300/65' : 'bg-slate-950/65'}`}
       onClick={onClose}
     >
       <div
@@ -268,21 +268,21 @@ export function RuntimeDialogOverlay({
           height: Math.max(180, dialog.height || 420),
           maxWidth: '94%',
           maxHeight: '92%',
-          background: dialog.background || '#0f172a',
+          background: dialog.background || (isLight ? '#ffffff' : '#0f172a'),
         }}
-        className="flex flex-col overflow-hidden rounded-xl border border-slate-700 shadow-2xl"
+        className={`flex flex-col overflow-hidden rounded-xl border shadow-2xl ${isLight ? 'border-slate-300' : 'border-slate-700'}`}
       >
         <div
           style={{
-            background: dialog.titleBackground || '#1e293b',
+            background: dialog.titleBackground || (isLight ? '#f8fafc' : '#1e293b'),
           }}
-          className="flex h-9 shrink-0 items-center justify-between border-b border-slate-700/80 px-3 text-xs font-medium text-slate-100"
+          className={`flex h-9 shrink-0 items-center justify-between border-b px-3 text-xs font-medium ${isLight ? 'border-slate-300 text-slate-900' : 'border-slate-700/80 text-slate-100'}`}
         >
           <span className="truncate">{dialog.title || '弹窗'}</span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className={`rounded p-0.5 ${isLight ? 'text-slate-500 hover:bg-slate-200 hover:text-slate-900' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
           >
             <X className="size-3.5" />
           </button>
@@ -331,7 +331,6 @@ export function RuntimeDialogOverlay({
                 height: dialogScene.canvas2d?.height ?? 1080,
               }}
               datasetData={datasetData}
-              theme={theme}
               mode="preview"
               onSelect={() => undefined}
               embeddedScenes={embeddedScenes}
@@ -344,19 +343,18 @@ export function RuntimeDialogOverlay({
               artboardSize={{ width: panelAsset.width, height: panelAsset.height }}
               sceneProperties={panelAsset.dataBindings}
               datasetData={datasetData}
-              theme={theme}
               mode="preview"
               onSelect={() => undefined}
               embeddedScenes={embeddedScenes}
             />
           ) : dialog.sceneId ? (
-            <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
+            <div className={`flex h-full w-full items-center justify-center px-4 text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {sceneDetailErrors[dialog.sceneId]
                 ? `场景加载失败：${sceneDetailErrors[dialog.sceneId]}`
                 : '场景加载中…'}
             </div>
           ) : (
-            <div className="flex h-full w-full items-center justify-center px-4 text-xs text-slate-400">
+            <div className={`flex h-full w-full items-center justify-center px-4 text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {dialog.title || '弹窗内容已打开'}
             </div>
           )}
