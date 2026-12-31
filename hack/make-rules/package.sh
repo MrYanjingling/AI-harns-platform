@@ -72,6 +72,13 @@ for module in "${GO_MODULES[@]}"; do
       cp -p "${HARNSGATEWAY_ROOT}/etc/harns-twin-runtime/config.package.yaml" "${staging_dir}/harns-twin-runtime/etc/config.yaml"
       rm -f "${staging_dir}/harns-twin-runtime/etc/config.package.yaml"
       mkdir -p "${staging_dir}/harns-twin-runtime/data" "${staging_dir}/harns-twin-runtime/file" "${staging_dir}/harns-twin-runtime/front" "${staging_dir}/harns-twin-runtime/logs"
+      cp -p "${HARNSGATEWAY_ROOT}/hack/install-harns-twin-runtime.sh" "${staging_dir}/harns-twin-runtime/install.sh"
+      chmod +x "${staging_dir}/harns-twin-runtime/install.sh"
+      if [[ -f "${HARNSGATEWAY_ROOT}/etc/runtime-public.pem" ]]; then
+        cp -p "${HARNSGATEWAY_ROOT}/etc/runtime-public.pem" "${staging_dir}/harns-twin-runtime/etc/runtime-public.pem"
+      else
+        echo "Warning: runtime public key not found at etc/runtime-public.pem"
+      fi
     fi
   fi
 done

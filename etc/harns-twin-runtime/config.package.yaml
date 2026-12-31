@@ -52,7 +52,7 @@ security:
     - "::1"
 
 license:
-  public-key-file: "../etc/gateway-public.pem"
+  public-key-file: "../etc/runtime-public.pem"
 
 cors:
   allowed-origins:

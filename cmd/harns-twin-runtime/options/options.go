@@ -80,7 +80,7 @@ func NewDefaultOptions() *Options {
 		Storage: StorageOptions{
 			Driver: "sqlite",
 		},
-		License: LicenseOptions{PublicKeyFile: "etc/gateway/gateway-public.pem"},
+		License: LicenseOptions{PublicKeyFile: "etc/runtime-public.pem"},
 		Security: SecurityOptions{
 			Config: auth.Config{
 				TokenHeader:    "Authorization",
