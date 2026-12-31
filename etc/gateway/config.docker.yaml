@@ -1,0 +1,39 @@
+# Harns Gateway container configuration.
+# The image ships this file as /app/harns-gateway/etc/config.yaml.
+# Mount a custom config.yaml over it at runtime when deployment-specific settings are needed.
+
+port: "32200"
+graceful-timeout: 15s
+max-body-bytes: 67108864
+
+sqlite:
+  path: "/app/harns-gateway/data/gateway.db"
+
+plugin-dir: "/app/harns-gateway/plugins"
+
+license:
+  public-key-file: "/app/harns-gateway/etc/gateway-public.pem"
+
+ui-dir: "/app/harns-gateway/ui/gateway-ui"
+
+cert-file: ""
+key-file: ""
+
+cors:
+  allowed-origins:
+    - "*"
+  allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+  allowed-headers: [Authorization, Content-Type, X-Trace-Id]
+  expose-headers: [X-Trace-Id]
+  allow-credentials: false
+  max-age-seconds: 3600
+
+logging:
+  format: text
+  verbosity: 2
+  output: "/app/harns-gateway/logs/harns-gateway.log"
+  max-size: 100
+  max-backups: 7
+  max-age: 7
+  compress: true
+  local-time: true

@@ -1,0 +1,101 @@
+ARG BASE_IMAGE_PREFIX=docker.io/library
+
+# ---------- Gateway UI ----------
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_PREFIX}/node:22-bookworm-slim AS ui-builder
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+ARG http_proxy
+ARG https_proxy
+ARG no_proxy
+WORKDIR /src/ui
+RUN npm install -g pnpm@10.33.2
+COPY ui ./
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @harns/gateway-ui build
+
+# ---------- Gateway backend ----------
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_PREFIX}/golang:1.24-bookworm AS gateway-builder
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+ARG http_proxy
+ARG https_proxy
+ARG no_proxy
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG BUILDARCH
+ARG TARGETARCH
+ARG VERSION=dev
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+# Keep CGO enabled so Linux Go driver plugins loaded through plugin.Open remain supported.
+# Cross-compile on the build platform so linux/arm64 images do not require QEMU.
+RUN set -eux; \
+    BUILD="${BUILDARCH:-$(dpkg --print-architecture)}"; \
+    TARGET="${TARGETARCH:-amd64}"; \
+    case "${TARGET}" in \
+      amd64) \
+        if [ "${BUILD}" = "amd64" ]; then \
+          CC=gcc; \
+        else \
+          apt-get update; \
+          apt-get install -y --no-install-recommends gcc-x86-64-linux-gnu libc6-dev-amd64-cross; \
+          rm -rf /var/lib/apt/lists/*; \
+          CC=x86_64-linux-gnu-gcc; \
+        fi; \
+        ;; \
+      arm64) \
+        if [ "${BUILD}" = "arm64" ]; then \
+          CC=gcc; \
+        else \
+          apt-get update; \
+          apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross; \
+          rm -rf /var/lib/apt/lists/*; \
+          CC=aarch64-linux-gnu-gcc; \
+        fi; \
+        ;; \
+      *) \
+        echo "Unsupported TARGETARCH: ${TARGET}" >&2; \
+        exit 1; \
+        ;; \
+    esac; \
+    CGO_ENABLED=1 GOOS=linux GOARCH="${TARGET}" CC="${CC}" go build -trimpath \
+      -ldflags="-s -w -X harns-platform/pkg/version.gitVersion=${VERSION} -X harns-platform/pkg/version.gitCommit=${GIT_COMMIT} -X harns-platform/pkg/version.buildDate=${BUILD_DATE}" \
+      -o /out/gateway ./cmd/gateway
+
+# ---------- Runtime image ----------
+FROM ${BASE_IMAGE_PREFIX}/debian:bookworm-slim
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+ARG http_proxy
+ARG https_proxy
+ARG no_proxy
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
+    && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
+
+WORKDIR /app/harns-gateway
+COPY --from=gateway-builder /out/gateway /app/harns-gateway/bin/gateway
+COPY --from=ui-builder /src/ui/gateway-ui/dist /app/harns-gateway/ui/gateway-ui
+COPY etc/gateway/config.docker.yaml /app/harns-gateway/etc/config.yaml
+COPY etc/gateway/gateway-public.pem /app/harns-gateway/etc/gateway-public.pem
+COPY plugins /app/harns-gateway/plugins
+RUN mkdir -p /app/harns-gateway/data /app/harns-gateway/logs \
+    && chown -R app:app /app/harns-gateway
+
+ENV PORT=32200
+ENV LOG_VERBOSITY=2
+EXPOSE 32200
+USER app
+
+WORKDIR /app/harns-gateway/etc
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD wget -qO- "http://127.0.0.1:${PORT}/api/v1/health" >/dev/null 2>&1 || exit 1
+
+CMD ["/app/harns-gateway/bin/gateway", "-c", "/app/harns-gateway/etc/config.yaml"]

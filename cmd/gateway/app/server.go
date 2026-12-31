@@ -64,6 +64,9 @@ func NewGatewayCmd() *cobra.Command {
 			if err := baseoptions.ParseAndApplyConfigFile(o, args); err != nil {
 				return err
 			}
+			if err := options.ApplyEnvOverrides(o, cleanFlagSet.Changed("port")); err != nil {
+				return err
+			}
 
 			if errs := options.Validate(o); len(errs) != 0 {
 				return utilserrors.NewAggregate(errs)

@@ -60,6 +60,26 @@ services:
       timeout: 3s
       retries: 10
 
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    image: ${GATEWAY_IMAGE:-harns-gateway:local}
+    container_name: harns-gateway
+    restart: unless-stopped
+    ports:
+      - "${PORT:-32200}:${PORT:-32200}"
+    environment:
+      PORT: "${PORT:-32200}"
+      LOG_VERBOSITY: "${LOG_VERBOSITY:-2}"
+    volumes:
+      - gateway-data:/app/harns-gateway/data
+      - gateway-plugins:/app/harns-gateway/plugins
+      - gateway-logs:/app/harns-gateway/logs
+
 volumes:
   mysql-data:
   minio-data:
+  gateway-data:
+  gateway-plugins:
+  gateway-logs:

@@ -1,0 +1,24 @@
+# Example standalone deployment for the Harns Gateway image built by:
+#   hack/build-gateway-image.sh --registry <registry>/<namespace> --tag <version> --push
+#
+# Set PORT / LOG_VERBOSITY in .env or directly below.
+services:
+  gateway:
+    image: ${GATEWAY_IMAGE:-registry.example.com/harns/gateway:latest}
+    container_name: harns-gateway
+    restart: unless-stopped
+    ports:
+      - "${PORT:-32200}:${PORT:-32200}"
+    environment:
+      PORT: "${PORT:-32200}"
+      LOG_VERBOSITY: "${LOG_VERBOSITY:-2}"
+    volumes:
+      # SQLite database and gateway runtime data.
+      - ./gateway-data:/app/harns-gateway/data
+      # Custom driver plugins and native dependencies (writable for plugin uploads).
+      - ./gateway-plugins:/app/harns-gateway/plugins
+      # Rotating gateway log files.
+      - ./gateway-logs:/app/harns-gateway/logs
+      # Optional: override the built-in configuration file.
+      # Keep container paths under /app/harns-gateway when writing the custom config.
+      # - ./gateway-config.yaml:/app/harns-gateway/etc/config.yaml:ro
