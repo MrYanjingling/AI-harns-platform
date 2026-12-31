@@ -20,6 +20,7 @@ export function PopoverMenu({
   open,
   anchor,
   width = 128,
+  placement = 'auto',
   onClose,
   className = '',
   children,
@@ -27,6 +28,7 @@ export function PopoverMenu({
   open: boolean
   anchor: PopoverAnchor | null
   width?: number
+  placement?: 'top' | 'bottom' | 'auto'
   onClose?: () => void
   className?: string
   children: ReactNode
@@ -48,13 +50,20 @@ export function PopoverMenu({
     const menuHeight = menuRect.height || 120
     let left = anchor.right - menuWidth
     left = Math.min(Math.max(left, padding), Math.max(padding, window.innerWidth - menuWidth - padding))
-    let top = anchor.bottom + gap
-    if (top + menuHeight > window.innerHeight - padding) {
-      const above = anchor.top - menuHeight - gap
-      top = above >= padding ? above : Math.max(padding, window.innerHeight - menuHeight - padding)
+    let top: number
+    if (placement === 'top') {
+      top = Math.max(padding, anchor.top - menuHeight - gap)
+    } else if (placement === 'bottom') {
+      top = Math.min(anchor.bottom + gap, Math.max(padding, window.innerHeight - menuHeight - padding))
+    } else {
+      top = anchor.bottom + gap
+      if (top + menuHeight > window.innerHeight - padding) {
+        const above = anchor.top - menuHeight - gap
+        top = above >= padding ? above : Math.max(padding, window.innerHeight - menuHeight - padding)
+      }
     }
     setPos({ top: Math.max(padding, top), left })
-  }, [open, anchor, width])
+  }, [open, anchor, placement, width])
 
   useEffect(() => {
     if (!open || !onClose) return

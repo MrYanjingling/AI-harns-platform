@@ -313,16 +313,16 @@ export function AppShell({
             >
               {breadcrumb ? (
                 <>
-                  {breadcrumb.parentLabelKey ? (
+                  {breadcrumb.parentLabel || breadcrumb.parentLabelKey ? (
                     <>
                       <span className="shrink-0 text-muted">
-                        {t(breadcrumb.parentLabelKey)}
+                        {breadcrumb.parentLabel ?? t(breadcrumb.parentLabelKey ?? '')}
                       </span>
                       <span className="shrink-0 text-faint">/</span>
                     </>
                   ) : null}
                   <span className="truncate font-medium text-fg">
-                    {t(breadcrumb.itemLabelKey)}
+                    {breadcrumb.itemLabel ?? t(breadcrumb.itemLabelKey)}
                   </span>
                 </>
               ) : titleKey ? (

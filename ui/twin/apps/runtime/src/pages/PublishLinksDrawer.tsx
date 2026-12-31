@@ -489,44 +489,41 @@ export function PublishLinksDrawer({
                               {t('links.meta.ip', { value: t('common.unlimited') })}
                             </span>
                           )}
+                          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                            <IconActionButton
+                              label={
+                                link.enabled ? t('links.action.disable') : t('links.action.enable')
+                              }
+                              icon={
+                                link.enabled ? (
+                                  <CirclePause className="size-3.5" />
+                                ) : (
+                                  <CircleCheck className="size-3.5" />
+                                )
+                              }
+                              onClick={() => void handleToggleEnabled(link)}
+                            />
+                            <IconActionButton
+                              label={t('links.action.editPolicy')}
+                              icon={<Pencil className="size-3.5" />}
+                              onClick={() => openEditForm(link)}
+                            />
+                            {link.authMode === 'accessToken' ? (
+                              <IconActionButton
+                                label={t('links.action.resetToken')}
+                                icon={<RefreshCw className="size-3.5" />}
+                                onClick={() => void handleResetToken(link)}
+                              />
+                            ) : null}
+                            <IconActionButton
+                              label={t('common.delete')}
+                              icon={<Trash2 className="size-3.5" />}
+                              danger
+                              onClick={() => void handleDelete(link)}
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-end gap-2 border-t border-border pt-2.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleEnabled(link)}
-                        className="rounded border border-border bg-surface px-2.5 py-1 text-xs text-fg hover:bg-surface-3"
-                      >
-                        {link.enabled ? t('links.action.disable') : t('links.action.enable')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(link)}
-                        className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2.5 py-1 text-xs text-fg hover:bg-surface-3"
-                      >
-                        <Pencil className="size-3" />
-                        {t('links.action.editPolicy')}
-                      </button>
-                      {link.authMode === 'accessToken' ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleResetToken(link)}
-                          className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2.5 py-1 text-xs text-warning hover:bg-surface-3"
-                        >
-                          <RefreshCw className="size-3" />
-                          {t('links.action.resetToken')}
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(link)}
-                        className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2.5 py-1 text-xs text-danger hover:bg-surface-3"
-                      >
-                        <Trash2 className="size-3" />
-                        {t('common.delete')}
-                      </button>
                     </div>
                   </div>
                 )

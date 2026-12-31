@@ -22,5 +22,8 @@ export const queryKeys = {
     disk: ['gateway', 'disk'] as const,
     simulator: ['gateway', 'simulator'] as const,
     aiSettings: ['gateway', 'ai', 'settings'] as const,
+    screenSettings: ['gateway', 'screens', 'settings'] as const,
+    screens: (params: object) => ['gateway', 'screens', params] as const,
+    publicScreen: (id: string) => ['gateway', 'public-screen', id] as const,
   },
 }

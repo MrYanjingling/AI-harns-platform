@@ -103,6 +103,9 @@ var messageIDs = map[ErrCode]string{
 	ErrCodeUpdateBusy:                  "error.update_busy",
 	ErrCodeUpdateDisabled:              "error.update_disabled",
 	ErrCodeUpdateFailed:                "error.update_failed",
+	ErrCodeScreenInvalid:               "error.screen_invalid",
+	ErrCodeScreenNotFound:              "error.screen_not_found",
+	ErrCodeScreenDisabled:              "error.screen_disabled",
 }
 
 func messageID(code ErrCode) string {

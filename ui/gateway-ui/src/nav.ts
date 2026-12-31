@@ -7,6 +7,7 @@ import {
   Info,
   LayoutDashboard,
   ListTree,
+  Monitor,
   PlugZap,
   Radio,
   ScrollText,
@@ -25,8 +26,31 @@ function icon(component: typeof LayoutDashboard) {
   return createElement(component, { className: 'size-4' })
 }
 
+export interface GatewayNavScreen {
+  id: string
+  nameZh: string
+  nameEn: string
+}
+
+export interface GatewayNavOptions {
+  screens?: GatewayNavScreen[]
+  screensEnabled?: boolean
+  locale?: 'zh-CN' | 'en-US'
+}
+
 /** 网关侧边栏:一级菜单及其二级菜单。 */
-export function createGatewayNav(base = ''): NavSection[] {
+export function createGatewayNav(base = '', options: GatewayNavOptions = {}): NavSection[] {
+  const screens = options.screens ?? []
+  const screenItems = screens.map((screen) => ({
+    to: `${base}/screen/${encodeURIComponent(screen.id)}`,
+    labelKey: `gateway.nav.screen.${screen.id}`,
+    label:
+      options.locale === 'en-US'
+        ? screen.nameEn || screen.nameZh
+        : screen.nameZh || screen.nameEn,
+    hintKey: 'gateway.nav.screensHint',
+    icon: icon(Monitor),
+  }))
   return [
     {
       key: 'gateway',
@@ -46,6 +70,15 @@ export function createGatewayNav(base = ''): NavSection[] {
             },
           ],
         },
+        ...(options.screensEnabled && screenItems.length > 0
+          ? [
+              {
+                labelKey: 'gateway.nav.screens',
+                icon: icon(Monitor),
+                items: screenItems,
+              },
+            ]
+          : []),
         {
           labelKey: 'gateway.nav.collection',
           icon: icon(Radio),
@@ -135,6 +168,12 @@ export function createGatewayNav(base = ''): NavSection[] {
           labelKey: 'gateway.nav.system',
           icon: icon(Settings),
           items: [
+            {
+              to: `${base}/system/screens`,
+              labelKey: 'gateway.nav.system.screens',
+              hintKey: 'gateway.nav.system.screensHint',
+              icon: icon(Monitor),
+            },
             {
               to: `${base}/system/users`,
               labelKey: 'gateway.nav.system.users',

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../../lib/cn'
 
-const TOOLTIP_WIDTH = 200
+const TOOLTIP_WIDTH = 360
 
 export function Tooltip({
   content,
@@ -46,7 +46,11 @@ export function Tooltip({
       Math.max(8 + half, center),
       Math.max(8 + half, window.innerWidth - 8 - half),
     )
-    const above = rect.top > 40
+    const charsPerLine = Math.max(1, Math.floor(TOOLTIP_WIDTH / 12))
+    const estimatedHeight = Math.max(1, Math.ceil(textLength / charsPerLine)) * 18 + 8
+    const spaceAbove = rect.top - 8
+    const spaceBelow = window.innerHeight - rect.bottom - 8
+    const above = spaceAbove >= estimatedHeight || spaceAbove >= spaceBelow
     setPosition({
       top: above ? rect.top - 6 : rect.bottom + 6,
       left,

@@ -20,9 +20,10 @@ import {
   registerMessages,
   PreferencesPopover,
   ThemeProvider,
+  useI18n,
   useTheme,
 } from '@harns/core'
-import { useSystemInfo } from '@/api/hooks'
+import { useScreenSettings, useScreens, useSystemInfo } from '@/api/hooks'
 import { AuthGate } from '@/components/layout/AuthGate'
 import { GatewayAccountMenu } from '@/components/layout/GatewayAccountMenu'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -68,9 +69,20 @@ function GatewaySidebarVersion() {
   )
 }
 
-const sections = createGatewayNav()
-
 function GatewayShell() {
+  const { locale } = useI18n()
+  const screenSettings = useScreenSettings()
+  const screensEnabled = screenSettings.data?.enabled ?? false
+  const screensQuery = useScreens({ page: 1, pageSize: 100 }, screensEnabled)
+  const sections = useMemo(
+    () =>
+      createGatewayNav('', {
+        screens: screensEnabled ? (screensQuery.data?.list ?? []) : [],
+        screensEnabled,
+        locale,
+      }),
+    [locale, screensEnabled, screensQuery.data?.list],
+  )
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [analysisCollectionId, setAnalysisCollectionId] = useState<string | null>(null)
   const [pushPayloadGroupId, setPushPayloadGroupId] = useState<string | null>(null)

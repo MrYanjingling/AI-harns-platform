@@ -362,6 +362,9 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   color: var(--header-fg);
   font-size: var(--tooltip-font-size);
   line-height: var(--tooltip-line-height);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   box-shadow:
     0 10px 15px -3px rgb(0 0 0 / 0.1),
     0 4px 6px -4px rgb(0 0 0 / 0.1);

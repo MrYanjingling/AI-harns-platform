@@ -315,6 +315,7 @@ export function SceneManagePage({
                           open={openMenuId === scene.id}
                           anchor={menuAnchor}
                           width={112}
+                          placement="top"
                           onClose={() => setOpenMenuId(null)}
                         >
 

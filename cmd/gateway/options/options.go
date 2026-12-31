@@ -75,6 +75,7 @@ import (
 	"harns-platform/pkg/gateway/licensemgr"
 	"harns-platform/pkg/gateway/pluginmgr"
 	"harns-platform/pkg/gateway/pushmgr"
+	"harns-platform/pkg/gateway/screenmgr"
 	"harns-platform/pkg/gateway/simulatormgr"
 	"harns-platform/pkg/gateway/sqlite"
 	"harns-platform/pkg/gateway/updatemgr"
@@ -257,6 +258,12 @@ func (o *Options) Config(stopCh <-chan struct{}) (*config.Config, error) {
 		return nil, err
 	}
 	c.DB = db
+	screenStore := screenmgr.NewStore(db)
+	if err := screenStore.Initialize(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	c.ScreenMgr = screenmgr.NewService(screenStore)
 	pluginDir := strings.TrimSpace(o.PluginDir)
 	c.DriverMgr = drivermgr.NewService(driverStore, pluginDir)
 	userStore := usermgr.NewStore(db)

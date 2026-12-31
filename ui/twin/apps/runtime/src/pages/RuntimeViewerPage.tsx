@@ -23,7 +23,7 @@ const REFRESH_INTERVAL_MS = 90 * 60 * 1000
 const BUNDLE_POLL_INTERVAL_MS = 60000
 const ACCESS_TOKEN_STORAGE_PREFIX = 'harns-twin-runtime:access-token:'
 
-const RESERVED_QUERY_KEYS = new Set(['token', 'resolution'])
+const RESERVED_QUERY_KEYS = new Set(['token', 'resolution', 'theme'])
 
 function extractInitialUrlState(): {
   accessToken: string

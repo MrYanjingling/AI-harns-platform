@@ -13,6 +13,7 @@ import (
 	"harns-platform/pkg/gateway/gatewaymgr"
 	"harns-platform/pkg/gateway/licensemgr"
 	"harns-platform/pkg/gateway/pushmgr"
+	"harns-platform/pkg/gateway/screenmgr"
 	"harns-platform/pkg/gateway/simulatormgr"
 	"harns-platform/pkg/gateway/updatemgr"
 	"harns-platform/pkg/gateway/usermgr"
@@ -32,6 +33,7 @@ type Config struct {
 	UserMgr       *usermgr.Service
 	LicenseMgr    *licensemgr.Service
 	APIToken      *apitoken.Service
+	ScreenMgr     *screenmgr.Service
 	UpdateMgr     *updatemgr.Service
 	DB            *sql.DB
 	CertFile      string

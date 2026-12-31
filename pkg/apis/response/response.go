@@ -612,3 +612,15 @@ func ErrAIDocumentInvalid(name string) *responseError {
 func ErrLicensePublicKeyUnavailable() *responseError {
 	return generateError(ErrCodeLicensePublicKeyUnavailable)
 }
+
+func ErrScreenInvalid(reason string) *responseError {
+	return generateError(ErrCodeScreenInvalid, reason)
+}
+
+func ErrScreenNotFound(id string) *responseError {
+	return generateError(ErrCodeScreenNotFound, id)
+}
+
+func ErrScreenDisabled() *responseError {
+	return generateError(ErrCodeScreenDisabled)
+}

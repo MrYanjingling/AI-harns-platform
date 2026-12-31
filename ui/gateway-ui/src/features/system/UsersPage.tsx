@@ -30,6 +30,7 @@ import {
 } from '@harns/core'
 import { ColumnResizeHandle, useColumnResize } from '@harns/core'
 import { TableActionButton } from '@harns/core'
+import { TruncatedCell } from '@/components/TruncatedCell'
 import { UserFormDialog } from './UserFormDialog'
 import {
   listViewKeys,
@@ -226,10 +227,10 @@ export function UsersPage() {
                       {(page - 1) * pageSize + index + 1}
                     </DataTableCell>
                     <DataTableCell>
-                      <span>{user.username}</span>
+                      <TruncatedCell text={user.username} />
                     </DataTableCell>
                     <DataTableCell>
-                      <span>{user.remark || '—'}</span>
+                      <TruncatedCell text={user.remark} />
                     </DataTableCell>
                     <DataTableCell>
                       <span className="whitespace-nowrap">{formatDateTime(user.updatedTime)}</span>

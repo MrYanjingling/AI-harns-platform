@@ -34,6 +34,7 @@ import {
   useUpdateSystemUpdateSettings,
 } from '@/api/hooks'
 import { OtaStatusBadge } from '@/components/StatusBadge'
+import { TruncatedCell } from '@/components/TruncatedCell'
 
 type PendingAction = 'apply' | 'reject'
 
@@ -309,12 +310,18 @@ export function SystemUpdatePage() {
             <DataTableBody>
               <DataTableRow key={task.taskId}>
                 <DataTableCell className="text-center tabular">1</DataTableCell>
-                <DataTableCell>{task.releaseVersion || '—'}</DataTableCell>
+                <DataTableCell>
+                  <TruncatedCell text={task.releaseVersion} />
+                </DataTableCell>
                 <DataTableCell>
                   <OtaStatusBadge status={task.state} error={task.message} />
                 </DataTableCell>
-                <DataTableCell>{task.backendVersion || '—'}</DataTableCell>
-                <DataTableCell>{task.frontendVersion || '—'}</DataTableCell>
+                <DataTableCell>
+                  <TruncatedCell text={task.backendVersion} />
+                </DataTableCell>
+                <DataTableCell>
+                  <TruncatedCell text={task.frontendVersion} />
+                </DataTableCell>
                 <DataTableCell>
                   <EnumBadge tone={task.restartRequired ? 'warning' : 'neutral'}>
                     {task.restartRequired

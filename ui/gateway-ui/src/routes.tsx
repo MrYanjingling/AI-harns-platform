@@ -14,6 +14,8 @@ import { AboutPage } from '@/features/system/AboutPage'
 import { SystemUpdatePage } from '@/features/system/SystemUpdatePage'
 import { ModbusSimulatorPage } from '@/features/simulator/ModbusSimulatorPage'
 import { UsersPage } from '@/features/system/UsersPage'
+import { ScreenDisplayPage } from '@/features/screen/ScreenDisplayPage'
+import { ScreenManagePage } from '@/features/screen/ScreenManagePage'
 
 /** 网关应用路由(相对路径),独立部署在站点根路径。 */
 export const gatewayRoutes: RouteObject[] = [
@@ -25,6 +27,11 @@ export const gatewayRoutes: RouteObject[] = [
       titleKey: 'gateway.title.overview',
       breadcrumbAction: <OverviewBreadcrumbAction />,
     },
+  },
+  {
+    path: 'screen/:id',
+    element: <ScreenDisplayPage />,
+    handle: { titleKey: 'gateway.nav.screens' },
   },
   {
     element: <PagePad variant="workspace" />,
@@ -82,6 +89,11 @@ export const gatewayRoutes: RouteObject[] = [
       {
         path: 'ai/mcp',
         element: <Navigate to="/ai/models" replace />,
+      },
+      {
+        path: 'system/screens',
+        element: <ScreenManagePage />,
+        handle: { titleKey: 'gateway.title.screens' },
       },
       {
         path: 'system/users',

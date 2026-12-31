@@ -108,6 +108,9 @@ const (
 	ErrCodeUpdateDisabled                      // 20037
 	ErrCodeUpdateFailed                        // 20038
 	ErrCodeAIDocumentInvalid                   // 20039
+	ErrCodeScreenInvalid                       // 20040
+	ErrCodeScreenNotFound                      // 20041
+	ErrCodeScreenDisabled                      // 20042
 )
 
 // !!! IMPORTANT PLEASE READ FIRST !!!

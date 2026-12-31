@@ -36,7 +36,7 @@ export function QuickSearchDialog({
     if (!keyword) return entries
     return entries.filter((entry) =>
       [
-        t(entry.labelKey),
+        entry.label ?? t(entry.labelKey),
         entry.hintKey ? t(entry.hintKey) : '',
         t(entry.sectionLabelKey),
         entry.groupLabelKey ? t(entry.groupLabelKey) : '',
@@ -87,7 +87,7 @@ export function QuickSearchDialog({
                 )}
               >
                 <span className="min-w-0">
-                  <span className="block text-sm text-fg">{t(entry.labelKey)}</span>
+                  <span className="block text-sm text-fg">{entry.label ?? t(entry.labelKey)}</span>
                   <span className="block truncate text-xs text-faint">
                     {t(entry.sectionLabelKey)}
                     {entry.hintKey ? ` · ${t(entry.hintKey)}` : ''}

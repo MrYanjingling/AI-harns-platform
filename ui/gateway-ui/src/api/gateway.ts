@@ -43,6 +43,10 @@ import type {
   SimulatorPoint,
   SimulatorState,
   SystemInfoMeta,
+  ScreenItem,
+  ScreenSettings,
+  ScreenPayload,
+  PublicScreen,
   GatewayUpdateState,
   GatewayUpdateSettingsPayload,
 } from './types'
@@ -557,5 +561,51 @@ export function updateSystemUpdateSettings(
   return gatewayData<GatewayUpdateState>('/system/update/settings', {
     method: 'PUT',
     body: payload,
+  })
+}
+
+/* ---------------- 画面管理 ---------------- */
+
+export function getScreenSettings(): Promise<ScreenSettings> {
+  return gatewayData<ScreenSettings>('/screens/settings')
+}
+
+export function updateScreenSettings(enabled: boolean): Promise<ScreenSettings> {
+  return gatewayData<ScreenSettings>('/screens/settings', {
+    method: 'PUT',
+    body: { enabled },
+  })
+}
+
+export function listScreens(query: ListQuery = {}): Promise<PageResp<ScreenItem>> {
+  return gatewayData<PageResp<ScreenItem>>(
+    `/screens${buildQuery({
+      page: query.page,
+      pageSize: query.pageSize,
+      keyword: query.keyword,
+    })}`,
+  )
+}
+
+export function createScreen(payload: ScreenPayload): Promise<ScreenItem> {
+  return gatewayData<ScreenItem>('/screens', { method: 'POST', body: payload })
+}
+
+export function updateScreen(id: string, payload: ScreenPayload): Promise<ScreenItem> {
+  return gatewayData<ScreenItem>(`/screens/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: payload,
+  })
+}
+
+export function deleteScreen(id: string): Promise<{ deleted: boolean }> {
+  return gatewayData<{ deleted: boolean }>(`/screens/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getPublicScreen(id: string): Promise<PublicScreen> {
+  return gatewayData<PublicScreen>(`/public/screens/${encodeURIComponent(id)}`, {
+    skipAuth: true,
   })
 }

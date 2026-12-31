@@ -10,9 +10,15 @@
       // 首屏渲染前同步应用主题与语言，默认暗黑工业大屏，与 HarnsGateway 一致避免闪烁。
       ;(() => {
         try {
+          const embedded = window.self !== window.top
+          const queryTheme = new URLSearchParams(window.location.search).get('theme')
+          const queryMode =
+            queryTheme === 'light' || queryTheme === 'dark' ? queryTheme : null
           const savedTheme =
-            localStorage.getItem('harns-twin-runtime:theme') ??
-            localStorage.getItem('harns-theme')
+            embedded && queryMode
+              ? queryMode
+              : localStorage.getItem('harns-twin-runtime:theme') ??
+                localStorage.getItem('harns-theme')
           const dark = savedTheme !== 'light'
           document.documentElement.classList.toggle('dark', dark)
           const meta = document.querySelector('meta[name="theme-color"]')

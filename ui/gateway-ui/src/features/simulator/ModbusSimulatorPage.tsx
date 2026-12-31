@@ -30,6 +30,7 @@ import {
   useSimulator,
 } from '@/api/hooks'
 import type { SimulatorDataType, SimulatorMode } from '@/api/types'
+import { TruncatedCell } from '@/components/TruncatedCell'
 
 const modes: SimulatorMode[] = ['random', 'increment', 'decrement', 'fixed']
 const dataTypes: SimulatorDataType[] = ['int16', 'int32', 'float']
@@ -367,7 +368,7 @@ export function ModbusSimulatorPage() {
                   <DataTableCell className="text-center">{pageStart + index + 1}</DataTableCell>
                   <DataTableCell>
                     {row.saved ? (
-                      row.name || '—'
+                      <TruncatedCell text={row.name} />
                     ) : (
                       <Input
                         value={row.name}
@@ -392,7 +393,7 @@ export function ModbusSimulatorPage() {
                   </DataTableCell>
                   <DataTableCell>
                     {row.saved ? (
-                      row.dataType
+                      <TruncatedCell text={row.dataType} />
                     ) : (
                       <SearchSelect
                         value={row.dataType}
@@ -410,11 +411,11 @@ export function ModbusSimulatorPage() {
                     )}
                   </DataTableCell>
                   <DataTableCell>
-                    {t('gateway.simulator.registerType.holding')}
+                    <TruncatedCell text={t('gateway.simulator.registerType.holding')} />
                   </DataTableCell>
                   <DataTableCell>
                     {row.saved ? (
-                      t(`gateway.simulator.mode.${row.mode}`)
+                      <TruncatedCell text={t(`gateway.simulator.mode.${row.mode}`)} />
                     ) : (
                       <SearchSelect
                         value={row.mode}

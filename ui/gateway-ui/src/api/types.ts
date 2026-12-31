@@ -563,3 +563,32 @@ export interface AIChatResponse {
   pendingId?: string
   pending?: AIPendingTool[]
 }
+
+/* ---------------- 画面管理 ---------------- */
+
+export interface ScreenItem {
+  id: string
+  nameZh: string
+  nameEn: string
+  url: string
+  createdTime: string
+  updatedTime: string
+}
+
+export interface ScreenSettings {
+  enabled: boolean
+  updatedTime?: string
+}
+
+export interface ScreenPayload {
+  nameZh: string
+  nameEn: string
+  url: string
+}
+
+export interface PublicScreen {
+  id: string
+  nameZh: string
+  nameEn: string
+  url: string
+}

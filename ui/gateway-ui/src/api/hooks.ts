@@ -8,6 +8,7 @@ import {
   createPushConnector,
   createPushGroup,
   createSimulatorPoint,
+  createScreen,
   createUser,
   deleteCollection,
   deleteCollectionVariables,
@@ -15,6 +16,7 @@ import {
   deletePushConnector,
   deletePushGroup,
   deleteSimulatorPoint,
+  deleteScreen,
   deleteUser,
   deliverCollectionAction,
   getAISettings,
@@ -25,6 +27,8 @@ import {
   getGatewayMem,
   getGatewayMeta,
   getLicense,
+  getPublicScreen,
+  getScreenSettings,
   getSimulator,
   getSystemInfo,
   getSystemUpdate,
@@ -41,6 +45,7 @@ import {
   closeSimulator,
   listPushConnectors,
   listPushGroups,
+  listScreens,
   openSimulator,
   resetUserPassword,
   restartCollection,
@@ -62,12 +67,15 @@ import {
   updateDriver,
   updatePushConnector,
   updatePushGroup,
+  updateScreen,
+  updateScreenSettings,
   updateUser,
   uploadDriverPlugin,
 } from './gateway'
 import { queryKeys } from './query-keys'
 import type {
   AIModelPayload,
+  ScreenPayload,
   CollectionAction,
   CollectionPayload,
   CollectionVariableInput,
@@ -976,5 +984,72 @@ export function useUpdateSystemUpdateSettings() {
       queryClient.setQueryData(queryKeys.gateway.systemUpdate, state)
       void queryClient.invalidateQueries({ queryKey: queryKeys.gateway.systemUpdate })
     },
+  })
+}
+
+/* ---------------- 画面管理 ---------------- */
+
+export function useScreenSettings() {
+  return useQuery({
+    queryKey: queryKeys.gateway.screenSettings,
+    queryFn: getScreenSettings,
+  })
+}
+
+export function useUpdateScreenSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: boolean) => updateScreenSettings(enabled),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(queryKeys.gateway.screenSettings, settings)
+      void queryClient.invalidateQueries({ queryKey: ['gateway', 'screens'] })
+    },
+  })
+}
+
+export function useScreens(params: PageParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.gateway.screens(params),
+    queryFn: () => listScreens(params),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
+function invalidateScreens(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['gateway', 'screens'] })
+}
+
+export function useCreateScreen() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: ScreenPayload) => createScreen(payload),
+    onSuccess: () => invalidateScreens(queryClient),
+  })
+}
+
+export function useUpdateScreen() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { id: string; payload: ScreenPayload }) =>
+      updateScreen(vars.id, vars.payload),
+    onSuccess: () => invalidateScreens(queryClient),
+  })
+}
+
+export function useDeleteScreen() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteScreen(id),
+    onSuccess: () => invalidateScreens(queryClient),
+  })
+}
+
+export function usePublicScreen(id: string) {
+  return useQuery({
+    queryKey: queryKeys.gateway.publicScreen(id),
+    queryFn: () => getPublicScreen(id),
+    enabled: Boolean(id),
+    retry: 0,
   })
 }

@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 export interface NavLeaf {
   to: string
   labelKey: string
+  /** 动态菜单直接使用的展示文案，设置后优先于 labelKey */
+  label?: string
   /** 快捷搜索的补充说明 */
   hintKey?: string
   /** React Router NavLink 的 end 语义 */
@@ -13,6 +15,8 @@ export interface NavLeaf {
 export interface NavGroup {
   /** 有 labelKey 时渲染为可折叠分组,否则平铺 */
   labelKey?: string
+  /** 动态分组直接使用的展示文案，设置后优先于 labelKey */
+  label?: string
   icon?: ReactNode
   items: NavLeaf[]
 }
@@ -84,7 +88,12 @@ export function navItemMatches(pathname: string, to: string, end = false): boole
 export function breadcrumbForPath(
   pathname: string,
   sections: NavSection[],
-): { parentLabelKey?: string; itemLabelKey: string } | undefined {
+): {
+  parentLabelKey?: string
+  itemLabelKey: string
+  parentLabel?: string
+  itemLabel?: string
+} | undefined {
   for (const section of sections) {
     for (const group of section.groups) {
       for (const item of group.items) {
@@ -92,6 +101,8 @@ export function breadcrumbForPath(
           return {
             parentLabelKey: group.labelKey,
             itemLabelKey: item.labelKey,
+            parentLabel: group.label,
+            itemLabel: item.label,
           }
         }
       }

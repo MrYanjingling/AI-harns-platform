@@ -22,6 +22,7 @@ import (
 	"harns-platform/pkg/gateway/licensemgr"
 	"harns-platform/pkg/gateway/logmgr"
 	"harns-platform/pkg/gateway/pushmgr"
+	"harns-platform/pkg/gateway/screenmgr"
 	"harns-platform/pkg/gateway/simulatormgr"
 	"harns-platform/pkg/gateway/updatemgr"
 	"harns-platform/pkg/gateway/usermgr"
@@ -147,6 +148,7 @@ func (s *Server) InstallHandlers() {
 	})
 	v1.Use(generic.BodyLimit(s.Config.MaxBodyBytes))
 	usermgr.InstallPublicHandler(v1, s.Config.UserMgr)
+	screenmgr.InstallPublicHandler(v1, s.Config.ScreenMgr)
 
 	authed := v1.Group("")
 	if s.Config.APIToken != nil {
@@ -175,6 +177,9 @@ func (s *Server) InstallHandlers() {
 	updatemgr.InstallHandler(authed, s.Config.UpdateMgr, s.Config.UserMgr.RequireAdmin())
 	if s.Config.AIMgr != nil {
 		aimgr.InstallHandler(authed, s.Config.AIMgr)
+	}
+	if s.Config.ScreenMgr != nil {
+		screenmgr.InstallHandler(authed, s.Config.ScreenMgr, s.Config.UserMgr.RequireAdmin())
 	}
 	if s.Config.Assistant != nil {
 		assistant.InstallHandler(authed, s.Config.Assistant, s.Config.UserMgr.RequireAdmin())
