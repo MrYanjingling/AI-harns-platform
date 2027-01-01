@@ -30,6 +30,26 @@ export function Audio2DPreview({
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const initialSeqRef = useRef(mediaControlSeq)
+  const mediaControlStateRef = useRef(mediaControlState)
+  const autoplayBlockedRef = useRef(false)
+
+  useEffect(() => {
+    mediaControlStateRef.current = mediaControlState
+  }, [mediaControlState])
+
+  const attemptPlay = () => {
+    const el = audioRef.current
+    if (!el) return
+    const p = el.play()
+    if (!p) return
+    void p
+      .then(() => {
+        autoplayBlockedRef.current = false
+      })
+      .catch(() => {
+        autoplayBlockedRef.current = true
+      })
+  }
 
   useEffect(() => {
     const el = audioRef.current
@@ -44,6 +64,7 @@ export function Audio2DPreview({
     if (!el) return
     if (mode !== 'preview') {
       el.pause()
+      autoplayBlockedRef.current = false
       return
     }
     if (!src) {
@@ -51,10 +72,35 @@ export function Audio2DPreview({
       return
     }
     if (autoPlay && mediaControlState !== 'pause' && mediaControlState !== 'stop') {
-      const p = el.play()
-      if (p) void p.catch(() => undefined)
+      attemptPlay()
     } else if (!autoPlay && initialSeqRef.current === mediaControlSeq) {
       el.pause()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, mode, autoPlay])
+
+  useEffect(() => {
+    if (mode !== 'preview' || !src || !autoPlay) return
+    const resumeOnGesture = () => {
+      if (!autoplayBlockedRef.current) return
+      const state = mediaControlStateRef.current
+      if (state === 'pause' || state === 'stop') return
+      const el = audioRef.current
+      if (!el) return
+      if (!el.paused) {
+        autoplayBlockedRef.current = false
+        return
+      }
+      attemptPlay()
+    }
+    const events: Array<keyof DocumentEventMap> = ['pointerdown', 'keydown', 'touchstart']
+    for (const eventName of events) {
+      document.addEventListener(eventName, resumeOnGesture, true)
+    }
+    return () => {
+      for (const eventName of events) {
+        document.removeEventListener(eventName, resumeOnGesture, true)
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, mode, autoPlay])
@@ -66,15 +112,31 @@ export function Audio2DPreview({
       if (el.ended) {
         el.currentTime = 0
       }
-      const p = el.play()
-      if (p) void p.catch(() => undefined)
+      attemptPlay()
     } else if (mediaControlState === 'pause') {
       el.pause()
+      autoplayBlockedRef.current = false
     } else if (mediaControlState === 'stop') {
       el.pause()
       el.currentTime = 0
+      autoplayBlockedRef.current = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaControlState, mediaControlSeq, mode])
+
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el || mode !== 'preview' || !autoPlay) return
+    const retryIfBlocked = () => {
+      if (!autoplayBlockedRef.current) return
+      const state = mediaControlStateRef.current
+      if (state === 'pause' || state === 'stop') return
+      attemptPlay()
+    }
+    el.addEventListener('canplay', retryIfBlocked)
+    return () => el.removeEventListener('canplay', retryIfBlocked)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, mode, autoPlay])
 
   return (
     <div className="relative h-full w-full">
@@ -86,10 +148,20 @@ export function Audio2DPreview({
         autoPlay={mode === 'preview' && autoPlay}
         loop={Boolean(wc.loop)}
         muted={muted}
+        playsInline
         preload={wc.preload ?? 'auto'}
         onLoadedMetadata={(e) => {
           e.currentTarget.volume = vol
           e.currentTarget.playbackRate = rate
+        }}
+        onEnded={() => {
+          if (!wc.loop || mode !== 'preview' || !autoPlay) return
+          const state = mediaControlStateRef.current
+          if (state === 'pause' || state === 'stop') return
+          const el = audioRef.current
+          if (!el) return
+          el.currentTime = 0
+          attemptPlay()
         }}
         className="h-full w-full"
         style={{

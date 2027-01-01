@@ -142,11 +142,17 @@ function normalizeRuntimeSceneLayers(doc: SceneDocument): SceneDocument {
   const defaultLayerId = layers[0]?.id ?? DEFAULT_LAYER.id
   const normalizeNodes = <T extends { layerId?: string }>(nodes: T[]): T[] =>
     (nodes ?? []).map((n) => (n.layerId ? n : { ...n, layerId: defaultLayerId }))
+  const nodes2d = normalizeNodes(doc.nodes2d ?? []).map((node) =>
+    node.type === 'image' &&
+    (!node.fill || node.fill.trim().toLowerCase() === '#ffffff')
+      ? { ...node, fill: 'transparent' }
+      : node,
+  )
   return {
     ...doc,
     canvas2d: { ...DEFAULT_CANVAS2D_CONFIG, ...(doc.canvas2d ?? {}) },
     layers,
-    nodes2d: normalizeNodes(doc.nodes2d ?? []),
+    nodes2d,
     nodes3d: normalizeNodes(doc.nodes3d ?? []),
   }
 }
@@ -1309,8 +1315,10 @@ export function ScenePlayer({
     collectSceneReferenceIds(doc.nodes2d, ids)
     collectSceneReferenceIds(doc.nodes3d, ids)
     collectSceneReferenceIds(doc.canvas2d, ids)
+    collectSceneReferenceIds(doc.connections, ids)
+    collectSceneReferenceIds(doc.customSymbols, ids)
     return Array.from(ids).filter((id) => id !== doc.id)
-  }, [doc.id, doc.nodes2d, doc.nodes3d, doc.canvas2d])
+  }, [doc.id, doc.nodes2d, doc.nodes3d, doc.canvas2d, doc.connections, doc.customSymbols])
 
   useEffect(() => {
     for (const refId of referencedSceneIds) {

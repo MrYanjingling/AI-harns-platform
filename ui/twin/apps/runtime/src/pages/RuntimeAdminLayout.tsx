@@ -721,7 +721,6 @@ export function RuntimeAdminLayout({
 
           <div className={`min-h-0 flex-1 bg-surface-3 ${isDataMenu ? 'overflow-hidden' : 'overflow-auto'}`}>
             <div
-              key={activeMenu}
               className={
                 activeMenu === 'overview'
                   ? 'animate-fade-up min-h-full px-4 pt-4 sm:px-6 sm:pt-6'

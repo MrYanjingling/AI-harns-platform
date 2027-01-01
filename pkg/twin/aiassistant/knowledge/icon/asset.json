@@ -49,19 +49,6 @@
       }
     },
     {
-      "json": "tags",
-      "type": "string[]",
-      "default": [],
-      "purpose": "资源标签列表。",
-      "usage": "保存额外标签信息，用于资源检索与展示。",
-      "example": {
-        "tags": [
-          "冷站",
-          "水泵"
-        ]
-      }
-    },
-    {
       "json": "canvasMode",
       "type": "enum",
       "options": [

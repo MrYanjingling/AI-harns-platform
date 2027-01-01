@@ -15,7 +15,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import {
-  getLicense,
   getRuntimeCpu,
   getRuntimeDisk,
   getRuntimeMem,
@@ -121,9 +120,10 @@ function GaugeRing({
   )
 }
 
-export function RuntimeOverviewPage(_props: {
-  publicUrl: string
-  storageDriver: string
+export function RuntimeOverviewPage({
+  license,
+}: {
+  license?: import('@/api/admin-api').LicenseStatus | null
   onOpenScenes?: () => void
 }) {
   const { t, locale } = useI18n()
@@ -157,8 +157,7 @@ export function RuntimeOverviewPage(_props: {
     if (diskRes.status === 'fulfilled') setDisk(diskRes.value)
 
     const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString()
-    const [licenseValue, categoryValues, recentLogs] = await Promise.all([
-      getLicense().catch(() => null),
+    const [categoryValues, recentLogs] = await Promise.all([
       Promise.all(
         SCENE_CATEGORIES.map(async (category) => {
           const [allRes, onlineRes] = await Promise.all([
@@ -176,7 +175,7 @@ export function RuntimeOverviewPage(_props: {
     ])
     if (recentLogs) setControlLogs(Array.isArray(recentLogs.list) ? recentLogs.list : [])
 
-    const licenseInfo = licenseValue?.license
+    const licenseInfo = license?.license
     setCategoryStats((prev) => {
       const next = { ...prev }
       for (const category of SCENE_CATEGORIES) {
@@ -190,7 +189,7 @@ export function RuntimeOverviewPage(_props: {
       }
       return next
     })
-  }, [])
+  }, [license])
 
   useEffect(() => {
     void load()

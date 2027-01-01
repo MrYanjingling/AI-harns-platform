@@ -279,3 +279,89 @@ func TestImportMergeOverrideHotUpdateAndGC(t *testing.T) {
 		t.Fatalf("expected ds-1 & dt-1 GC'd after last scene deleted, got %+v", gcPopup)
 	}
 }
+
+func TestImportReplacesSceneDepsAndGCsUnreferencedCASFile(t *testing.T) {
+	ctx := context.Background()
+	imp, _, _, fileDir := setupTestImporter(t)
+
+	file1 := []byte("file-v1")
+	sum1 := sha256.Sum256(file1)
+	key1 := hex.EncodeToString(sum1[:]) + ".txt"
+	file2 := []byte("file-v2")
+	sum2 := sha256.Sum256(file2)
+	key2 := hex.EncodeToString(sum2[:]) + ".txt"
+	t0 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	t1 := t0.Add(time.Minute)
+	t2 := t0.Add(2 * time.Minute)
+
+	makeBundle := func(pkg, sceneID string, at time.Time, fileKey string, data []byte) *bundle.ParsedBundle {
+		return &bundle.ParsedBundle{
+			Manifest: bundle.Manifest{
+				FormatVersion:  bundle.FormatVersion,
+				PackageID:      pkg,
+				ReleaseVersion: "v1.0.0",
+				EntrySceneID:   sceneID,
+			},
+			Scenes: []*bundle.BundleSceneUnit{
+				{
+					ID:        sceneID,
+					Name:      sceneID,
+					Category:  "scene2d",
+					Mode:      "2d",
+					UpdatedAt: at,
+					Scene:     json.RawMessage(`{"nodes":[]}`),
+					FileKeys:  []string{fileKey},
+				},
+			},
+			Files: map[string][]byte{fileKey: data},
+		}
+	}
+
+	// A and B both reference file1.
+	first := makeBundle("pkg-1", "scene-a", t0, key1, file1)
+	first.Scenes = append(first.Scenes, &bundle.BundleSceneUnit{
+		ID:        "scene-b",
+		Name:      "scene-b",
+		Category:  "scene2d",
+		Mode:      "2d",
+		UpdatedAt: t0,
+		Scene:     json.RawMessage(`{"nodes":[]}`),
+		FileKeys:  []string{key1},
+	})
+	if _, err := imp.ImportParsed(ctx, first, ImportOptions{Operator: "admin"}); err != nil {
+		t.Fatalf("import initial bundle: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(fileDir, key1)); err != nil {
+		t.Fatalf("expected file1 to exist: %v", err)
+	}
+
+	// Re-import A with file2: file1 is still referenced by B, so it must remain.
+	resA, err := imp.ImportParsed(ctx, makeBundle("pkg-2", "scene-a", t1, key2, file2), ImportOptions{Operator: "admin"})
+	if err != nil {
+		t.Fatalf("reimport scene-a: %v", err)
+	}
+	if resA.FilesDeleted != 0 {
+		t.Fatalf("expected no file deleted while scene-b still references file1, got %d", resA.FilesDeleted)
+	}
+	if _, err := os.Stat(filepath.Join(fileDir, key1)); err != nil {
+		t.Fatalf("expected file1 to remain: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(fileDir, key2)); err != nil {
+		t.Fatalf("expected file2 to exist: %v", err)
+	}
+
+	// Re-import B with file2: file1 now has no references and must be removed.
+	resB, err := imp.ImportParsed(ctx, makeBundle("pkg-3", "scene-b", t2, key2, file2), ImportOptions{Operator: "admin"})
+	if err != nil {
+		t.Fatalf("reimport scene-b: %v", err)
+	}
+	if resB.FilesDeleted != 1 {
+		t.Fatalf("expected file1 deleted after last reference replaced, got %d", resB.FilesDeleted)
+	}
+	if _, err := os.Stat(filepath.Join(fileDir, key1)); !os.IsNotExist(err) {
+		t.Fatalf("expected file1 to be removed, stat err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(fileDir, key2)); err != nil {
+		t.Fatalf("expected file2 to remain: %v", err)
+	}
+}

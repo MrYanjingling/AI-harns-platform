@@ -83,6 +83,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'lib.special': '特效库',
     'lib.component': '组件库',
     'lib.image': '图片库',
+    'lib.file': '文件库',
   },
   'en-US': {
     'app.name': 'AI-harns-twin',
@@ -159,6 +160,7 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'lib.special': 'Effects',
     'lib.component': 'Components',
     'lib.image': 'Image Library',
+    'lib.file': 'File Library',
   },
 }
 

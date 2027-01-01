@@ -175,17 +175,6 @@ func (s *Service) SaveAssetHandler(c *gin.Context) {
 	if v, ok := c.GetPostForm("description"); ok {
 		input.Description = &v
 	}
-	if rawTags, ok := c.GetPostForm("tags"); ok {
-		var tags []string
-		if strings.TrimSpace(rawTags) != "" {
-			if err := json.Unmarshal([]byte(rawTags), &tags); err != nil {
-				response.WriteError(c, response.ErrBadRequest("tags 必须是合法的 JSON 字符串数组"))
-				return
-			}
-		}
-		input.Tags = tags
-		input.HasTags = true
-	}
 	if rawFonts, ok := c.GetPostForm("fonts"); ok {
 		var fonts []string
 		if strings.TrimSpace(rawFonts) != "" {

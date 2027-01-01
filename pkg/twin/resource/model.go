@@ -47,7 +47,6 @@ type Asset struct {
 	CategoryID       string    `json:"categoryId,omitempty"`
 	CategoryName     string    `json:"categoryName,omitempty"`
 	Description      string    `json:"description"`
-	Tags             []string  `json:"tags"`
 	Fonts            []string  `json:"fonts"`
 	CanvasMode       string    `json:"canvasMode"`
 	DocFileID        string    `json:"docFileId,omitempty"`
@@ -92,7 +91,6 @@ type CreateAssetRequest struct {
 	CategoryID    string   `json:"categoryId" binding:"max=64"`
 	CategoryName  string   `json:"categoryName" binding:"max=64"`
 	Description   string   `json:"description" binding:"max=2000"`
-	Tags          []string `json:"tags"`
 	Fonts         []string `json:"fonts"`
 	CanvasMode    string   `json:"canvasMode" binding:"max=8"`
 	ImageFilePath string   `json:"imageFilePath" binding:"max=512"`
@@ -104,7 +102,6 @@ type UpdateAssetRequest struct {
 	CategoryID    string   `json:"categoryId" binding:"max=64"`
 	CategoryName  string   `json:"categoryName" binding:"max=64"`
 	Description   string   `json:"description" binding:"max=2000"`
-	Tags          []string `json:"tags"`
 	Fonts         []string `json:"fonts"`
 	CanvasMode    string   `json:"canvasMode" binding:"max=8"`
 	ImageFilePath string   `json:"imageFilePath" binding:"max=512"`
@@ -120,8 +117,6 @@ type SaveAssetInput struct {
 	Name             string
 	CategoryID       *string
 	Description      *string
-	Tags             []string
-	HasTags          bool
 	Fonts            []string
 	HasFonts         bool
 	StateCount       *int

@@ -12,6 +12,7 @@ import {
   Download,
   Eye,
   Film,
+  FileText,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
@@ -30,6 +31,7 @@ import { useEffect, useRef, useState } from 'react'
 import { listRemoteAssets, mergeRemoteMetaToResourceAsset } from '@/api/resource-api'
 import { PopoverMenu, anchorFromEvent, type PopoverAnchor } from '@/components/PopoverMenu'
 import { DefaultCardThumbnail, Nodes2DThumbnail } from '@/components/AssetPreviewThumb'
+import { FileLibraryPanel } from '@/components/FileLibraryPanel'
 import { ImageCreateModal } from '@/components/ImageCreateModal'
 import { PluginDesignerModal, ThemeDesignerModal } from '@/components/PluginThemeDesigners'
 import { Pagination } from '@harns/core/pagination'
@@ -53,6 +55,7 @@ const LIB_ICONS: Partial<Record<ResourceLibraryKind, typeof Box>> = {
   special: Sparkles,
   component: Layers,
   image: ImageIcon,
+  file: FileText,
 }
 
 function formatUpdatedAt(value?: string | number | Date | null): string {
@@ -432,7 +435,7 @@ export function ResourceHub({
         <nav className="flex flex-wrap items-center gap-1.5">
           {visibleLibraries.map((lib) => {
             const Icon = LIB_ICONS[lib.kind] ?? Box
-            const count = assets.filter((a) => a.kind === lib.kind).length
+            const count = lib.kind === 'file' ? null : assets.filter((a) => a.kind === lib.kind).length
             const active = currentMeta.kind === lib.kind
             return (
               <button
@@ -447,13 +450,15 @@ export function ResourceHub({
               >
                 <Icon className="size-3.5 shrink-0" />
                 <span>{libLabel(lib.kind, lib.label)}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
-                    active ? 'bg-white/20 text-primary-fg' : 'bg-surface-2 text-muted'
-                  }`}
-                >
-                  {count}
-                </span>
+                {count !== null ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                      active ? 'bg-white/20 text-primary-fg' : 'bg-surface-2 text-muted'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                ) : null}
               </button>
             )
           })}
@@ -471,6 +476,10 @@ export function ResourceHub({
         </div>
       ) : null}
 
+      {currentMeta.kind === 'file' ? (
+        <FileLibraryPanel />
+      ) : (
+        <>
       {/* 数据区（工具栏 + 资源卡片网格） */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/70 px-5 py-2.5">
@@ -1011,6 +1020,8 @@ export function ResourceHub({
           onClose={() => setModalAsset(null)}
         />
       ) : null}
+        </>
+      )}
     </div>
   )
 

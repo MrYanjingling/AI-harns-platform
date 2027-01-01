@@ -11,6 +11,7 @@ import {
   Library,
   LogOut,
   Monitor,
+  FileText,
   Image as ImageIcon,
   Moon,
   Settings,
@@ -39,6 +40,7 @@ const RESOURCE_LIBRARY_ICONS: Record<ResourceLibraryKind, typeof Box> = {
   special: Sparkles,
   component: Layers,
   image: ImageIcon,
+  file: FileText,
   plugin: Layers,
   theme: Sparkles,
 }

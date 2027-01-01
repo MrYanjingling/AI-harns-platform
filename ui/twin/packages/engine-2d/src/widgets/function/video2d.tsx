@@ -111,7 +111,7 @@ export function buildUnifiedVideoInspectorSections(
       id: 'video-playback',
       title: L('播放与调试', 'Playback & Debug'),
       fields: [
-        { kind: 'wBoolean', key: 'debugMode', label: L('调试 (debug)', 'Debug (debug)'), fallback: true },
+        { kind: 'wBoolean', key: 'debugMode', label: L('调试 (debug)', 'Debug (debug)'), fallback: false },
         { kind: 'wBoolean', key: 'isLive', label: L('直播 / 实时 (isLive)', 'Live / Real time (isLive)'), fallback: true },
         { kind: 'wBoolean', key: 'autoPlay', label: L('自动播放 (autoplay)', 'Auto play (autoplay)'), fallback: true },
         { kind: 'wBoolean', key: 'muted', label: L('静音 (muted)', 'Mute (muted)'), fallback: true },
@@ -153,27 +153,13 @@ export function renderUnifiedVideoCanvas(ctx: WidgetCanvasContext, defaultGrid =
     const muted = wc.muted !== false
     const autoPlay = wc.autoPlay !== false
     const isPlaying = wc.videoPlay !== false
-    const useTransform = wc.useTransform !== false
-    const debug = wc.debugMode !== false
+    const debug = wc.debugMode === true
     const live = wc.isLive !== false
-    const maxReconn = wc.maxReconnCount ?? 0
-    const copyCodec = wc.videoCopyCodec !== false
-    const resolutionText = (() => {
-      const raw = wc.videoResolution ?? ''
-      if (!raw) return 'AUTO'
-      if (raw === '-2:480') return '480P'
-      if (raw === '-2:720') return '720P'
-      if (raw === '-2:1080') return '1080P'
-      if (raw.includes('x')) return `${raw.split('x')[1]}P`
-      return raw.toUpperCase()
-    })()
-    const serviceNode = wc.videoServiceNode ?? 'default'
     const subLabel = videoUrl
       ? videoUrl
       : deviceId
         ? `设备ID: ${deviceId}${channelId ? ` / 通道ID: ${channelId}` : ''}`
         : '请配置视频地址或设备/通道'
-    const backendText = `${serviceNode} · ${copyCodec ? '原始编码' : '转码'} · ${resolutionText} · ${useTransform ? '变换布局' : '原始布局'}`
     const cx = w / 2
     const cy = h / 2
     const controlY = h - 24
@@ -185,20 +171,9 @@ export function renderUnifiedVideoCanvas(ctx: WidgetCanvasContext, defaultGrid =
         <Rect width={w} height={h} cornerRadius={cr} fill={effectiveFill || '#ffffff'} {...strokeProps} />
         <Rect x={0} y={0} width={w} height={26} cornerRadius={[cr, cr, 0, 0]} fill="#1e293b" listening={false} />
         {debug ? (
-          <Group x={w - (live ? 98 : 50)} y={5} listening={false}>
+          <Group x={w - 50} y={5} listening={false}>
             <Rect width={40} height={16} cornerRadius={8} fill="#d97706" />
             <Text x={0} y={3} width={40} align="center" text="DBG" fill="#ffffff" fontSize={9} fontStyle="bold" />
-            <Text
-              x={-10}
-              y={22}
-              width={Math.max(140, w - 20)}
-              align="right"
-              text={`${backendText} · 重连${maxReconn}次`}
-              fill="#d97706"
-              fontSize={9}
-              ellipsis
-              wrap="none"
-            />
           </Group>
         ) : null}
         {live ? (
@@ -228,18 +203,6 @@ export function renderUnifiedVideoCanvas(ctx: WidgetCanvasContext, defaultGrid =
           wrap="none"
           listening={false}
         />
-        <Text
-          x={12}
-          y={cy + 42}
-          width={w - 24}
-          align="center"
-          text={backendText}
-          fill="#94a3b8"
-          fontSize={9}
-          ellipsis
-          wrap="none"
-          listening={false}
-        />
         <Group y={controlY} listening={false}>
           <Rect width={w} height={24} cornerRadius={[0, 0, cr, cr]} fill="rgba(15,23,42,0.85)" />
           <Text
@@ -251,17 +214,6 @@ export function renderUnifiedVideoCanvas(ctx: WidgetCanvasContext, defaultGrid =
           />
           <Rect x={trackX} y={10} width={trackW} height={4} cornerRadius={2} fill="#334155" />
           <Rect x={trackX} y={10} width={Math.max(12, trackW * (isPlaying ? 0.35 : 0.08))} height={4} cornerRadius={2} fill="#38bdf8" />
-          <Text
-            x={w - 150}
-            y={6}
-            width={140}
-            align="right"
-            text={`${resolutionText}${copyCodec ? ' · 原始编码' : ' · 转码'}${maxReconn > 0 ? ` · 重连${maxReconn}` : ''}`}
-            fill="#64748b"
-            fontSize={9}
-            ellipsis
-            wrap="none"
-          />
         </Group>
       </Group>
     )

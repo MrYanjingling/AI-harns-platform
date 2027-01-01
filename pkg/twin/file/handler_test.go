@@ -179,6 +179,7 @@ func TestUploadCategories(t *testing.T) {
 		{name: "icon", uploadType: "icon", wantDir: "symbols"},
 		{name: "image", uploadType: "image", wantDir: "images"},
 		{name: "resource", uploadType: "resource", wantDir: "files"},
+		{name: "file", uploadType: "file", wantDir: "files"},
 		{name: "default", uploadType: "", wantDir: "files"},
 		{name: "scene", uploadType: "scene", wantDir: "scenes"},
 	}

@@ -41,6 +41,7 @@ import { MultiSelectTransitionFields } from '@/components/inspector/MultiSelectT
 import { MultiSelectValueField } from '@/components/inspector/MultiSelectValueField'
 import { ImagePickerField, ImageUploadControl } from '@/components/inspector/ImagePickerModal'
 import { AudioPickerField } from '@/components/inspector/AudioPickerModal'
+import { MediaFilePickerField, VideoWallUrlListField } from '@/components/FileLibraryPickerModal'
 import { getAreaSelectSections, getAreaSelectStylePages, type AreaSelectStylePageId } from '@/components/inspector/areaSelectSections'
 import { AreaSelectDropdownOptionsFields } from '@/components/inspector/AreaSelectDropdownOptionsFields'
 import { getCountCardSections, getCountCardStyleTables, getCountCardTransitionFields } from '@/components/inspector/countCardSections'
@@ -2280,7 +2281,6 @@ export function ComponentStyleInspector({
                   <input
                     type="text"
                     value={ch.url}
-                    placeholder="视频地址 (HLS / RTSP / WebRTC / MP4)"
                     onChange={(e) => updateChannel(idx, { url: e.target.value })}
                     className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
                   />
@@ -2307,34 +2307,18 @@ export function ComponentStyleInspector({
         const urls = Array.from({ length: count }, (_, i) =>
           wc.videosURL?.[i] ?? legacy[i]?.url ?? (i === 0 ? node.mediaUrl ?? '' : ''),
         )
-        const updateUrl = (idx: number, value: string) => {
-          const next = urls.map((url, i) => (i === idx ? value : url))
-          patchVideoWall({ videosURL: next })
-        }
         return (
-          <div key={field.key} className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span title={field.label}>{field.label}</span>
-              <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-sky-300">
-                {rows}×{cols} = {count}
-              </span>
-            </div>
-            <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
-              {urls.map((url, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 rounded border border-slate-800 bg-slate-950/70 p-1.5">
-                  <span className="w-12 shrink-0 text-[10px] text-sky-400">{rowLabel(idx)}</span>
-                  <input
-                    type="text"
-                    value={url}
-                    placeholder={en ? 'Video URL (HLS / RTSP / WebRTC / MP4)' : '视频地址 (HLS / RTSP / WebRTC / MP4)'}
-                    title={url || undefined}
-                    onChange={(e) => updateUrl(idx, e.target.value)}
-                    className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
+          <VideoWallUrlListField
+            key={field.key}
+            label={field.label}
+            urls={urls}
+            rows={rows}
+            cols={cols}
+            onChange={(idx, value) => {
+              const next = urls.map((url, i) => (i === idx ? value : url))
+              patchVideoWall({ videosURL: next })
+            }}
+          />
         )
       }
       const deviceIds = Array.from({ length: count }, (_, i) =>
@@ -2952,49 +2936,15 @@ export function ComponentStyleInspector({
     }
 
     if (field.kind === 'videoUpload') {
-      const applyVideoFile = async (file: File | undefined) => {
-        if (!file || !file.type.startsWith('video/')) return
-        const url = await uploadToBackend(file, 'resource')
-        if (!url) return
-        onChange({ mediaUrl: url })
-      }
       return (
-        <div
-          key={field.key}
-          className="space-y-1.5 rounded border border-dashed border-slate-800 p-1.5"
-          onDragOver={(e) => {
-            e.preventDefault()
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            void applyVideoFile(e.dataTransfer.files?.[0])
-          }}
-        >
-          <div className="text-[10px] text-slate-400">{field.label}</div>
-          <div className="flex items-center gap-1.5">
-            <input
-              value={node.mediaUrl ?? ''}
-              onChange={(e) => onChange({ mediaUrl: e.target.value })}
-              placeholder={field.placeholder}
-              className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-500"
-            />
-            <label className="shrink-0 cursor-pointer rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-[10px] text-sky-300 hover:border-sky-500">
-              选择视频
-              <input
-                type="file"
-                accept="video/*"
-                className="hidden"
-                onChange={(e) => {
-                  void applyVideoFile(e.target.files?.[0])
-                  e.target.value = ''
-                }}
-              />
-            </label>
-          </div>
-          <div className="rounded border border-dashed border-slate-800 bg-slate-950/50 px-1.5 py-1 text-[9px] text-slate-500">
-            可拖拽视频文件到此处上传
-          </div>
-        </div>
+        <MediaFilePickerField
+          key={String(field.key)}
+          label={field.label}
+          value={node.mediaUrl ?? ''}
+          allowedTypes={['video']}
+          placeholder={field.placeholder}
+          onChange={(next) => onChange({ mediaUrl: next || undefined } as Partial<Node2D>)}
+        />
       )
     }
 

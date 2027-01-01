@@ -12,7 +12,6 @@ CREATE TABLE IF NOT EXISTS `resource_asset` (
   `name` VARCHAR(128) NOT NULL COMMENT '资产名称',
   `category_id` VARCHAR(64) NULL COMMENT '关联 category.id 分类 ID',
   `description` TEXT NULL COMMENT '资产用途与悬停描述',
-  `tags` JSON NULL COMMENT '标签数组 string[]',
   `fonts` JSON NULL COMMENT '资产引用的自定义字体清单 string[]',
   `canvas_mode` VARCHAR(8) NOT NULL DEFAULT '2d' COMMENT '画布模式: 2d/3d',
   `doc_file_id` VARCHAR(64) NULL COMMENT '当前版本资产 JSON 文件 ID（新建未设计时为空）',

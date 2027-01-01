@@ -76,6 +76,9 @@ const syncingCategories = new Map<SceneCategory, Promise<SceneSummary[]>>()
 const loadingDetails = new Map<string, Promise<SceneDocument>>()
 const SUMMARY_CATEGORIES: SceneCategory[] = ['dashboard', 'scada', 'scene3d']
 
+const SCENE_REF_KEYS = new Set(['embedSceneId', 'targetSceneId', 'sceneId', 'bannerSceneId'])
+const SCENE_URL_ACTION_TYPES = new Set(['switchPage', 'switchScene', 'openDialog'])
+
 export function collectSceneReferenceIds(value: unknown, output = new Set<string>()): Set<string> {
   const seen = new Set<object>()
   const walk = (node: unknown) => {
@@ -86,8 +89,13 @@ export function collectSceneReferenceIds(value: unknown, output = new Set<string
       for (const item of node) walk(item)
       return
     }
-    for (const [key, item] of Object.entries(node as Record<string, unknown>)) {
-      if ((key === 'embedSceneId' || key === 'targetSceneId' || key === 'sceneId' || key === 'bannerSceneId') && typeof item === 'string') {
+    const rec = node as Record<string, unknown>
+    const actionType = typeof rec.type === 'string' ? rec.type : ''
+    for (const [key, item] of Object.entries(rec)) {
+      if (
+        (SCENE_REF_KEYS.has(key) || (key === 'sceneURL' && SCENE_URL_ACTION_TYPES.has(actionType))) &&
+        typeof item === 'string'
+      ) {
         const id = item.trim()
         if (id) output.add(id)
       }

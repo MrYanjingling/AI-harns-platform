@@ -7,12 +7,10 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import {
-  getLicense,
-  getSystemInfo,
   importLicense,
   type LicenseStatus,
   type SystemInfo,
@@ -81,49 +79,32 @@ function CardError({ message, onRetry }: { message: string; onRetry: () => void 
   )
 }
 
-export function AboutPage() {
+export function AboutPage({
+  license,
+  licenseLoading,
+  licenseError,
+  onReloadLicense,
+  onLicenseImported,
+  systemInfo,
+  systemLoading,
+  systemError,
+  onReloadSystem,
+}: {
+  license: LicenseStatus | null
+  licenseLoading: boolean
+  licenseError: string
+  onReloadLicense: () => void
+  onLicenseImported: (status: LicenseStatus) => void
+  systemInfo: SystemInfo | null
+  systemLoading: boolean
+  systemError: string
+  onReloadSystem: () => void
+}) {
   const { t, locale } = useI18n()
-
-  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
-  const [systemLoading, setSystemLoading] = useState(true)
-  const [systemError, setSystemError] = useState('')
-
-  const [license, setLicense] = useState<LicenseStatus | null>(null)
-  const [licenseLoading, setLicenseLoading] = useState(true)
-  const [licenseError, setLicenseError] = useState('')
 
   const [open, setOpen] = useState(false)
   const [data, setData] = useState('')
   const [saving, setSaving] = useState(false)
-
-  const loadSystem = useCallback(async () => {
-    setSystemLoading(true)
-    setSystemError('')
-    try {
-      setSystemInfo(await getSystemInfo())
-    } catch (err) {
-      setSystemError(errorMessage(err, t('about.toast.systemLoadFailed')))
-    } finally {
-      setSystemLoading(false)
-    }
-  }, [t])
-
-  const loadLicense = useCallback(async () => {
-    setLicenseLoading(true)
-    setLicenseError('')
-    try {
-      setLicense(await getLicense())
-    } catch (err) {
-      setLicenseError(errorMessage(err, t('license.toast.loadFailed')))
-    } finally {
-      setLicenseLoading(false)
-    }
-  }, [t])
-
-  useEffect(() => {
-    void loadSystem()
-    void loadLicense()
-  }, [loadLicense, loadSystem])
 
   const submitImport = async () => {
     const value = data.trim()
@@ -134,7 +115,7 @@ export function AboutPage() {
     setSaving(true)
     try {
       const res = await importLicense(value)
-      setLicense(res)
+      onLicenseImported(res)
       toast.success(t('license.toast.imported'))
       setOpen(false)
       setData('')
@@ -163,7 +144,7 @@ export function AboutPage() {
             {systemLoading ? (
               <DescriptionSkeleton />
             ) : systemError ? (
-              <CardError message={systemError} onRetry={() => void loadSystem()} />
+              <CardError message={systemError} onRetry={onReloadSystem} />
             ) : (
               <dl className={descriptionGridClass}>
                 <DescriptionRow
@@ -213,7 +194,7 @@ export function AboutPage() {
             {licenseLoading ? (
               <DescriptionSkeleton />
             ) : licenseError ? (
-              <CardError message={licenseError} onRetry={() => void loadLicense()} />
+              <CardError message={licenseError} onRetry={onReloadLicense} />
             ) : (
               <dl className={descriptionGridClass}>
                 <DescriptionRow
@@ -308,7 +289,6 @@ export function AboutPage() {
               value={data}
               onChange={(e) => setData(e.target.value)}
               spellCheck={false}
-              placeholder={t('license.modal.placeholder')}
               className="mt-3.5 h-40 w-full resize-none rounded border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-fg outline-none focus:border-primary"
             />
             <div className="mt-4 flex justify-end gap-2">

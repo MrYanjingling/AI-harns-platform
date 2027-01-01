@@ -5,6 +5,7 @@ import { Pagination } from '@harns/core/pagination'
 import { listPublishTasks, type PublishTask } from '@/api/publish-api'
 import { listPublishNodes, type PublishNode } from '@/api/publish-node-api'
 import { StandardSelect } from '@/components/StandardSelect'
+import { TruncatedCell } from '@/components/TruncatedCell'
 import { toast } from '@/components/ToastHost'
 import { useKeywordSearch } from '@/hooks/useKeywordSearch'
 import { useI18n } from '@/providers/I18nProvider'
@@ -22,6 +23,11 @@ function formatOptionValue(value: unknown): string {
   }
   return String(value)
 }
+
+const thClass =
+  "relative border-0 border-b border-border-strong px-4 py-3.5 text-[13px] leading-5 font-semibold tracking-[0.01em] whitespace-nowrap text-fg after:absolute after:top-1/2 after:right-0 after:h-[1.6em] after:w-px after:-translate-y-1/2 after:bg-border after:content-[''] last:after:hidden"
+const tdClass =
+  'h-[46px] border-0 border-b border-border px-4 py-2.5 align-middle text-[13px] leading-[22px] font-normal text-fg'
 
 export function PublishHistoryDialog({
   open,
@@ -112,7 +118,7 @@ export function PublishHistoryDialog({
     })
     return (
       <div
-        className="flex max-w-[220px] flex-wrap gap-1"
+        className="flex max-w-full min-w-0 flex-wrap gap-1"
         title={items.map((item) => item.label).join('\n')}
       >
         {items.map((item) => (
@@ -184,7 +190,7 @@ export function PublishHistoryDialog({
       onClick={onClose}
     >
       <div
-        className="flex h-[86vh] max-h-[760px] w-full max-w-[1120px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
+        className="flex h-[86vh] max-h-[760px] w-full max-w-[1320px] flex-col overflow-hidden rounded-xl border border-border bg-surface text-xs text-fg shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3">
@@ -256,51 +262,58 @@ export function PublishHistoryDialog({
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-[2] bg-surface-2 text-[11px] text-muted">
+          <table className="w-full min-w-[1200px] table-fixed border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-[3] bg-surface-2">
               <tr>
-                <th className="px-4 py-2.5 font-medium">{L('场景', 'Scene')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('节点名称', 'Node name')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('节点地址', 'Node endpoint')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('版本', 'Version')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('发布选项', 'Options')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('状态', 'Status')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('操作人', 'Operator')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('创建时间', 'Created')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('耗时', 'Duration')}</th>
-                <th className="px-4 py-2.5 font-medium">{L('结果', 'Result')}</th>
+                <th className={`${thClass} w-[150px]`}>{L('场景', 'Scene')}</th>
+                <th className={`${thClass} w-[120px]`}>{L('节点名称', 'Node name')}</th>
+                <th className={`${thClass} w-[190px]`}>{L('节点地址', 'Node endpoint')}</th>
+                <th className={`${thClass} w-[75px]`}>{L('版本', 'Version')}</th>
+                <th className={`${thClass} w-[150px]`}>{L('发布选项', 'Options')}</th>
+                <th className={`${thClass} w-[85px]`}>{L('状态', 'Status')}</th>
+                <th className={`${thClass} w-[95px]`}>{L('操作人', 'Operator')}</th>
+                <th className={`${thClass} w-[145px]`}>{L('创建时间', 'Created')}</th>
+                <th className={`${thClass} w-[70px]`}>{L('耗时', 'Duration')}</th>
+                <th className={`${thClass} w-[150px]`}>{L('结果', 'Result')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-muted">
-                    <Loader2 className="mx-auto mb-2 size-4 animate-spin text-primary" />
+                  <td colSpan={10} className="px-4 py-12 text-center text-xs text-muted">
+                    <Loader2 className="mx-auto mb-2 size-5 animate-spin text-primary" />
                     {L('加载中…', 'Loading…')}
                   </td>
                 </tr>
               ) : tasks.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-muted">{L('暂无数据', 'No data')}</td>
+                  <td colSpan={10} className="px-4 py-12 text-center text-xs text-muted">
+                    空
+                  </td>
                 </tr>
               ) : (
                 tasks.map((task) => (
-                  <tr key={task.id} className="hover:bg-surface-2/50">
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium text-fg">{task.sceneName || task.sceneId}</div>
+                  <tr key={task.id} className="transition-colors hover:bg-surface-2">
+                    <td className={tdClass}>
+                      <TruncatedCell text={task.sceneName || task.sceneId} className="font-medium" />
                       {task.relateSceneId && task.relateSceneId !== task.sceneId ? (
-                        <div className="mt-0.5 text-[10px] text-muted">
-                          {L('关联自', 'Related from')} {sceneMap.get(task.relateSceneId) || task.relateSceneId}
-                        </div>
+                        <TruncatedCell
+                          text={`${L('关联自', 'Related from')} ${sceneMap.get(task.relateSceneId) || task.relateSceneId}`}
+                          className="mt-0.5 text-[10px] text-muted"
+                        />
                       ) : null}
                     </td>
-                    <td className="px-4 py-2.5 text-fg">{task.nodeName || task.nodeId}</td>
-                    <td className="max-w-[220px] truncate px-4 py-2.5 font-mono text-[11px] text-muted" title={task.endpoint}>
-                      {task.endpoint || '—'}
+                    <td className={tdClass}>
+                      <TruncatedCell text={task.nodeName || task.nodeId} />
                     </td>
-                    <td className="px-4 py-2.5 text-muted">{task.releaseVersion || 'v1.0.0'}</td>
-                    <td className="px-4 py-2.5 align-top">{renderTaskOptions(task.options)}</td>
-                    <td className="px-4 py-2.5">
+                    <td className={tdClass}>
+                      <TruncatedCell text={task.endpoint || '—'} className="font-mono text-[11px] text-muted" />
+                    </td>
+                    <td className={tdClass}>
+                      <TruncatedCell text={task.releaseVersion || 'v1.0.0'} className="text-muted" />
+                    </td>
+                    <td className={`${tdClass} align-top`}>{renderTaskOptions(task.options)}</td>
+                    <td className={tdClass}>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                           task.status === 'success'
@@ -323,12 +336,14 @@ export function PublishHistoryDialog({
                                   : task.status}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-muted">{task.operator || '—'}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted">{formatDateTime(task.createdTime)}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap text-muted">{task.durationMs > 0 ? `${task.durationMs}ms` : '—'}</td>
-                    <td className="max-w-[260px] px-4 py-2.5">
+                    <td className={tdClass}>
+                      <TruncatedCell text={task.operator || '—'} className="text-muted" />
+                    </td>
+                    <td className={`${tdClass} whitespace-nowrap text-muted`}>{formatDateTime(task.createdTime)}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-muted`}>{task.durationMs > 0 ? `${task.durationMs}ms` : '—'}</td>
+                    <td className={tdClass}>
                       {task.errorMessage ? (
-                        <span className="block truncate text-rose-600 dark:text-rose-300" title={task.errorMessage}>{task.errorMessage}</span>
+                        <TruncatedCell text={task.errorMessage} className="text-rose-600 dark:text-rose-300" />
                       ) : task.status === 'success' ? (
                         <span className="text-emerald-600 dark:text-emerald-300">{L('发布成功', 'Published')}</span>
                       ) : task.status === 'failed' ? (

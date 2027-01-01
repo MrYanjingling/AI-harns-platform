@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,7 @@ type ImportResult struct {
 	DatasourcesKept    int      `json:"datasourcesKept"`
 	DatasetsUpserted   int      `json:"datasetsUpserted"`
 	FilesWritten       int      `json:"filesWritten"`
+	FilesDeleted       int      `json:"filesDeleted"`
 }
 
 // Importer executes atomic `.twinpkg` bundle imports and reference-counted scene GC.
@@ -278,6 +280,7 @@ func (imp *Importer) ImportParsed(
 	}
 
 	evictPoolIDs := make([]string, 0)
+	oldFileCandidates := make(map[string]struct{})
 	now := time.Now().UTC()
 
 	// Step 2: Single transactional merge across datasources, datasets, scenes, and runtime_scene_dep.
@@ -359,6 +362,18 @@ func (imp *Importer) ImportParsed(
 				continue
 			}
 
+			if existingScene != nil {
+				oldDeps, depErr := imp.st.ListSceneDepsQ(ctx, tx, unit.ID)
+				if depErr != nil {
+					return depErr
+				}
+				for _, dep := range oldDeps {
+					if dep.DepType == store.DepTypeFile && strings.TrimSpace(dep.DepID) != "" {
+						oldFileCandidates[dep.DepID] = struct{}{}
+					}
+				}
+			}
+
 			status := store.SceneStatusDisabled
 			if existingScene != nil {
 				status = existingScene.Status
@@ -412,6 +427,8 @@ func (imp *Importer) ImportParsed(
 	for _, dsID := range evictPoolIDs {
 		datasource.EvictDatasourcePool(dsID)
 	}
+	deletedFiles := imp.cleanupUnreferencedFiles(ctx, oldFileCandidates)
+	res.FilesDeleted = len(deletedFiles)
 	if imp.rtCache != nil {
 		if reloadErr := imp.rtCache.Reload(ctx); reloadErr != nil {
 			logging.ErrorS(reloadErr, "reload runtime cache after import failed")
@@ -428,6 +445,7 @@ func (imp *Importer) ImportParsed(
 		"datasourcesKept", res.DatasourcesKept,
 		"datasetsUpserted", res.DatasetsUpserted,
 		"filesWritten", res.FilesWritten,
+		"filesDeleted", res.FilesDeleted,
 		"operator", operator,
 	)
 	return res, nil
@@ -495,6 +513,34 @@ func (imp *Importer) collectSceneDeps(
 		}
 	}
 	return deps, nil
+}
+
+func (imp *Importer) cleanupUnreferencedFiles(ctx context.Context, candidates map[string]struct{}) []string {
+	if len(candidates) == 0 || imp.fileDir == "" {
+		return nil
+	}
+	deleted := make([]string, 0, len(candidates))
+	for fileKey := range candidates {
+		if !isSafeCASFileKey(fileKey) {
+			continue
+		}
+		count, err := imp.st.CountTargetRefsQ(ctx, imp.st.DB(), store.DepTypeFile, fileKey)
+		if err != nil {
+			logging.WarnS("check CAS file references failed", "fileKey", fileKey, "err", err)
+			continue
+		}
+		if count > 0 {
+			continue
+		}
+		target := filepath.Join(imp.fileDir, fileKey)
+		if removeErr := os.Remove(target); removeErr != nil && !os.IsNotExist(removeErr) {
+			logging.WarnS("remove unreferenced CAS file failed", "fileKey", fileKey, "err", removeErr)
+			continue
+		}
+		deleted = append(deleted, fileKey)
+	}
+	sort.Strings(deleted)
+	return deleted
 }
 
 func (imp *Importer) writeCASFiles(files map[string][]byte) (int, error) {

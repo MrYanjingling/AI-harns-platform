@@ -26,6 +26,8 @@ import {
   type RemoteCategory,
 } from '@/api/resource-api'
 
+import { collectResourceAssetRefs } from '@/utils/resource-refs'
+
 import {
   clearAssetDesignSession,
   loadAssetDesignSession,
@@ -45,6 +47,7 @@ const RESOURCE_LIBRARY_KINDS: readonly ResourceLibraryKind[] = [
   'special',
   'component',
   'image',
+  'file',
   'plugin',
   'theme',
 ]
@@ -123,6 +126,7 @@ export interface ResourceStoreState {
     },
   ) => Promise<{ asset: ResourceAsset; synced: boolean }>
   loadAssetForDesign: (assetId: string) => Promise<ResourceAsset | null>
+  ensureAssetDetails: (assetIds: Iterable<string | null | undefined>) => Promise<void>
   saveEditingAssetToBackend: (editedDoc: SceneDocument, thumbnailDataUrl?: string | null) => Promise<boolean>
   updateAssetRemote: (
     id: string,
@@ -160,6 +164,20 @@ export interface ResourceStoreState {
 }
 
 let syncingResources: Promise<BackendSyncStatus> | null = null
+const loadedResourceDetailIds = new Set<string>()
+const loadingResourceDetailPromises = new Map<string, Promise<ResourceAsset | null>>()
+
+function resolveResourceRefId(rawRef: string, assets: ResourceAsset[]): string {
+  const trimmed = rawRef.trim()
+  if (!trimmed) return ''
+  const clean = trimmed.startsWith('panel:') ? trimmed.slice(6).trim() : trimmed
+  if (!clean) return ''
+  const byId = assets.find((asset) => asset.id === clean)
+  if (byId) return byId.id
+  const byName = assets.find((asset) => asset.name === clean)
+  if (byName) return byName.id
+  return clean
+}
 
 export const useResourceStore = create<ResourceStoreState>((set, get) => ({
   hubOpen: false,
@@ -196,8 +214,6 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     if (syncingResources) return syncingResources
     set({
       assetsLoading: true,
-      assets: [],
-      categories: [],
       backendStatus: 'idle',
     })
     syncingResources = (async () => {
@@ -206,8 +222,9 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
           listRemoteAssets(),
           get().syncCategoriesFromBackend(),
         ])
+        const currentById = new Map(get().assets.map((asset) => [asset.id, asset]))
         const remoteAssets = (page?.list ?? []).map((meta) =>
-          mergeRemoteMetaToResourceAsset(meta),
+          mergeRemoteMetaToResourceAsset(meta, currentById.get(meta.id)),
         )
         persistResources(remoteAssets)
         set({ assets: remoteAssets, assetsLoading: false, backendStatus: 'online' })
@@ -264,21 +281,65 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     }
   },
 
-  loadAssetForDesign: async (assetId) => {
-    const existing = get().assets.find((a) => a.id === assetId)
-    try {
-      const detail = await getRemoteAssetDetail(assetId)
-      const merged = mergeRemoteMetaToResourceAsset(detail.meta, existing, detail.content)
-      const next = get().assets.map((a) => (a.id === assetId ? merged : a))
-      if (!existing) next.unshift(merged)
-      persistResources(next)
-      set({ assets: next, backendStatus: 'online' })
-      return merged
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        set({ backendStatus: 'unauth' })
+  loadAssetForDesign: (assetId) => {
+    const pending = loadingResourceDetailPromises.get(assetId)
+    if (pending) return pending
+    const task = (async () => {
+      const existing = get().assets.find((a) => a.id === assetId)
+      try {
+        const detail = await getRemoteAssetDetail(assetId)
+        const merged = mergeRemoteMetaToResourceAsset(detail.meta, existing, detail.content)
+        const next = get().assets.map((a) => (a.id === assetId ? merged : a))
+        if (!existing) next.unshift(merged)
+        persistResources(next)
+        loadedResourceDetailIds.add(assetId)
+        set({ assets: next, backendStatus: 'online' })
+        const nested = collectResourceAssetRefs(merged)
+        nested.delete(assetId)
+        if (nested.size > 0) void get().ensureAssetDetails(Array.from(nested))
+        return merged
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          set({ backendStatus: 'unauth' })
+        }
+        return existing ?? null
       }
-      return existing ?? null
+    })()
+    loadingResourceDetailPromises.set(assetId, task)
+    void task.finally(() => {
+      if (loadingResourceDetailPromises.get(assetId) === task) {
+        loadingResourceDetailPromises.delete(assetId)
+      }
+    })
+    return task
+  },
+
+  ensureAssetDetails: async (assetIds) => {
+    const queue = Array.from(assetIds)
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .map((item) => item.trim())
+    const visited = new Set<string>()
+    while (queue.length > 0) {
+      const rawRef = queue.shift()!
+      const id = resolveResourceRefId(rawRef, get().assets)
+      if (!id || visited.has(id)) continue
+      visited.add(id)
+      if (loadedResourceDetailIds.has(id)) {
+        const existing = get().assets.find((asset) => asset.id === id)
+        if (existing) {
+          for (const ref of collectResourceAssetRefs(existing)) {
+            if (ref !== id && !visited.has(resolveResourceRefId(ref, get().assets))) queue.push(ref)
+          }
+        }
+        continue
+      }
+      const loaded = await get().loadAssetForDesign(id)
+      if (!loaded) continue
+      const nested = collectResourceAssetRefs(loaded)
+      nested.delete(id)
+      for (const ref of nested) {
+        if (!visited.has(resolveResourceRefId(ref, get().assets))) queue.push(ref)
+      }
     }
   },
 
@@ -333,6 +394,8 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       const next = get().assets.map((a) => (a.id === editingAssetId ? synced : a))
       persistResources(next)
       updateAssetDesignSessionAssetId(targetId)
+      loadedResourceDetailIds.add(targetId)
+      if (targetId !== editingAssetId) loadedResourceDetailIds.delete(editingAssetId)
       set({ assets: next, editingAssetId: targetId, backendStatus: 'online' })
       return true
     } catch (err) {
@@ -358,7 +421,6 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
         categoryId,
         categoryName,
         description: trimmedDesc,
-        tags: current.tags,
         canvasMode: current.canvasMode,
       })
       const synced = mergeRemoteMetaToResourceAsset(meta, {
@@ -392,6 +454,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       const copy = mergeRemoteMetaToResourceAsset(meta, undefined, src ? { ...structuredClone(src), id: meta.id, name: meta.name } : undefined)
       const next = [copy, ...get().assets]
       persistResources(next)
+      if (src && loadedResourceDetailIds.has(src.id)) loadedResourceDetailIds.add(copy.id)
       set({ assets: next, backendStatus: 'online' })
       return true
     } catch (err) {
@@ -441,7 +504,6 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       name,
       kind: input.kind,
       category: created.category || category,
-      tags: [],
       canvasMode: input.canvasMode,
       width: input.width ?? (input.kind === 'symbol' ? 60 : 360),
       height: input.height ?? (input.kind === 'symbol' ? 60 : 240),
@@ -457,6 +519,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
       const synced = mergeRemoteMetaToResourceAsset(meta, draft, draft)
       const next = get().assets.map((a) => (a.id === created.id ? synced : a))
       persistResources(next)
+      loadedResourceDetailIds.add(created.id)
       set({ assets: next, backendStatus: 'online' })
       return synced
     } catch (err) {
@@ -535,6 +598,7 @@ export const useResourceStore = create<ResourceStoreState>((set, get) => ({
     }
     const next = get().assets.filter((a) => a.id !== id)
     persistResources(next)
+    loadedResourceDetailIds.delete(id)
     set({ assets: next })
   },
 

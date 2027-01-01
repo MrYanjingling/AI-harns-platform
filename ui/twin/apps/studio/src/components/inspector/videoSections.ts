@@ -86,7 +86,7 @@ export function getVideoSections(node: Node2D, locale: string = 'zh-CN'): Compon
           options: getVideoChannelOptions(node, locale),
         },
         { kind: 'color', key: 'fill', label: L('背景', 'Background'), fallback: '#ffffff' },
-        { kind: 'wBoolean', key: 'debugMode', label: L('调试', 'Debug'), fallback: true },
+        { kind: 'wBoolean', key: 'debugMode', label: L('调试', 'Debug'), fallback: false },
         { kind: 'wBoolean', key: 'isLive', label: L('直播/实时', 'Live/Real time'), fallback: true },
         { kind: 'wBoolean', key: 'autoPlay', label: L('自动播放', 'Auto play'), fallback: true },
         { kind: 'wBoolean', key: 'muted', label: L('静音', 'Mute'), fallback: true },

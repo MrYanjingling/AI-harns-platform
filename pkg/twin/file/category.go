@@ -12,6 +12,8 @@ const (
 	UploadCategoryImage UploadCategory = "image"
 	// UploadCategoryResource stores generic resource files under the files directory.
 	UploadCategoryResource UploadCategory = "resource"
+	// UploadCategoryFile stores file library uploads under the files directory.
+	UploadCategoryFile UploadCategory = "file"
 	// UploadCategoryScene stores scene resources under the scenes directory.
 	UploadCategoryScene UploadCategory = "scene"
 )
@@ -32,6 +34,8 @@ func (c UploadCategory) Dir() string {
 		return storageDirImages
 	case UploadCategoryScene:
 		return storageDirScenes
+	case UploadCategoryFile, UploadCategoryResource:
+		return storageDirFiles
 	default:
 		return storageDirFiles
 	}
@@ -46,6 +50,8 @@ func ParseUploadCategory(raw string) UploadCategory {
 		return UploadCategoryImage
 	case string(UploadCategoryScene):
 		return UploadCategoryScene
+	case string(UploadCategoryFile):
+		return UploadCategoryFile
 	default:
 		return UploadCategoryResource
 	}

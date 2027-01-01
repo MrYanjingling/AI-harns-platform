@@ -56,9 +56,10 @@ import {
   updateAssetDesignSessionDocument,
 } from '@/store/asset-design-session'
 import { useResourceStore } from '@/store/resource-store'
+import { collectResourceAssetRefs } from '@/utils/resource-refs'
 import { runConnectionHandlers } from '@/store/connection-handlers'
 import { collectSceneReferenceIds, resolveSceneCategory, useSceneListStore } from '@/store/scene-list-store'
-import { createPlacementTemplate3D, useStudioStore } from '@/store/studio-store'
+import { createPlacementTemplate3D, normalizeSceneLayers, useStudioStore } from '@/store/studio-store'
 
 type FloatingPanelKey = 'asset' | 'outliner' | 'inspector'
 interface FloatingPanelLayout {
@@ -701,6 +702,7 @@ export function App() {
   const hydrateAssetBlobs = useResourceStore((s) => s.hydrateAssetBlobs)
   const resourceAssets = useResourceStore((s) => s.assets)
   const loadAssetForDesign = useResourceStore((s) => s.loadAssetForDesign)
+  const ensureAssetDetails = useResourceStore((s) => s.ensureAssetDetails)
   const editingAsset = useResourceStore((s) => s.assets.find((a) => a.id === s.editingAssetId))
   const assistantSessionScope =
     editingAsset?.kind === 'panel'
@@ -727,7 +729,7 @@ export function App() {
   const loadSceneDetails = useSceneListStore((s) => s.loadSceneDetails)
   const embeddedScenes = useMemo(() => {
     const map: Record<string, SceneDocument> = {}
-    for (const scene of Object.values(sceneDetails)) map[scene.id] = scene
+    for (const scene of Object.values(sceneDetails)) map[scene.id] = normalizeSceneLayers(scene)
     return map
   }, [sceneDetails])
   const isIconDesign = editingAsset?.kind === 'symbol' || editingAsset?.kind === 'panel'
@@ -855,11 +857,14 @@ export function App() {
   }, [signedIn, workspaceView, editingAsset, referencedSceneIds, loadSceneDetails])
 
   useEffect(() => {
-    if (!runtimeDialog?.open || !runtimeDialog.sceneId) return
-    void loadSceneDetail(runtimeDialog.sceneId).catch(() => undefined)
-  }, [runtimeDialog?.open, runtimeDialog?.sceneId, loadSceneDetail])
-
-  const hydratedResourceIdsRef = useRef<Set<string>>(new Set())
+    if (!runtimeDialog?.open) return
+    if (runtimeDialog.sceneId) {
+      void loadSceneDetail(runtimeDialog.sceneId).catch(() => undefined)
+    }
+    if (runtimeDialog.panelAssetId) {
+      void ensureAssetDetails([runtimeDialog.panelAssetId])
+    }
+  }, [runtimeDialog?.open, runtimeDialog?.sceneId, runtimeDialog?.panelAssetId, loadSceneDetail, ensureAssetDetails])
 
   useEffect(() => {
     const layers =
@@ -904,23 +909,22 @@ export function App() {
     useResourceStore.setState({ editingAssetId: null, savedMainDocument: null })
   }, [workspaceView])
 
-  useEffect(() => {
-    if (doc.mode !== '2d') return
-    const missingIds = new Set<string>()
-    for (const n of doc.nodes2d) {
-      if (n.type !== 'resource-instance' || !n.resourceAssetId) continue
-      if (hydratedResourceIdsRef.current.has(n.resourceAssetId)) continue
-      const found = resourceAssets.find((a) => a.id === n.resourceAssetId)
-      if (!found || found.nodes2d.length === 0) {
-        missingIds.add(n.resourceAssetId)
-      }
+  const previewResourceRefs = useMemo(() => {
+    const ids = new Set<string>()
+    collectResourceAssetRefs(doc, ids)
+    for (const scene of Object.values(embeddedScenes)) {
+      collectResourceAssetRefs(scene, ids)
     }
-    if (missingIds.size === 0) return
-    missingIds.forEach((id) => {
-      hydratedResourceIdsRef.current.add(id)
-      void loadAssetForDesign(id)
-    })
-  }, [doc.mode, doc.nodes2d, resourceAssets, loadAssetForDesign])
+    if (editingAsset) collectResourceAssetRefs(editingAsset, ids)
+    return Array.from(ids)
+  }, [doc, embeddedScenes, editingAsset])
+
+  useEffect(() => {
+    if (!signedIn) return
+    if (workspaceView !== 'designer' && !editingAsset) return
+    if (previewResourceRefs.length === 0) return
+    void ensureAssetDetails(previewResourceRefs)
+  }, [signedIn, workspaceView, editingAsset, previewResourceRefs, resourceAssets, ensureAssetDetails])
 
   const selected3d = doc.nodes3d.find((n) => n.id === selectedId)
 

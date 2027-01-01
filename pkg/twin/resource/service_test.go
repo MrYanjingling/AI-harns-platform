@@ -245,7 +245,6 @@ func TestCategoryAndResourceLifecycle(t *testing.T) {
 	_ = w.WriteField("stateCount", "3")
 	_ = w.WriteField("dataBindingCount", "5")
 	_ = w.WriteField("animBindingCount", "1")
-	_ = w.WriteField("tags", `["暖通","泵"]`)
 	_ = w.Close()
 
 	saveReq := httptest.NewRequest(http.MethodPut, "/api/v1/resources/"+assetID+"/save", &mp)

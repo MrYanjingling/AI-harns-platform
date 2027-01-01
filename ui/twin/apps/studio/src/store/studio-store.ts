@@ -1322,7 +1322,7 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
       fill('autoPlay', true)
       fill('hasAudio', true)
       fill('isLive', true)
-      fill('debugMode', true)
+      fill('debugMode', false)
       fill('muted', true)
       fill('maxReconnCount', 0)
       break
@@ -1879,7 +1879,7 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
       fill('autoPlay', true)
       fill('hasAudio', true)
       fill('isLive', true)
-      fill('debugMode', true)
+      fill('debugMode', false)
       fill('muted', true)
       fill('maxReconnCount', 0)
       break
@@ -2674,7 +2674,7 @@ const DEFAULT_BUSINESS_LAYER: SceneLayer = {
   color: '#38bdf8',
 }
 
-function normalizeSceneLayers(doc: SceneDocument): SceneDocument {
+export function normalizeSceneLayers(doc: SceneDocument): SceneDocument {
   const baseLayers = doc.layers && doc.layers.length > 0 ? doc.layers : [{ ...DEFAULT_BUSINESS_LAYER }]
   const layers = baseLayers.map((layer) => ({
     ...DEFAULT_BUSINESS_LAYER,
@@ -3817,10 +3817,7 @@ export const useStudioStore = create<StudioState>()(
 
       openRuntimePanel2D: (panel) => {
         if (panel.panelAssetId) {
-          const asset = useResourceStore.getState().assets.find((a) => a.id === panel.panelAssetId)
-          if (!asset || asset.nodes2d.length === 0) {
-            void useResourceStore.getState().loadAssetForDesign(panel.panelAssetId)
-          }
+          void useResourceStore.getState().ensureAssetDetails([panel.panelAssetId])
         }
         const displacedNodes: RuntimePanel2DState[] = []
         set((state) => {
@@ -5242,7 +5239,7 @@ export const useStudioStore = create<StudioState>()(
                       muted: true,
                       hasAudio: true,
                       isLive: true,
-                      debugMode: true,
+                      debugMode: false,
                       maxReconnCount: 0,
                     }
                 : type === 'video-wall2d'
@@ -5265,7 +5262,7 @@ export const useStudioStore = create<StudioState>()(
                       muted: true,
                       hasAudio: true,
                       isLive: true,
-                      debugMode: true,
+                      debugMode: false,
                       maxReconnCount: 0,
                     }
                 : type === 'area-select'

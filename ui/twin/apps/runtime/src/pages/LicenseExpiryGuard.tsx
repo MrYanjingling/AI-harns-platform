@@ -1,31 +1,15 @@
 import { CircleAlert, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { getLicense, type LicenseStatus } from '@/api/admin-api'
+import type { LicenseStatus } from '@/api/admin-api'
 import { formatRuntimeDateTime, useI18n } from '@/providers/I18nProvider'
 
 const MAX_TIMEOUT = 2_147_483_647
 
-export function LicenseExpiryGuard() {
+export function LicenseExpiryGuard({ license }: { license: LicenseStatus | null }) {
   const { t, locale } = useI18n()
-  const [license, setLicense] = useState<LicenseStatus | null>(null)
   const [open, setOpen] = useState(false)
-
-  const refresh = useCallback(async () => {
-    try {
-      const res = await getLicense()
-      setLicense(res)
-    } catch {
-      // ignore
-    }
-  }, [])
-
-  useEffect(() => {
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), 60_000)
-    return () => window.clearInterval(timer)
-  }, [refresh])
 
   useEffect(() => {
     const deadlineRaw = license?.license?.softwareRunDeadline

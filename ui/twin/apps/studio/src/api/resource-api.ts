@@ -56,7 +56,6 @@ export interface RemoteAssetMeta {
   categoryId?: string
   categoryName?: string
   description: string
-  tags: string[]
   fonts: string[]
   canvasMode: '2d' | '3d'
   docFileId?: string
@@ -79,7 +78,7 @@ export interface RemoteAssetDetail {
   content?: Partial<ResourceAsset>
 }
 
-export type UploadCategory = 'icon' | 'image' | 'resource'
+export type UploadCategory = 'icon' | 'image' | 'resource' | 'file'
 
 export interface RemoteFileInfo {
   fileId: string
@@ -244,7 +243,6 @@ export async function createRemoteAsset(payload: {
   categoryId?: string
   categoryName?: string
   description?: string
-  tags?: string[]
   canvasMode?: '2d' | '3d'
   imageFilePath?: string
 }): Promise<RemoteAssetMeta> {
@@ -262,7 +260,6 @@ export async function updateRemoteAsset(
     categoryId?: string
     categoryName?: string
     description?: string
-    tags?: string[]
     fonts?: string[]
     canvasMode?: '2d' | '3d'
   },
@@ -298,7 +295,6 @@ export async function saveRemoteAssetDesign(
   const form = new FormData()
   form.set('name', asset.name)
   form.set('description', asset.description ?? '')
-  form.set('tags', JSON.stringify(asset.tags ?? []))
   form.set('fonts', JSON.stringify([]))
   form.set('stateCount', String(asset.states.length))
   form.set('dataBindingCount', String(asset.dataBindings.length))
@@ -371,16 +367,15 @@ export function mergeRemoteMetaToResourceAsset(
     id: meta.id,
     name: meta.name,
     kind: meta.kind,
-    category: meta.categoryName || existing?.category || '自定义',
-    tags: meta.tags ?? [],
+    category: meta.categoryName || content?.category || existing?.category || '自定义',
     canvasMode: meta.canvasMode || '2d',
     width: content?.width ?? existing?.width ?? (meta.kind === 'symbol' ? 60 : 360),
     height: content?.height ?? existing?.height ?? (meta.kind === 'symbol' ? 60 : 240),
     description: meta.description ?? '',
     createdAt: meta.createdAt || existing?.createdAt || meta.updatedAt || new Date().toISOString(),
     updatedAt: meta.updatedAt || new Date().toISOString(),
-    thumbnailUrl: meta.thumbnailUrl || existing?.thumbnailUrl,
-    imageUrl: meta.imageUrl || existing?.imageUrl,
+    thumbnailUrl: meta.thumbnailUrl || content?.thumbnailUrl || existing?.thumbnailUrl,
+    imageUrl: meta.imageUrl || content?.imageUrl || existing?.imageUrl,
     iconCanvas: diffIconCanvasConfig(content?.iconCanvas ?? existing?.iconCanvas),
     nodes2d: baseNodes2d,
     nodes3d: baseNodes3d,
@@ -391,6 +386,7 @@ export function mergeRemoteMetaToResourceAsset(
             id: `st-remote-${i}`,
             name: `状态 ${i + 1}`,
           })),
+    defaultStateId: content?.defaultStateId ?? existing?.defaultStateId,
     dataBindings: baseDataBindings,
     animBindings: baseAnimBindings,
     plugin: content?.plugin ?? existing?.plugin,

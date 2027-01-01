@@ -186,7 +186,6 @@ func (s *Service) CreateAsset(ctx context.Context, req CreateAssetRequest, opera
 		CategoryID:    catID,
 		CategoryName:  catName,
 		Description:   strings.TrimSpace(req.Description),
-		Tags:          nonNilSlice(req.Tags),
 		Fonts:         nonNilSlice(req.Fonts),
 		CanvasMode:    mode,
 		ImageFilePath: imageFilePath,
@@ -220,9 +219,6 @@ func (s *Service) UpdateAsset(ctx context.Context, id string, req UpdateAssetReq
 	existing.CategoryID = catID
 	existing.CategoryName = catName
 	existing.Description = strings.TrimSpace(req.Description)
-	if req.Tags != nil {
-		existing.Tags = nonNilSlice(req.Tags)
-	}
 	if req.Fonts != nil {
 		existing.Fonts = nonNilSlice(req.Fonts)
 	}
@@ -298,9 +294,6 @@ func (s *Service) SaveAssetDesign(ctx context.Context, id string, input SaveAsse
 	}
 	if input.Description != nil {
 		existing.Description = strings.TrimSpace(*input.Description)
-	}
-	if input.HasTags {
-		existing.Tags = nonNilSlice(input.Tags)
 	}
 	if input.HasFonts {
 		existing.Fonts = nonNilSlice(input.Fonts)
@@ -400,7 +393,6 @@ func (s *Service) DuplicateAsset(ctx context.Context, id string, req DuplicateAs
 		CategoryID:       src.CategoryID,
 		CategoryName:     src.CategoryName,
 		Description:      src.Description,
-		Tags:             append([]string{}, src.Tags...),
 		Fonts:            append([]string{}, src.Fonts...),
 		CanvasMode:       src.CanvasMode,
 		DocFileID:        newDocFileID,

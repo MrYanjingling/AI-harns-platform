@@ -43,7 +43,11 @@ export function VideoWall2DPreview({
           const src = cell.url.trim()
           const title = cell.label.trim() || `CAM-${String(index + 1).padStart(2, '0')}`
           return (
-            <div key={index} className="relative min-h-0 min-w-0 overflow-hidden bg-slate-950">
+            <div
+              key={index}
+              className="relative min-h-0 min-w-0 overflow-hidden"
+              style={{ backgroundColor: '#020618' }}
+            >
               {src ? (
                 <video
                   src={src}

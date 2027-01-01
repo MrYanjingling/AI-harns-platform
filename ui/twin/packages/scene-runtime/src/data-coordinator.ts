@@ -1,6 +1,7 @@
 import type { SceneDocument } from '@twin-studio/schema'
 
 const SCENE_REF_KEYS = new Set(['targetSceneId', 'embedSceneId', 'bannerSceneId', 'sceneId'])
+const SCENE_URL_ACTION_TYPES = new Set(['switchPage', 'switchScene', 'openDialog'])
 
 /** Recursively collects referenced sub-scene IDs (`embedSceneId`, `bannerSceneId`, `targetSceneId`, etc.) from any JSON value. */
 export function collectSceneReferenceIds(value: unknown, out: Set<string>): void {
@@ -10,8 +11,13 @@ export function collectSceneReferenceIds(value: unknown, out: Set<string>): void
     return
   }
   const rec = value as Record<string, unknown>
+  const actionType = typeof rec.type === 'string' ? rec.type : ''
   for (const [k, v] of Object.entries(rec)) {
-    if (SCENE_REF_KEYS.has(k) && typeof v === 'string' && v.trim()) {
+    if (
+      (SCENE_REF_KEYS.has(k) || (k === 'sceneURL' && SCENE_URL_ACTION_TYPES.has(actionType))) &&
+      typeof v === 'string' &&
+      v.trim()
+    ) {
       out.add(v.trim())
     } else if (v && typeof v === 'object') {
       collectSceneReferenceIds(v, out)

@@ -82,7 +82,7 @@ export function PreviewStageFrame({
   return (
     <div
       ref={outerRef}
-      className={`absolute inset-0 flex items-center justify-center overflow-hidden ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-950'}`}
+      className={`twin-preview-stage absolute inset-0 flex items-center justify-center overflow-hidden ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-950'}`}
     >
       <div
         className={`relative overflow-hidden shadow-2xl ${theme === 'light' ? 'bg-slate-100' : 'bg-slate-950'}`}

@@ -10,6 +10,7 @@ export const resourceLibraryKindSchema = z.enum([
   'special',
   'component',
   'image',
+  'file',
   'plugin',
   'theme',
 ])
@@ -147,7 +148,6 @@ export const resourceAssetSchema = z.object({
   name: z.string(),
   kind: resourceLibraryKindSchema,
   category: z.string().default('默认分类'),
-  tags: z.array(z.string()).default([]),
   canvasMode: z.enum(['2d', '3d']).default('2d'),
   width: z.number().positive().default(160),
   height: z.number().positive().default(120),
@@ -262,6 +262,13 @@ export const RESOURCE_LIBRARY_META: ResourceLibraryMeta[] = [
     shortLabel: '图片',
     defaultMode: '2d',
     description: '上传和管理场景、设备、材质等业务图片素材',
+  },
+  {
+    kind: 'file',
+    label: '文件库',
+    shortLabel: '文件',
+    defaultMode: '2d',
+    description: '上传和管理 PDF、压缩包、3D 模型等通用文件资源',
   },
   {
     kind: 'plugin',

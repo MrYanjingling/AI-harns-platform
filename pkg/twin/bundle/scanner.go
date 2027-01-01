@@ -421,16 +421,27 @@ func (s *Scanner) buildSceneUnit(
 		if trimmed == "" {
 			return
 		}
+		normalized := trimmed
+		if strings.HasPrefix(normalized, "panel:") {
+			normalized = strings.TrimSpace(strings.TrimPrefix(normalized, "panel:"))
+		}
+		if normalized == "" {
+			return
+		}
 		resolved := ""
 		if preferredKind != "" {
-			resolved = lt.assetIDByRef[preferredKind+":"+trimmed]
+			resolved = lt.assetIDByRef[preferredKind+":"+normalized]
 		}
 		if resolved == "" {
-			resolved = lt.assetIDByRef[trimmed]
+			resolved = lt.assetIDByRef[normalized]
 		}
 		if resolved == "" {
+			// `showPanel2d` may reference a canvas node id, not a resource asset.
+			if preferredKind == "panel" && !strings.HasPrefix(trimmed, "panel:") {
+				return
+			}
 			// Still attempt direct ID lookup if lookup table didn't list it.
-			resolved = trimmed
+			resolved = normalized
 		}
 		if !assetQueued[resolved] {
 			assetQueued[resolved] = true
@@ -767,17 +778,21 @@ func mergeAssetDetailToMap(detail *resource.AssetDetail) map[string]any {
 	if canvasMode == "" {
 		canvasMode = "2d"
 	}
-	tags := meta.Tags
-	if tags == nil {
-		tags = []string{}
+	states, _ := sliceOrEmpty(contentMap["states"]).([]any)
+	if len(states) == 0 && meta.StateCount > 0 {
+		states = make([]any, 0, meta.StateCount)
+		for i := 0; i < meta.StateCount; i++ {
+			states = append(states, map[string]any{
+				"id":   fmt.Sprintf("st-remote-%d", i),
+				"name": fmt.Sprintf("状态 %d", i+1),
+			})
+		}
 	}
-
 	out := map[string]any{
 		"id":           meta.ID,
 		"name":         meta.Name,
 		"kind":         meta.Kind,
 		"category":     category,
-		"tags":         tags,
 		"canvasMode":   canvasMode,
 		"width":        width,
 		"height":       height,
@@ -786,7 +801,7 @@ func mergeAssetDetailToMap(detail *resource.AssetDetail) map[string]any {
 		"updatedAt":    meta.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		"nodes2d":      sliceOrEmpty(contentMap["nodes2d"]),
 		"nodes3d":      sliceOrEmpty(contentMap["nodes3d"]),
-		"states":       sliceOrEmpty(contentMap["states"]),
+		"states":       states,
 		"dataBindings": sliceOrEmpty(contentMap["dataBindings"]),
 		"animBindings": sliceOrEmpty(contentMap["animBindings"]),
 	}

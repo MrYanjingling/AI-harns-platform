@@ -7834,7 +7834,7 @@ export function Viewport2D({
       {/* 运行态真实可交互 HTML 控件覆盖层（精准同步 2D 画布缩放与平移）；编辑态仅呈现嵌入网页/HTML 内容 */}
       {(mode === 'preview' || mode === 'edit') && canvasVisible ? (
         <div
-          className="pointer-events-none absolute inset-0 overflow-hidden"
+          className="twin-canvas-overlay pointer-events-none absolute inset-0 overflow-hidden"
           style={{ opacity: canvasOpacity }}
         >
           {orderedRenderNodes
@@ -7851,10 +7851,10 @@ export function Viewport2D({
                 Boolean(node.blendColor) && node.blendColor !== rawNode.blendColor
               const ox = node.anchorX !== undefined ? node.width * node.anchorX : 0
               const oy = node.anchorY !== undefined ? node.height * node.anchorY : 0
-              const left = stagePos.x + (node.x - ox) * scale
-              const top = stagePos.y + (node.y - oy) * scale
-              const width = node.width * scale
-              const height = node.height * scale
+              const left = stageOffsetX + (node.x - ox) * stageScaleX
+              const top = stageOffsetY + (node.y - oy) * stageScaleY
+              const width = node.width * stageScaleX
+              const height = node.height * stageScaleY
               const sx = node.scaleX ?? 1
               const sy = node.scaleY ?? 1
               const customPreview = mode === 'preview' || EDIT_SLIDER_LIVE_TYPES.has(node.type)

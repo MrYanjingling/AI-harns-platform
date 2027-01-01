@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from 'react'
 import type { DatasourceType } from '@/api/datasource-api'
 import {
   ADMIN_AUTH_EXPIRED_EVENT,
-  fetchCurrentAdmin,
   getAdminToken,
+  getLicense,
   getStoredAdminUser,
   getSystemInfo,
   logoutAdmin,
   type AdminUser,
+  type LicenseStatus,
+  type SystemInfo,
 } from '@/api/admin-api'
 import { ToastHost, toast } from '@/components/Toast'
 import { useI18n } from '@/providers/I18nProvider'
@@ -72,7 +74,12 @@ export function App() {
   const [signedIn, setSignedIn] = useState<boolean>(() => Boolean(getAdminToken()))
   const [adminUser, setAdminUser] = useState<AdminUser | null>(() => getStoredAdminUser())
   const [publicUrl, setPublicUrl] = useState<string>('')
-  const [storageDriver, setStorageDriver] = useState<string>('')
+  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
+  const [systemLoading, setSystemLoading] = useState(false)
+  const [systemError, setSystemError] = useState('')
+  const [license, setLicense] = useState<LicenseStatus | null>(null)
+  const [licenseLoading, setLicenseLoading] = useState(false)
+  const [licenseError, setLicenseError] = useState('')
   const [datasetFilterDsId, setDatasetFilterDsId] = useState<string>('')
   const [createDatasetFor, setCreateDatasetFor] = useState<{ id: string; type: DatasourceType } | null>(null)
 
@@ -117,21 +124,76 @@ export function App() {
     if (pathname === '/login') {
       navigate('/', true)
     }
+  }, [navigate, pathname, publishCode, signedIn])
+
+  useEffect(() => {
+    if (publishCode !== null || !signedIn) {
+      setLicense(null)
+      setLicenseLoading(false)
+      setLicenseError('')
+      setSystemInfo(null)
+      setSystemLoading(false)
+      setSystemError('')
+      setPublicUrl('')
+      return
+    }
     let active = true
-    void Promise.all([fetchCurrentAdmin(), getSystemInfo()])
-      .then(([user, info]) => {
-        if (!active) return
-        setAdminUser(user)
-        setPublicUrl(info.publicUrl || '')
-        setStorageDriver(info.storageDriver || '')
+    setLicenseLoading(true)
+    setLicenseError('')
+    void getLicense()
+      .then((res) => {
+        if (active) setLicense(res)
       })
       .catch(() => {
-        // 401 handled by ADMIN_AUTH_EXPIRED_EVENT
+        if (active) setLicenseError('license.toast.loadFailed')
+      })
+      .finally(() => {
+        if (active) setLicenseLoading(false)
+      })
+    setSystemLoading(true)
+    setSystemError('')
+    void getSystemInfo()
+      .then((info) => {
+        if (!active) return
+        setSystemInfo(info)
+        setPublicUrl(info.publicUrl || '')
+      })
+      .catch(() => {
+        if (active) setSystemError('about.toast.systemLoadFailed')
+      })
+      .finally(() => {
+        if (active) setSystemLoading(false)
       })
     return () => {
       active = false
     }
-  }, [navigate, pathname, publishCode, signedIn])
+  }, [publishCode, signedIn])
+
+  const reloadSystemInfo = useCallback(async () => {
+    setSystemLoading(true)
+    setSystemError('')
+    try {
+      const info = await getSystemInfo()
+      setSystemInfo(info)
+      setPublicUrl(info.publicUrl || '')
+    } catch {
+      setSystemError('about.toast.systemLoadFailed')
+    } finally {
+      setSystemLoading(false)
+    }
+  }, [])
+
+  const reloadLicense = useCallback(async () => {
+    setLicenseLoading(true)
+    setLicenseError('')
+    try {
+      setLicense(await getLicense())
+    } catch {
+      setLicenseError('license.toast.loadFailed')
+    } finally {
+      setLicenseLoading(false)
+    }
+  }, [])
 
   if (publishCode !== null) {
     return <RuntimeViewerPage publishCode={publishCode} />
@@ -176,11 +238,10 @@ export function App() {
           })
         }}
       >
-        <LicenseExpiryGuard />
+        <LicenseExpiryGuard license={license} />
         {activeMenu === 'overview' ? (
           <RuntimeOverviewPage
-            publicUrl={publicUrl}
-            storageDriver={storageDriver}
+            license={license}
             onOpenScenes={() => navigate('/scenes/dashboard')}
           />
         ) : activeMenu === 'datasources' ? (
@@ -205,7 +266,17 @@ export function App() {
         ) : activeMenu === 'users' ? (
           <UsersPage />
         ) : activeMenu === 'about' ? (
-          <AboutPage />
+          <AboutPage
+            license={license}
+            licenseLoading={licenseLoading}
+            licenseError={licenseError ? t(licenseError) : ''}
+            onReloadLicense={() => void reloadLicense()}
+            onLicenseImported={setLicense}
+            systemInfo={systemInfo}
+            systemLoading={systemLoading}
+            systemError={systemError ? t(systemError) : ''}
+            onReloadSystem={() => void reloadSystemInfo()}
+          />
         ) : (
           <SceneManagePage
             category={

@@ -29,6 +29,7 @@ import (
 	"harns-platform/pkg/twin/publish"
 	"harns-platform/pkg/twin/publishnode"
 	"harns-platform/pkg/twin/resource"
+	"harns-platform/pkg/twin/resourcefile"
 	"harns-platform/pkg/twin/scene"
 	"harns-platform/pkg/twin/user"
 )
@@ -232,6 +233,15 @@ func (s *Server) installHandlers() error {
 	}
 
 	resSvc := resource.NewService(resource.NewMySQLStore(s.deps.DB), objStore)
+
+	fileLibSvc := resourcefile.NewService(resourcefile.NewMySQLStore(s.deps.DB), objStore)
+	fileLibGroup := v1.Group("/file-library", authSvc.Auth())
+	fileLibGroup.GET("", fileLibSvc.ListHandler)
+	fileLibGroup.GET("/:id", fileLibSvc.GetHandler)
+	fileLibGroup.POST("", fileLibSvc.CreateHandler)
+	fileLibGroup.PUT("/:id", fileLibSvc.UpdateHandler)
+	fileLibGroup.DELETE("/:id", fileLibSvc.DeleteHandler)
+	fileLibGroup.POST("/batch-delete", fileLibSvc.BatchDeleteHandler)
 
 	catGroup := v1.Group("/categories", authSvc.Auth())
 	catGroup.GET("", resSvc.ListCategoriesHandler)

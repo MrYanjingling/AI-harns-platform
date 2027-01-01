@@ -768,9 +768,6 @@ function applyIconAssetAction(action: CanvasAIAction, asset: ResourceAsset) {
   const patch: Partial<ResourceAsset> = {}
   if (typeof action.name === 'string' && action.name.trim()) patch.name = action.name.trim()
   if (typeof action.category === 'string') patch.category = action.category.trim() || asset.category
-  if (Array.isArray(action.tags)) {
-    patch.tags = action.tags.filter((tag): tag is string => typeof tag === 'string')
-  }
   if (typeof action.description === 'string') patch.description = action.description
   if (typeof action.width === 'number' && action.width >= 20) patch.width = action.width
   if (typeof action.height === 'number' && action.height >= 20) patch.height = action.height
@@ -1182,6 +1179,8 @@ export async function applyCanvasAIActions(
           )
           if (!asset && assetId) {
             asset = (await resourceStore.loadAssetForDesign(assetId)) ?? undefined
+          } else if (asset && asset.canvasMode === '2d' && asset.nodes2d.length === 0) {
+            asset = (await resourceStore.loadAssetForDesign(asset.id)) ?? asset
           }
           if (!asset) throw new Error(`未找到资源: ${assetId || assetName}`)
           const x = Number(action.x ?? resourceRef.x ?? 120)
