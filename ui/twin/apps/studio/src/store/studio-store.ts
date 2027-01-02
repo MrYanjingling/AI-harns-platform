@@ -1320,6 +1320,7 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
       fill('useTransform', true)
       fill('videoPlay', true)
       fill('autoPlay', true)
+      fill('loop', false)
       fill('hasAudio', true)
       fill('isLive', true)
       fill('debugMode', false)
@@ -1877,6 +1878,7 @@ function normalizeFunctionWidgetConfig(node: Node2D): Node2D {
       fill('useTransform', true)
       fill('videoPlay', true)
       fill('autoPlay', true)
+      fill('loop', false)
       fill('hasAudio', true)
       fill('isLive', true)
       fill('debugMode', false)
@@ -5236,6 +5238,7 @@ export const useStudioStore = create<StudioState>()(
                       useTransform: true,
                       videoPlay: true,
                       autoPlay: true,
+                      loop: false,
                       muted: true,
                       hasAudio: true,
                       isLive: true,
@@ -5259,6 +5262,7 @@ export const useStudioStore = create<StudioState>()(
                       useTransform: true,
                       videoPlay: true,
                       autoPlay: true,
+                      loop: false,
                       muted: true,
                       hasAudio: true,
                       isLive: true,

@@ -2316,7 +2316,8 @@ export function ComponentStyleInspector({
             cols={cols}
             onChange={(idx, value) => {
               const next = urls.map((url, i) => (i === idx ? value : url))
-              patchVideoWall({ videosURL: next })
+              const allEmpty = next.every((url) => !(url ?? '').trim())
+              patchVideoWall(allEmpty ? { videosURL: next, loop: false } : { videosURL: next })
             }}
           />
         )
@@ -2943,7 +2944,16 @@ export function ComponentStyleInspector({
           value={node.mediaUrl ?? ''}
           allowedTypes={['video']}
           placeholder={field.placeholder}
-          onChange={(next) => onChange({ mediaUrl: next || undefined } as Partial<Node2D>)}
+          onChange={(next) => {
+            if (!next.trim()) {
+              onChange({
+                mediaUrl: undefined,
+                widgetConfig: { ...(node.widgetConfig ?? {}), loop: false },
+              } as Partial<Node2D>)
+              return
+            }
+            onChange({ mediaUrl: next } as Partial<Node2D>)
+          }}
         />
       )
     }

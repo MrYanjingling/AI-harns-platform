@@ -108,6 +108,13 @@
             "default": true
           },
           {
+            "key": "loop",
+            "uiLabel": "循环播放",
+            "type": "boolean",
+            "default": false,
+            "description": "循环播放，默认不勾选；直播流通常不会触发结束循环，有限时长的点播/录像流可在结束后重播。"
+          },
+          {
             "key": "muted",
             "uiLabel": "静音",
             "type": "boolean",

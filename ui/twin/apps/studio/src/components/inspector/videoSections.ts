@@ -89,6 +89,7 @@ export function getVideoSections(node: Node2D, locale: string = 'zh-CN'): Compon
         { kind: 'wBoolean', key: 'debugMode', label: L('调试', 'Debug'), fallback: false },
         { kind: 'wBoolean', key: 'isLive', label: L('直播/实时', 'Live/Real time'), fallback: true },
         { kind: 'wBoolean', key: 'autoPlay', label: L('自动播放', 'Auto play'), fallback: true },
+        { kind: 'wBoolean', key: 'loop', label: L('循环播放', 'Loop'), fallback: false },
         { kind: 'wBoolean', key: 'muted', label: L('静音', 'Mute'), fallback: true },
         { kind: 'wBoolean', key: 'useTransform', label: L('变换布局', 'Transform Layout'), fallback: true },
         { kind: 'wBoolean', key: 'videoPlay', label: L('播放', 'Play'), fallback: true },

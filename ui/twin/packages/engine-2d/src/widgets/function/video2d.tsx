@@ -114,6 +114,7 @@ export function buildUnifiedVideoInspectorSections(
         { kind: 'wBoolean', key: 'debugMode', label: L('调试 (debug)', 'Debug (debug)'), fallback: false },
         { kind: 'wBoolean', key: 'isLive', label: L('直播 / 实时 (isLive)', 'Live / Real time (isLive)'), fallback: true },
         { kind: 'wBoolean', key: 'autoPlay', label: L('自动播放 (autoplay)', 'Auto play (autoplay)'), fallback: true },
+        { kind: 'wBoolean', key: 'loop', label: L('循环播放', 'Loop'), fallback: false },
         { kind: 'wBoolean', key: 'muted', label: L('静音 (muted)', 'Mute (muted)'), fallback: true },
         { kind: 'wBoolean', key: 'useTransform', label: L('变换布局 (useTransform)', 'Transform Layout (useTransform)'), fallback: true },
         { kind: 'wBoolean', key: 'videoPlay', label: L('播放 (videoPlay)', 'Play (videoPlay)'), fallback: true },
